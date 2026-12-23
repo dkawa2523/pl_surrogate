@@ -95,98 +95,29 @@ def test_publication_selection_reader_requires_v2_validation_provenance(tmp_path
         PLOT._read_best_runs(missing)
 
     manifest = tmp_path / "best_by_model.csv"
-    manifest.write_text(
+    header = (
         "model_id,validation_selection_value,validation_selection_mode,validation_selection_reliable,"
-        "leaderboard,run_root,selection_split,protocol_variant,scaler_fit_split\n"
-        "fno,0.25,min,true,runs/v2/fno/leaderboard.csv,runs/v2/fno,interp,gec_ccp_v2,interp\n",
-        encoding="utf-8",
+        "leaderboard,run_root,selection_split,protocol_variant,scaler_fit_split,seed\n"
     )
-    runs = PLOT._read_best_runs(manifest)
+    first = "fno,0.25,min,true,fno/leaderboard.csv,runs/411/fno,interp,v2,interp,411\n"
+    second = "fno,0.42,min,true,fno/leaderboard.csv,runs/413/fno,extrap,v2,extrap,413\n"
+    manifest.write_text(header + first + second)
+    runs = PLOT._read_best_runs(manifest)["fno"]
+    assert runs["interp"]["run_root"] == Path("runs/411/fno")
+    assert runs["extrap"]["run_root"] == Path("runs/413/fno")
+    assert runs["interp"]["validation_selection_value"] == 0.25
+    assert runs["extrap"]["seed"] == 413
+    manifest.write_text(header + first + first)
+    with pytest.raises(ValueError, match="Duplicate"):
+        PLOT._read_best_runs(manifest)
+    manifest.write_text(header + first.replace("v2,interp", "v2,extrap"))
+    with pytest.raises(ValueError, match="matching"):
+        PLOT._read_best_runs(manifest)
 
-    assert runs["fno"]["run_root"] == Path("runs/v2/fno")
-    assert runs["fno"]["validation_selection_value"] == 0.25
-    assert "quality" not in runs["fno"]
-    assert runs["fno"]["selection_split"] == "interp"
-    assert runs["fno"]["protocol"] == "gec_ccp_v2"
-    assert runs["fno"]["scaler_fit_split"] == "interp"
 
-
-def test_publication_engine_uses_checkpoint_spatial_scaler_lane(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    checkpoint_meta = {"scaler_fit_split": "interp"}
-    lane_coord = {"contract_version": 3, "channels": {"x": {"mean": 1.0}}}
-    lane_distance = {"enabled": True, "signed_tanh_tau_auto": 2.5}
-    calls: list[tuple[str, dict[str, object]]] = []
-
-    class _Bundle:
-        schemas = {
-            "cond_stats": {},
-            "coord_feature_pack": None,
-            "target_role_schema": {},
-            "structure_descriptor_pack": None,
-            "latent_feature_pack": None,
-        }
-        transforms = {"coord_scaler": {}}
-        geometry_store = None
-
-        @staticmethod
-        def cond_schema_obj() -> object:
-            return object()
-
-        @staticmethod
-        def axis_schema_obj() -> object:
-            return object()
-
-        @staticmethod
-        def transform_bundle_for_checkpoint(meta: dict[str, object]) -> object:
-            calls.append(("field", meta))
-            return object()
-
-        @staticmethod
-        def spatial_transform_artifacts_for_checkpoint(meta: dict[str, object]) -> dict[str, object]:
-            calls.append(("spatial", meta))
-            return {
-                "coord_feature_scaler": lane_coord,
-                "distance_transform_stats": lane_distance,
-            }
-
-    captured: dict[str, object] = {}
-
-    monkeypatch.setattr(PLOT, "load_checkpoint", lambda _path: object())
-    monkeypatch.setattr(
-        PLOT,
-        "load_checkpoint_metadata_with_input_mode",
-        lambda _path: (checkpoint_meta, {"input_mode_effective": "table_plus_structure"}),
-    )
-    monkeypatch.setattr(PLOT.RunBundleLoader, "load", lambda _path, model: _Bundle())
-    monkeypatch.setattr(PLOT, "build_geometry_provider", lambda *_args, **_kwargs: object())
-
-    def _capture_engine(**kwargs: object) -> object:
-        captured.update(kwargs)
-        return object()
-
-    monkeypatch.setattr(PLOT, "InferenceEngine", _capture_engine)
-
-    run_cfg = {
-        "inference": {"ood": {"source": "root"}},
-        "benchmark": {
-            "inference": {
-                "ood": {"source": "benchmark"},
-                "qoi": {"uniformity": {"target": "ne"}},
-            }
-        },
-    }
-    PLOT._make_engine(tmp_path, "interp", "deeponet_pod", run_cfg, tmp_path)
-
-    assert calls == [("spatial", checkpoint_meta), ("field", checkpoint_meta)]
-    assert captured["coord_feature_scaler"] is lane_coord
-    assert captured["coord_distance_transform_stats"] is lane_distance
-    assert captured["ood_cfg"] == {
-        "source": "benchmark",
-        "qoi": {"uniformity": {"target": "ne"}},
-    }
+def test_publication_rejects_nonfinite_fields_in_target_region():
+    with pytest.raises(ValueError, match="finite"):
+        PLOT._rmse(np.ones(2), np.asarray([1.0, np.nan]))
 
 
 def test_publication_split_filter_preserves_default_and_supports_interp_only() -> None:
@@ -204,9 +135,39 @@ def test_publication_split_filter_preserves_default_and_supports_interp_only() -
 def test_publication_cli_keeps_both_splits_by_default(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--selection-manifest", "best.csv", "--out-root", "figures"])
     args = PLOT._parse_args()
     assert args.splits == ["interp", "extrap"]
+
+
+def test_relative_gradient_error_is_scale_relative_and_ignores_mask_fill() -> None:
+    z, r = np.meshgrid(
+        np.linspace(-2.0, 2.0, 7),
+        np.linspace(0.0, 3.0, 8),
+        indexing="ij",
+    )
+    truth = 2.0 * r - 3.0 * z
+    mask = np.zeros_like(truth, dtype=bool)
+    mask[1:-1, 1:-1] = True
+
+    assert PLOT._rel_gradient_error(truth, truth, mask, r_coords=r[0], z_coords=z[:, 0]) == 0.0
+    assert PLOT._rel_gradient_error(
+        truth,
+        2.0 * truth,
+        mask,
+        r_coords=r[0],
+        z_coords=z[:, 0],
+    ) == pytest.approx(1.0)
+
+    fill_corrupted = truth.copy()
+    fill_corrupted[~mask] = 1.0e9
+    assert PLOT._rel_gradient_error(
+        truth,
+        fill_corrupted,
+        mask,
+        r_coords=r[0],
+        z_coords=z[:, 0],
+    ) == 0.0
 
 
 def test_publication_interp_only_summaries_do_not_create_extrap_sections(
@@ -273,10 +234,7 @@ def test_publication_interp_only_summaries_do_not_create_extrap_sections(
     monkeypatch.setattr(PLOT, "OUT_ROOT", tmp_path)
     pages = PLOT._write_model_summary_pages(
         runs={
-            "fno": {
-                "seed": "412",
-                "run_root": tmp_path / "fno",
-            }
+            "fno": {"interp": {"seed": 412, "run_root": tmp_path / "fno"}}
         },
         plot_rows=plot_rows,
         field_summary_rows=field_summaries,

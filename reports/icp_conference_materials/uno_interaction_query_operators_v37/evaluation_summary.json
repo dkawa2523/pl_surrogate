@@ -1,0 +1,442 @@
+{
+  "schema": "icp_interaction_query_operators_v37_evaluation",
+  "data": {
+    "labelled_training_cases": 359,
+    "new_comsol_teacher_cases": 0,
+    "external_height_cases_used_for_gradient_updates": false,
+    "external_height_cases_used_for_checkpoint_or_seed_selection": false,
+    "external_height_cases_used_for_calibration_or_postprocessing": false,
+    "seeds": [
+      411,
+      823,
+      1237
+    ]
+  },
+  "architectures": {
+    "interaction": "field-stage first-order plus explicit pairwise permutation-invariant coil terms",
+    "wafer_query": "continuous radial query attention using relative coil coordinates, SDF tokens, and per-coil vacuum fields"
+  },
+  "external_profile_errors": [
+    {
+      "case": "anchor",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.4398500518149557
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.9068671238046357
+    },
+    {
+      "case": "height_gradient",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 4.689369927726587
+    },
+    {
+      "case": "anchor",
+      "model": "SDF v29",
+      "relative_l2_error_pct": 1.226204461882111
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v29",
+      "relative_l2_error_pct": 1.758317454940643
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v29",
+      "relative_l2_error_pct": 3.353331292370504
+    },
+    {
+      "case": "anchor",
+      "model": "SDF v36",
+      "relative_l2_error_pct": 1.1292181187793535
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v36",
+      "relative_l2_error_pct": 1.741474698933838
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v36",
+      "relative_l2_error_pct": 3.3652528047482355
+    },
+    {
+      "case": "anchor",
+      "model": "Interaction Set SDF v37-I",
+      "relative_l2_error_pct": 1.0770715277429195
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Interaction Set SDF v37-I",
+      "relative_l2_error_pct": 1.7897658551664342
+    },
+    {
+      "case": "height_gradient",
+      "model": "Interaction Set SDF v37-I",
+      "relative_l2_error_pct": 3.38751669004914
+    },
+    {
+      "case": "anchor",
+      "model": "Wafer-query SDF v37-Q",
+      "relative_l2_error_pct": 0.8970521333225059
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Wafer-query SDF v37-Q",
+      "relative_l2_error_pct": 1.7584287247245318
+    },
+    {
+      "case": "height_gradient",
+      "model": "Wafer-query SDF v37-Q",
+      "relative_l2_error_pct": 3.4966866333847646
+    }
+  ],
+  "external_response": [
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v29",
+      "response_norm_ratio_pred_over_comsol": 0.4155359716789882,
+      "response_direction_cosine": 0.9894552299616911,
+      "prediction_change_rel_anchor_pct": 1.182784722160141,
+      "comsol_change_rel_anchor_pct": 2.879920822494948
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v29",
+      "response_norm_ratio_pred_over_comsol": 0.3936119198770379,
+      "response_direction_cosine": 0.9907728591793392,
+      "prediction_change_rel_anchor_pct": 2.2883858930168732,
+      "comsol_change_rel_anchor_pct": 5.882263661065029
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v36",
+      "response_norm_ratio_pred_over_comsol": 0.4166503337846689,
+      "response_direction_cosine": 0.9887854176208768,
+      "prediction_change_rel_anchor_pct": 1.1869393800320778,
+      "comsol_change_rel_anchor_pct": 2.879920822494948
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v36",
+      "response_norm_ratio_pred_over_comsol": 0.39586221017041257,
+      "response_direction_cosine": 0.9902697435416526,
+      "prediction_change_rel_anchor_pct": 2.3033757440284344,
+      "comsol_change_rel_anchor_pct": 5.882263661065029
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Interaction Set SDF v37-I",
+      "response_norm_ratio_pred_over_comsol": 0.41670002133554185,
+      "response_direction_cosine": 0.9913341947492663,
+      "prediction_change_rel_anchor_pct": 1.1879025946495265,
+      "comsol_change_rel_anchor_pct": 2.879920822494948
+    },
+    {
+      "case": "height_gradient",
+      "model": "Interaction Set SDF v37-I",
+      "response_norm_ratio_pred_over_comsol": 0.4051624231265964,
+      "response_direction_cosine": 0.9924360146054425,
+      "prediction_change_rel_anchor_pct": 2.3591220355752935,
+      "comsol_change_rel_anchor_pct": 5.882263661065029
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Wafer-query SDF v37-Q",
+      "response_norm_ratio_pred_over_comsol": 0.3836161435035441,
+      "response_direction_cosine": 0.9918069944722332,
+      "prediction_change_rel_anchor_pct": 1.095280076413152,
+      "comsol_change_rel_anchor_pct": 2.879920822494948
+    },
+    {
+      "case": "height_gradient",
+      "model": "Wafer-query SDF v37-Q",
+      "response_norm_ratio_pred_over_comsol": 0.374122965002382,
+      "response_direction_cosine": 0.993016530485351,
+      "prediction_change_rel_anchor_pct": 2.1817582124183823,
+      "comsol_change_rel_anchor_pct": 5.882263661065029
+    }
+  ],
+  "external_seed_response_stability": [
+    {
+      "variant": "interaction",
+      "seed": 411,
+      "case": "height_gradient_mild",
+      "model": "Interaction Set SDF v37-I",
+      "response_gain": 0.5185585016205285,
+      "direction_cosine": 0.9883321027056109
+    },
+    {
+      "variant": "interaction",
+      "seed": 411,
+      "case": "height_gradient",
+      "model": "Interaction Set SDF v37-I",
+      "response_gain": 0.5158157006090602,
+      "direction_cosine": 0.9882307451000439
+    },
+    {
+      "variant": "interaction",
+      "seed": 823,
+      "case": "height_gradient_mild",
+      "model": "Interaction Set SDF v37-I",
+      "response_gain": 0.35137356028401595,
+      "direction_cosine": 0.9535406702907055
+    },
+    {
+      "variant": "interaction",
+      "seed": 823,
+      "case": "height_gradient",
+      "model": "Interaction Set SDF v37-I",
+      "response_gain": 0.3170745150182383,
+      "direction_cosine": 0.9459580326341421
+    },
+    {
+      "variant": "interaction",
+      "seed": 1237,
+      "case": "height_gradient_mild",
+      "model": "Interaction Set SDF v37-I",
+      "response_gain": 0.3934662401001221,
+      "direction_cosine": 0.9955363533354231
+    },
+    {
+      "variant": "interaction",
+      "seed": 1237,
+      "case": "height_gradient",
+      "model": "Interaction Set SDF v37-I",
+      "response_gain": 0.39789827772344155,
+      "direction_cosine": 0.9967603406675751
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 411,
+      "case": "height_gradient_mild",
+      "model": "Wafer-query SDF v37-Q",
+      "response_gain": 0.4563749735267592,
+      "direction_cosine": 0.9932317822725908
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 411,
+      "case": "height_gradient",
+      "model": "Wafer-query SDF v37-Q",
+      "response_gain": 0.45915489335177134,
+      "direction_cosine": 0.9922275341629015
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 823,
+      "case": "height_gradient_mild",
+      "model": "Wafer-query SDF v37-Q",
+      "response_gain": 0.3275508248038295,
+      "direction_cosine": 0.9536826201426761
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 823,
+      "case": "height_gradient",
+      "model": "Wafer-query SDF v37-Q",
+      "response_gain": 0.2956906396556505,
+      "direction_cosine": 0.9425667537673506
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 1237,
+      "case": "height_gradient_mild",
+      "model": "Wafer-query SDF v37-Q",
+      "response_gain": 0.3770115201663918,
+      "direction_cosine": 0.9966641486780065
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 1237,
+      "case": "height_gradient",
+      "model": "Wafer-query SDF v37-Q",
+      "response_gain": 0.38118457961283997,
+      "direction_cosine": 0.9975129960975729
+    }
+  ],
+  "internal": [
+    {
+      "variant": "interaction",
+      "seed": 411,
+      "split": "val",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.7403488607873858,
+      "median_flux_relative_l2_pct": 1.2996340480284143,
+      "p90_flux_relative_l2_pct": 3.6441971141778904,
+      "aphi_transformed_rmse": 0.0484895296394825,
+      "pabs_transformed_rmse": 0.04925381764769554,
+      "pair_count": 7,
+      "pair_relative_l2_pct": 12.441944654188521,
+      "pair_response_gain": 1.0092562858726035,
+      "pair_direction_cosine": 0.9911153389512942
+    },
+    {
+      "variant": "interaction",
+      "seed": 411,
+      "split": "test",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.3973476953699424,
+      "median_flux_relative_l2_pct": 0.9779929997699637,
+      "p90_flux_relative_l2_pct": 2.0219071952865293,
+      "aphi_transformed_rmse": 0.04563258960843086,
+      "pabs_transformed_rmse": 0.04597701132297516,
+      "pair_count": 24,
+      "pair_relative_l2_pct": 22.968971224476288,
+      "pair_response_gain": 0.9995142654170284,
+      "pair_direction_cosine": 0.983607391116298
+    },
+    {
+      "variant": "interaction",
+      "seed": 823,
+      "split": "val",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.860502609781806,
+      "median_flux_relative_l2_pct": 0.9905988533188095,
+      "p90_flux_relative_l2_pct": 5.104521692279015,
+      "aphi_transformed_rmse": 0.027111971750855446,
+      "pabs_transformed_rmse": 0.03448440507054329,
+      "pair_count": 7,
+      "pair_relative_l2_pct": 11.173615228641344,
+      "pair_response_gain": 0.9468630959895117,
+      "pair_direction_cosine": 0.9940819491473994
+    },
+    {
+      "variant": "interaction",
+      "seed": 823,
+      "split": "test",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.2481989679592178,
+      "median_flux_relative_l2_pct": 1.0157699538510503,
+      "p90_flux_relative_l2_pct": 2.2124564168783296,
+      "aphi_transformed_rmse": 0.02262067422270775,
+      "pabs_transformed_rmse": 0.028584010899066925,
+      "pair_count": 24,
+      "pair_relative_l2_pct": 19.632966653528392,
+      "pair_response_gain": 0.9116394848181694,
+      "pair_direction_cosine": 0.987804108714804
+    },
+    {
+      "variant": "interaction",
+      "seed": 1237,
+      "split": "val",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.9270861569951623,
+      "median_flux_relative_l2_pct": 1.0742150385301323,
+      "p90_flux_relative_l2_pct": 4.284024652221607,
+      "aphi_transformed_rmse": 0.04139392077922821,
+      "pabs_transformed_rmse": 0.05326768010854721,
+      "pair_count": 7,
+      "pair_relative_l2_pct": 10.105628290502256,
+      "pair_response_gain": 0.9874519838150785,
+      "pair_direction_cosine": 0.991277438020685
+    },
+    {
+      "variant": "interaction",
+      "seed": 1237,
+      "split": "test",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.367957036266671,
+      "median_flux_relative_l2_pct": 1.1295043499526014,
+      "p90_flux_relative_l2_pct": 2.6086377842427932,
+      "aphi_transformed_rmse": 0.04080716893076897,
+      "pabs_transformed_rmse": 0.04941236972808838,
+      "pair_count": 24,
+      "pair_relative_l2_pct": 23.440036533146422,
+      "pair_response_gain": 0.9579198049387578,
+      "pair_direction_cosine": 0.9734162777556034
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 411,
+      "split": "val",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.5863322615193194,
+      "median_flux_relative_l2_pct": 1.001694513409774,
+      "p90_flux_relative_l2_pct": 3.6238637924439017,
+      "aphi_transformed_rmse": 0.028783246874809265,
+      "pabs_transformed_rmse": 0.0296302642673254,
+      "pair_count": 7,
+      "pair_relative_l2_pct": 12.984628457661525,
+      "pair_response_gain": 0.9692131307729629,
+      "pair_direction_cosine": 0.9934454258410278
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 411,
+      "split": "test",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 0.9988028736970125,
+      "median_flux_relative_l2_pct": 0.8921969282598566,
+      "p90_flux_relative_l2_pct": 1.3681413450487518,
+      "aphi_transformed_rmse": 0.025559408590197563,
+      "pabs_transformed_rmse": 0.027806878089904785,
+      "pair_count": 24,
+      "pair_relative_l2_pct": 14.479463689042706,
+      "pair_response_gain": 0.9503731419424396,
+      "pair_direction_cosine": 0.9915376076615953
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 823,
+      "split": "val",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.9554457730677615,
+      "median_flux_relative_l2_pct": 1.1978568160490874,
+      "p90_flux_relative_l2_pct": 4.970154895870603,
+      "aphi_transformed_rmse": 0.03439750894904137,
+      "pabs_transformed_rmse": 0.044599469751119614,
+      "pair_count": 7,
+      "pair_relative_l2_pct": 10.889202170174665,
+      "pair_response_gain": 0.9784514396025702,
+      "pair_direction_cosine": 0.9944425214562412
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 823,
+      "split": "test",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.462366025447712,
+      "median_flux_relative_l2_pct": 1.21622554604286,
+      "p90_flux_relative_l2_pct": 2.262127336507101,
+      "aphi_transformed_rmse": 0.02799280360341072,
+      "pabs_transformed_rmse": 0.03746354579925537,
+      "pair_count": 24,
+      "pair_relative_l2_pct": 21.637517351608423,
+      "pair_response_gain": 0.90772012171143,
+      "pair_direction_cosine": 0.9860981045089586
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 1237,
+      "split": "val",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.682021745550192,
+      "median_flux_relative_l2_pct": 1.0193672966539382,
+      "p90_flux_relative_l2_pct": 4.227387217685077,
+      "aphi_transformed_rmse": 0.030479170382022858,
+      "pabs_transformed_rmse": 0.02851846255362034,
+      "pair_count": 7,
+      "pair_relative_l2_pct": 10.148115157448935,
+      "pair_response_gain": 0.984674156154693,
+      "pair_direction_cosine": 0.9918689044738871
+    },
+    {
+      "variant": "wafer_query",
+      "seed": 1237,
+      "split": "test",
+      "case_count": 36,
+      "mean_flux_relative_l2_pct": 1.0818886376646164,
+      "median_flux_relative_l2_pct": 0.8311969592305948,
+      "p90_flux_relative_l2_pct": 2.1008093339950453,
+      "aphi_transformed_rmse": 0.02773291990160942,
+      "pabs_transformed_rmse": 0.026546068489551544,
+      "pair_count": 24,
+      "pair_relative_l2_pct": 17.466918173835026,
+      "pair_response_gain": 0.9420754094844638,
+      "pair_direction_cosine": 0.9846166240346
+    }
+  ]
+}

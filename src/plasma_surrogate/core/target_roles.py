@@ -20,6 +20,8 @@ TARGET_METADATA_KEYS = (
 
 PHYSICS_SYMBOL_ROLES: dict[str, tuple[str, ...]] = {
     "density": ("density_electron", "electron_density", "density"),
+    "ion_density": ("density_ion", "ion_density"),
+    "electron_temperature": ("temperature_electron", "electron_temperature"),
     "temperature": ("temperature_electron", "electron_temperature", "temperature"),
     "potential": ("potential", "electrostatic_potential", "potential_electrostatic"),
 }
@@ -187,6 +189,32 @@ def resolve_target_by_role(
     return None
 
 
+def inference_symbols(ood: dict[str, Any]) -> dict[str, Any]:
+    """Use the boundary operator's explicit mapping when both sections name a symbol."""
+    symbols = {}
+    for section in ("physics", "boundary_operator"):
+        mapping = (ood.get(section) or {}).get("symbols")
+        if mapping is not None:
+            if not isinstance(mapping, dict):
+                raise ValueError(f"inference.ood.{section}.symbols must be a mapping")
+            symbols.update(mapping)
+    return symbols
+
+
+def optional_physics_target(
+    symbol: str, available: list[str], *, symbols: dict[str, Any] | None,
+    target_role_schema: dict[str, Any] | None,
+) -> str | None:
+    """Optional diagnostics need a unique target. An explicit mapping must match."""
+    configured = (symbols or {}).get(symbol)
+    if configured is not None:
+        return _resolve_configured_symbol(symbol_name=symbol, configured=configured, available=set(available))
+    try:
+        return resolve_target_by_role(symbol_name=symbol, available=available, target_role_schema=target_role_schema)
+    except ValueError:  # Multiple targets share the role. Do not choose one arbitrarily.
+        return None
+
+
 def resolve_physics_symbol_keys(
     available: list[str],
     *,
@@ -226,21 +254,14 @@ def resolve_physics_symbol_keys(
     return resolved
 
 
-def target_role_schema_from_config_targets(
-    targets: list[dict[str, Any]] | None,
-    *,
-    y_vars: list[str],
-) -> dict[str, Any]:
-    return build_target_role_schema(targets, y_vars=y_vars)
-
-
 __all__ = [
     "PHYSICS_SYMBOL_FAMILIES",
     "PHYSICS_SYMBOL_ROLES",
     "TARGET_ROLE_SCHEMA_VERSION",
     "build_target_role_schema",
+    "inference_symbols",
     "normalize_target_metadata",
+    "optional_physics_target",
     "resolve_physics_symbol_keys",
     "resolve_target_by_role",
-    "target_role_schema_from_config_targets",
 ]

@@ -17,6 +17,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from run_icp_stage4_differentiable_shape_optimize import (  # noqa: E402
     Bounds,
+    STRUCTURE_CHANNELS,
     _plasma_midplane_core_band,
     _wafer_top_band,
     decode_design,
@@ -55,7 +56,8 @@ def test_straight_through_features_match_hard_manhattan_features() -> None:
     geom = {key: float(value.detach()) for key, value in design.items()}
     hard = hard_part_features(r_grid=r_grid, z_grid=z_grid, geom=geom, count=3)
 
-    for key in hard:
+    assert tuple(hard) == tuple(soft) == STRUCTURE_CHANNELS
+    for key in STRUCTURE_CHANNELS:
         np.testing.assert_allclose(soft[key].detach().numpy(), hard[key], atol=1.0e-6, rtol=0.0)
     loss = soft["part_sdf_nearest"].mean() + soft["part_gap_proxy"].mean()
     loss.backward()

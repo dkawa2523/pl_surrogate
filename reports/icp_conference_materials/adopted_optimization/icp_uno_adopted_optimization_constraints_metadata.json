@@ -1,0 +1,26 @@
+{
+  "case_id": "ICP-UNO-Bohm-Conference-Adopted-v1",
+  "source_manifest": "reports/icp_conference_materials/adopted_optimization/adopted_manifest.json",
+  "figure_role": "adopted_optimization_constraints_explainer",
+  "outputs": [
+    "reports/icp_conference_materials/adopted_optimization/icp_uno_adopted_optimization_constraints.png",
+    "reports/icp_conference_materials/adopted_optimization/icp_uno_adopted_optimization_constraints.pdf",
+    "reports/icp_conference_materials/adopted_optimization/icp_uno_adopted_optimization_constraints.svg"
+  ],
+  "notes": "reports/icp_conference_materials/adopted_optimization/optimization_constraints.md",
+  "constraints": {
+    "coil_counts": [
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "coil_side_bounds_cm": [
+      1.0,
+      1.44492
+    ],
+    "minimum_edge_gap_size_fraction": 0.5,
+    "density_threshold_m-3": 1e+17
+  }
+}

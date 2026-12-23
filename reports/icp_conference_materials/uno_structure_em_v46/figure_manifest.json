@@ -1,0 +1,71 @@
+{
+  "00": {
+    "question": "Do representative predicted fields resemble COMSOL?",
+    "claim": "Direct visual check only; common physical scale.",
+    "files": [
+      "00_direct_field_comparison.png",
+      "00_direct_field_comparison.svg",
+      "00_direct_field_comparison.pdf"
+    ]
+  },
+  "01": {
+    "question": "Are wafer Bohm-flux profiles reproduced?",
+    "claim": "Profile shape and level on three fixed cases.",
+    "files": [
+      "01_bohm_profiles.png",
+      "01_bohm_profiles.svg",
+      "01_bohm_profiles.pdf"
+    ]
+  },
+  "02": {
+    "question": "Which model is most accurate overall?",
+    "claim": "75-case median ni and Bohm errors.",
+    "files": [
+      "02_overall_accuracy_ranking.png",
+      "02_overall_accuracy_ranking.svg",
+      "02_overall_accuracy_ranking.pdf"
+    ]
+  },
+  "03": {
+    "question": "Is the result robust across structure families?",
+    "claim": "25 cases per family; no family is hidden by pooling.",
+    "files": [
+      "03_family_accuracy_heatmap.png",
+      "03_family_accuracy_heatmap.svg",
+      "03_family_accuracy_heatmap.pdf"
+    ]
+  },
+  "04": {
+    "question": "Does the model reproduce structure-induced changes?",
+    "claim": "Direct error of prediction-minus-anchor versus COMSOL-minus-anchor.",
+    "files": [
+      "04_structural_response_error.png",
+      "04_structural_response_error.svg",
+      "04_structural_response_error.pdf"
+    ]
+  },
+  "05": {
+    "question": "What accuracy is obtained per fixed-budget training cost?",
+    "claim": "Efficiency diagnostic among experimental candidates only.",
+    "files": [
+      "05_accuracy_cost_pareto.png",
+      "05_accuracy_cost_pareto.svg",
+      "05_accuracy_cost_pareto.pdf"
+    ]
+  },
+  "06": {
+    "question": "Are candidate improvements consistent on the same cases?",
+    "claim": "Paired median error change and 95% case-bootstrap interval versus Formal SDF.",
+    "files": [
+      "06_paired_effect_vs_formal_sdf.png",
+      "06_paired_effect_vs_formal_sdf.svg",
+      "06_paired_effect_vs_formal_sdf.pdf"
+    ]
+  },
+  "best_candidate_by_unknown_ni": "ABH_target_decoders",
+  "top_three_candidates": [
+    "ABH_target_decoders",
+    "AB_separate_fusion",
+    "ABG_sdf_em_aux"
+  ]
+}

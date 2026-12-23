@@ -1,0 +1,4 @@
+seed,best_epoch,best_validation_selection_score,elapsed_seconds,external_height_used_for_gradient_updates,external_height_used_for_checkpoint_or_seed_selection,external_height_used_for_calibration,global_sdf_or_sdf_pca_used
+411,1372,23.86095361282594,8.184617519378662,False,False,False,False
+823,605,26.175253250341466,4.337027072906494,False,False,False,False
+1237,1532,24.57749407379674,8.704133987426758,False,False,False,False

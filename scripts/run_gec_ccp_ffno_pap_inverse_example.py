@@ -10,10 +10,11 @@ applies a logarithmic target transform.
 
 from __future__ import annotations
 
+import sys
+
 import os
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-os.environ["PLASMA_SURROGATE_ENABLE_TORCH"] = "1"
 
 import argparse
 import csv
@@ -31,20 +32,19 @@ import matplotlib.ticker as mticker
 import numpy as np
 import optuna
 import torch
-import yaml
 
-from plasma_surrogate.core.dataset_io import load_dataset
-from plasma_surrogate.core.input_modes import load_checkpoint_metadata_with_input_mode
-from plasma_surrogate.core.run_bundle import RunBundleLoader
-from plasma_surrogate.data.geometry_provider import build_geometry_provider
-from plasma_surrogate.infer.assimilation import LinearNeProfileAssimilationEngine, LinearNeProfileObservation
-from plasma_surrogate.infer.engine import InferenceEngine
-from plasma_surrogate.infer.optimize import OptimizeRunner
-from plasma_surrogate.infer.profiles import extract_radial_profile
-from plasma_surrogate.models.checkpoint import load_checkpoint
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from experiments.gec_ccp.assimilation import (
+    LinearNeProfileAssimilation,
+    LinearNeProfileObservation,
+    case_inputs,
+    load_cases,
+    load_interpolation_predictor,
+    sample_profile,
+)
 
 
-DEFAULT_RUN_ROOT = Path("runs/gec_ccp_nn_operator_comparison_v1/seed_412/n78/ffno")
+DEFAULT_RUN_ROOT = Path("runs/rebuild_20261221/production/gec_selection/seed_412/n78/ffno")
 DEFAULT_CASE_ID = "case_td003_pp0_3_gamma_004__steady"
 DEFAULT_OUT_ROOT = Path("runs/gec_ccp_ffno_pap_inverse_example_v1")
 BASE_SEARCH_SPACE = {"PP0": (1.0, 5.0), "PA": (0.05, 0.20)}
@@ -62,73 +62,6 @@ def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writerows(rows)
 
 
-def _load_ffno_engine(
-    run_root: Path,
-    cfg: dict[str, Any],
-    geometry_root: Path,
-    out_root: Path,
-) -> InferenceEngine:
-    checkpoint = run_root / "models" / "ffno" / "eval_protocol" / "interp" / "checkpoints"
-    model = load_checkpoint(checkpoint)
-    checkpoint_meta, input_meta = load_checkpoint_metadata_with_input_mode(checkpoint / "meta.json")
-    bundle = RunBundleLoader.load(run_root, model=model)
-    spatial = bundle.spatial_transform_artifacts_for_checkpoint(checkpoint_meta)
-    benchmark_cfg = dict(cfg.get("benchmark", cfg) or {})
-    train_cfg = dict(benchmark_cfg.get("train", cfg.get("train", {})))
-    input_features_cfg = dict(dict(train_cfg.get("ffno", {})).get("input_features", {}))
-    input_scaling_cfg = dict(input_features_cfg.get("scale_using_train_stats", {})) or dict(
-        input_features_cfg.get("input_scaling", {})
-    )
-    engine = InferenceEngine(
-        model=model,
-        cond_schema=bundle.cond_schema_obj(),
-        axis_schema=bundle.axis_schema_obj(),
-        geometry_provider=build_geometry_provider(
-            geometry_root,
-            provider_mode=str(input_meta.get("geometry_provider_mode_effective", "fixed")),
-        ),
-        output_dir=out_root / "_engine_outputs",
-        transform_bundle=bundle.transform_bundle_for_checkpoint(checkpoint_meta),
-        cond_stats=dict(bundle.schemas.get("cond_stats", {})),
-        phi_mode=str(benchmark_cfg.get("phi_mode", "direct")),
-        ood_cfg={"qoi": {"uniformity": {"target": "ne"}}},
-        feature_store=bundle.geometry_store,
-        coord_scaler=dict(bundle.transforms.get("coord_scaler", {})),
-        coord_feature_scaler=spatial["coord_feature_scaler"],
-        coord_feature_pack=bundle.schemas.get("coord_feature_pack"),
-        coord_distance_transform_stats=spatial["distance_transform_stats"],
-        coord_input_scaling_cfg=input_scaling_cfg,
-        coord_input_features_cfg=input_features_cfg,
-        grid_input_features_cfg=input_features_cfg,
-        input_mode=str(input_meta.get("input_mode_effective", "table_plus_structure")),
-        input_mode_meta=dict(input_meta),
-        checkpoint_input_mode_meta=dict(input_meta),
-        checkpoint_meta=dict(checkpoint_meta),
-        target_role_schema=dict(bundle.schemas.get("target_role_schema", {}) or {}),
-        structure_descriptor_pack=bundle.schemas.get("structure_descriptor_pack"),
-        latent_feature_pack=bundle.schemas.get("latent_feature_pack"),
-    )
-    if str(getattr(model, "device", "")) != "cpu":
-        raise RuntimeError(f"CPU-only example requested; model device={getattr(model, 'device', None)!r}")
-    return engine
-
-
-def _geom(case: dict[str, Any]) -> dict[str, str]:
-    geom_id = str(case.get("geom_id", case.get("base_name", "default"))).strip() or "default"
-    return {"geom_id": geom_id}
-
-
-def _axis(case: dict[str, Any]) -> dict[str, Any]:
-    return {"mode": "steady", "value": float(case.get("axis", 0.0))}
-
-
-def _profile(field: np.ndarray, geom_ctx: Any, z_m: float, r_m: np.ndarray) -> np.ndarray:
-    result = extract_radial_profile(field, geom_ctx, z_m=z_m, r_m=r_m, require_plasma=True)
-    if not np.all(result.valid):
-        raise ValueError(f"PAP locations outside plasma: {result.r_m[~result.valid].tolist()}")
-    return np.asarray(result.values, dtype=np.float64)
-
-
 def _rel_l2(pred: np.ndarray, ref: np.ndarray) -> float:
     return float(np.linalg.norm(np.asarray(pred) - np.asarray(ref)) / np.linalg.norm(np.asarray(ref)))
 
@@ -137,10 +70,6 @@ def _normalized_shape_l2(pred: np.ndarray, ref: np.ndarray) -> float:
     pred_arr = np.asarray(pred, dtype=np.float64)
     ref_arr = np.asarray(ref, dtype=np.float64)
     return float(np.linalg.norm(pred_arr / np.linalg.norm(pred_arr) - ref_arr / np.linalg.norm(ref_arr)))
-
-
-def _best_so_far(values: list[float]) -> np.ndarray:
-    return np.minimum.accumulate(np.asarray(values, dtype=np.float64))
 
 
 def _pca_projection(
@@ -279,7 +208,7 @@ def _plot_summary(
     ax = axes[1]
     trial_index = np.arange(1, len(losses) + 1)
     ax.scatter(trial_index, 100.0 * np.asarray(losses), s=13, alpha=0.28, color="#0072B2", label="trial")
-    ax.plot(trial_index, 100.0 * _best_so_far(losses), color="#D55E00", linewidth=2.0, label="best so far")
+    ax.plot(trial_index, 100.0 * np.minimum.accumulate(losses), color="#D55E00", linewidth=2.0, label="best so far")
     if selected_trial is not None:
         selected_index = int(selected_trial) - 1
         if not 0 <= selected_index < len(losses):
@@ -633,10 +562,7 @@ def main() -> None:
         raise RuntimeError("CPU-only example requested but CUDA remains visible")
     out_root = args.out_root
     out_root.mkdir(parents=True, exist_ok=True)
-    with (args.run_root / "resolved_config.yaml").open("r", encoding="utf-8") as stream:
-        cfg = dict(yaml.safe_load(stream) or {})
-    dataset = load_dataset(cfg, args.run_root)
-    cases = {str(case["case_id"]): case for case in dataset.cases}
+    cases = load_cases(args.run_root)
     if args.case_id not in cases:
         raise KeyError(f"case not found: {args.case_id}")
     split_path = args.run_root / "preprocessing" / "split" / "split_interp_v1.json"
@@ -646,16 +572,15 @@ def main() -> None:
         raise ValueError(f"pseudo-truth must be a held-out interpolation test case: {args.case_id}")
 
     load_started = time.perf_counter()
-    engine = _load_ffno_engine(args.run_root, cfg, Path(dataset.geometry_root), out_root)
+    engine = load_interpolation_predictor(args.run_root, "ffno")
     engine_load_s = time.perf_counter() - load_started
     case = cases[args.case_id]
     truth_cond = {str(key): float(value) for key, value in dict(case["cond"]).items()}
-    geom = _geom(case)
-    axis = _axis(case)
-    geom_ctx = engine._get_geom_ctx(engine._validate_geom_ref(geom), axis=axis)
+    geom, axis = case_inputs(case)
+    geom_ctx = engine.geometry(geom, axis=axis)
     z_m = 1.0e-3 * float(args.z_mm)
     r_m = 1.0e-3 * np.arange(0.0, args.r_max_mm + 0.5 * args.r_step_mm, args.r_step_mm)
-    truth_profile = _profile(case["y"]["ne"], geom_ctx, z_m, r_m)
+    truth_profile = sample_profile(engine, case["y"]["ne"], geom_ctx, z_m, r_m)
 
     rng = np.random.default_rng(int(args.noise_seed))
     noise_draw = np.clip(rng.normal(0.0, args.point_noise_rel, size=truth_profile.shape), -0.10, 0.10)
@@ -674,7 +599,7 @@ def main() -> None:
     if args.include_gamma:
         search_space["gamma"] = GAMMA_BOUNDS
         fixed_cond.pop("gamma")
-    assimilation = LinearNeProfileAssimilationEngine(
+    assimilation = LinearNeProfileAssimilation(
         engine,
         observation=observation,
         fixed_cond=fixed_cond,
@@ -684,52 +609,22 @@ def main() -> None:
     initial = {"PP0": float(args.initial_pp0), "PA": float(args.initial_pa)}
     if args.include_gamma:
         initial["gamma"] = float(args.initial_gamma)
-    objective_cfg = {
-        "mode": "weighted_sum",
-        "terms": [{"key": "profile_linear_rel_l2", "direction": "min", "weight": 1.0}],
-    }
 
-    initial_result = assimilation.single_run_aggregated(cond=initial, geom=geom, axis=axis, save_outputs=False)
-    initial_profile = _profile(initial_result.fields_phys["ne"], geom_ctx, z_m, r_m)
+    initial_result = assimilation.predict(cond=initial, geom=geom, axis=axis)
+    initial_profile = sample_profile(engine, initial_result.fields_phys["ne"], geom_ctx, z_m, r_m)
     truth_search = {key: truth_cond[key] for key in search_space}
-    truth_result = assimilation.single_run_aggregated(cond=truth_search, geom=geom, axis=axis, save_outputs=False)
-    truth_ffno_profile = _profile(truth_result.fields_phys["ne"], geom_ctx, z_m, r_m)
+    truth_result = assimilation.predict(cond=truth_search, geom=geom, axis=axis)
+    truth_ffno_profile = sample_profile(engine, truth_result.fields_phys["ne"], geom_ctx, z_m, r_m)
 
     started = time.perf_counter()
-    if args.optimizer == "tpe":
-        backend_cfg = {
-            "sampler": "tpe",
-            "n_startup_trials": 12,
-            "multivariate": True,
-            "initial_cond": initial,
-        }
-    else:
-        backend_cfg = {
-            "sampler": "cmaes",
-            "n_startup_trials": 1,
-            "sigma0": 0.25,
-            "popsize": 9,
-            "x0": initial,
-            "initial_cond": initial,
-        }
-    optimization = OptimizeRunner(assimilation).run(
-        space=search_space,
-        geom_space={},
-        n_trials=int(args.trials),
-        geom_ref=geom,
-        axis=axis,
-        seed=int(args.optimizer_seed),
-        backend="optuna",
-        backend_cfg=backend_cfg,
-        objective_cfg=objective_cfg,
-        output_cfg={"save_fields": "none"},
+    optimization = assimilation.optimize(
+        args.optimizer, space=search_space, initial=initial, geom=geom, axis=axis,
+        n_trials=args.trials, seed=args.optimizer_seed, tpe_startup_trials=12,
     )
     optimization_wall_s = time.perf_counter() - started
-    if optimization.status != "succeeded":
-        raise RuntimeError(f"TPE failed: invalid_trials={optimization.invalid_trial_count}")
     best_cond = {str(key): float(value) for key, value in optimization.best_cond.items()}
-    best_result = assimilation.single_run_aggregated(cond=best_cond, geom=geom, axis=axis, save_outputs=False)
-    best_profile = _profile(best_result.fields_phys["ne"], geom_ctx, z_m, r_m)
+    best_result = assimilation.predict(cond=best_cond, geom=geom, axis=axis)
+    best_profile = sample_profile(engine, best_result.fields_phys["ne"], geom_ctx, z_m, r_m)
 
     trial_rows: list[dict[str, Any]] = []
     for number, trial in enumerate(optimization.trials, start=1):
@@ -761,12 +656,14 @@ def main() -> None:
     _write_csv(out_root / "pap_observation.csv", observation_rows)
     _write_csv(out_root / "trials.csv", trial_rows)
 
-    source_conditions = Path("outputs_merged_td_all_success_pa_ext0520/conditions.csv")
+    source_conditions = Path("data/outputs_merged_td_all_success_pa_ext0520/conditions.csv")
     elapsed: list[float] = []
     with source_conditions.open("r", encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             if row.get("status") == "success" and row.get("elapsed_s"):
                 elapsed.append(float(row["elapsed_s"]))
+    if not elapsed or not np.all(np.isfinite(elapsed)) or min(elapsed) <= 0:
+        raise ValueError(f"missing or invalid successful COMSOL timings in {source_conditions}")
     mean_comsol_s = float(np.mean(elapsed))
     summary = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -774,6 +671,7 @@ def main() -> None:
         "model": "ffno",
         "device": "cpu",
         "run_root": str(args.run_root),
+        "weights_sha256": engine.result_metadata["weights_sha256"],
         "case_id": args.case_id,
         "case_is_held_out_interp_test": bool(case_is_held_out),
         "case_selection": (

@@ -1,0 +1,16 @@
+case,model,relative_l2_error_pct
+anchor,Dimension-UNO,1.4398500518149557
+height_gradient_mild,Dimension-UNO,1.9068671238046357
+height_gradient,Dimension-UNO,4.689369927726587
+anchor,SDF v29,1.226204461882111
+height_gradient_mild,SDF v29,1.758317454940643
+height_gradient,SDF v29,3.353331292370504
+anchor,SDF v38,1.185612955162084
+height_gradient_mild,SDF v38,1.8741224784731005
+height_gradient,SDF v38,3.3201579789745965
+anchor,v39A,0.9510484039001945
+height_gradient_mild,v39A,2.117712439549367
+height_gradient,v39A,3.8187543793791066
+anchor,v39B,0.5396766870307038
+height_gradient_mild,v39B,2.1932687410675094
+height_gradient,v39B,4.131194297652737

@@ -3,43 +3,31 @@
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
+import hashlib
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from plasma_surrogate.models._config import checked_config
 
-from plasma_surrogate.core.boundary_distance import boundary_distance_channels_from_loss_cfg
-from plasma_surrogate.core.model_families import (
-    COORD_MLP_FAMILY_MODELS,
-    GEOM_DEEPONET_SIREN_FAMILY_MODELS,
-    MAINLINE_GEOM_PACK_MODELS,
-    SPECTRAL_FAMILY_MODELS,
-    UNET_FAMILY_MODELS,
-)
-from plasma_surrogate.models.checkpoint import build_model_from_name
+from plasma_surrogate.core.model_specs import get_model_spec
+from plasma_surrogate.models.factory import build_model_from_name
 from plasma_surrogate.models.deeponet.pod_deeponet_torch import fit_pod_basis_from_targets
 from plasma_surrogate.models.heads.role_grouped import (
     is_grouped_output_head_mode,
 )
 from plasma_surrogate.models.mlp.coord_mlp_pod_residual import normalize_coord_mlp_pod_residual_cfg
-from plasma_surrogate.models.mlp.coord_mlp_torch import _normalize_coord_mlp_model_cfg
-from plasma_surrogate.train.grid_contracts import (
-    build_coord_mlp_contract_effective,
-    build_geom_deeponet_siren_contract_effective,
-    build_spectral_contract,
-    build_unet_contract_effective,
-    resolve_geom_deeponet_siren_descriptor_contract,
-    validate_coord_mlp_experimental_contract,
-    validate_geom_deeponet_siren_experimental_contract,
-    validate_unet_like_mainline_contract,
-)
-from plasma_surrogate.train.loss_contract import removed_supervised_keys
-from plasma_surrogate.train.model_artifacts import record_model_contract
-from plasma_surrogate.train.selection import GROUP_BALANCE_SELECTION_MODE, SPATIAL_SELECTION_MODE
+from plasma_surrogate.models.operator_response import check_density_target_affine
+from plasma_surrogate.train.grid_contracts import resolve_geom_deeponet_siren_descriptor_contract
+from plasma_surrogate.train.loss_contract import validate_supervised_keys
+from plasma_surrogate.train.model_artifacts import TrainDispatchResult
+from plasma_surrogate.train.trainer import Trainer
+from plasma_surrogate.train.physics_terms import active_physics_weights
+from plasma_surrogate.train.selection import SPATIAL_SELECTION_MODE
 from plasma_surrogate.train.spatial_supervision import (
     materialize_supervised_geometry,
-    required_raw_supervision_channels,
+    resolve_case_supervision_splits,
 )
 from plasma_surrogate.preprocessing.spatial_features import (
     apply_coord_feature_scaling,
@@ -53,19 +41,9 @@ from plasma_surrogate.preprocessing.spatial_features import (
 )
 from plasma_surrogate.train.target_contracts import (
     resolve_allvars_target_family,
-    resolve_allvars_target_vars_for_family,
-    resolve_mainline_selection_weights,
-    to_true_eval,
+    resolve_target_vars,
+    validate_mainline_selection_contract,
 )
-
-
-@dataclass
-class GridTorchTrainResult:
-    model: Any
-    history: list[dict[str, float]]
-    pred_eval: dict[str, np.ndarray]
-    true_eval: dict[str, np.ndarray]
-    eval_vars: list[str]
 
 
 def _resolve_physical_point_weighting(
@@ -137,7 +115,7 @@ def _predict_features_batched(
     for start in range(0, n_cases, batch_size):
         stop = min(start + batch_size, n_cases)
         spatial_batch = materialize_case_spatial_batch(spatial_features, np.arange(start, stop, dtype=np.int64))
-        raw = model.forward_features(cond[start:stop], spatial_features=spatial_batch)
+        raw = model.predict_fields(cond[start:stop], spatial_features=spatial_batch)
         chunks.append({str(k): np.asarray(v, dtype=np.float32) for k, v in raw.items()})
     keys = sorted({key for chunk in chunks for key in chunk})
     return {
@@ -146,126 +124,81 @@ def _predict_features_batched(
     }
 
 
-def run_grid_torch_train_predict(
-    *,
-    ctx: Any,
-    trainer: Any,
-    train_cfg: dict[str, Any],
-    optimizer_contract: dict[str, Any],
-    model_name: str,
-    cfg: dict[str, Any],
-    input_mode_effective: str,
-    structure_adapter_mode_effective: str,
-    extra_artifacts: dict[str, Any],
-) -> GridTorchTrainResult:
+def run_grid_torch_train_predict(ctx: Any, extra_artifacts: dict[str, Any]) -> TrainDispatchResult:
+    spec = get_model_spec(ctx.model_name)
+    model_name = spec.name
+    is_unet = spec.family in {"unet", "unetpp", "unet_operator"}
+    train_cfg = ctx.run_cfg.get("train", {})
+    cfg = checked_config(ctx.options, path=f"models.{model_name}", allowed={
+        "epochs", "lr", "model_cfg", "target_family", "target_vars", "input_features", "selection", "optimizer", "initial_weights_path",
+    })
+    for key in ("model_cfg", "input_features", "selection", "optimizer"):
+        cfg[key] = checked_config(cfg.get(key), path=f"models.{model_name}.{key}")
     h, w = int(ctx.h), int(ctx.w)
-    grid_like_cfg = dict(train_cfg.get("unet_like", {}))
+    grid_like_cfg = checked_config(train_cfg.get("unet_like"), path="train.unet_like", allowed={"batch_size_cases", "shuffle_cases"})
     grid_loss_cfg = copy.deepcopy(ctx.loss_cfg or {})
     grid_batch_size_cases = int(grid_like_cfg.get("batch_size_cases", 0))
     grid_shuffle_cases = bool(grid_like_cfg.get("shuffle_cases", True))
     grid_cond_train = np.asarray(ctx.cond_scaled[ctx.tr], dtype=np.float32)
     grid_cond_val = np.asarray(ctx.cond_scaled[ctx.va], dtype=np.float32)
     grid_cond_test = np.asarray(ctx.cond_scaled[ctx.te], dtype=np.float32)
-    grid_backend_effective = str(dict(cfg.get("model_cfg", cfg)).get("backend", "numpy")).strip().lower()
     grid_supervised_distance_signed = None
     grid_supervised_bc_dir_mask = None
     grid_supervised_wafer_mask = None
-    train_key = f"train.{model_name}"
+    train_key = f"models.{model_name}"
 
-    grid_target_family = resolve_allvars_target_family(
+    resolve_allvars_target_family(
         cfg.get("target_family", "allvars"),
         cfg_key=f"{train_key}.target_family",
     )
-    grid_target_vars = resolve_allvars_target_vars_for_family(
-        family=grid_target_family,
-        raw_target_vars=cfg.get("target_vars"),
+    grid_target_vars = resolve_target_vars(
+        cfg.get("target_vars"),
         available=ctx.y_vars,
         cfg_key=f"{train_key}.target_vars",
     )
-    grid_target_indices = [ctx.y_vars.index(v) for v in grid_target_vars]
     grid_point_weight, grid_target_affine = _resolve_physical_point_weighting(
         ctx=ctx,
         loss_cfg=grid_loss_cfg,
         target_vars=grid_target_vars,
     )
-    input_features_cfg = dict(cfg.get("input_features", {}))
+    input_features_cfg = checked_config(cfg.get("input_features"), path=f"{train_key}.input_features",
+        allowed={"mode", "features", "distance_transform"})
     grid_input_features_mode = str(input_features_cfg.get("mode", "geom_feature_pack")).strip().lower()
     if grid_input_features_mode != "geom_feature_pack":
         raise ValueError(f"{train_key}.input_features.mode must be geom_feature_pack")
-    grid_feature_channels = resolve_coord_feature_channels(input_features_cfg.get("features"))
-    grid_selection_cfg = dict(cfg.get("selection", {}))
-    if str(grid_selection_cfg.get("mode", "")).strip().lower() in {
-        GROUP_BALANCE_SELECTION_MODE,
-        SPATIAL_SELECTION_MODE,
-    }:
-        grid_selection_cfg.setdefault(
-            "target_role_schema",
-            dict(dict(ctx.physics_cfg or {}).get("target_role_schema", {}) or {}),
+    requested_channels = input_features_cfg.get("features")
+    case_pack = getattr(ctx, "case_structure_feature_pack", None) or {}
+    case_input_fields = tuple(case_pack.get("case_input_fields", {}))
+    pack_channels = case_pack.get("logical_channels")
+    if requested_channels is None:
+        if pack_channels is None and spec.mainline_geom_pack:
+            pack_channels = (ctx.coord_feature_pack or {}).get("channels")
+        if pack_channels is not None:
+            requested_channels = np.asarray(pack_channels).reshape(-1).tolist()
+    grid_feature_channels = resolve_coord_feature_channels(requested_channels, case_input_fields=case_input_fields)
+    if case_input_fields and grid_feature_channels != list(pack_channels):
+        raise ValueError(f"{train_key}.input_features.features must match the fitted channel order when case_input_fields are declared")
+    if spec.family in {"coord_mlp", "geom_deeponet_siren"} and grid_target_vars != list(ctx.y_vars):
+        raise ValueError(
+            f"{train_key}.target_vars must match target_family=allvars output_layout.vars order: "
+            f"expected={ctx.y_vars}, got={grid_target_vars}"
         )
+    grid_selection_cfg = cfg["selection"]
+    if spec.mainline_geom_pack or is_unet:
+        grid_selection_cfg.setdefault("mode", "best_val_loss")
+        grid_selection_cfg["weights"] = validate_mainline_selection_contract(
+            selection_cfg=grid_selection_cfg, target_vars=grid_target_vars, cfg_prefix=train_key,
+        )
+    if str(grid_selection_cfg.get("mode", "")).strip().lower() == SPATIAL_SELECTION_MODE:
+        grid_selection_cfg.setdefault("target_role_schema", (ctx.physics_cfg or {}).get("target_role_schema", {}))
+    if is_unet:
+        validate_supervised_keys(dict(grid_loss_cfg.get("supervised", {})))
+    grid_optimizer_cfg = cfg["optimizer"]
 
-    if model_name in GEOM_DEEPONET_SIREN_FAMILY_MODELS:
-        validate_geom_deeponet_siren_experimental_contract(
-            y_vars=ctx.y_vars,
-            target_family=grid_target_family,
-            target_vars=grid_target_vars,
-            input_features_cfg=input_features_cfg,
-            input_feature_channels=grid_feature_channels,
-        )
-    if model_name in MAINLINE_GEOM_PACK_MODELS:
-        validate_unet_like_mainline_contract(
-            model_name=model_name,
-            model_cfg=dict(cfg.get("model_cfg", {})),
-            selection_cfg=grid_selection_cfg,
-            loss_cfg=grid_loss_cfg,
-            y_vars=ctx.y_vars,
-            target_family=grid_target_family,
-            target_vars=grid_target_vars,
-            require_shared_output_head=True,
-            input_features_mode=grid_input_features_mode,
-            input_feature_channels=grid_feature_channels,
-        )
-    elif model_name in COORD_MLP_FAMILY_MODELS:
-        validate_coord_mlp_experimental_contract(
-            model_name=model_name,
-            y_vars=ctx.y_vars,
-            target_family=grid_target_family,
-            target_vars=grid_target_vars,
-            input_features_cfg=input_features_cfg,
-            input_feature_channels=grid_feature_channels,
-        )
-
-    grid_optimizer_cfg = dict(cfg.get("optimizer", {}))
-    if model_name in UNET_FAMILY_MODELS:
-        supervised_cfg = dict((grid_loss_cfg or {}).get("supervised", {}))
-        removed_keys = removed_supervised_keys(supervised_cfg)
-        if removed_keys:
-            raise ValueError(
-                f"{model_name} mainline supports only the product supervised loss path; "
-                f"move research loss extensions to experiments. got={removed_keys}"
-            )
-        validate_unet_like_mainline_contract(
-            model_name=model_name,
-            model_cfg=dict(cfg.get("model_cfg", {})),
-            selection_cfg=grid_selection_cfg,
-            loss_cfg=grid_loss_cfg,
-            y_vars=ctx.y_vars,
-            target_family=grid_target_family,
-            target_vars=grid_target_vars,
-            require_shared_output_head=True,
-            input_features_mode=grid_input_features_mode,
-            input_feature_channels=grid_feature_channels,
-        )
-    if model_name not in COORD_MLP_FAMILY_MODELS:
-        grid_selection_cfg["weights"] = resolve_mainline_selection_weights(
-            selection_cfg=grid_selection_cfg,
-            target_vars=grid_target_vars,
-            cfg_prefix=train_key,
-        )
-
-    if model_name in GEOM_DEEPONET_SIREN_FAMILY_MODELS:
+    if spec.family == "geom_deeponet_siren":
         grid_descriptor_input, geom_descriptor_meta = resolve_geom_deeponet_siren_descriptor_contract(
-            input_mode=input_mode_effective,
-            adapter_mode=structure_adapter_mode_effective,
+            input_mode=ctx.input_mode_effective,
+            adapter_mode=ctx.structure_adapter_mode_effective,
             descriptor_profile=ctx.structure_descriptor_profile_effective,
             descriptor_pack=ctx.structure_descriptor_pack,
         )
@@ -304,16 +237,13 @@ def run_grid_torch_train_predict(
         grid_cond_train = np.concatenate([grid_cond_train, desc_train], axis=1).astype(np.float32)
         grid_cond_val = np.concatenate([grid_cond_val, desc_val], axis=1).astype(np.float32)
         grid_cond_test = np.concatenate([grid_cond_test, desc_test], axis=1).astype(np.float32)
-    if model_name in MAINLINE_GEOM_PACK_MODELS or model_name in COORD_MLP_FAMILY_MODELS:
-        grid_backend_effective = "torch"
-
-    model_cfg_for_build = dict(cfg.get("model_cfg", cfg))
-    conv_cfg_for_build = dict(model_cfg_for_build.get("conv_cfg", {}) or {})
+    model_cfg_for_build = dict(cfg.get("model_cfg", {}))
+    conv_cfg_for_build = checked_config(model_cfg_for_build.get("conv_cfg"), path=f"models.{model_name}.model_cfg.conv_cfg")
     is_unet_response = str(conv_cfg_for_build.get("architecture", "unet")).strip().lower() == "response_scale"
-    operator_response_cfg = dict(model_cfg_for_build.get("operator_response_cfg", {}) or {})
+    operator_response_cfg = checked_config(model_cfg_for_build.get("operator_response_cfg"), path=f"models.{model_name}.model_cfg.operator_response_cfg")
     if is_unet_response or bool(operator_response_cfg.get("enabled", False)):
         response_cfg = (
-            dict(conv_cfg_for_build.get("response_scale_cfg", {}) or {})
+            checked_config(conv_cfg_for_build.get("response_scale_cfg"), path=f"models.{model_name}.model_cfg.conv_cfg.response_scale_cfg")
             if is_unet_response
             else operator_response_cfg
         )
@@ -332,6 +262,17 @@ def run_grid_torch_train_predict(
             if mean.size != 1 or std.size != 1 or not np.isfinite(mean[0]) or not np.isfinite(std[0]) or std[0] <= 0:
                 raise ValueError(f"invalid response_scale target scaler for {density_name}")
             target_affine[density_name] = {"mean": float(mean[0]), "scale": float(std[0])}
+        if "target_affine" in response_cfg:
+            requested_affine = check_density_target_affine(response_cfg["target_affine"],
+                path=f"models.{model_name}.model_cfg.target_affine")
+            matches = set(requested_affine) == set(target_affine) and all(
+                set(requested_affine[name]) == {"mean", "scale"} and all(
+                    np.isclose(float(requested_affine[name][key]), target_affine[name][key], rtol=1e-7, atol=0.0)
+                    for key in ("mean", "scale")
+                ) for name in target_affine
+            )
+            if not matches:
+                raise ValueError(f"models.{model_name}.model_cfg target_affine must match the fitted training transforms; remove the manual override")
         response_cfg["target_affine"] = target_affine
         if is_unet_response:
             conv_cfg_for_build["response_scale_cfg"] = response_cfg
@@ -341,7 +282,6 @@ def run_grid_torch_train_predict(
     if is_grouped_output_head_mode(dict(model_cfg_for_build.get("output_heads", {})).get("mode", "shared")):
         model_cfg_for_build["target_role_schema"] = dict(dict(ctx.physics_cfg or {}).get("target_role_schema", {}) or {})
 
-    grid_feature_source = "geom_feature_pack"
     case_spatial_source: Any | None = None
     scaling_applied = False
     distance_transform_cfg = resolve_distance_transform_cfg(
@@ -361,7 +301,6 @@ def run_grid_torch_train_predict(
         coord_feature_scaler_artifact=ctx.coord_feature_scaler,
         expected_case_ids=getattr(ctx, "case_ids", None),
     )
-    grid_feature_source = str(source)
     if case_spatial_source is not None:
         scaling_applied = bool(getattr(case_spatial_source, "scaling_applied", False))
         extra_artifacts["case_spatial_pack_used"] = True
@@ -393,7 +332,6 @@ def run_grid_torch_train_predict(
             h=h,
             w=w,
         )
-        grid_feature_source = str(source)
         if source != "preprocess_pack":
             raise ValueError(
                 f"{model_name} input-feature contract: preprocessing coord_feature_pack is required; "
@@ -410,46 +348,19 @@ def run_grid_torch_train_predict(
             coord_feature_scaler_artifact=ctx.coord_feature_scaler,
             distance_transform_cfg=distance_transform_cfg_effective,
         )
-    if model_name in COORD_MLP_FAMILY_MODELS and not bool(scaling_applied):
-        raise ValueError(f"train.{model_name} requires preprocessing.coord_features.scaling.enabled=true")
+    if spec.requires_scaled_spatial_features and not scaling_applied:
+        raise ValueError(f"models.{model_name} requires preprocessing.coord_features.scaling.enabled=true")
 
     spatial_train = case_spatial_source.subset(ctx.tr) if case_spatial_source is not None else None
     spatial_val = case_spatial_source.subset(ctx.va) if case_spatial_source is not None else None
     spatial_test = case_spatial_source.subset(ctx.te) if case_spatial_source is not None else None
     spatial = None if case_spatial_source is not None else rows.reshape(h, w, len(grid_feature_channels)).astype(np.float32)
 
-    supervision_channels = required_raw_supervision_channels(
-        loss_cfg=grid_loss_cfg,
-        selection_cfg=grid_selection_cfg,
+    supervision_train, supervision_val = resolve_case_supervision_splits(
+        ctx, extra_artifacts, loss_cfg=grid_loss_cfg, selection_cfg=grid_selection_cfg,
     )
-    supervision_source: Any | None = None
-    supervision_source_name = "static_fallback"
-    if supervision_channels:
-        supervision_source, supervision_source_name = build_case_spatial_features(
-            channels=supervision_channels,
-            h=h,
-            w=w,
-            static_pack=getattr(ctx, "static_spatial_feature_pack", None),
-            case_pack=getattr(ctx, "case_structure_feature_pack", None),
-            distance_transform_cfg={"mode": "raw"},
-            coord_feature_scaler_artifact=None,
-            expected_case_ids=getattr(ctx, "case_ids", None),
-        )
-        custom_boundary_channels = set(boundary_distance_channels_from_loss_cfg(grid_loss_cfg)) - {
-            "distance_any"
-        }
-        if supervision_source is None and custom_boundary_channels:
-            raise ValueError(
-                f"{train_key} raw boundary supervision is missing configured channels: "
-                f"{sorted(custom_boundary_channels)}; source={supervision_source_name}"
-            )
-    supervision_train = supervision_source.subset(ctx.tr) if supervision_source is not None else None
-    supervision_val = supervision_source.subset(ctx.va) if supervision_source is not None else None
-    if supervision_source is not None:
-        extra_artifacts["case_supervision_pack_used"] = True
-        extra_artifacts["case_supervision_pack_storage"] = str(supervision_source_name)
-        extra_artifacts["case_supervision_channels"] = list(supervision_channels)
 
+    grid_y_train = ctx.scaled_targets(ctx.tr, grid_target_vars)
     pod_basis_bundle = None
     coord_pod_basis_rank_by_var: dict[str, int] = {}
     if model_name == "coord_mlp_pod_residual":
@@ -462,7 +373,7 @@ def run_grid_torch_train_predict(
             distance_any=ctx.supervised_distance,
         )
         pod_basis_bundle = fit_pod_basis_from_targets(
-            ctx.y_scaled[ctx.tr][:, grid_target_indices],
+            grid_y_train,
             output_keys=list(grid_target_vars),
             requested_rank=int(basis_cfg.get("rank", 32)),
             center=bool(basis_cfg.get("center", True)),
@@ -481,28 +392,38 @@ def run_grid_torch_train_predict(
         input_dim=int(grid_cond_train.shape[1]),
         grid_shape=(h, w),
         model_cfg=model_cfg_for_build,
-        seed=ctx.global_seed + ctx.model_idx,
-        phi_mode=str(ctx.profile_lock.get("phi_mode", "direct")),
+        seed=ctx.seed,
         out_channels=len(grid_target_vars),
         output_keys=grid_target_vars,
         unet_feature_channels=grid_feature_channels,
         pod_basis_bundle=pod_basis_bundle,
     )
+    has_rho_head = bool(getattr(model, "with_rho_eff_head", False))
+    if bool(model_cfg_for_build.get("rho_eff_head", False)) and not has_rho_head:
+        raise ValueError(f"models.{model_name}.model_cfg.rho_eff_head is unsupported for this model")
+    if has_rho_head and "rho" not in active_physics_weights(ctx.physics_cfg):
+        raise ValueError("rho_eff_head requires an active train.physics.terms.rho for supervision")
+    if has_rho_head and "rho_eff" in grid_target_vars:
+        raise ValueError("rho_eff_head conflicts with the declared rho_eff target")
     initial_weights_raw = cfg.get("initial_weights_path")
     if initial_weights_raw:
         initial_weights_path = Path(str(initial_weights_raw)).expanduser()
         if not initial_weights_path.is_absolute():
-            initial_weights_path = Path.cwd() / initial_weights_path
+            if ctx.config_base_dir is None:
+                raise ValueError(f"{train_key}.initial_weights_path requires a configuration directory for a relative path")
+            initial_weights_path = Path(ctx.config_base_dir) / initial_weights_path
         initial_weights_path = initial_weights_path.resolve()
         if not initial_weights_path.is_file():
             raise FileNotFoundError(f"initial grid-model weights not found: {initial_weights_path}")
         if not hasattr(model, "load_state_dict_numpy"):
             raise TypeError(f"{model_name} does not support initial_weights_path")
-        with np.load(initial_weights_path, allow_pickle=False) as state:
+        initial_weights_bytes = initial_weights_path.read_bytes()
+        with np.load(BytesIO(initial_weights_bytes), allow_pickle=False) as state:
             model.load_state_dict_numpy(
                 {str(name): np.asarray(state[name], dtype=np.float32) for name in state.files}
             )
         extra_artifacts["initial_weights_path"] = str(initial_weights_path)
+        extra_artifacts["initial_weights_sha256"] = hashlib.sha256(initial_weights_bytes).hexdigest()
         extra_artifacts["initial_weights_loaded"] = True
     if spatial is not None and hasattr(model, "set_static_spatial_features"):
         model.set_static_spatial_features(spatial)
@@ -517,12 +438,12 @@ def run_grid_torch_train_predict(
         if raw_wafer is not None:
             grid_supervised_wafer_mask = np.asarray(raw_wafer, dtype=np.float32)
 
-    out = trainer.run_unet(
+    out = Trainer(ctx.model_dir / "train").run_unet(
         model,
         grid_cond_train,
-        ctx.y_scaled[ctx.tr][:, grid_target_indices],
+        grid_y_train,
         grid_cond_val,
-        ctx.y_scaled[ctx.va][:, grid_target_indices],
+        ctx.scaled_targets(ctx.va, grid_target_vars),
         epochs=int(cfg.get("epochs", train_cfg.get("epochs", 20))),
         lr=float(cfg.get("lr", train_cfg.get("lr", 1e-3))),
         physics_cfg=ctx.physics_cfg,
@@ -533,104 +454,27 @@ def run_grid_torch_train_predict(
         supervised_distance_signed=grid_supervised_distance_signed,
         supervised_bc_dir_mask=grid_supervised_bc_dir_mask,
         supervised_wafer_mask=grid_supervised_wafer_mask,
-        optimizer_contract=optimizer_contract,
+        optimizer_contract=train_cfg.get("optimizer_contract", {}),
         unet_optimizer_cfg=grid_optimizer_cfg,
         spatial_train=spatial_train,
         spatial_val=spatial_val,
         batch_size_cases=grid_batch_size_cases,
         shuffle_cases=grid_shuffle_cases,
-        seed=ctx.global_seed + ctx.model_idx,
+        seed=ctx.seed,
         selection_cfg=grid_selection_cfg,
-        selection_target_override=None,
-        selection_pred_additive=None,
         supervision_train=supervision_train,
         supervision_val=supervision_val,
         supervised_point_weight=grid_point_weight,
         target_affine=grid_target_affine,
     )
 
+    del grid_y_train
     history = out.history
     steps_per_epoch = int(np.ceil(len(ctx.tr) / max(1, grid_batch_size_cases))) if grid_batch_size_cases > 0 else 1
     extra_artifacts["effective_steps"] = int(max(steps_per_epoch, 1) * len(history))
 
-    eval_vars = list(grid_target_vars)
-    if model_name in UNET_FAMILY_MODELS:
-        record_model_contract(
-            extra_artifacts,
-            "unet",
-            build_unet_contract_effective(
-                cfg=cfg,
-                train_cfg=train_cfg,
-                model=model,
-                grid_backend_effective=grid_backend_effective,
-                grid_feature_channels=grid_feature_channels,
-                grid_selection_cfg=grid_selection_cfg,
-                grid_optimizer_cfg=grid_optimizer_cfg,
-                grid_input_features_mode=grid_input_features_mode,
-                grid_target_family=grid_target_family,
-                grid_target_vars=grid_target_vars,
-                grid_loss_cfg=grid_loss_cfg,
-            ),
-        )
-    elif model_name in SPECTRAL_FAMILY_MODELS:
-        prefix = "fno" if model_name == "fno" else "ffno"
-        record_model_contract(
-            extra_artifacts,
-            prefix,
-            build_spectral_contract(
-                prefix=prefix,
-                cfg=cfg,
-                selection_cfg=grid_selection_cfg,
-                optimizer_cfg=grid_optimizer_cfg,
-                input_features_mode=grid_input_features_mode,
-                input_feature_channels=grid_feature_channels,
-                target_family=grid_target_family,
-                target_vars=grid_target_vars,
-                loss_cfg=grid_loss_cfg,
-                train_cfg=train_cfg,
-            ),
-        )
-    elif model_name in COORD_MLP_FAMILY_MODELS:
-        if model_name == "coord_mlp_pod_residual":
-            coord_model_cfg = normalize_coord_mlp_pod_residual_cfg(dict(cfg.get("model_cfg", {})))
-        else:
-            _, coord_model_cfg = _normalize_coord_mlp_model_cfg(
-                model_name=str(model_name),
-                raw_cfg=dict(cfg.get("model_cfg", {})),
-            )
-        record_model_contract(
-            extra_artifacts,
-            "coord_mlp",
-            build_coord_mlp_contract_effective(
-                model_name=model_name,
-                grid_backend_effective=grid_backend_effective,
-                grid_target_family=grid_target_family,
-                grid_target_vars=grid_target_vars,
-                grid_input_features_mode=grid_input_features_mode,
-                grid_feature_channels=grid_feature_channels,
-                grid_feature_source=grid_feature_source,
-                cfg=cfg,
-                grid_selection_cfg=grid_selection_cfg,
-                coord_model_cfg=coord_model_cfg,
-                basis_rank_by_var=coord_pod_basis_rank_by_var,
-            ),
-        )
-    elif model_name in GEOM_DEEPONET_SIREN_FAMILY_MODELS:
-        record_model_contract(
-            extra_artifacts,
-            "geom_deeponet_siren",
-            build_geom_deeponet_siren_contract_effective(
-                model_name=model_name,
-                grid_target_family=grid_target_family,
-                grid_target_vars=grid_target_vars,
-                grid_input_features_mode=grid_input_features_mode,
-                grid_feature_channels=grid_feature_channels,
-                grid_selection_cfg=grid_selection_cfg,
-                extra_artifacts=extra_artifacts,
-                structure_adapter_mode_effective=structure_adapter_mode_effective,
-            ),
-        )
-
+    if not ctx.evaluate_test:
+        return TrainDispatchResult(model=model, history=history, pred_eval={}, true_eval={})
     pred_features = _predict_features_batched(
         model,
         grid_cond_test,
@@ -640,19 +484,12 @@ def run_grid_torch_train_predict(
     pred_eval = ctx.transforms.inverse_field_dict(
         {name: np.asarray(pred_features[name], dtype=np.float32) for name in grid_target_vars}
     )
-    if "rho_eff" in pred_features:
+    if has_rho_head and "rho_eff" in pred_features:
         pred_eval["rho_eff"] = np.asarray(pred_features["rho_eff"], dtype=np.float32)
-    true_eval = to_true_eval(ctx.y, ctx.te, grid_target_vars, source_y_vars=ctx.y_vars)
-    return GridTorchTrainResult(
+    true_eval = ctx.test_targets(grid_target_vars)
+    return TrainDispatchResult(
         model=model,
         history=history,
         pred_eval=pred_eval,
         true_eval=true_eval,
-        eval_vars=eval_vars,
     )
-
-
-__all__ = [
-    "GridTorchTrainResult",
-    "run_grid_torch_train_predict",
-]

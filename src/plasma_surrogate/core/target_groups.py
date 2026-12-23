@@ -43,22 +43,20 @@ def _clean_optional_string(raw: Any) -> str | None:
     return value or None
 
 
-def _normalize_output_vars(output_vars: list[str]) -> tuple[str, ...]:
-    out: list[str] = []
-    seen: set[str] = set()
-    duplicates: list[str] = []
-    for index, raw in enumerate(output_vars):
+def _target_ids(values: Any, context: str) -> tuple[str, ...]:
+    if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
+        raise ValueError(f"{context} must be a list of target ids")
+    ids = []
+    seen = set()
+    for index, raw in enumerate(values):
         target = _clean_optional_string(raw)
         if target is None:
-            raise ValueError(f"output_vars[{index}] must be a non-empty target id")
+            raise ValueError(f"{context}[{index}] must be a non-empty target id")
         if target in seen:
-            duplicates.append(target)
-            continue
+            raise ValueError(f"{context} contains duplicated targets: {target!r}")
         seen.add(target)
-        out.append(target)
-    if duplicates:
-        raise ValueError(f"output_vars contains duplicated targets: {duplicates}")
-    return tuple(out)
+        ids.append(target)
+    return tuple(ids)
 
 
 def _normalize_schema_targets(
@@ -92,29 +90,6 @@ def _normalize_schema_targets(
         entry["id"] = target_id
         targets[target_id] = entry
     return targets
-
-
-def _normalize_custom_group_targets(group_name: str, raw_targets: Any) -> tuple[str, ...]:
-    if raw_targets is None:
-        return ()
-    if not isinstance(raw_targets, Sequence) or isinstance(raw_targets, (str, bytes)):
-        raise ValueError(f"custom_groups.{group_name} must be a list of target ids")
-
-    targets: list[str] = []
-    seen: set[str] = set()
-    duplicates: list[str] = []
-    for index, raw in enumerate(raw_targets):
-        target = _clean_optional_string(raw)
-        if target is None:
-            raise ValueError(f"custom_groups.{group_name}[{index}] must be a non-empty target id")
-        if target in seen:
-            duplicates.append(target)
-            continue
-        seen.add(target)
-        targets.append(target)
-    if duplicates:
-        raise ValueError(f"custom_groups.{group_name} contains duplicated targets: {duplicates}")
-    return tuple(targets)
 
 
 def _unique_roles(targets: tuple[str, ...], target_metadata: dict[str, dict[str, Any]]) -> tuple[str, ...]:
@@ -163,7 +138,7 @@ def resolve_target_groups(
     if missing_policy not in {"field_family", "default", "error"}:
         raise ValueError("custom_groups_missing must be one of: field_family, default, error")
 
-    ordered_targets = _normalize_output_vars(output_vars)
+    ordered_targets = _target_ids(output_vars, "output_vars")
     output_set = set(ordered_targets)
     target_metadata = _normalize_schema_targets(target_role_schema, strict=strict)
 
@@ -185,7 +160,7 @@ def resolve_target_groups(
             group_name = _clean_optional_string(raw_group_name)
             if group_name is None:
                 raise ValueError("custom_groups contains an empty group name")
-            custom_targets = _normalize_custom_group_targets(group_name, raw_targets)
+            custom_targets = _target_ids(() if raw_targets is None else raw_targets, f"custom_groups.{group_name}")
             if not custom_targets and not bool(allow_empty_custom_groups):
                 raise ValueError(f"custom_groups.{group_name} must contain at least one target")
             unknown = [target for target in custom_targets if target not in output_set]
@@ -259,7 +234,7 @@ def resolve_target_weight_multipliers(
     channel count or POD rank from changing a family's influence.
     """
 
-    target_names = list(_normalize_output_vars([str(name) for name in output_vars]))
+    target_names = list(_target_ids(output_vars, "output_vars"))
     mode_effective = str(mode).strip().lower()
     if mode_effective not in TARGET_WEIGHTING_MODES:
         raise ValueError(

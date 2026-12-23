@@ -1,0 +1,95 @@
+{
+  "purpose": "Compare structural interpolation/support semantics of actual Dimension-UNO and SDF-UNO inputs using completed checkpoints.",
+  "anchor_case": "case_g023_op03",
+  "anchor_is_training_case": true,
+  "physical_layout_count": 26,
+  "shift_range_cm": [
+    0.0,
+    2.5000035762786865
+  ],
+  "dimension_distinct_input_states": 1,
+  "sdf_distinct_input_states": 26,
+  "dimension_collision_rate_pct": 96.15384615384616,
+  "sdf_collision_rate_pct": 0.0,
+  "hypothetical_middle_offset": {
+    "training_structure_count": 10,
+    "train_min_cm": -0.012499994039535167,
+    "train_max_cm": 0.0250000119209286,
+    "candidate_cm": 2.5250000119209286,
+    "candidate_outside": true
+  },
+  "sdf_structural_support": {
+    "metric": "mean absolute union-SDF difference to nearest training structure, converted from Manhattan grid cells to cm",
+    "analysis_region": "z >= 13 cm, radial stride 4",
+    "grid_spacing_cm": 0.050000131130218506,
+    "train_nearest_neighbor_min_cm": 0.5498366271853447,
+    "train_nearest_neighbor_median_cm": 0.9337950415611267,
+    "train_nearest_neighbor_max_cm": 2.3312894473671912,
+    "endpoint_candidate_cm": 0.24172285616397857,
+    "endpoint_train_cases_farther_count": 48,
+    "all_26_candidates_below_train_nn_min": true
+  },
+  "actual_full_sdf_input_support": {
+    "metric": "RMS distance in scaled part_sdf_union + part_source_mean input",
+    "endpoint_candidate": 0.09642679023995411,
+    "train_loo_p95": 0.2654135154862253,
+    "endpoint_below_train_loo_p95": true
+  },
+  "predicted_endpoint_response": {
+    "bohm_relative_l2_change_pct": 5.885542973539207,
+    "dimension_wafer_dmax_pct": 34.16092300415039,
+    "sdf_wafer_dmax_start_pct": 29.31355857849121,
+    "sdf_wafer_dmax_end_pct": 26.11934471130371,
+    "median_step_bohm_change_pct": 0.2508851621324584,
+    "maximum_step_bohm_change_pct": 0.3447400031841199
+  },
+  "data_quality": {
+    "index_rows": 359,
+    "unique_case_ids": 359,
+    "duplicate_case_ids": 0,
+    "critical_missing_cells": 0,
+    "split_train_case_ids": 287,
+    "matched_train_rows": 287,
+    "unique_training_structures": 48,
+    "missing_train_structure_files": 0,
+    "anchor_feature_reconstruction_max_abs": {
+      "part_sdf_union": 0.0,
+      "part_source_mean": 0.0
+    }
+  },
+  "required_caveat": "No simulation truth exists for the deformed layouts. Input-support and model-response figures do not establish prediction accuracy.",
+  "files": {
+    "option_g": [
+      "option_g_three_range_verdicts.png",
+      "option_g_three_range_verdicts.pdf",
+      "option_g_three_range_verdicts.svg"
+    ],
+    "option_h": [
+      "option_h_representation_collisions.png",
+      "option_h_representation_collisions.pdf",
+      "option_h_representation_collisions.svg"
+    ],
+    "option_i": [
+      "option_i_support_vs_predicted_response.png",
+      "option_i_support_vs_predicted_response.pdf",
+      "option_i_support_vs_predicted_response.svg"
+    ],
+    "option_j": [
+      "option_j_wafer_uniformity_consequence.png",
+      "option_j_wafer_uniformity_consequence.pdf",
+      "option_j_wafer_uniformity_consequence.svg"
+    ],
+    "option_k": [
+      "option_k_local_numerical_response.png",
+      "option_k_local_numerical_response.pdf",
+      "option_k_local_numerical_response.svg"
+    ],
+    "option_l": [
+      "option_l_spatial_plasma_response.png",
+      "option_l_spatial_plasma_response.pdf",
+      "option_l_spatial_plasma_response.svg"
+    ]
+  },
+  "source_script": "C:\\Users\\user\\Desktop\\pl_surrogate\\experiments\\conference\\scripts\\plot_icp_uno_structural_support_suite_v4.py",
+  "core_training_files_modified": false
+}

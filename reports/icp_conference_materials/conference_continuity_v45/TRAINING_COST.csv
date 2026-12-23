@@ -1,0 +1,6 @@
+model,selected_epoch,training_elapsed_min,standard_test_primary_metric,input_mode,case_varying_structure,feature_profile,feature_pack_gb
+Formal Dimension (7 scalars),19,63.07,0.070258,table_plus_structure,False,geom_v1_mainline,0.0
+Explicit Dimension (all coils),43,78.11,0.040615,table_plus_structure,False,geom_v1_mainline,0.0
+Formal SDF,44,75.64,0.011235,table_plus_structure,True,icp_coil_sdf_source_mean_v3,0.161
+SDF + vacuum magnetic field,44,117.48,0.012194,table_plus_structure,True,icp_coil_sdf_source_mean_vacuum_v1,3.72
+SDF + magnetic + structural maps,44,167.47,0.012078,table_plus_structure,True,icp_coil_sdf_source_mean_vacuum_structure_v1,3.751

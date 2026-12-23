@@ -1,0 +1,426 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "ICP構造サロゲートの最終推奨構成と学習ポイント",
+    "description": "v25からv41までの既存検証を、精度・汎用性・教師データでの識別可能性に分けて再評価した技術整理。",
+    "generatedAt": "2026-08-29T19:00:00+09:00",
+    "cards": [],
+    "charts": [
+      {
+        "id": "height_response_gain",
+        "title": "高さ差動ケースの応答量比",
+        "subtitle": "予測構造変化量 / COMSOL構造変化量。MildとStrong、理想1.00。",
+        "type": "bar",
+        "dataset": "height_response_gain",
+        "sourceId": "late_model_evaluations",
+        "palette": { "kind": "categorical" },
+        "encodings": {
+          "x": { "field": "case", "type": "nominal", "label": "高さケース" },
+          "y": { "field": "response_gain", "type": "quantitative", "label": "応答量比（理想1.00）" },
+          "color": { "field": "model", "type": "nominal", "label": "モデル" }
+        },
+        "yAxisTitle": "応答量比（理想1.00）"
+      },
+      {
+        "id": "profile_l2",
+        "title": "高さケースのBohmフラックス相対L2誤差",
+        "subtitle": "Anchor、Mild、Strong。小さいほどCOMSOL分布に近い。",
+        "type": "bar",
+        "dataset": "profile_l2",
+        "sourceId": "late_model_evaluations",
+        "palette": { "kind": "categorical" },
+        "encodings": {
+          "x": { "field": "case", "type": "nominal", "label": "ケース" },
+          "y": { "field": "relative_l2_pct", "type": "quantitative", "label": "相対L2誤差 (%)" },
+          "color": { "field": "model", "type": "nominal", "label": "モデル" }
+        },
+        "yAxisTitle": "相対L2誤差 (%)"
+      }
+    ],
+    "tables": [
+      {
+        "id": "support_layers",
+        "title": "三つの範囲を分けた定義",
+        "subtitle": "SDFの優位性と現行教師の限界を同じ言葉で混同しないための定義。",
+        "dataset": "support_layers",
+        "sourceId": "dataset_audit",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "順", "format": "number" },
+          { "field": "range", "label": "範囲", "type": "text" },
+          { "field": "question", "label": "確認する問い", "type": "text" },
+          { "field": "current_result", "label": "今回の結果", "type": "text" },
+          { "field": "claim", "label": "学会で言えること", "type": "text" }
+        ]
+      },
+      {
+        "id": "recommended_stack",
+        "title": "最終推奨する四層構成",
+        "subtitle": "点予測器だけでなく、適用範囲判定までを一つのサロゲート系として扱う。",
+        "dataset": "recommended_stack",
+        "sourceId": "synthesis",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "層", "format": "number" },
+          { "field": "layer", "label": "役割", "type": "text" },
+          { "field": "implementation", "label": "採用内容", "type": "text" },
+          { "field": "reason", "label": "採用理由", "type": "text" }
+        ]
+      },
+      {
+        "id": "candidate_decisions",
+        "title": "主要候補の最終判定",
+        "subtitle": "精度だけでなく、再現性・識別可能性・複雑さも含めた判定。",
+        "dataset": "candidate_decisions",
+        "sourceId": "late_model_evaluations",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "順", "format": "number" },
+          { "field": "candidate", "label": "候補", "type": "text" },
+          { "field": "use", "label": "使い方", "type": "text" },
+          { "field": "decision", "label": "判定", "type": "text" },
+          { "field": "basis", "label": "根拠", "type": "text" }
+        ]
+      },
+      {
+        "id": "retrospective_phases",
+        "title": "v14–v41検証の段階別判定",
+        "subtitle": "良かった結果、良くなかった結果、将来へ残す内容を段階ごとに要約。",
+        "dataset": "retrospective_phases",
+        "sourceId": "retrospective",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "段階", "format": "number" },
+          { "field": "versions", "label": "検証", "type": "text" },
+          { "field": "positive", "label": "残せた成果", "type": "text" },
+          { "field": "negative", "label": "未達・失敗", "type": "text" },
+          { "field": "decision", "label": "判断", "type": "text" }
+        ]
+      },
+      {
+        "id": "training_checklist",
+        "title": "ICPケースの学習チェックリスト",
+        "subtitle": "構造分割、入力、目的変数、損失、選択、評価、運用の順。",
+        "dataset": "training_checklist",
+        "sourceId": "synthesis",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "順", "format": "number" },
+          { "field": "stage", "label": "段階", "type": "text" },
+          { "field": "must_do", "label": "実施項目", "type": "text" },
+          { "field": "failure_to_avoid", "label": "避ける失敗", "type": "text" }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "dataset_audit",
+        "label": "ICP教師データと構造modeの監査",
+        "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "359ケース・60構造の構造modeと入力・出力被覆の監査値",
+          "sql": "SELECT 359 AS cases,60 AS structures,48 AS train_structures,0 AS individual_height_teacher_rank,0.8575725960799588 AS mild_shared_coil_field_coverage,0.9260145741455195 AS strong_shared_coil_field_coverage,0.9915508191989194 AS mild_output_top5_projection,0.9913380606109714 AS strong_output_top5_projection",
+          "executed_at": "2026-08-29T19:00:00+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+            "reports/icp_conference_materials/uno_sdf_retraining_feasibility_v15/feasibility_summary.json"
+          ],
+          "metric_definitions": [
+            "記述可能範囲: 入力表現が異なる構造を区別して保持できる範囲",
+            "教師被覆範囲: 教師構造内で独立に変動している構造modeの範囲",
+            "検証済み推論範囲: 未使用COMSOL比較で応答精度が確認された範囲"
+          ]
+        }
+      },
+      {
+        "id": "late_model_evaluations",
+        "label": "v38からv41の制御比較",
+        "path": "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "高さ差動Mild/Strongでの応答量比とBohmフラックス相対L2誤差",
+          "sql": "SELECT 'Mild' AS case,'v38' AS model,0.4295778168276937 AS response_gain,1.8741224784731005 AS relative_l2_pct UNION ALL SELECT 'Strong','v38',0.4279977077534263,3.320157978974597 UNION ALL SELECT 'Mild','v40-G',0.42439256574415574,1.6526147088338874 UNION ALL SELECT 'Strong','v40-G',0.41254951962781844,3.0616210652509377 UNION ALL SELECT 'Mild','CVJ v41',0.415851497881919,1.8783267404751842 UNION ALL SELECT 'Strong','CVJ v41',0.4178911418643584,3.3670677024920974",
+          "executed_at": "2026-08-29T19:00:00+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/evaluation_summary.json",
+            "reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/evaluation_summary.json",
+            "reports/icp_conference_materials/uno_geometry_path_response_v40/evaluation_summary.json",
+            "reports/icp_conference_materials/uno_local_frame_green_v40/evaluation_summary.json",
+            "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+            "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/k1_ablation/evaluation_summary.json"
+          ],
+          "metric_definitions": [
+            "応答量比 = ||予測ケース−予測anchor|| / ||COMSOLケース−COMSOL anchor||。理想1.00",
+            "相対L2誤差 = Bohmフラックス1D分布のCOMSOLに対するL2誤差率"
+          ]
+        }
+      },
+      {
+        "id": "synthesis",
+        "label": "既存検証の技術統合",
+        "path": "reports/icp_conference_materials/uno_icp_final_synthesis_v42/SOURCE_NOTES.md",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "v25からv41の採否、評価軸、最終推奨構成の統合メモから作成した整理表",
+          "sql": "SELECT 1 AS item_order,'構造・source表現' AS item,'per-coil SDF + per-coil解析Aphi/Br/Bz + 運転条件' AS recommendation UNION ALL SELECT 2,'共有object encoder','全コイルで重み共有、順序不変sum/max集約' UNION ALL SELECT 3,'応答予測','安定base + v38型train-only低rank log-Bohm補正' UNION ALL SELECT 4,'適用範囲判定','構造mode被覆 + source場被覆 + seed/null-space不確かさ'",
+          "executed_at": "2026-08-29T19:00:00+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_icp_final_synthesis_v42/SOURCE_NOTES.md"
+          ]
+        }
+      },
+      {
+        "id": "retrospective",
+        "label": "v14–v41検証レトロスペクティブ",
+        "path": "reports/icp_conference_materials/uno_icp_final_synthesis_v42/EXPERIMENT_RETROSPECTIVE.md",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "主要検証20件を6段階へ要約した採否と継承内容",
+          "sql": "SELECT 1 AS phase_order,'v14-v16' AS versions,'target lossとteacher-support監査' AS positive,'絶対精度改善だけでは非対称応答未達' AS negative,'監査採用・residual停止' AS decision UNION ALL SELECT 2,'v18-v21','磁場target固有QA','磁場差分gain約1-2%','予測器停止' UNION ALL SELECT 3,'v25-v29','物理carrierとper-coil local field','R1/strict bottleneckは失敗','v29設計採用' UNION ALL SELECT 4,'v31-v34','size/height COMSOL直接検証','height振幅を約40%へ過小評価','stress評価採用' UNION ALL SELECT 5,'v35-v38','object共有・低rankでordinary accuracy維持','height gain約0.4でplateau','v38 baseline採用' UNION ALL SELECT 6,'v39-v41','source/path/Volterraで原因を絞り込み','識別不能性を解消せず','停止・診断採用'",
+          "executed_at": "2026-08-29T20:00:00+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_icp_final_synthesis_v42/EXPERIMENT_RETROSPECTIVE.md",
+            "reports/icp_conference_materials/uno_icp_final_synthesis_v42/experiment_registry.csv"
+          ]
+        }
+      }
+    ],
+    "blocks": [
+      { "id": "title", "type": "markdown", "body": "# ICP構造サロゲートの最終推奨構成と学習ポイント" },
+      {
+        "id": "summary",
+        "type": "markdown",
+        "body": "## 技術要約\n\n**最終判断は、`per-coil SDF + per-coil解析磁場 + v38型低rank応答補正 + 適用範囲判定`です。** 現在の点予測baselineにはv38を残し、v39～v41は最終モデルに採用しません。SDFは寸法ベクトルより広い構造を入力として記述できますが、現行60構造では個別コイル高さ・サイズ・不等間隔の教師modeが0です。そのため、学会では「記述可能範囲」「教師被覆範囲」「検証済み推論範囲」を分けて示します。",
+        "sourceId": "dataset_audit"
+      },
+      {
+        "id": "three_ranges_intro",
+        "type": "markdown",
+        "body": "## SDFの優位性は、三つの範囲を分けると正確に説明できる\n\n寸法UNOも数値を入力して推論自体はできます。しかし、固定寸法座標の外挿と、各コイルを独立な空間物体として記述することは同じではありません。SDFの確実な優位性は入力の記述自由度です。一方、COMSOL応答の学習済み範囲は教師データに存在した独立変動modeで決まります。"
+      },
+      { "id": "support_layers_table", "type": "table", "tableId": "support_layers" },
+      {
+        "id": "model_result_intro",
+        "type": "markdown",
+        "body": "## 高さ差動応答ではv38が最も筋の良い停止点\n\nv38はMild/Strongで応答方向cosine 0.989/0.992を保ちましたが、応答量はCOMSOLの約43%です。v39の厳密source bottleneck、v40のgeometry path・local Green、v41のK1/Volterra–Jacobianはいずれもこの振幅を超えませんでした。これは表現容量不足より、個別高さからプラズマ応答への差動Jacobianが教師から識別できないことを示します。",
+        "sourceId": "late_model_evaluations"
+      },
+      { "id": "gain_chart", "type": "chart", "chartId": "height_response_gain" },
+      {
+        "id": "l2_intro",
+        "type": "markdown",
+        "body": "## 絶対L2だけでモデルを選ぶと結論が逆転する\n\nv40-GはMild/Strongの絶対L2を1.65%/3.06%へ下げましたが、anchorは1.19%から1.46%へ悪化し、応答量比もv38を下回りました。絶対分布が近いことと、構造変更への応答を正しく学んだことは別です。したがって採用判定は、絶対L2・応答量比・応答方向・anchor保持をセットで行います。",
+        "sourceId": "late_model_evaluations"
+      },
+      { "id": "l2_chart", "type": "chart", "chartId": "profile_l2" },
+      {
+        "id": "stack_intro",
+        "type": "markdown",
+        "body": "## 最終構成は予測器と適用範囲判定を分離する\n\n現在のデータ量を変えずに汎用性を上げる最も自然な方法は、複雑な新規headを重ねることではありません。構造・sourceを物体単位で表し、安定した低rank予測器を使い、その外側に被覆・null-space・seed分散による適用範囲判定を置きます。"
+      },
+      { "id": "stack_table", "type": "table", "tableId": "recommended_stack" },
+      {
+        "id": "candidate_intro",
+        "type": "markdown",
+        "body": "## 後段モデルは有用な否定結果として残す\n\nv39～v41は失敗ではなく、磁場を正確に表すだけ、局所座標化するだけ、相互作用項を増やすだけでは教師にない差動応答振幅を作れないことを確認したアブレーションです。最終コードを複雑化せず、論文では識別可能性の根拠として使います。"
+      },
+      { "id": "candidate_table", "type": "table", "tableId": "candidate_decisions" },
+      {
+        "id": "retrospective_intro",
+        "type": "markdown",
+        "body": "## 良い結果と良くない結果を同じ判断台帳へ残す\n\nv14–v41の主要20検証について、当時の狙い、改善した点、悪化・未達だった点、最終判定、将来の再開条件をレトロスペクティブとCSV台帳へ保存しました。停止案も削除せず、同じ前提での再試行を避けるための証拠として残します。",
+        "sourceId": "retrospective"
+      },
+      { "id": "retrospective_table", "type": "table", "tableId": "retrospective_phases" },
+      {
+        "id": "scope",
+        "type": "markdown",
+        "body": "## データと指標の範囲\n\n教師は359ケース・60構造、structure splitは48/6/6です。全60構造が共通高さ・共通サイズ・等間隔で、3コイルtrain構造は8です。高さ差動stressは[-0.25,0,+0.25] cmと[-0.50,0,+0.50] cmで、trainの3コイル高さspanへの射影は約2.36×10^-16です。外部stressは学習・checkpoint・seed・校正には使っていませんが、繰り返し観察済みのdevelopment testであり、未使用最終testとは呼びません。",
+        "sourceId": "dataset_audit"
+      },
+      {
+        "id": "training_intro",
+        "type": "markdown",
+        "body": "## ICP学習では、データ分割と評価設計がモデル構造より先\n\n最重要なのは、構造ごとの独立変動を監査し、その範囲内でのみ点精度を主張することです。入力表現、目的変数、損失、選択、評価、最適化運用までを同じ規約で固定します。"
+      },
+      { "id": "training_table", "type": "table", "tableId": "training_checklist" },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## 現在の学会主張の上限\n\n**言えること:** SDFとper-coil source表現は、寸法UNOより多様な個別構造を明示的に区別し、未知構造を入力として扱える。現行v38は高さ差動の応答方向を高いcosineで捉え、寸法UNOよりStrongケースの絶対誤差を下げた。\n\n**まだ言えないこと:** 現行教師にない個別高さ・個別サイズ・不等間隔mode全域でCOMSOL応答振幅を高精度に予測できる、またはSDFの検証済み推論範囲が寸法UNOより常に広い。"
+      },
+      {
+        "id": "next",
+        "type": "markdown",
+        "body": "## 推奨する次の進め方\n\n- 学会図は「構造記述」「教師mode」「COMSOL応答」の三段で構成する。\n- 現行モデル比較の主図はv38を使い、v40-Gとv41はアブレーションとして補助図へ置く。\n- 最適化は教師被覆の高い構造mode内に制約し、被覆低下時は警告または棄却する。\n- 物理制約や追加教師を将来導入する場合は、個別構造→応答Jacobianのnull-spaceを縮める目的で設計する。"
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## 残る検証課題\n\n- 完全未使用の構造familyで、三範囲の定義と適用範囲判定が再現するか。\n- size・spacing・heightの各modeで、同じcoverage閾値が使えるか。\n- 最適化結果が低被覆modeへ逃げないよう、どの制約が最も単純で再現性が高いか。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "status": "ready",
+    "generatedAt": "2026-08-29T19:00:00+09:00",
+    "datasets": {
+      "height_response_gain": [
+        { "case": "Mild", "model": "v38", "response_gain": 0.4295778168276937 },
+        { "case": "Mild", "model": "v39A", "response_gain": 0.40828117611046216 },
+        { "case": "Mild", "model": "v39B", "response_gain": 0.3466587879696272 },
+        { "case": "Mild", "model": "v40-P", "response_gain": 0.4171803794007739 },
+        { "case": "Mild", "model": "v40-G", "response_gain": 0.42439256574415574 },
+        { "case": "Mild", "model": "K1-only", "response_gain": 0.41804297196567025 },
+        { "case": "Mild", "model": "CVJ v41", "response_gain": 0.415851497881919 },
+        { "case": "Strong", "model": "v38", "response_gain": 0.4279977077534263 },
+        { "case": "Strong", "model": "v39A", "response_gain": 0.39524108644796296 },
+        { "case": "Strong", "model": "v39B", "response_gain": 0.3355076917399472 },
+        { "case": "Strong", "model": "v40-P", "response_gain": 0.41353485713965954 },
+        { "case": "Strong", "model": "v40-G", "response_gain": 0.41254951962781844 },
+        { "case": "Strong", "model": "K1-only", "response_gain": 0.41932638926064525 },
+        { "case": "Strong", "model": "CVJ v41", "response_gain": 0.4178911418643584 }
+      ],
+      "profile_l2": [
+        { "case": "Anchor", "model": "Dimension-UNO", "relative_l2_pct": 1.4398500518149557 },
+        { "case": "Mild", "model": "Dimension-UNO", "relative_l2_pct": 1.9068671238046357 },
+        { "case": "Strong", "model": "Dimension-UNO", "relative_l2_pct": 4.689369927726587 },
+        { "case": "Anchor", "model": "v38", "relative_l2_pct": 1.185612955162084 },
+        { "case": "Mild", "model": "v38", "relative_l2_pct": 1.8741224784731005 },
+        { "case": "Strong", "model": "v38", "relative_l2_pct": 3.320157978974597 },
+        { "case": "Anchor", "model": "v40-G", "relative_l2_pct": 1.4552476679204154 },
+        { "case": "Mild", "model": "v40-G", "relative_l2_pct": 1.6526147088338874 },
+        { "case": "Strong", "model": "v40-G", "relative_l2_pct": 3.0616210652509377 },
+        { "case": "Anchor", "model": "CVJ v41", "relative_l2_pct": 1.185612955162084 },
+        { "case": "Mild", "model": "CVJ v41", "relative_l2_pct": 1.8783267404751842 },
+        { "case": "Strong", "model": "CVJ v41", "relative_l2_pct": 3.3670677024920974 }
+      ],
+      "support_layers": [
+        { "order": 1, "range": "記述可能範囲", "question": "入力が構造差を区別できるか", "current_result": "SDF/per-coil場は個別高さ・サイズ・間隔を記述可能", "claim": "SDFは寸法ベクトルより構造表現の自由度が高い" },
+        { "order": 2, "range": "教師被覆範囲", "question": "教師内でその構造modeが独立変動したか", "current_result": "個別高さ・個別サイズ・不等間隔は0構造", "claim": "これらの応答振幅は教師だけでは同定されない" },
+        { "order": 3, "range": "検証済み推論範囲", "question": "未知COMSOLで応答量と分布が合うか", "current_result": "v38の高さ応答方向は約0.99、量は約0.43", "claim": "方向検出は示せるが高精度振幅予測とは言えない" }
+      ],
+      "recommended_stack": [
+        { "order": 1, "layer": "構造・source表現", "implementation": "per-coil SDF + per-coil解析Aφ/Br/Bz + 運転条件", "reason": "物体単位の位置・形状・磁気sourceを保持する" },
+        { "order": 2, "layer": "共有object encoder", "implementation": "全コイルで重み共有、順序不変sum/max集約", "reason": "コイル数と並びに依存しない汎用構造表現にする" },
+        { "order": 3, "layer": "応答予測", "implementation": "安定base + v38型train-only低rank log-Bohm補正", "reason": "絶対分布を壊さず、少数応答modeへ学習を集中する" },
+        { "order": 4, "layer": "適用範囲判定", "implementation": "構造mode被覆 + source場被覆 + seed/null-space不確かさ", "reason": "表現できるが教師にない構造を点精度保証から除外する" }
+      ],
+      "candidate_decisions": [
+        { "order": 1, "candidate": "v29 per-coil local-field", "use": "設計原理", "decision": "採用", "basis": "非対称構造で局所sourceを下流まで保持する重要性を確認" },
+        { "order": 2, "candidate": "v38 shared-coil low-rank", "use": "現行点予測baseline", "decision": "採用", "basis": "高さ差動の後期比較で応答量比が最大、3 seed・内部splitあり" },
+        { "order": 3, "candidate": "v40-G local-frame Green", "use": "補助アブレーション", "decision": "本番不採用", "basis": "絶対L2は改善したがanchorと応答量比が悪化" },
+        { "order": 4, "candidate": "v39A/B exact source", "use": "否定結果", "decision": "不採用", "basis": "厳密source化でも高さ応答振幅は低下" },
+        { "order": 5, "candidate": "v40-P geometry path", "use": "否定結果", "decision": "不採用", "basis": "専用path追加でv38を超えない" },
+        { "order": 6, "candidate": "v41 K1/CVJ", "use": "識別可能性の証拠", "decision": "停止", "basis": "一次・二体・条件依存を加えても外部gain約0.42でplateau" },
+        { "order": 7, "candidate": "Dimension-UNO", "use": "固定寸法baseline", "decision": "比較用のみ", "basis": "入力は可能だが個別object変形を明示する座標系ではない" }
+      ],
+      "retrospective_phases": [
+        { "order": 1, "versions": "v14–v16", "positive": "Bohm target lossとteacher-support監査を確立", "negative": "絶対L2改善だけでは非対称応答を学べない", "decision": "監査採用、condition residual停止" },
+        { "order": 2, "versions": "v18–v21", "positive": "磁場target固有のmask・scaler・QAを確立", "negative": "shifted磁場応答量比は約1–2%", "decision": "磁場target予測器は停止、source入力へ転用" },
+        { "order": 3, "versions": "v25–v29", "positive": "物理carrierとper-coil local fieldで左右応答を回復", "negative": "set-SDFとstrict bottleneckは縮退・誤差累積", "decision": "v29設計原理を採用" },
+        { "order": 4, "versions": "v31–v34", "positive": "size/heightをCOMSOLで直接検証し方向と強度順を確認", "negative": "height応答振幅を約40%へ過小評価", "decision": "development stress規約を採用" },
+        { "order": 5, "versions": "v35–v38", "positive": "shared objectとlow-rankでordinary精度を維持", "negative": "height gainが約0.4でplateau", "decision": "v38を現行point baselineに採用" },
+        { "order": 6, "versions": "v39–v41", "positive": "source shortcut・path容量不足仮説を棄却しnull-spaceを可視化", "negative": "exact source、local path、Volterraでもv38未満", "decision": "予測器停止、診断結果を採用" }
+      ],
+      "training_checklist": [
+        { "order": 1, "stage": "分割", "must_do": "caseではなくstructure groupでtrain/val/test分割", "failure_to_avoid": "同一構造の運転条件違いがsplitを跨ぐ漏洩" },
+        { "order": 2, "stage": "事前監査", "must_do": "高さ・サイズ・間隔のcommon/differential mode rankを測る", "failure_to_avoid": "教師にないmodeを学習済み範囲と呼ぶ" },
+        { "order": 3, "stage": "入力", "must_do": "各コイルSDFと解析Aφ/Br/Bzをobject単位で与える", "failure_to_avoid": "union SDFやglobal poolingで局所位置を潰す" },
+        { "order": 4, "stage": "正規化", "must_do": "train-only統計で場をrobust/asinh正規化しPCAをfit", "failure_to_avoid": "外部caseやtest統計の混入" },
+        { "order": 5, "stage": "目的変数", "must_do": "log Bohm fluxまたは安定baseからの残差を学習", "failure_to_avoid": "ni用mask・loss・headを磁場やfluxへそのまま流用" },
+        { "order": 6, "stage": "出力", "must_do": "train-only PODの少数応答modeで補正を表す", "failure_to_avoid": "高次元出力全点へ小データで自由度を過剰投入" },
+        { "order": 7, "stage": "損失", "must_do": "絶対profile lossと構造pair/delta lossを併用", "failure_to_avoid": "絶対L2だけで平坦な平均応答を選ぶ" },
+        { "order": 8, "stage": "選択", "must_do": "内部structure-family holdoutだけでepoch・seedを選ぶ", "failure_to_avoid": "外部COMSOL stressへgain係数を合わせる" },
+        { "order": 9, "stage": "評価", "must_do": "絶対L2、応答量比、方向cosine、anchor、seed分散を併記", "failure_to_avoid": "一つの指標で表現力と精度を同一視" },
+        { "order": 10, "stage": "運用", "must_do": "低被覆・高null-spaceでは警告、棄却、探索制約", "failure_to_avoid": "記述可能な全構造へ無条件に点精度を主張" }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "dataset_audit",
+      "label": "ICP教師データと構造modeの監査",
+      "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "359ケース・60構造の構造modeと入力・出力被覆の監査値",
+        "sql": "SELECT 359 AS cases,60 AS structures,48 AS train_structures,0 AS individual_height_teacher_rank,0.8575725960799588 AS mild_shared_coil_field_coverage,0.9260145741455195 AS strong_shared_coil_field_coverage,0.9915508191989194 AS mild_output_top5_projection,0.9913380606109714 AS strong_output_top5_projection",
+        "executed_at": "2026-08-29T19:00:00+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+          "reports/icp_conference_materials/uno_sdf_retraining_feasibility_v15/feasibility_summary.json"
+        ],
+        "metric_definitions": [
+          "記述可能範囲: 入力表現が異なる構造を区別して保持できる範囲",
+          "教師被覆範囲: 教師構造内で独立に変動している構造modeの範囲",
+          "検証済み推論範囲: 未使用COMSOL比較で応答精度が確認された範囲"
+        ]
+      }
+    },
+    {
+      "id": "late_model_evaluations",
+      "label": "v38からv41の制御比較",
+      "path": "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "高さ差動Mild/Strongでの応答量比とBohmフラックス相対L2誤差",
+        "sql": "SELECT 'Mild' AS case,'v38' AS model,0.4295778168276937 AS response_gain,1.8741224784731005 AS relative_l2_pct UNION ALL SELECT 'Strong','v38',0.4279977077534263,3.320157978974597 UNION ALL SELECT 'Mild','v40-G',0.42439256574415574,1.6526147088338874 UNION ALL SELECT 'Strong','v40-G',0.41254951962781844,3.0616210652509377 UNION ALL SELECT 'Mild','CVJ v41',0.415851497881919,1.8783267404751842 UNION ALL SELECT 'Strong','CVJ v41',0.4178911418643584,3.3670677024920974",
+        "executed_at": "2026-08-29T19:00:00+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/evaluation_summary.json",
+          "reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/evaluation_summary.json",
+          "reports/icp_conference_materials/uno_geometry_path_response_v40/evaluation_summary.json",
+          "reports/icp_conference_materials/uno_local_frame_green_v40/evaluation_summary.json",
+          "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+          "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/k1_ablation/evaluation_summary.json"
+        ],
+        "metric_definitions": [
+          "応答量比 = ||予測ケース−予測anchor|| / ||COMSOLケース−COMSOL anchor||。理想1.00",
+          "相対L2誤差 = Bohmフラックス1D分布のCOMSOLに対するL2誤差率"
+        ]
+      }
+    },
+    {
+      "id": "synthesis",
+      "label": "既存検証の技術統合",
+      "path": "reports/icp_conference_materials/uno_icp_final_synthesis_v42/SOURCE_NOTES.md",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "v25からv41の採否、評価軸、最終推奨構成の統合メモから作成した整理表",
+        "sql": "SELECT 1 AS item_order,'構造・source表現' AS item,'per-coil SDF + per-coil解析Aphi/Br/Bz + 運転条件' AS recommendation UNION ALL SELECT 2,'共有object encoder','全コイルで重み共有、順序不変sum/max集約' UNION ALL SELECT 3,'応答予測','安定base + v38型train-only低rank log-Bohm補正' UNION ALL SELECT 4,'適用範囲判定','構造mode被覆 + source場被覆 + seed/null-space不確かさ'",
+        "executed_at": "2026-08-29T19:00:00+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_icp_final_synthesis_v42/SOURCE_NOTES.md"
+        ]
+      }
+    },
+    {
+      "id": "retrospective",
+      "label": "v14–v41検証レトロスペクティブ",
+      "path": "reports/icp_conference_materials/uno_icp_final_synthesis_v42/EXPERIMENT_RETROSPECTIVE.md",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "主要検証20件を6段階へ要約した採否と継承内容",
+        "sql": "SELECT 1 AS phase_order,'v14-v16' AS versions,'target lossとteacher-support監査' AS positive,'絶対精度改善だけでは非対称応答未達' AS negative,'監査採用・residual停止' AS decision UNION ALL SELECT 2,'v18-v21','磁場target固有QA','磁場差分gain約1-2%','予測器停止' UNION ALL SELECT 3,'v25-v29','物理carrierとper-coil local field','R1/strict bottleneckは失敗','v29設計採用' UNION ALL SELECT 4,'v31-v34','size/height COMSOL直接検証','height振幅を約40%へ過小評価','stress評価採用' UNION ALL SELECT 5,'v35-v38','object共有・低rankでordinary accuracy維持','height gain約0.4でplateau','v38 baseline採用' UNION ALL SELECT 6,'v39-v41','source/path/Volterraで原因を絞り込み','識別不能性を解消せず','停止・診断採用'",
+        "executed_at": "2026-08-29T20:00:00+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_icp_final_synthesis_v42/EXPERIMENT_RETROSPECTIVE.md",
+          "reports/icp_conference_materials/uno_icp_final_synthesis_v42/experiment_registry.csv"
+        ]
+      }
+    }
+  ]
+}

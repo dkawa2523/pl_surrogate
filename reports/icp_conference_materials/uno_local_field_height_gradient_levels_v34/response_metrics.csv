@@ -1,0 +1,3 @@
+case,comsol_change_rel_anchor_pct,sdf_change_rel_anchor_pct,dimension_change_rel_anchor_pct,response_norm_ratio_pred_over_comsol,response_direction_cosine
+height_gradient_mild,2.879920822494948,1.182784722160141,0.0,0.4155359716789882,0.9894552299616911
+height_gradient,5.882263661065029,2.2883858930168732,0.0,0.3936119198770379,0.9907728591793392

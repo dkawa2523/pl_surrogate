@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from plasma_surrogate.infer.contracts import validate_output_head_metadata_contract
-from plasma_surrogate.models.checkpoint import build_model_from_name, load_checkpoint, save_checkpoint
+from plasma_surrogate.models.factory import build_model_from_name
+from plasma_surrogate.models.checkpoint import load_checkpoint, save_checkpoint
 from tests._runtime_requirements import require_torch_runtime
 
 
@@ -52,11 +53,8 @@ def _model_cfg(model_name: str) -> dict:
         base.update({"n_modes": 2, "spectral_cfg": {"width": 8, "n_layers": 1, "dropout": 0.0}})
     elif model_name == "unet":
         base.update({"conv_cfg": {"base_channels": 4, "depth": 1, "upsample_mode": "deconv"}})
-    elif model_name in {"unetpp", "unetpp_attn"}:
-        conv_cfg = {"base_channels": 4, "depth": 2, "upsample_mode": "bilinear"}
-        if model_name == "unetpp_attn":
-            conv_cfg["attention_cfg"] = {"enabled": True, "reduction": 2, "gate_activation": "sigmoid"}
-        base.update({"conv_cfg": conv_cfg})
+    elif model_name == "unetpp":
+        base["conv_cfg"] = {"base_channels": 4, "depth": 2, "upsample_mode": "bilinear"}
     elif model_name == "u_no":
         base.update({"n_modes": 2, "uno_cfg": {"width": 8, "n_layers": 1, "dropout": 0.0}})
     elif model_name == "cno":
@@ -83,14 +81,17 @@ def _custom_groups_output_heads(
     }
 
 
-def _build_role_grouped_model(model_name: str):
+def _build_role_grouped_model(model_name: str, *, group_options=None):
     require_torch_runtime()
     output_keys = ["temperature_main", "density_b", "potential", "density_a"]
+    cfg = _model_cfg(model_name)
+    if group_options:
+        cfg["output_heads"]["group_options"] = group_options
     return build_model_from_name(
         model_name=model_name,
         input_dim=3,
         grid_shape=(8, 8),
-        model_cfg=_model_cfg(model_name),
+        model_cfg=cfg,
         out_channels=len(output_keys),
         output_keys=output_keys,
         unet_feature_channels=["x", "y"],
@@ -114,7 +115,7 @@ def _build_custom_groups_model(*, output_heads: dict | None = None):
     )
 
 
-@pytest.mark.parametrize("model_name", ["fno", "ffno", "unet", "unetpp", "unetpp_attn", "u_no", "cno"])
+@pytest.mark.parametrize("model_name", ["fno", "ffno", "unet", "unetpp", "u_no", "cno"])
 def test_role_grouped_output_head_preserves_shape_and_output_order(model_name: str) -> None:
     model = _build_role_grouped_model(model_name)
     cond = np.zeros((2, 3), dtype=np.float32)
@@ -132,7 +133,7 @@ def test_role_grouped_output_head_preserves_shape_and_output_order(model_name: s
 
 def test_custom_groups_output_head_preserves_output_order() -> None:
     model = _build_custom_groups_model()
-    pred = model.forward(np.zeros((2, 3), dtype=np.float32))
+    pred = model.forward(np.zeros((2, 3), dtype=np.float32), spatial_features=model.coord)
 
     assert pred.shape == (2, 4, 8, 8)
     assert model.output_heads_mode == "custom_groups"
@@ -161,7 +162,7 @@ def test_custom_groups_spatial_refine_head_preserves_output_order(tmp_path: Path
             }
         }
     )
-    pred = model.forward(np.zeros((2, 3), dtype=np.float32))
+    pred = model.forward(np.zeros((2, 3), dtype=np.float32), spatial_features=model.coord)
     ckpt = save_checkpoint(model, tmp_path / "custom_groups_spatial_refine")
     meta = json.loads((ckpt / "meta.json").read_text(encoding="utf-8"))
 
@@ -171,7 +172,7 @@ def test_custom_groups_spatial_refine_head_preserves_output_order(tmp_path: Path
         "electron_density": {"head": "spatial_refine"},
         "ion_density": {"head": "spatial_refine"},
     }
-    assert meta["output_heads"]["group_options"] == model.output_head_group_options
+    assert meta["model_cfg"]["output_heads"]["group_options"] == model.output_head_group_options
 
 
 def test_custom_groups_output_head_rejects_duplicate_target() -> None:
@@ -259,107 +260,16 @@ def test_role_grouped_output_head_rejects_unknown_custom_target() -> None:
         )
 
 
-def test_role_grouped_group_options_default_is_metadata_only(tmp_path: Path) -> None:
-    require_torch_runtime()
-    cfg = _model_cfg("fno")
-    cfg["output_heads"] = {
-        "mode": "role_grouped",
-        "group_options": {"electrostatic": {"head": "default"}},
-    }
-    output_keys = ["temperature_main", "density_b", "potential", "density_a"]
-    model = build_model_from_name(
-        model_name="fno",
-        input_dim=3,
-        grid_shape=(8, 8),
-        model_cfg=cfg,
-        out_channels=4,
-        output_keys=output_keys,
-        unet_feature_channels=["x", "y"],
-    )
-
-    pred = model.forward(np.zeros((1, 3), dtype=np.float32))
-    ckpt = save_checkpoint(model, tmp_path / "role_grouped_default_group_options")
-    meta = json.loads((ckpt / "meta.json").read_text(encoding="utf-8"))
-
-    assert pred.shape == (1, 4, 8, 8)
-    assert model.output_head_group_options == {"electrostatic": {"head": "default"}}
-    assert meta["output_heads"]["group_options"] == {"electrostatic": {"head": "default"}}
-
-
-def test_role_grouped_group_options_reject_poisson_hybrid_until_implemented() -> None:
-    require_torch_runtime()
-    cfg = _model_cfg("fno")
-    cfg["output_heads"] = {
-        "mode": "role_grouped",
-        "group_options": {"electrostatic": {"head": "poisson_hybrid"}},
-    }
-    with pytest.raises(ValueError, match="not implemented yet"):
-        build_model_from_name(
-            model_name="fno",
-            input_dim=3,
-            grid_shape=(8, 8),
-            model_cfg=cfg,
-            out_channels=4,
-            output_keys=["temperature_main", "density_b", "potential", "density_a"],
-            unet_feature_channels=["x", "y"],
-        )
-
-
-def test_role_grouped_group_options_reject_unknown_group() -> None:
-    require_torch_runtime()
-    cfg = _model_cfg("fno")
-    cfg["output_heads"] = {
-        "mode": "role_grouped",
-        "group_options": {"not_a_group": {"head": "default"}},
-    }
-    with pytest.raises(ValueError, match="does not match a resolved target group"):
-        build_model_from_name(
-            model_name="fno",
-            input_dim=3,
-            grid_shape=(8, 8),
-            model_cfg=cfg,
-            out_channels=4,
-            output_keys=["temperature_main", "density_b", "potential", "density_a"],
-            unet_feature_channels=["x", "y"],
-        )
-
-
-def test_role_grouped_group_options_reject_unsupported_keys() -> None:
-    require_torch_runtime()
-    cfg = _model_cfg("fno")
-    cfg["output_heads"] = {
-        "mode": "role_grouped",
-        "group_options": {"electrostatic": {"head": "default", "alpha": 0.5}},
-    }
-    with pytest.raises(ValueError, match="unsupported keys"):
-        build_model_from_name(
-            model_name="fno",
-            input_dim=3,
-            grid_shape=(8, 8),
-            model_cfg=cfg,
-            out_channels=4,
-            output_keys=["temperature_main", "density_b", "potential", "density_a"],
-            unet_feature_channels=["x", "y"],
-        )
-
-
-def test_shared_output_head_rejects_group_options() -> None:
-    require_torch_runtime()
-    cfg = _model_cfg("fno")
-    cfg["output_heads"] = {
-        "mode": "shared",
-        "group_options": {"electrostatic": {"head": "default"}},
-    }
-    with pytest.raises(ValueError, match="group_options requires"):
-        build_model_from_name(
-            model_name="fno",
-            input_dim=3,
-            grid_shape=(8, 8),
-            model_cfg=cfg,
-            out_channels=4,
-            output_keys=["temperature_main", "density_b", "potential", "density_a"],
-            unet_feature_channels=["x", "y"],
-        )
+@pytest.mark.parametrize("head", ["default", "spatial_refine"])
+def test_group_head_roundtrips_predictions(tmp_path, head):
+    options = {"electrostatic": {"head": head}}
+    model = _build_role_grouped_model("fno", group_options=options)
+    cond = np.full((2, 3), 0.3, dtype=np.float32)
+    pred = model.forward(cond, spatial_features=model.coord)
+    assert pred.shape == (2, 4, 8, 8) and np.isfinite(pred).all()
+    restored = load_checkpoint(save_checkpoint(model, tmp_path))
+    assert restored.output_head_group_options == options
+    np.testing.assert_array_equal(pred, restored.forward(cond, spatial_features=model.coord))
 
 
 def test_role_grouped_output_head_rejects_unsupported_model_family() -> None:
@@ -379,13 +289,12 @@ def test_role_grouped_checkpoint_preserves_head_metadata(tmp_path: Path) -> None
     ckpt = save_checkpoint(model, tmp_path / "role_grouped_fno")
     meta = json.loads((ckpt / "meta.json").read_text(encoding="utf-8"))
 
-    assert meta["output_heads_mode_effective"] == "role_grouped"
-    assert meta["output_heads"]["mode"] == "role_grouped"
+    assert meta["model_cfg"]["output_heads"]["mode"] == "role_grouped"
     assert "target_groups_hash" not in meta
-    assert [group["name"] for group in meta["target_groups"]] == ["temperature", "density", "electrostatic"]
+    assert [group["name"] for group in meta["model_cfg"]["output_heads"]["target_groups"]] == ["temperature", "density", "electrostatic"]
 
     loaded = load_checkpoint(ckpt)
-    pred = loaded.forward(np.zeros((1, 3), dtype=np.float32))
+    pred = loaded.forward(np.zeros((1, 3), dtype=np.float32), spatial_features=loaded.coord)
     assert pred.shape == (1, 4, 8, 8)
     assert loaded.output_heads_mode == "role_grouped"
     assert loaded.target_groups_metadata == model.target_groups_metadata
@@ -396,15 +305,14 @@ def test_custom_groups_checkpoint_preserves_effective_config(tmp_path: Path) -> 
     ckpt = save_checkpoint(model, tmp_path / "custom_groups_fno")
     meta = json.loads((ckpt / "meta.json").read_text(encoding="utf-8"))
 
-    assert meta["output_heads_mode_effective"] == "custom_groups"
-    assert meta["output_heads"]["mode"] == "custom_groups"
-    assert meta["output_heads"]["strict"] is True
-    assert meta["output_heads"]["groups"]["density"]["targets"] == ["ion_density", "electron_density"]
+    assert meta["model_cfg"]["output_heads"]["mode"] == "custom_groups"
+    assert meta["model_cfg"]["output_heads"]["strict"] is True
+    assert meta["model_cfg"]["output_heads"]["groups"]["density"]["targets"] == ["ion_density", "electron_density"]
     assert "target_groups_hash" not in meta
-    assert [group["name"] for group in meta["target_groups"]] == ["density", "thermal", "electrostatic"]
+    assert [group["name"] for group in meta["model_cfg"]["output_heads"]["target_groups"]] == ["density", "thermal", "electrostatic"]
 
     loaded = load_checkpoint(ckpt)
-    pred = loaded.forward(np.zeros((1, 3), dtype=np.float32))
+    pred = loaded.forward(np.zeros((1, 3), dtype=np.float32), spatial_features=loaded.coord)
     assert pred.shape == (1, 4, 8, 8)
     assert loaded.output_heads_mode == "custom_groups"
     assert loaded.target_groups["density"].targets == ("electron_density", "ion_density")

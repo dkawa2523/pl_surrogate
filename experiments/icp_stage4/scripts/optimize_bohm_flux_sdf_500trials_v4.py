@@ -20,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
+from experiments.icp_stage4.scripts.bohm_flux_core import BohmMetrics
 from experiments.icp_stage4.scripts.optimize_bohm_flux_representation_v1 import (
-    BohmMetrics,
     _allocation_logits,
     _independent_centers,
 )
@@ -87,17 +87,126 @@ def _coil_heights(
     return heights, slope
 
 
+def _coil_sizes(
+    decoded: dict[str, torch.Tensor],
+    size_slope_logits: torch.Tensor,
+    *,
+    count: int,
+    bounds: Bounds,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return a bounded linear size trend across the ordered coil sequence."""
+
+    base = decoded["llcoil"]
+    lower_margin = base - float(bounds.llcoil[0])
+    upper_margin = float(bounds.llcoil[1]) - base
+    amplitude_limit = torch.clamp(torch.minimum(lower_margin, upper_margin), min=0.0)
+    amplitude = amplitude_limit * torch.tanh(size_slope_logits[:, 0])
+    position = torch.linspace(-1.0, 1.0, int(count), device=base.device, dtype=base.dtype)
+    sizes = base[:, None] + amplitude[:, None] * position[None]
+    return sizes, amplitude
+
+
+def _independent_centers_variable_size(
+    decoded: dict[str, torch.Tensor],
+    allocation_logits: torch.Tensor,
+    sizes: torch.Tensor,
+    *,
+    count: int,
+    bounds: Bounds,
+    edge_gap_size_fraction: float | None = None,
+) -> torch.Tensor:
+    """Allocate ordered centres with exact size-aware clearance constraints."""
+
+    if allocation_logits.shape[1] != int(count) + 1:
+        raise ValueError("allocation logits must contain left/inter-coil/right slack")
+    if sizes.shape[1] != int(count):
+        raise ValueError("sizes must contain one value per coil")
+    span = decoded["rrce"] - decoded["rrc"]
+    if count > 1:
+        half_size_sum = 0.5 * (sizes[:, :-1] + sizes[:, 1:])
+        if edge_gap_size_fraction is None:
+            minimum_gaps = (
+                1.0 + float(bounds.min_gap_fraction)
+            ) * half_size_sum
+        else:
+            minimum_gaps = half_size_sum + float(edge_gap_size_fraction) * torch.maximum(
+                sizes[:, :-1], sizes[:, 1:]
+            )
+        occupied = 0.5 * (sizes[:, 0] + sizes[:, -1]) + torch.sum(
+            minimum_gaps, dim=1
+        )
+    else:
+        minimum_gaps = sizes[:, :0]
+        occupied = sizes[:, 0]
+    available = torch.clamp(span - occupied, min=1.0e-6)
+    slack = torch.softmax(allocation_logits, dim=1) * available[:, None]
+    centres = [decoded["rrc"] + 0.5 * sizes[:, 0] + slack[:, 0]]
+    for index in range(1, int(count)):
+        centres.append(centres[-1] + minimum_gaps[:, index - 1] + slack[:, index])
+    return torch.stack(centres, dim=1)
+
+
+def _coil_heights_variable_size(
+    decoded: dict[str, torch.Tensor],
+    centers: torch.Tensor,
+    sizes: torch.Tensor,
+    slope_logits: torch.Tensor,
+    *,
+    max_height_offset: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Place variable-size coils on one bounded straight centre-height line."""
+
+    requested = 14.0 + decoded["zzc"] + 0.5 * decoded["llcoil"]
+    lower = 14.0 + 0.5 * sizes
+    upper = 22.0 - 0.5 * sizes
+    reference = torch.maximum(
+        torch.max(lower, dim=1).values,
+        torch.minimum(requested, torch.min(upper, dim=1).values),
+    )
+    r_mean = torch.mean(centers, dim=1, keepdim=True)
+    scale = torch.clamp(
+        torch.max(torch.abs(centers - r_mean), dim=1, keepdim=True).values,
+        min=1.0e-6,
+    )
+    normalized_r = (centers - r_mean) / scale
+    margin = torch.minimum(reference[:, None] - lower, upper - reference[:, None])
+    per_coil_limit = margin / torch.clamp(torch.abs(normalized_r), min=1.0e-6)
+    active_limit = torch.where(
+        torch.abs(normalized_r) > 1.0e-5,
+        per_coil_limit,
+        torch.full_like(per_coil_limit, float(max_height_offset)),
+    )
+    amplitude_limit = torch.clamp(
+        torch.minimum(
+            torch.min(active_limit, dim=1).values,
+            torch.full_like(reference, float(max_height_offset)),
+        ),
+        min=0.0,
+    )
+    amplitude = amplitude_limit * torch.tanh(slope_logits[:, 0])
+    heights = reference[:, None] + amplitude[:, None] * normalized_r
+    slope = amplitude / scale[:, 0]
+    return heights, slope
+
+
 def _sdf_variable_height(
     surrogate: RepresentationSurrogate,
     decoded: dict[str, torch.Tensor],
     centers: torch.Tensor,
     heights: torch.Tensor,
+    sizes: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     batch, count = centers.shape
-    ll = decoded["llcoil"][:, None, None]
+    if sizes is None:
+        sizes = decoded["llcoil"][:, None].expand_as(centers)
+    if sizes.shape != centers.shape:
+        raise ValueError(
+            f"sizes must match centers shape {tuple(centers.shape)}, got {tuple(sizes.shape)}"
+        )
     sdf = torch.full((batch, surrogate.h, surrogate.w), 1.0e6, device=surrogate.device)
     mask = torch.zeros_like(sdf, dtype=torch.bool)
     for index in range(count):
+        ll = sizes[:, index, None, None]
         r_center = centers[:, index, None, None]
         z_center = heights[:, index, None, None]
         q_r = torch.abs(surrogate.r[None] - r_center) / surrogate.dr - 0.5 * ll / surrogate.dr
@@ -130,7 +239,12 @@ def _predict(
         decoded, centers, slope_logits, max_height_offset=float(args.max_height_offset)
     )
     mask, sdf = _sdf_variable_height(surrogate, decoded, centers, heights)
-    fields, _, _ = surrogate.predict_from_sdf(decoded, count=count, mask=mask, sdf=sdf)
+    source = None
+    if surrogate.source_index is not None:
+        source = surrogate.source_from_centers(decoded, centers=centers, heights=heights)
+    fields, _, _ = surrogate.predict_from_sdf(
+        decoded, count=count, mask=mask, sdf=sdf, source=source
+    )
     return fields, mask, centers, heights, slope
 
 

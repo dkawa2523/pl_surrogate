@@ -10,7 +10,10 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import yaml
+
+from plasma_surrogate.core.config import read_config, write_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 SOURCE_CONFIG = Path(
@@ -137,10 +140,10 @@ def build_variant_config(source: dict[str, Any], *, variant: str, run_root: Path
     unet.setdefault("optimizer", {}).update(
         {"type": "adamw", "lr": 3.0e-4, "weight_decay": 1.0e-4, "schedule": "cosine"}
     )
-    unet.setdefault("model_cfg", {}).update(
-        {"backend": "torch", "base_channels": 32, "upsample_mode": "deconv"}
-    )
-    unet["model_cfg"]["conv_cfg"] = {"depth": 2}
+    unet.setdefault("model_cfg", {})["backend"] = "torch"
+    unet["model_cfg"]["conv_cfg"] = {
+        "base_channels": 32, "upsample_mode": "deconv", "depth": 2
+    }
     unet["input_features"] = {
         "mode": "geom_feature_pack",
         "features": channels,
@@ -223,19 +226,12 @@ def build_variant_config(source: dict[str, Any], *, variant: str, run_root: Path
 
 
 def generate_configs(*, source_path: Path, config_root: Path, run_root: Path) -> dict[str, Path]:
-    with source_path.open("r", encoding="utf-8") as stream:
-        source = yaml.safe_load(stream) or {}
+    source = read_config(source_path) or {}
     config_root.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
     for variant in VARIANTS:
         path = config_root / f"benchmark_icp_stage4_{variant}.yaml"
-        with path.open("w", encoding="utf-8") as stream:
-            yaml.safe_dump(
-                build_variant_config(source, variant=variant, run_root=run_root),
-                stream,
-                sort_keys=False,
-                allow_unicode=True,
-            )
+        write_config(path, build_variant_config(source, variant=variant, run_root=run_root), base_dir=ROOT)
         paths[variant] = path
     return paths
 
@@ -247,8 +243,7 @@ def generate_uno_config(
     run_root: Path,
     variant: str,
 ) -> Path:
-    with source_path.open("r", encoding="utf-8") as stream:
-        source = yaml.safe_load(stream) or {}
+    source = read_config(source_path) or {}
     cfg = build_variant_config(source, variant=variant, run_root=run_root)
     bench = cfg["benchmark"]
     bench["output_dir"] = str(run_root / f"uno_{variant}").replace("\\", "/")
@@ -265,14 +260,12 @@ def generate_uno_config(
         {
             "backend": "torch",
             "n_modes": 10,
-            "fno_n_modes": 10,
             "uno_cfg": {"width": 48, "n_layers": 4, "dropout": 0.0},
         }
     )
     config_root.mkdir(parents=True, exist_ok=True)
     path = config_root / f"benchmark_icp_stage4_uno_{variant}.yaml"
-    with path.open("w", encoding="utf-8") as stream:
-        yaml.safe_dump(cfg, stream, sort_keys=False, allow_unicode=True)
+    write_config(path, cfg, base_dir=ROOT)
     return path
 
 
@@ -284,8 +277,7 @@ def generate_ffno_config(
     variant: str,
 ) -> Path:
     """Apply the shared spatial-learning recipe to the selected FFNO baseline."""
-    with source_path.open("r", encoding="utf-8") as stream:
-        source = yaml.safe_load(stream) or {}
+    source = read_config(source_path) or {}
     cfg = build_variant_config(source, variant=variant, run_root=run_root)
     bench = cfg["benchmark"]
     bench["output_dir"] = str(run_root / f"ffno_{variant}").replace("\\", "/")
@@ -304,7 +296,6 @@ def generate_ffno_config(
         {
             "backend": "torch",
             "n_modes": 12,
-            "fno_n_modes": 12,
         }
     )
     spectral_cfg = ffno["model_cfg"].setdefault("spectral_cfg", {})
@@ -320,8 +311,7 @@ def generate_ffno_config(
 
     config_root.mkdir(parents=True, exist_ok=True)
     path = config_root / f"benchmark_icp_stage4_ffno_{variant}.yaml"
-    with path.open("w", encoding="utf-8") as stream:
-        yaml.safe_dump(cfg, stream, sort_keys=False, allow_unicode=True)
+    write_config(path, cfg, base_dir=ROOT)
     return path
 
 
@@ -335,7 +325,6 @@ def _write_status(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def run_configs(paths: dict[str, Path], *, run_root: Path, variants: list[str]) -> None:
-    os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
     from plasma_surrogate.benchmark.runner import BenchmarkRunner
 
     status_path = run_root / "status.csv"

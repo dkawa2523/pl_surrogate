@@ -7,6 +7,27 @@ from typing import Any
 import numpy as np
 
 
+DEFAULT_EXTENSION_ITERS = 64
+
+
+def harmonic_extension(
+    mask: np.ndarray, value: np.ndarray, active: np.ndarray, n_iters: int = DEFAULT_EXTENSION_ITERS
+) -> np.ndarray:
+    """Extend Dirichlet values over a grid or grid batch with replicated edges."""
+    # Boundary values need only be defined on selected points.
+    fixed = mask * np.where(mask == 0, 0.0, value)
+    if not np.any(mask):
+        return fixed
+    phi = fixed
+    free = 1.0 - mask
+    padding = ((0, 0),) * (phi.ndim - 2) + ((1, 1), (1, 1))
+    for _ in range(max(1, int(n_iters))):
+        p = np.pad(phi, padding, mode="edge")
+        neigh = 0.25 * (p[..., :-2, 1:-1] + p[..., 2:, 1:-1] + p[..., 1:-1, :-2] + p[..., 1:-1, 2:])
+        phi = active * (free * neigh + fixed)
+    return phi
+
+
 def laplacian2d(phi: np.ndarray) -> np.ndarray:
     """Return 2D Laplacian for [B,H,W] tensor using edge-replicate padding."""
 

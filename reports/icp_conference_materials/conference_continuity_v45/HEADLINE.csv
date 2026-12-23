@@ -1,0 +1,2 @@
+unknown_cases,best_ni_model,best_ni_error_pct,best_bohm_model,best_bohm_error_pct,best_sdf_vs_formal_dim_pct,best_sdf_vs_explicit_dim_pct
+75,SDF + vacuum magnetic field,6.2607,Formal SDF,14.0017,76.58,78.61

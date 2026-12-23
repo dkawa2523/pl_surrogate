@@ -1,0 +1,4 @@
+metric,label,train_value,candidate_value,unit,support_interpretation
+spacing_std,Center-spacing standard deviation,0.0,3.878101110458374,cm,outside: all training layouts use equal spacing
+height_span,Center-height span,0.0,0.09380149841308594,cm,outside: all training layouts use a common height
+size_span,Coil-size span,0.0,0.1581742763519287,cm,outside: all training layouts use a common size

@@ -6,11 +6,17 @@ from typing import Any
 
 import numpy as np
 
-from plasma_surrogate.models.fno._torch_grid_base import _TorchGridFieldBaseline
+from plasma_surrogate.models._config import checked_config
+
+from plasma_surrogate.models._torch_grid_base import _TorchGridFieldBaseline
 
 
 def normalize_unet_operator_v2_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
-    cfg = dict(raw_cfg or {})
+    cfg = checked_config(raw_cfg, path="models.unet_operator_v2.model_cfg.unet_operator_v2_cfg", allowed={
+        "width", "depth", "blocks_per_level", "max_width", "kernel_size", "dropout",
+        "downsample", "upsample", "use_film", "activation", "head_mode",
+        "final_normalization",
+    })
     width = int(cfg.get("width", 48))
     depth = int(cfg.get("depth", 3))
     blocks_per_level = int(cfg.get("blocks_per_level", 2))
@@ -22,27 +28,30 @@ def normalize_unet_operator_v2_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, 
     use_film = bool(cfg.get("use_film", True))
     activation = str(cfg.get("activation", "silu")).strip().lower()
     head_mode = str(cfg.get("head_mode", "shared")).strip().lower()
+    final_normalization = str(cfg.get("final_normalization", "none")).strip().lower()
 
     if width < 1:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.width must be >= 1")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.width must be >= 1")
     if depth < 2:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.depth must be >= 2")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.depth must be >= 2")
     if blocks_per_level < 1:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.blocks_per_level must be >= 1")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.blocks_per_level must be >= 1")
     if max_width < width:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.max_width must be >= width")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.max_width must be >= width")
     if kernel_size < 1 or kernel_size % 2 == 0:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.kernel_size must be odd and >= 1")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.kernel_size must be odd and >= 1")
     if not np.isfinite(dropout) or dropout < 0.0 or dropout >= 1.0:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.dropout must be in [0, 1)")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.dropout must be in [0, 1)")
     if downsample not in {"blur", "conv"}:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.downsample must be one of: blur, conv")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.downsample must be one of: blur, conv")
     if upsample not in {"bilinear", "nearest"}:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.upsample must be one of: bilinear, nearest")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.upsample must be one of: bilinear, nearest")
     if activation not in {"gelu", "silu"}:
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.activation must be one of: gelu, silu")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.activation must be one of: gelu, silu")
     if head_mode != "shared":
-        raise ValueError("train.unet_operator_v2.model_cfg.unet_operator_v2_cfg.head_mode must be shared")
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.head_mode must be shared")
+    if final_normalization not in {"none", "group"}:
+        raise ValueError("models.unet_operator_v2.model_cfg.unet_operator_v2_cfg.final_normalization must be one of: none, group")
 
     return {
         "width": width,
@@ -56,6 +65,7 @@ def normalize_unet_operator_v2_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, 
         "use_film": use_film,
         "activation": activation,
         "head_mode": head_mode,
+        "final_normalization": final_normalization,
     }
 
 
@@ -70,9 +80,9 @@ class UNetOperatorV2(_TorchGridFieldBaseline):
     """Residual FiLM operator U-Net.
 
     This model is intentionally separate from ``unet`` and ``unetpp``.  The
-    older models remain small comparison baselines; this model is the
-    production-facing UNet-family candidate with condition injection at every
-    scale and anti-aliased downsampling.
+    older models remain small comparison baselines. This experimental candidate
+    adds condition injection at every scale and anti-aliased downsampling;
+    suitability and accuracy require evaluation on the selected problem.
     """
 
     model_type = "unet_operator_v2"
@@ -85,11 +95,15 @@ class UNetOperatorV2(_TorchGridFieldBaseline):
         output_keys: list[str] | None = None,
         seed: int = 0,
         with_rho_eff_head: bool = False,
-        head_mlp: dict[str, object] | None = None,
         input_feature_channels: list[str] | None = None,
         unet_operator_v2_cfg: dict[str, Any] | None = None,
         backend: str = "torch",
     ) -> None:
+        normalized_cfg = normalize_unet_operator_v2_cfg(unet_operator_v2_cfg)
+        impl_version = (
+            "unet_operator_v2_v1" if normalized_cfg["final_normalization"] == "group"
+            else "unet_operator_v2_v2"
+        )
         super().__init__(
             input_dim=input_dim,
             grid_shape=grid_shape,
@@ -97,15 +111,13 @@ class UNetOperatorV2(_TorchGridFieldBaseline):
             output_keys=output_keys,
             seed=seed,
             with_rho_eff_head=with_rho_eff_head,
-            head_mlp=head_mlp,
             input_feature_channels=input_feature_channels,
             backend=backend,
-            cfg_prefix="train.unet_operator_v2",
+            cfg_prefix="models.unet_operator_v2",
             default_output_keys=[],
-            impl_version="unet_operator_v2_v1",
-            head_arch_version="unet_operator_v2_v1",
+            impl_version=impl_version,
         )
-        self.unet_operator_v2_cfg = normalize_unet_operator_v2_cfg(unet_operator_v2_cfg)
+        self.unet_operator_v2_cfg = normalized_cfg
         self.output_heads_mode = str(self.unet_operator_v2_cfg["head_mode"])
 
         torch = self.torch
@@ -129,6 +141,13 @@ class UNetOperatorV2(_TorchGridFieldBaseline):
                 return torch.nn.functional.gelu(x)
             return torch.nn.functional.silu(x)
 
+        class _ZeroInitializedLinear(nn.Linear):
+            def reset_parameters(self) -> None:
+                # FiLM starts as identity without consuming the backbone RNG.
+                nn.init.zeros_(self.weight)
+                if self.bias is not None:
+                    nn.init.zeros_(self.bias)
+
         class _FiLMResidualBlock(nn.Module):
             def __init__(self, in_ch: int, out_ch: int) -> None:
                 super().__init__()
@@ -138,10 +157,7 @@ class UNetOperatorV2(_TorchGridFieldBaseline):
                 self.norm2 = nn.GroupNorm(_group_count(out_ch), out_ch)
                 self.skip = nn.Identity() if in_ch == out_ch else nn.Conv2d(in_ch, out_ch, kernel_size=1)
                 self.drop = nn.Dropout(dropout)
-                self.film = nn.Linear(int(input_dim), 2 * out_ch) if use_film and int(input_dim) > 0 else None
-                if self.film is not None:
-                    nn.init.zeros_(self.film.weight)
-                    nn.init.zeros_(self.film.bias)
+                self.film = _ZeroInitializedLinear(int(input_dim), 2 * out_ch) if use_film and int(input_dim) > 0 else None
 
             def forward(self, x, cond):
                 y = activate(self.norm1(self.conv1(x)))
@@ -230,7 +246,8 @@ class UNetOperatorV2(_TorchGridFieldBaseline):
                     self.decoders.append(_Stage(skip_ch * 2, skip_ch, blocks_per_level))
                     cur_ch = skip_ch
                 self.head = nn.Sequential(
-                    nn.GroupNorm(_group_count(widths[0]), widths[0]),
+                    nn.GroupNorm(_group_count(widths[0]), widths[0])
+                    if cfg["final_normalization"] == "group" else nn.Identity(),
                     nn.SiLU() if activation_name == "silu" else nn.GELU(),
                     _OutputHead(widths[0]),
                 )
@@ -257,15 +274,12 @@ class UNetOperatorV2(_TorchGridFieldBaseline):
         self_raw_out_channels = int(self.raw_out_channels)
         self.net = _OperatorUNet()
         self._ensure_net_device()
-        self._torch_widths = list(widths)
-        self._torch_depth = int(depth)
         self._torch_blocks_per_level = int(blocks_per_level)
         self._torch_kernel_size = int(kernel_size)
         self._torch_downsample = str(downsample_mode)
         self._torch_upsample = str(upsample_mode)
         self._torch_use_film = bool(use_film)
         self._torch_activation = str(activation_name)
-        self._torch_head_mode = str(cfg["head_mode"])
 
     def _torch_step_reference(self):
         return self.net.step_reference()

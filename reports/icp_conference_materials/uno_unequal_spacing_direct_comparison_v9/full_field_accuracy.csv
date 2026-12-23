@@ -1,0 +1,17 @@
+case,field,model,relative_l2_pct
+anchor,ne,Dimension-UNO,2.796763952829104
+anchor,ne,SDF-UNO,1.6094980918265134
+anchor,ni,Dimension-UNO,2.792965105184431
+anchor,ni,SDF-UNO,1.5959538348060447
+anchor,Te,Dimension-UNO,1.2861206749700962
+anchor,Te,SDF-UNO,1.752335833687395
+anchor,phi,Dimension-UNO,1.510765223065332
+anchor,phi,SDF-UNO,1.3794353336439589
+unequal_spacing,ne,Dimension-UNO,20.76292569730126
+unequal_spacing,ne,SDF-UNO,12.051191813148508
+unequal_spacing,ni,Dimension-UNO,20.79984727535792
+unequal_spacing,ni,SDF-UNO,12.154514320129644
+unequal_spacing,Te,Dimension-UNO,2.3059356420491253
+unequal_spacing,Te,SDF-UNO,1.9455694196380138
+unequal_spacing,phi,Dimension-UNO,4.16828283977056
+unequal_spacing,phi,SDF-UNO,2.904561902870688

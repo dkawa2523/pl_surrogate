@@ -27,7 +27,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 DATASET_ROOT = ROOT / "data/outputs_icp_stage4_plus_v43_vacuum_q3_v45"
 RUN_ROOT = ROOT / "runs/icp_conference_continuity_v45/final"
@@ -250,7 +249,7 @@ def _predict_variant(variant: str, selected_ids: set[str], *, batch_size: int) -
     model = load_checkpoint(checkpoint)
     checkpoint_meta, _ = load_checkpoint_metadata_with_input_mode(checkpoint / "meta.json")
     bundle = RunBundleLoader.load(run, model=model)
-    transforms = bundle.transform_bundle_for_checkpoint(checkpoint_meta)
+    transforms = bundle.transform_bundle(checkpoint_meta["scaler_fit_split"])
     artifacts = bundle.spatial_transform_artifacts_for_checkpoint(checkpoint_meta)
     cond = build_cond_matrix_with_axis(dataset.cases, bundle.cond_schema_obj(), bundle.axis_schema_obj())
     cond_scaled = transforms.transform_cond(cond)

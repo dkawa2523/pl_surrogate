@@ -1,0 +1,3 @@
+component,definition,relative_error_pct,cosine_similarity,predicted_to_truth_norm_ratio
+odd_left_right,(right-left)/2,89.64869507774512,0.7317819660151847,0.14937858458672762
+even_curvature,(right+left)/2-equal,117.94867704812609,0.8194684366971865,1.8503503700354544

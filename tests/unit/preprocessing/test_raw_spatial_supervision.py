@@ -26,7 +26,7 @@ def _source() -> CaseSpatialFeatureSource:
         "replace_distance_any": True,
     }
     scaler = {
-        "contract_version": 2,
+            "contract_version": 3,
         "enabled": True,
         "mode": "zscore",
         "input_space": "post_distance_transform",

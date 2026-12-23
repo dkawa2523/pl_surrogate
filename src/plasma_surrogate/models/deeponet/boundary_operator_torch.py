@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from plasma_surrogate.core.torch_backend import require_torch
-from plasma_surrogate.models._torch_spatial_common import _resolve_torch_device
+from plasma_surrogate.models._torch_spatial_common import TorchModule, _resolve_torch_device
 
 
-class BoundaryOperatorTorch:
+class BoundaryOperatorTorch(TorchModule):
     def __init__(
         self,
         primary_qoi_key: str = "Gamma_i",
@@ -21,34 +19,24 @@ class BoundaryOperatorTorch:
         clamp: tuple[float, float] | None = None,
         freeze: bool = True,
     ) -> None:
+        super().__init__()
         torch = require_torch()
         self._torch = torch
-        self.device = _resolve_torch_device(torch)
+        device = _resolve_torch_device(torch)
         self.primary_qoi_key = str(primary_qoi_key)
-        self.w_density = torch.nn.Parameter(torch.tensor(float(w_density), dtype=torch.float32, device=self.device))
-        self.w_te = torch.nn.Parameter(torch.tensor(float(w_te), dtype=torch.float32, device=self.device))
-        self.w_en = torch.nn.Parameter(torch.tensor(float(w_en), dtype=torch.float32, device=self.device))
-        self.bias = torch.nn.Parameter(torch.tensor(float(bias), dtype=torch.float32, device=self.device))
+        self.w_density = torch.nn.Parameter(torch.tensor(float(w_density), dtype=torch.float32, device=device))
+        self.w_te = torch.nn.Parameter(torch.tensor(float(w_te), dtype=torch.float32, device=device))
+        self.w_en = torch.nn.Parameter(torch.tensor(float(w_en), dtype=torch.float32, device=device))
+        self.bias = torch.nn.Parameter(torch.tensor(float(bias), dtype=torch.float32, device=device))
         self.clamp = None if clamp is None else (float(clamp[0]), float(clamp[1]))
         self.freeze = bool(freeze)
         if self.freeze:
             for p in self.parameters():
                 p.requires_grad_(False)
 
-    def parameters(self):
-        return [self.w_density, self.w_te, self.w_en, self.bias]
-
-    def to(self, device):
-        self.device = device
-        for p in self.parameters():
-            p.data = p.data.to(device)
-        return self
-
-    def train(self) -> None:
-        return None
-
-    def eval(self) -> None:
-        return None
+    @property
+    def device(self):
+        return self.bias.device
 
     def to_meta(self) -> dict[str, Any]:
         out = {
@@ -62,27 +50,6 @@ class BoundaryOperatorTorch:
         if self.clamp is not None:
             out["clamp"] = [self.clamp[0], self.clamp[1]]
         return out
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        return {
-            "w_density": np.array([float(self.w_density.detach().cpu().item())], dtype=np.float32),
-            "w_te": np.array([float(self.w_te.detach().cpu().item())], dtype=np.float32),
-            "w_en": np.array([float(self.w_en.detach().cpu().item())], dtype=np.float32),
-            "bias": np.array([float(self.bias.detach().cpu().item())], dtype=np.float32),
-        }
-
-    def load_state_dict_numpy(self, weights: dict[str, np.ndarray]) -> None:
-        torch = self._torch
-        if "w_density" in weights:
-            self.w_density.data.copy_(
-                torch.as_tensor(float(np.asarray(weights["w_density"]).reshape(-1)[0]), device=self.device)
-            )
-        if "w_te" in weights:
-            self.w_te.data.copy_(torch.as_tensor(float(np.asarray(weights["w_te"]).reshape(-1)[0]), device=self.device))
-        if "w_en" in weights:
-            self.w_en.data.copy_(torch.as_tensor(float(np.asarray(weights["w_en"]).reshape(-1)[0]), device=self.device))
-        if "bias" in weights:
-            self.bias.data.copy_(torch.as_tensor(float(np.asarray(weights["bias"]).reshape(-1)[0]), device=self.device))
 
     def _grad_mag(self, phi):
         torch = self._torch

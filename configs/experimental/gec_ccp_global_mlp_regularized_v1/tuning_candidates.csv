@@ -1,0 +1,6 @@
+candidate_id,width,dropout,weight_decay,ridge,output_multiplier,config,output_dir
+w32_mid,32,0.05,0.0003,0.003,7.5,configs/experimental/gec_ccp_global_mlp_regularized_v1/tuning/w32_mid/seed_412/n54/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/tuning/w32_mid/n54/global_mlp
+w40_mid,40,0.05,0.0003,0.003,7.5,configs/experimental/gec_ccp_global_mlp_regularized_v1/tuning/w40_mid/seed_412/n54/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/tuning/w40_mid/n54/global_mlp
+w48_mid,48,0.05,0.0003,0.003,7.5,configs/experimental/gec_ccp_global_mlp_regularized_v1/tuning/w48_mid/seed_412/n54/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/tuning/w48_mid/n54/global_mlp
+w40_weak,40,0.05,0.0001,0.001,10.0,configs/experimental/gec_ccp_global_mlp_regularized_v1/tuning/w40_weak/seed_412/n54/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/tuning/w40_weak/n54/global_mlp
+w40_strong,40,0.05,0.001,0.01,5.0,configs/experimental/gec_ccp_global_mlp_regularized_v1/tuning/w40_strong/seed_412/n54/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/tuning/w40_strong/n54/global_mlp

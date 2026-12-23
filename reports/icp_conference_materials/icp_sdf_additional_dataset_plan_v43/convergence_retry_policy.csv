@@ -1,0 +1,8 @@
+tier,name,initialization,continuation,solver_or_physics_change,dataset_treatment,stop_condition
+0,cold_reference,"MPH physics initial values: ne=1e16; ebar=2V; V=0; A=0",none,none,"accepted if all QA pass","solve success and QA pass"
+1,direct_warm,"current converged sol2 from same geometry or matched anchor",none,none,"record seed_case_id and source hash","solve success and QA pass"
+2,nearest_comsol_seed,"nearest accepted COMSOL solution with same N and operation","direct target",none,"record geometry distance","solve success and QA pass"
+3,adaptive_continuation,"last converged COMSOL solution","geometry lambda or pp/pp0 path; bisect failed interval; max 10 intermediates",none,"only final target becomes dataset row","final lambda=1 and QA pass"
+4,optional_imported_field,"imported surrogate/analytic initial fields","direct or continuation",none,"quarantine until dual-start branch audit","QA plus independent branch agreement"
+FAIL,unresolved,"none","retry budget exhausted",none,"retain failure/feasibility label; exclude field regression","manual review required"
+

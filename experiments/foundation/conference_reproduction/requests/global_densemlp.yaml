@@ -1,0 +1,124 @@
+run_dir: ../../../../runs/rebuild_20261221/production/foundation/conference_fixed/global_densemlp
+checkpoint_dir: models/global_densemlp/eval_protocol/interp/checkpoints
+inference:
+  qoi:
+    enabled: false
+  batch:
+    cases:
+    - case_id: case_td003_pa200_pp0_5_gamma_004__steady
+      cond:
+        PP0: 5.0
+        Td: 0.03
+        gamma: 0.04
+        PA: 0.2
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td016_pa200_pp0_1_gamma_004__steady
+      cond:
+        PP0: 1.0
+        Td: 0.16
+        gamma: 0.04
+        PA: 0.2
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td003_pa200_pp0_1_gamma_010__steady
+      cond:
+        PP0: 1.0
+        Td: 0.03
+        gamma: 0.1
+        PA: 0.2
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td030_pp0_1_gamma_004__steady
+      cond:
+        PP0: 1.0
+        Td: 0.3
+        gamma: 0.04
+        PA: 0.1
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td016_pp0_1_gamma_007__steady
+      cond:
+        PP0: 1.0
+        Td: 0.16
+        gamma: 0.07
+        PA: 0.1
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td030_pa050_pp0_1_gamma_007__steady
+      cond:
+        PP0: 1.0
+        Td: 0.3
+        gamma: 0.07
+        PA: 0.05
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td003_pp0_3_gamma_004__steady
+      cond:
+        PP0: 3.0
+        Td: 0.03
+        gamma: 0.04
+        PA: 0.1
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td016_pa200_pp0_5_gamma_010__steady
+      cond:
+        PP0: 5.0
+        Td: 0.16
+        gamma: 0.1
+        PA: 0.2
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td016_pa200_pp0_3_gamma_010__steady
+      cond:
+        PP0: 3.0
+        Td: 0.16
+        gamma: 0.1
+        PA: 0.2
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td030_pa200_pp0_1_gamma_004__steady
+      cond:
+        PP0: 1.0
+        Td: 0.3
+        gamma: 0.04
+        PA: 0.2
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td030_pa200_pp0_5_gamma_004__steady
+      cond:
+        PP0: 5.0
+        Td: 0.3
+        gamma: 0.04
+        PA: 0.2
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td003_pa050_pp0_3_gamma_010__steady
+      cond:
+        PP0: 3.0
+        Td: 0.03
+        gamma: 0.1
+        PA: 0.05
+      axis:
+        mode: steady
+        value: 0.0
+    - case_id: case_td003_pp0_5_gamma_007__steady
+      cond:
+        PP0: 5.0
+        Td: 0.03
+        gamma: 0.07
+        PA: 0.1
+      axis:
+        mode: steady
+        value: 0.0

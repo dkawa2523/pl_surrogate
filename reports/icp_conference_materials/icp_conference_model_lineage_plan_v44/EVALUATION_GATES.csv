@@ -1,0 +1,10 @@
+order,stage,metric,plain_definition,gate,reason
+1,G3,structural delta error,relative error of predicted geometry-induced change,SDF-R1 at least 20 percent lower than C-SDF median,tests the main new-data benefit
+2,G3,response gain closeness,distance of predicted to COMSOL response amplitude from one,SDF-R1 improves absolute gain error and does not reduce direction cosine,prevents flat but low-L2 predictions
+3,G3,absolute four-field error,mean case-macro relative L2 over ne ni Te phi,no more than 10 percent relative regression versus C-SDF,protects base field accuracy
+4,G3,Bohm Dmax error,absolute surrogate-COMSOL Dmax difference,no median regression versus C-SDF,protects downstream QoI
+5,G3,family breadth,number of independent layout families with same improvement direction,at least three families,prevents height-only overfit
+6,G4,full-information comparison,SDF-R1 versus DIM-X on same cases,report paired interval and require delta or regret improvement,separates SDF effect from missing variables
+7,G4,seed stability,direction across seeds 411 823 1237,all seeds keep the same primary conclusion,prevents lucky-seed claim
+8,optimization,offline regret,true Dmax gap from best COMSOL case in sealed pool,lower is better and reported for equal candidate pool,measures selection not surrogate optimism
+9,optimization,constraint violations,selected designs failing COMSOL density or geometry constraints,zero among final reported top candidates,prevents invalid optimum

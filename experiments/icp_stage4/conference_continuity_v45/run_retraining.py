@@ -282,7 +282,7 @@ def _config_for(
             "epochs": int(epochs),
         }
     )
-    return {"benchmark": cfg, "runtime": deepcopy(cfg["runtime"])}
+    return {"benchmark": cfg}
 
 
 def generate(*, epochs: int, smoke: bool) -> list[dict[str, str]]:
@@ -323,7 +323,7 @@ def generate(*, epochs: int, smoke: bool) -> list[dict[str, str]]:
 
 
 def run(manifest: list[dict[str, str]], variants: set[str]) -> None:
-    env = dict(os.environ, PLASMA_SURROGATE_ENABLE_TORCH="1")
+    env = dict(os.environ)
     executable = ROOT / ".venv-torch/Scripts/plasma-surrogate.exe"
     for item in manifest:
         if variants and item["variant"] not in variants:

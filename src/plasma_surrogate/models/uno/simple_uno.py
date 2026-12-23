@@ -6,7 +6,9 @@ from typing import Any
 
 import numpy as np
 
-from plasma_surrogate.models.fno._torch_grid_base import _TorchGridFieldBaseline
+from plasma_surrogate.models._config import checked_config
+
+from plasma_surrogate.models._torch_grid_base import _TorchGridFieldBaseline
 from plasma_surrogate.models.heads.role_grouped import (
     build_role_grouped_conv2d_head,
     is_grouped_output_head_mode,
@@ -15,22 +17,24 @@ from plasma_surrogate.models.operator_response import apply_operator_response_ad
 
 
 def normalize_uno_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
-    cfg = dict(raw_cfg or {})
+    cfg = checked_config(raw_cfg, path="models.u_no.model_cfg.uno_cfg", allowed={
+        "width", "n_layers", "dropout", "padding_fraction", "padding_mode",
+    })
     width = int(cfg.get("width", 64))
     n_layers = int(cfg.get("n_layers", 4))
     dropout = float(cfg.get("dropout", 0.0))
     padding_fraction = float(cfg.get("padding_fraction", 0.0))
     padding_mode = str(cfg.get("padding_mode", "reflect")).strip().lower()
     if width < 1:
-        raise ValueError("train.u_no.model_cfg.uno_cfg.width must be >= 1")
+        raise ValueError("models.u_no.model_cfg.uno_cfg.width must be >= 1")
     if n_layers < 1:
-        raise ValueError("train.u_no.model_cfg.uno_cfg.n_layers must be >= 1")
+        raise ValueError("models.u_no.model_cfg.uno_cfg.n_layers must be >= 1")
     if not np.isfinite(dropout) or dropout < 0.0 or dropout >= 1.0:
-        raise ValueError("train.u_no.model_cfg.uno_cfg.dropout must be finite and in [0, 1)")
+        raise ValueError("models.u_no.model_cfg.uno_cfg.dropout must be finite and in [0, 1)")
     if not np.isfinite(padding_fraction) or padding_fraction < 0.0 or padding_fraction >= 0.5:
-        raise ValueError("train.u_no.model_cfg.uno_cfg.padding_fraction must be finite and in [0, 0.5)")
+        raise ValueError("models.u_no.model_cfg.uno_cfg.padding_fraction must be finite and in [0, 0.5)")
     if padding_mode != "reflect":
-        raise ValueError("train.u_no.model_cfg.uno_cfg.padding_mode must be 'reflect'")
+        raise ValueError("models.u_no.model_cfg.uno_cfg.padding_mode must be 'reflect'")
     return {
         "width": int(width),
         "n_layers": int(n_layers),
@@ -43,12 +47,14 @@ def normalize_uno_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
 def normalize_uno_n_modes(raw_n_modes: Any) -> int:
     n_modes = int(raw_n_modes)
     if n_modes < 1:
-        raise ValueError("train.u_no.model_cfg.n_modes must be >= 1")
+        raise ValueError("models.u_no.model_cfg.n_modes must be >= 1")
     return n_modes
 
 
 class UNOBaseline(_TorchGridFieldBaseline):
     """UNO-lite model with low-frequency global mixing + local convolution."""
+
+    model_type = "u_no"
 
     def __init__(
         self,
@@ -59,7 +65,6 @@ class UNOBaseline(_TorchGridFieldBaseline):
         seed: int = 0,
         with_rho_eff_head: bool = False,
         n_modes: int = 12,
-        head_mlp: dict[str, object] | None = None,
         input_feature_channels: list[str] | None = None,
         uno_cfg: dict[str, Any] | None = None,
         backend: str = "torch",
@@ -74,13 +79,11 @@ class UNOBaseline(_TorchGridFieldBaseline):
             output_keys=output_keys,
             seed=seed,
             with_rho_eff_head=with_rho_eff_head,
-            head_mlp=head_mlp,
             input_feature_channels=input_feature_channels,
             backend=backend,
-            cfg_prefix="train.u_no",
+            cfg_prefix="models.u_no",
             default_output_keys=[],
             impl_version="uno_lite_v1",
-            head_arch_version="linear_v1",
             output_heads=output_heads,
             target_role_schema=target_role_schema,
         )
@@ -229,7 +232,5 @@ class UNOBaseline(_TorchGridFieldBaseline):
             with_rho_eff_head=bool(self.with_rho_eff_head),
             padding_fraction=padding_fraction,
             padding_mode=padding_mode,
-        )
-        self._torch_width = int(width)
-        self._torch_layers = int(n_layers)
+        ).to(self.device)
         apply_operator_response_adapter(self, operator_response_cfg)

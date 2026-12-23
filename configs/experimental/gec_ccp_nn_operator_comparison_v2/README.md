@@ -1,9 +1,8 @@
 # GEC-CCP NN / Neural-Operator Comparison v2
 
-This is the adopted successor to `gec_ccp_nn_operator_comparison_v1`.
-The dataset, 54/11/13 split, preprocessing, loss, validation selection,
-and the seven non-POD model recipes are unchanged.  The only model change is
-the validation-selected POD coefficient branch.
+These configs use the validation-selected POD coefficient branch with the
+common dataset, 54/11/13 split, preprocessing, spatial loss and validation
+selection used by the current comparison generator.
 
 ## Adopted POD-DeepONet recipe
 
@@ -20,8 +19,7 @@ model_cfg:
       normalization: none
 ```
 
-The old branch applied GELU only between the two hidden Linear layers.  The
-adopted branch applies GELU after both hidden layers.  Validation-only tuning
+The branch applies GELU after both hidden layers. Validation-only tuning
 selected this recipe over train-only descriptor z-score candidates.
 
 Evidence from three seeds is retained under
@@ -30,11 +28,10 @@ Evidence from three seeds is retained under
 R2 `0.999010 ± 0.000166`.  Test metrics were read only after the branch was
 selected by validation.
 
-## Historical boundary
+## Recorded runs
 
-- `comparison_v1` and its run directory remain the immutable old-branch evidence.
-- `comparison_v2` is the canonical recipe for future POD-DeepONet runs.
-- Old checkpoints remain loadable and replay their original final-hidden behavior.
+The run directories retain their recorded configurations and results. New
+executions use the current generator and checkpoint format.
 
 ## Regenerate
 
@@ -42,23 +39,23 @@ selected by validation.
 .\.venv-torch\Scripts\python.exe `
   scripts/prepare_gec_ccp_nn_operator_comparison_v1_configs.py `
   --out-config-root configs/experimental/gec_ccp_nn_operator_comparison_v2 `
-  --run-root runs/gec_ccp_nn_operator_comparison_v2 `
-  --protocol-prefix gec_ccp_nn_operator_comparison_v2 `
-  --pod-branch-recipe adopted_v2
+  --run-root runs/gec_ccp_nn_operator_comparison_v2_current `
+  --protocol-prefix gec_ccp_nn_operator_comparison_v2
 ```
 
 ## Run only the adopted POD model
 
 ```powershell
-.\.venv-torch\Scripts\python.exe scripts/run_gec_ccp_selected_v2_seed_matrix.py `
+foreach ($seed in 411, 412, 413) {
+ .\.venv-torch\Scripts\python.exe scripts/run_benchmarkrun_ext0520.py `
   --sizes 78 `
+  --seeds $seed `
   --models deeponet_pod `
-  --seeds 411 412 413 `
-  --config-root configs/experimental/gec_ccp_nn_operator_comparison_v2 `
-  --run-root runs/gec_ccp_nn_operator_comparison_v2 `
-  --status-csv runs/gec_ccp_nn_operator_comparison_v2/matrix_status.csv `
+  --config-root "configs/experimental/gec_ccp_nn_operator_comparison_v2" `
+  --run-root "runs/gec_ccp_nn_operator_comparison_v2_current" `
   --load-profile normal `
   --stop-on-failure
+}
 ```
 
 The already completed adopted run is documented in

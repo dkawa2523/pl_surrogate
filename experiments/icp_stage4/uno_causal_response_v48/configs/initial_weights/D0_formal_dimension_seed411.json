@@ -1,0 +1,13 @@
+{
+  "schema": "icp-v48-formal-warm-start-v1",
+  "variant": "D0_formal_dimension",
+  "seed": 411,
+  "source_seed_checkpoint": "runs\\icp_axisymmetric_operator_case_v1\\final\\dimension\\u_no\\seed_411\\models\\u_no\\eval_protocol\\structure_holdout\\checkpoints\\weights.npz",
+  "current_957_case_density_buffers": "configs\\experimental\\icp_stage4\\conference_continuity_v45\\initial_weights\\conference_dimension_seed1237.npz",
+  "replaced_density_buffers": [
+    "torch::density_means",
+    "torch::density_scales",
+    "torch::density_reference_scale"
+  ],
+  "independent_seed_state": true
+}

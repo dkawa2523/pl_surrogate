@@ -18,7 +18,6 @@ def test_optimize_csv_backend_smoke(tmp_path: Path):
             "structure": {
                 "feature_profile": "none",
                 "descriptor_profile": "none",
-                "latent_profile": "none",
                 "adapter_mode": "none",
                 "provider_mode": "fixed",
             },
@@ -37,7 +36,7 @@ def test_optimize_csv_backend_smoke(tmp_path: Path):
                 }
             },
         },
-        "model": {"name": "global_mlp"},
+        "models": {"global_mlp": {}},
         "train": {"epochs": 3, "lr": 0.01},
         "inference": {
             "qoi": {"uniformity": {"target": "ne"}},
@@ -62,9 +61,9 @@ def test_optimize_csv_backend_smoke(tmp_path: Path):
         writer.writerow({"c0": "0.3", "c1": "0.4"})  # duplicate
         writer.writerow({"c0": "0.8", "c1": "0.9"})
 
-    assert main(["preprocess", "--config", str(cfg_path)]) == 0
-    assert main(["train", "--config", str(cfg_path)]) == 0
-    assert main(["infer", "--config", str(cfg_path)]) == 0
+    assert main(["prepare", "--config", str(cfg_path)]) == 0
+    assert main(["fit", "--config", str(cfg_path)]) == 0
+    assert main(["predict", "--config", str(cfg_path)]) == 0
 
     summary_path = run_dir / "inference" / "optimize" / "summary.json"
     assert summary_path.exists()

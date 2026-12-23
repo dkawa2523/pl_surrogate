@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import yaml
 
@@ -21,7 +22,8 @@ from icp_stage4_protocol_reliability import (  # noqa: E402
     row_is_reliably_selectable,
     validation_row_is_selectable,
 )
-from generate_icp_stage4_core4_benchmark_configs import _load_template, _mutate_config  # noqa: E402
+import generate_icp_stage4_core4_benchmark_configs as core4  # noqa: E402
+import run_icp_stage4_when_idle as idle  # noqa: E402
 from run_icp_stage4_uno_tuning_plan import (  # noqa: E402
     UNO_RECIPES,
     _collect_uno_summary,
@@ -29,7 +31,10 @@ from run_icp_stage4_uno_tuning_plan import (  # noqa: E402
     _make_uno_configs,
 )
 from run_icp_stage4_struct_suite_plan import _select_top_models  # noqa: E402
-from summarize_icp_stage4_core4_benchmarks import _summary_row  # noqa: E402
+from summarize_icp_stage4_core4_benchmarks import _density_rows, _summary_row  # noqa: E402
+
+from plasma_surrogate.core.config import read_config
+from plasma_surrogate.eval.payloads import build_eval_metrics_payload
 
 
 def _write_protocol_case(
@@ -86,47 +91,17 @@ def test_generic_metric_uses_resolved_interp_split_and_rejects_one_case(tmp_path
         groups={"a": "g1", "b": "g2", "c": "g3", "d": "g4"},
     )
 
-    result = assess_protocol_reliability(
-        output,
-        leaderboard_row={
-            "primary_metric": "test_r2_group_default_plasma",
-            "primary_metric_reliable": "true",
+    summary = _summary_row(
+        size="full", leaderboard=output / "leaderboard.csv",
+        row={
+            "model_id": "u_no", "primary_metric": "test_r2_group_default_plasma",
+            "primary_metric_value": "0.99", "primary_metric_reliable": "true",
+            "primary_metric_protocol_reliable": "true",
         },
     )
-
-    assert result["primary_split_effective"] == "interp"
-    assert result["primary_metric_protocol_reliable"] == "false"
-    assert "interp_test_too_small:1<3" in result["eval_protocol_issue"]
-
-    leaderboard = output / "leaderboard.csv"
-    with leaderboard.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(
-            f,
-            fieldnames=[
-                "primary_metric",
-                "primary_metric_value",
-                "primary_metric_reliable",
-                "primary_metric_protocol_reliable",
-                "test_rmse_ne_plasma",
-                "test_rmse_ni_plasma",
-                "test_r2_ne_plasma",
-                "test_r2_ni_plasma",
-            ],
-        )
-        writer.writeheader()
-        writer.writerow(
-            {
-                "primary_metric": "test_r2_group_default_plasma",
-                "primary_metric_value": "0.99",
-                "primary_metric_reliable": "true",
-                "primary_metric_protocol_reliable": "true",
-                "test_rmse_ne_plasma": "1",
-                "test_rmse_ni_plasma": "1",
-                "test_r2_ne_plasma": "0.99",
-                "test_r2_ni_plasma": "0.99",
-            }
-        )
-    summary = _summary_row(size="full", model="u_no", leaderboard=leaderboard)
+    assert summary["primary_split_effective"] == "interp"
+    assert "interp_test_too_small:1<3" in summary["eval_protocol_issue"]
+    assert summary["status"] == "unreliable_protocol"
     assert summary["primary_metric_reliable"] == "false"
     assert summary["primary_metric_protocol_reliable"] == "false"
 
@@ -274,29 +249,52 @@ def test_structure_plan_rejects_interp_primary_before_training() -> None:
         enforce_structure_study_protocol(config)
 
 
-def test_structural_generator_defaults_to_group_holdout_for_generic_metric() -> None:
-    template_root = Path(__file__).resolve().parents[3] / "configs" / "benchmarkrun_ext0520" / "templates"
-    config = _mutate_config(
-        _load_template(template_root, "fno"),
-        size="full",
-        model="fno",
-        smoke_epochs=1,
-        full_epochs=1,
-        run_root=Path("runs/test"),
-        primary_metric="test_r2_group_default_plasma",
-        primary_mode="max",
-        primary_split_override="",
-        dataset_root="data/test",
-        structure_spatial_v1=False,
-        part_sdf_lite_v1=True,
-        part_lite_v1=False,
-        linear_target_preprocessing=False,
-        enable_optimize=False,
-        dual_axis=False,
-    )
-    benchmark = config["benchmark"]
+def test_core4_group_holdout_preserves_existing_configs_and_runs(tmp_path, monkeypatch):
+    selection = ["--sizes", "full", "--models", "fno", "--run-root", str(tmp_path)]
+    options = ["--part-sdf-lite-v1", "--primary-metric", "test_r2_group_density_plasma", "--objective-mode", "max"]
+    configs = tmp_path / "configs"
+    monkeypatch.setattr(sys, "argv", ["generate", *selection, *options, "--out-root", str(configs)])
+    assert core4.main() == 0
+    path = core4.config_path(configs, "full", "fno")
+    benchmark = read_config(path)
+    assert benchmark["task_spec"]["grid_spec"]["coord_units"] == {"r": "cm", "z": "cm"}
+    assert benchmark["eval"]["save_test_predictions"]
+    assert benchmark["preprocessing"]["split"]["structure_holdout"]["group_key"] == "base_case_id"
+    assert benchmark["dataset"]["cond_columns"] == ["pp", "pp0"]
+    assert "sdf_coil_06" in benchmark["models"]["fno"]["input_features"]["features"]
     assert benchmark["eval_protocol"]["primary_split"] == "structure_holdout"
     assert benchmark["preprocessing"]["scalers"]["fit_split"] == "structure_holdout"
+
+    previous = Path(benchmark["run_dir"]) / "leaderboard.csv"
+    previous.parent.mkdir(parents=True)
+    previous.write_bytes(b"unrecorded study")
+    monkeypatch.setattr(sys, "argv", ["idle", *selection, "--config-root", str(configs), "--load-profile", "normal"])
+    # Avoid querying actual GPU state. The run must refuse an unverified previous output.
+    assert idle.run(idle._parse_args()) == 1
+    assert previous.read_bytes() == b"unrecorded study"
+    assert not (previous.parent.parent / ".records").exists()
+    path.write_bytes(b"models: {}\n")
+    monkeypatch.setattr(sys, "argv", ["generate", *selection, *options, "--out-root", str(configs)])
+    with pytest.raises(FileExistsError, match="Different configuration"):
+        core4.main()
+    assert path.read_bytes() == b"models: {}\n"
+
+
+def test_core4_density_summary_distinguishes_undefined_r2_and_nonfinite_outside(tmp_path):
+    fields = {"ne": np.array([[1., 1., 2.]]), "ni": np.array([[1., 2., 3.]])}
+    scores = build_eval_metrics_payload(
+        true_eval=fields, pred_eval={**fields, "ni": np.array([[1., 3., np.nan]])},
+        mask_plasma=np.array([[1, 1, 0]]),
+    )
+    ne, ni = _density_rows(
+        tmp_path, {"model_id": "ffno", "dataset_size": "smoke"},
+        {"structure_holdout": {**scores, "n_cases": 1}},
+        {name: {"value_transform": "identity"} for name in fields},
+    )
+    assert ne["plasma_float64_r2"] is None and "constant_truth" in ne["error"]
+    assert ne["full_float64_r2"] == 1
+    assert ni["full_float64_rmse"] is None and "nonfinite_values" in ni["error"]
+    assert ni["plasma_float64_rmse"] == pytest.approx(2 ** -0.5)
 
 
 def test_uno_tuning_overrides_legacy_interp_base_to_structure_holdout() -> None:
@@ -361,7 +359,7 @@ def test_uno_seed_matrix_writes_collision_free_configs(tmp_path: Path) -> None:
     assert len({str(item["config"]) for item in items}) == 2
     output_dirs = []
     for item in items:
-        config = yaml.safe_load(Path(item["config"]).read_text(encoding="utf-8"))
+        config = read_config(Path(item["config"]))
         output_dirs.append(config["benchmark"]["output_dir"])
     assert len(set(output_dirs)) == 2
 
@@ -429,7 +427,7 @@ def test_uno_summary_does_not_rank_unreliable_candidate(tmp_path: Path) -> None:
 def test_uno_adoption_uses_validation_not_test_score(tmp_path: Path) -> None:
     items: list[dict[str, object]] = []
     specs = [
-        ("high_validation", 0.95, 0.20),
+        ("low_validation_error", 0.05, 0.20),
         ("high_test", 0.80, 0.99),
     ]
     for order, (recipe, validation_score, test_score) in enumerate(specs, start=1):
@@ -516,5 +514,5 @@ def test_uno_adoption_uses_validation_not_test_score(tmp_path: Path) -> None:
     report = tmp_path / "validation_report.md"
     _collect_uno_summary(items, out_csv=tmp_path / "validation_summary.csv", report_md=report)
     text = report.read_text(encoding="utf-8")
-    assert "adopted_recipe: high_validation" in text
+    assert "adopted_recipe: low_validation_error" in text
     assert "final_test_metrics_used_for_ranking: false" in text

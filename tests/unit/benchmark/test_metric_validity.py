@@ -1,10 +1,8 @@
 import math
 
-import numpy as np
+import pytest
 
 from plasma_surrogate.benchmark.runner import (
-    BenchmarkModelResult,
-    BenchmarkProbe,
     BenchmarkRunner,
     _attach_primary_metric_status,
 )
@@ -68,16 +66,38 @@ def test_primary_metric_reliability_uses_target_metric_validity() -> None:
     assert row["primary_metric_reliable"] is True
 
 
-def test_primary_metric_default_is_surrogate_quality_score_min() -> None:
-    primary_metric, objective_mode = resolve_primary_metric_config({})
+def test_primary_rmse_remains_reliable_when_r2_is_undefined() -> None:
+    row = {
+        "evaluation_region": "all_domain",
+        "test_rmse_target": 2.0,
+        "test_rmse_target_plasma": float("nan"),
+        "test_r2_target": float("nan"),
+    }
 
-    assert primary_metric == "surrogate_quality_score"
+    _attach_primary_metric_status(row, primary_metric="test_rmse_target", model_name="example", target_vars=["target"])
+    assert row["primary_metric_reliable"] is True
+
+    _attach_primary_metric_status(row, primary_metric="test_r2_target", model_name="example", target_vars=["target"])
+    assert row["primary_metric_reliable"] is False
+
+
+def test_explicit_unknown_primary_metric_is_a_setting_error() -> None:
+    with pytest.raises(ValueError, match="benchmark.eval.primary_metric='test_rmse_typo'.*not available"):
+        _attach_primary_metric_status(
+            {"test_rmse_target": 2.0}, primary_metric="test_rmse_typo", model_name="example", target_vars=["target"],
+        )
+
+
+def test_primary_metric_default_is_single_target_rmse_min() -> None:
+    primary_metric, objective_mode = resolve_primary_metric_config({}, target_vars=["target"])
+
+    assert primary_metric == "test_rmse_target"
     assert objective_mode == "min"
 
 
 def test_primary_metric_accepts_explicit_product_metric() -> None:
     primary_metric, objective_mode = resolve_primary_metric_config(
-        {"primary_metric": "surrogate_quality_score", "objective_mode": "min"}
+        {"primary_metric": "surrogate_quality_score", "objective_mode": "min"}, target_vars=["a", "b"],
     )
 
     assert primary_metric == "surrogate_quality_score"
@@ -146,6 +166,16 @@ def test_dual_axis_row_combines_interp_and_extrap_metrics() -> None:
     assert row["_diagnostics"]["surrogate_quality_score_interp"] == 1.0
     assert row["_diagnostics"]["surrogate_quality_score_extrap"] == 3.0
 
+    split_rows["extrap"]["validation_selection_objective_version"] = "different"
+    split_rows["extrap"]["probe_failed"] = True
+    mixed = BenchmarkRunner._combine_dual_axis_rows(
+        split_rows=split_rows, primary_split="interp", interp_weight=0.25, extrap_weight=0.75,
+        target_vars=("ne", "Te"),
+    )
+    assert not mixed["validation_selection_reliable"]
+    assert math.isnan(mixed["validation_selection_value"])
+    assert mixed["probe_failed"]
+
 
 def test_dual_axis_quality_and_validation_fail_closed_when_one_lane_is_invalid() -> None:
     split_rows = {
@@ -186,44 +216,3 @@ def test_dual_axis_quality_and_validation_fail_closed_when_one_lane_is_invalid()
     assert math.isnan(float(row["validation_selection_value_dual"]))
     assert row["validation_selection_reliable"] is False
     assert row["target_metrics_valid"] is False
-
-
-def test_benchmark_model_result_reports_skip_without_fake_objective() -> None:
-    summary = BenchmarkModelResult(
-        status="skipped",
-        skip_reason="case_varying_structure_inputs_not_supported_by_benchmark_inference",
-    ).as_summary()
-
-    assert summary["status"] == "skipped"
-    assert summary["skip_reason"] == "case_varying_structure_inputs_not_supported_by_benchmark_inference"
-    assert summary["objective_value"] is None
-    assert summary["search_value"] is None
-    assert summary["feasible"] is False
-    assert "best_objective_value" not in summary
-    assert "best_search_value" not in summary
-    assert "objective_key" not in summary
-
-
-def test_benchmark_probe_is_explicit_opt_in(tmp_path) -> None:
-    assert BenchmarkProbe({}).enabled() is False
-    assert BenchmarkProbe({"inference": {"benchmark_probe": {"enabled": True}}}).enabled() is True
-
-    probe = BenchmarkProbe({}).run(
-        model=object(),
-        model_name="global_mlp",
-        model_idx=0,
-        model_dir=tmp_path,
-        context=object(),
-        profile_lock={},
-        train_cfg={},
-        effective_input_mode_meta={},
-        true_eval={"phi": np.zeros((1, 1, 2, 2), dtype=np.float32)},
-        pred_eval={"phi": np.zeros((1, 1, 2, 2), dtype=np.float32)},
-        metric_mask=None,
-        te_idx=np.asarray([0], dtype=np.int64),
-        viz=object(),
-    )
-
-    assert probe.optimize.status == "skipped"
-    assert probe.optimize.skip_reason == "benchmark_probe_disabled"
-    assert probe.batch_rows == []

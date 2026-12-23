@@ -1,0 +1,7 @@
+level,metric,definition,G4_gate
+primary,structural response error,relative error of the predicted field change for matched-operation layout pairs,SDF-F at least 10% lower than D1 in layout-macro median; paired 95% bootstrap interval reported
+primary,Bohm Dmax absolute error,"absolute surrogate-COMSOL difference in Dmax, percentage points",median <= 1.5 pp and p90 <= 4.0 pp
+primary,offline optimization regret,true Dmax of surrogate-selected layout minus best true Dmax in sealed G4 pool,<= 1.5 pp at center operation
+guardrail,constraint violations,selected candidates failing COMSOL mean-density or geometry constraints,0 among selected top 5
+guardrail,seed stability,spread across seeds 411/823/1237,regret range <= 1.0 pp
+guardrail,coverage/abstention,neutral geometry support distance calibrated only on train and G3,all low-support selections reported or rejected; never silently scored as in-range

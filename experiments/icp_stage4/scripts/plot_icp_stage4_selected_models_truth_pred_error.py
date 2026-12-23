@@ -14,10 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import yaml
 
 os.environ.setdefault("MPLBACKEND", "Agg")
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 import matplotlib.pyplot as plt  # noqa: E402
 
@@ -37,6 +35,10 @@ from plot_icp_stage4_spatial_truth_pred_error import (  # noqa: E402
     _predict_case_batch,
     _spatial_features_for_indices,
 )
+
+from plasma_surrogate.core.config import read_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 TARGETS = ("ne", "ni", "Te", "phi")
@@ -71,8 +73,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as handle:
-        return yaml.safe_load(handle) or {}
+    return read_config(path) or {}
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -159,7 +160,7 @@ def _load_predictions(spec: ModelSpec, protocol: str) -> tuple[list[str], dict[s
     checkpoint = spec.run_dir / "models" / spec.model_id / "eval_protocol" / protocol / "checkpoints"
     model_obj = load_checkpoint(checkpoint)
     bundle = RunBundleLoader.load(spec.run_dir, model=model_obj)
-    transforms = bundle.transform_bundle(protocol, require_protocol=True)
+    transforms = bundle.transform_bundle(protocol)
     y_order = [str(value) for value in bundle.schemas.get("output_layout", {}).get("vars", TARGETS)]
     cond = build_cond_matrix_with_axis(dataset.cases, bundle.cond_schema_obj(), bundle.axis_schema_obj())
     cond_scaled = transforms.transform_cond(cond)

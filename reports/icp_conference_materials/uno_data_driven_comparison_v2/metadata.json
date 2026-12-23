@@ -1,0 +1,17 @@
+{
+  "status": "exploratory_not_adopted",
+  "standalone_analysis": true,
+  "core_code_modified": false,
+  "train_structure_count": 48,
+  "test_structure_count": 6,
+  "spatial_stride": 4,
+  "support_reference": "95th percentile of leave-one-out nearest-neighbour RMS distances among train structures",
+  "pca_policy": "fit on train structures only; scores expressed in train PC standard-deviation units",
+  "source_paths": [
+    "runs\\icp_axisymmetric_operator_case_v1\\final\\dimension\\u_no\\seed_1237\\models\\u_no\\eval_protocol\\structure_holdout\\eval\\spatial_distribution_by_case.csv",
+    "runs\\icp_axisymmetric_operator_case_v1\\final\\union_sdf\\u_no\\seed_1237\\models\\u_no\\eval_protocol\\structure_holdout\\eval\\spatial_distribution_by_case.csv",
+    "runs\\icp_axisymmetric_operator_case_v1\\optimization_size_min1_uno_train1237_optseed8191\\dimension\\summary.json",
+    "runs\\icp_axisymmetric_operator_case_v1\\optimization_size_min1_uno_train1237_optseed8191\\union_sdf\\summary.json",
+    "runs\\icp_axisymmetric_operator_case_v1\\final\\union_sdf\\u_no\\seed_1237\\preprocessing\\features\\case_structure_feature_pack.npz"
+  ]
+}

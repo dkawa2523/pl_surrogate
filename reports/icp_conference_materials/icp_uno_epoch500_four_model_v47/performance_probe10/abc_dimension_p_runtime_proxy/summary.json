@@ -1,0 +1,80 @@
+{
+  "model": "abc_dimension_p_runtime_proxy",
+  "status": "pass",
+  "returncode": 0,
+  "runtime_proxy": true,
+  "scientific_accuracy_valid": false,
+  "epochs_requested": 10,
+  "epochs_completed": 10,
+  "total_wall_seconds": 1496.2147521998268,
+  "training_elapsed_seconds": 1273.8855095999315,
+  "seconds_per_epoch_training": 127.38855095999315,
+  "median_epoch_boundary_seconds_excluding_first_delta": 126.75426279997919,
+  "estimated_500_training_hours": 17.69285429999905,
+  "estimated_500_wall_hours_linear": 20.780760447219816,
+  "gpu_util_mean_pct": 4.844137931034483,
+  "gpu_util_p50_pct": 0.0,
+  "gpu_util_p90_pct": 5.600000000000023,
+  "gpu_util_max_pct": 99.0,
+  "gpu_active_ge50_fraction": 0.05379310344827586,
+  "vram_used_mean_mib": 5326.84275862069,
+  "vram_used_max_mib": 5552.0,
+  "power_mean_w": 22.307655172413792,
+  "power_p90_w": 33.252,
+  "cpu_busy_mean_pct": 12.776032351581884,
+  "cpu_idle_wait_proxy_mean_pct": 87.22396764841811,
+  "process_cpu_total_capacity_mean_pct": 0.0,
+  "sample_count": 725,
+  "epoch_boundaries": [
+    {
+      "epoch_completed": 1,
+      "wall_seconds": 199.74228929984383,
+      "training_elapsed_seconds": 128.1634511000011
+    },
+    {
+      "epoch_completed": 2,
+      "wall_seconds": 325.35144470003434,
+      "training_elapsed_seconds": 254.7706392998807
+    },
+    {
+      "epoch_completed": 3,
+      "wall_seconds": 453.1913105000276,
+      "training_elapsed_seconds": 380.9635477999691
+    },
+    {
+      "epoch_completed": 4,
+      "wall_seconds": 580.8841309000272,
+      "training_elapsed_seconds": 509.5482029998675
+    },
+    {
+      "epoch_completed": 5,
+      "wall_seconds": 706.699836099986,
+      "training_elapsed_seconds": 635.1192848999053
+    },
+    {
+      "epoch_completed": 6,
+      "wall_seconds": 832.3753567000385,
+      "training_elapsed_seconds": 761.7198101999238
+    },
+    {
+      "epoch_completed": 7,
+      "wall_seconds": 962.5850322998594,
+      "training_elapsed_seconds": 891.4032487999648
+    },
+    {
+      "epoch_completed": 8,
+      "wall_seconds": 1088.2346713999286,
+      "training_elapsed_seconds": 1016.3671845998615
+    },
+    {
+      "epoch_completed": 9,
+      "wall_seconds": 1213.8474581998307,
+      "training_elapsed_seconds": 1143.2404265999794
+    },
+    {
+      "epoch_completed": 10,
+      "wall_seconds": 1345.7788871999364,
+      "training_elapsed_seconds": 1273.8855095999315
+    }
+  ]
+}

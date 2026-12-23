@@ -6,19 +6,11 @@ from typing import Any
 
 import numpy as np
 
-from plasma_surrogate.models._auxiliary_losses import (
-    coefficient_aux_loss_diagnostics,
-    coefficient_aux_loss_tensor,
-    project_masked_pod_coefficients_torch,
-)
-from plasma_surrogate.models._torch_spatial_common import (
-    _load_state_dict_numpy_torch,
-    _resolve_batched_spatial_features,
-    _resolve_torch_device,
-    _state_dict_numpy_torch,
-    _validate_static_spatial_features,
-)
-from plasma_surrogate.models.deeponet.pod_deeponet_torch import PODBasisBundle
+from plasma_surrogate.models._config import checked_config
+
+from plasma_surrogate.models._torch_spatial_base import SpatialInput
+from plasma_surrogate.models._torch_spatial_common import _resolve_torch_device
+from plasma_surrogate.models.deeponet.pod_deeponet_torch import PODBasisBundle, PODField
 from plasma_surrogate.models.mlp.coord_mlp_torch import (
     _activation_module,
     _resolve_hidden_list,
@@ -36,7 +28,7 @@ except Exception:  # pragma: no cover - torch is optional at import time.
 
 
 def _cfg_prefix() -> str:
-    return "train.coord_mlp_pod_residual"
+    return "models.coord_mlp_pod_residual"
 
 
 def _resolve_positive_float(raw: Any, *, default: float, cfg_key: str) -> float:
@@ -55,7 +47,8 @@ def _resolve_nonnegative_float(raw: Any, *, default: float, cfg_key: str) -> flo
 
 def _resolve_basis_cfg(raw_cfg: dict[str, Any]) -> dict[str, Any]:
     prefix = _cfg_prefix()
-    cfg = dict(raw_cfg.get("basis", {}))
+    cfg = checked_config(raw_cfg.get("basis"), path=f"{prefix}.model_cfg.basis",
+                         allowed={"rank", "fit_scope", "per_var", "center"})
     rank = int(cfg.get("rank", 32))
     if rank < 1:
         raise ValueError(f"{prefix}.model_cfg.basis.rank must be >= 1")
@@ -80,9 +73,19 @@ def normalize_coord_mlp_pod_residual_cfg(raw_cfg: dict[str, Any] | None) -> dict
     condition branch size, residual branch size, and xy Fourier encoding.
     """
 
-    cfg = dict(raw_cfg or {})
     prefix = _cfg_prefix()
-    point_raw = dict(cfg.get("point_encoder", {}))
+    cfg = checked_config(raw_cfg, path=f"{prefix}.model_cfg", allowed={
+        "backend", "basis", "cond_hidden", "latent_dim", "residual_hidden", "residual_activation",
+        "point_encoder", "decoder_input_norm", "coeff_loss_weight", "residual_scale_init", "embedding", "siren",
+    })
+    if str(cfg.get("backend", "torch")).strip().lower() != "torch":
+        raise ValueError(f"{prefix}.model_cfg.backend must be torch")
+    point_raw = checked_config(cfg.get("point_encoder"), path=f"{prefix}.model_cfg.point_encoder", allowed={
+        "type", "xy_fourier_frequencies", "xy_frequency_scale", "include_xy_raw", "include_aux_raw",
+    })
+    if point_raw.get("type", "xy_fourier_aux_raw") != "xy_fourier_aux_raw":
+        raise ValueError(f"{prefix}.model_cfg.point_encoder.type must be xy_fourier_aux_raw")
+    checked_config(cfg.get("decoder_input_norm"), path=f"{prefix}.model_cfg.decoder_input_norm", allowed={"enabled"})
     xy_freq = int(point_raw.get("xy_fourier_frequencies", 8))
     if xy_freq < 1:
         raise ValueError(f"{prefix}.model_cfg.point_encoder.xy_fourier_frequencies must be >= 1")
@@ -115,6 +118,12 @@ def normalize_coord_mlp_pod_residual_cfg(raw_cfg: dict[str, Any] | None) -> dict
         "include_xy_raw": bool(point_raw.get("include_xy_raw", True)),
         "include_aux_raw": bool(point_raw.get("include_aux_raw", True)),
     }
+    # These two fields are also saved as representation metadata.  They cannot
+    # request a different encoder or enable a branch this model does not have.
+    if "embedding" in cfg and cfg["embedding"] != encoder_cfg:
+        raise ValueError(f"{prefix}.model_cfg.embedding must match the resolved point_encoder")
+    if "siren" in cfg and cfg["siren"] != {"enabled": False}:
+        raise ValueError(f"{prefix}.model_cfg.siren must be {{'enabled': False}}")
     return {
         "basis": _resolve_basis_cfg(cfg),
         "cond_hidden": _resolve_hidden_list(
@@ -259,11 +268,13 @@ def _build_mlp(
     return nn.Sequential(*layers)
 
 
-class CoordMLPPODResidual:
+class CoordMLPPODResidual(SpatialInput, PODField):
     """Condition-POD coarse model with a geometry-aware coordinate residual."""
 
     model_type = "coord_mlp_pod_residual"
-    coord_mlp_impl_version = COORD_MLP_POD_RESIDUAL_IMPL_VERSION
+    coefficient_loss_key = model_type
+    tensor_supervision = False
+    impl_version = COORD_MLP_POD_RESIDUAL_IMPL_VERSION
     requires_spatial_features = True
     requires_scaled_spatial_features = True
 
@@ -305,37 +316,7 @@ class CoordMLPPODResidual:
         else:
             raise ValueError(f"{_cfg_prefix()}.input_features.features must include at least x/y-like channels")
         self._static_spatial_features: np.ndarray | None = None
-        self._torch_last_out = None
-        self._torch_last_coeff_norm = None
-
-        missing_basis = [name for name in self.output_keys if name not in pod_basis_bundle.basis_by_var]
-        missing_mean = [name for name in self.output_keys if name not in pod_basis_bundle.mean_by_var]
-        if missing_basis or missing_mean:
-            raise ValueError(
-                "coord_mlp_pod_residual missing POD basis/mean for output keys: "
-                f"basis={missing_basis}, mean={missing_mean}"
-            )
-        h, w = self.grid_shape
-        self.basis_keys = [str(v) for v in self.output_keys]
-        self.basis_rank_by_var: dict[str, int] = {}
-        total_rank = 0
-        for name in self.basis_keys:
-            basis_arr = np.asarray(pod_basis_bundle.basis_by_var[name], dtype=np.float32)
-            mean_arr = np.asarray(pod_basis_bundle.mean_by_var[name], dtype=np.float32)
-            if basis_arr.ndim != 3 or tuple(basis_arr.shape[1:]) != (h, w):
-                raise ValueError(f"coord_mlp_pod_residual basis[{name}] must be [rank,H,W], got {basis_arr.shape}")
-            if mean_arr.shape != (h, w):
-                raise ValueError(f"coord_mlp_pod_residual mean[{name}] must be [H,W], got {mean_arr.shape}")
-            rank_eff = int(pod_basis_bundle.rank_by_var[name])
-            self.basis_rank_by_var[name] = rank_eff
-            total_rank += rank_eff
-        self.coeff_dim = int(total_rank)
-        self._coeff_slices: dict[str, tuple[int, int]] = {}
-        offset = 0
-        for name in self.basis_keys:
-            stop = offset + int(self.basis_rank_by_var[name])
-            self._coeff_slices[name] = (offset, stop)
-            offset = stop
+        self._set_basis_layout(pod_basis_bundle)
 
         from plasma_surrogate.core.torch_backend import require_torch
 
@@ -388,508 +369,15 @@ class CoordMLPPODResidual:
             out_channels=self.out_channels,
             residual_scale_init=float(self.model_cfg["residual_scale_init"]),
         )
-        for name in self.basis_keys:
-            self.net.register_buffer(
-                f"_pod_basis__{name}",
-                self.torch.as_tensor(pod_basis_bundle.basis_by_var[name], dtype=self.torch.float32),
-                persistent=False,
-            )
-            self.net.register_buffer(
-                f"_pod_mean__{name}",
-                self.torch.as_tensor(pod_basis_bundle.mean_by_var[name], dtype=self.torch.float32),
-                persistent=False,
-            )
-            self.net.register_buffer(
-                f"_pod_coeff_std__{name}",
-                self.torch.as_tensor(pod_basis_bundle.coeff_std_by_var[name], dtype=self.torch.float32),
-                persistent=False,
-            )
-        self.net.to(self.device)
+        self._register_basis(pod_basis_bundle)
 
-    def _basis_tensor(self, name: str):
-        return getattr(self.net, f"_pod_basis__{name}")
-
-    def _mean_tensor(self, name: str):
-        return getattr(self.net, f"_pod_mean__{name}")
-
-    def _coeff_std_tensor(self, name: str):
-        return getattr(self.net, f"_pod_coeff_std__{name}")
-
-    def basis_bundle_numpy(self) -> PODBasisBundle:
-        return PODBasisBundle.from_dicts(
-            basis_by_var={
-                name: self._basis_tensor(name).detach().cpu().numpy().astype(np.float32)
-                for name in self.basis_keys
-            },
-            mean_by_var={
-                name: self._mean_tensor(name).detach().cpu().numpy().astype(np.float32)
-                for name in self.basis_keys
-            },
-            rank_by_var=dict(self.basis_rank_by_var),
-            coeff_std_by_var={
-                name: self._coeff_std_tensor(name).detach().cpu().numpy().astype(np.float32)
-                for name in self.basis_keys
-            },
-        )
-
-    def set_static_spatial_features(self, spatial_features: np.ndarray | None) -> None:
-        if spatial_features is None:
-            self._static_spatial_features = None
-            return
-        self._static_spatial_features = _validate_static_spatial_features(
-            spatial_features,
-            grid_shape=self.grid_shape,
-            spatial_feature_dim=self.spatial_feature_dim,
-            label=self.model_type,
-        )
-
-    def _resolve_spatial_features(self, cond: np.ndarray, spatial_features: np.ndarray | None) -> np.ndarray:
-        return _resolve_batched_spatial_features(
-            cond,
-            spatial_features,
-            static_spatial_features=self._static_spatial_features,
-            grid_shape=self.grid_shape,
-            spatial_feature_dim=self.spatial_feature_dim,
-            label=self.model_type,
-            explicit_requirement_message=(
-                "coord_mlp_pod_residual requires geom_feature_pack spatial features; "
-                "set_static_spatial_features(...) or pass spatial_features=..."
-            ),
-        )
-
-    def _reconstruct_from_coeff_norm(self, coeff_norm_t):
-        fields = []
-        for name in self.basis_keys:
-            start, stop = self._coeff_slices[name]
-            coeff_norm = coeff_norm_t[:, start:stop]
-            coeff_raw = coeff_norm * self._coeff_std_tensor(name).reshape(1, -1)
-            basis_t = self._basis_tensor(name).reshape(int(stop - start), -1)
-            mean_t = self._mean_tensor(name).reshape(1, -1)
-            field_flat = self.torch.matmul(coeff_raw, basis_t) + mean_t
-            fields.append(field_flat.reshape(int(coeff_norm_t.shape[0]), *self.grid_shape))
-        return self.torch.stack(fields, dim=1)
-
-    def _projection_mask_torch(self, supervised_mask: Any | None, target_t):
-        if supervised_mask is None:
-            if bool(self.torch.any(~self.torch.isfinite(target_t)).detach().cpu().item()):
-                raise ValueError("coord_mlp_pod_residual target_raw must contain only finite values")
-            return None
-        mask = self.torch.as_tensor(supervised_mask, dtype=self.torch.float32, device=target_t.device)
-        if mask.ndim == 2:
-            mask = mask[None, ...]
-        if mask.ndim == 4 and int(mask.shape[1]) == 1:
-            mask = mask[:, 0]
-        if mask.ndim != 3:
-            raise ValueError(
-                "coord_mlp_pod_residual supervised_mask must be [H,W], [B,H,W], or [B,1,H,W]"
-            )
-        if int(mask.shape[0]) == 1 and int(target_t.shape[0]) > 1:
-            mask = mask.expand(int(target_t.shape[0]), -1, -1)
-        expected = (int(target_t.shape[0]), *self.grid_shape)
-        if tuple(int(value) for value in mask.shape) != expected:
-            raise ValueError(
-                "coord_mlp_pod_residual supervised_mask mismatch: "
-                f"expected={expected}, got={tuple(mask.shape)}"
-            )
-        if bool(self.torch.any(~self.torch.isfinite(mask)).detach().cpu().item()):
-            raise ValueError("coord_mlp_pod_residual supervised_mask must contain only finite values")
-        active = mask > 0.0
-        invalid = active[:, None, :, :] & ~self.torch.isfinite(target_t)
-        if bool(self.torch.any(invalid).detach().cpu().item()):
-            raise ValueError("coord_mlp_pod_residual target_raw is non-finite inside supervised_mask")
-        return active.reshape(int(target_t.shape[0]), -1)
-
-    def _project_target_coeff_norm_torch(self, target_t, *, supervised_mask: Any | None = None):
-        active_flat = self._projection_mask_torch(supervised_mask, target_t)
-        chunks = []
-        for var_idx, name in enumerate(self.basis_keys):
-            flat = target_t[:, var_idx].reshape(int(target_t.shape[0]), -1)
-            centered = flat - self._mean_tensor(name).reshape(1, -1)
-            basis_t = self._basis_tensor(name).reshape(int(self.basis_rank_by_var[name]), -1)
-            coeff_raw = project_masked_pod_coefficients_torch(
-                centered,
-                basis_t,
-                active_mask=active_flat,
-            )
-            chunks.append(coeff_raw / self._coeff_std_tensor(name).reshape(1, -1))
-        return self.torch.cat(chunks, dim=1)
-
-    def _resolve_coeff_loss_weight(self, loss_cfg: dict[str, Any] | None) -> float:
-        weight = float(self.model_cfg["coeff_loss_weight"])
-        if isinstance(loss_cfg, dict):
-            weight = float(
-                dict(loss_cfg.get("coord_mlp_pod_residual", {})).get("coeff_loss_weight", weight)
-            )
-        if not np.isfinite(weight) or weight < 0.0:
-            raise ValueError("coord_mlp_pod_residual coeff_loss_weight must be finite and >= 0")
-        return float(weight)
-
-    def _cached_coeff_loss_tensor(
-        self,
-        target_raw: np.ndarray,
-        *,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ):
-        if self._torch_last_coeff_norm is None:
-            raise RuntimeError("CoordMLPPODResidual auxiliary loss requires a cached training forward")
-        target_arr = np.asarray(target_raw, dtype=np.float32)
-        if target_arr.ndim != 4:
-            raise ValueError(f"coord_mlp_pod_residual target_raw must be [B,C,H,W], got {target_arr.shape}")
-        if int(target_arr.shape[1]) != len(self.basis_keys):
-            raise ValueError(
-                "coord_mlp_pod_residual target_raw channel mismatch: "
-                f"expected {len(self.basis_keys)}, got {target_arr.shape[1]}"
-            )
-        if int(target_arr.shape[0]) != int(self._torch_last_coeff_norm.shape[0]):
-            raise ValueError(
-                "coord_mlp_pod_residual target_raw batch mismatch: "
-                f"expected {int(self._torch_last_coeff_norm.shape[0])}, got {int(target_arr.shape[0])}"
-            )
-        if tuple(int(v) for v in target_arr.shape[2:]) != tuple(self.grid_shape):
-            raise ValueError(
-                "coord_mlp_pod_residual target_raw grid mismatch: "
-                f"expected {self.grid_shape}, got {target_arr.shape[2:]}"
-            )
-        target_t = self.torch.as_tensor(target_arr, dtype=self.torch.float32, device=self.device)
-        coeff_target = self._project_target_coeff_norm_torch(
-            target_t,
-            supervised_mask=supervised_mask,
-        )
-        return coefficient_aux_loss_tensor(
-            self._torch_last_coeff_norm,
-            coeff_target,
-            basis_keys=self.basis_keys,
-            coeff_slices=self._coeff_slices,
-            loss_cfg=loss_cfg,
-        )
-
-    def auxiliary_loss_diagnostics(
-        self,
-        target_raw: np.ndarray,
-        *,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        """Inspect cached coefficient loss without changing caches or gradients."""
-
-        weight = self._resolve_coeff_loss_weight(loss_cfg)
-        with self.torch.no_grad():
-            coeff_loss, by_target, by_group = self._cached_coeff_loss_tensor(
-                target_raw,
-                supervised_mask=supervised_mask,
-                loss_cfg=loss_cfg,
-            )
-            coeff_loss_value = float(coeff_loss.detach().cpu().item())
-        return coefficient_aux_loss_diagnostics(
-            coeff_loss=coeff_loss_value,
-            coeff_loss_weight=weight,
-            coeff_loss_by_target={
-                name: float(value.detach().cpu().item()) for name, value in by_target.items()
-            },
-            coeff_loss_by_group={
-                name: float(value.detach().cpu().item()) for name, value in by_group.items()
-            },
-        )
-
-    def evaluate_auxiliary_losses(
-        self,
-        cond: np.ndarray,
-        target_raw: np.ndarray,
-        *,
-        spatial_features: np.ndarray | None = None,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        """Evaluate coefficient supervision without touching training state.
-
-        Unlike :meth:`auxiliary_loss_diagnostics`, this validation-time API
-        predicts fresh coefficients from ``cond`` and therefore does not
-        require, consume, or replace a cached training forward.
-        """
-
-        weight = self._resolve_coeff_loss_weight(loss_cfg)
-        cond_arr = np.asarray(cond, dtype=np.float32)
-        if cond_arr.ndim == 1:
-            cond_arr = cond_arr[None, :]
-        if cond_arr.ndim != 2:
-            raise ValueError(
-                "coord_mlp_pod_residual cond must be [B,input_dim], "
-                f"got {cond_arr.shape}"
-            )
-        if int(cond_arr.shape[0]) < 1:
-            raise ValueError("coord_mlp_pod_residual cond batch must be non-empty")
-        if int(cond_arr.shape[1]) != int(self.input_dim):
-            raise ValueError(
-                "coord_mlp_pod_residual cond feature mismatch: "
-                f"expected {self.input_dim}, got {cond_arr.shape[1]}"
-            )
-        if not bool(np.isfinite(cond_arr).all()):
-            raise ValueError("coord_mlp_pod_residual cond must contain only finite values")
-
-        target_arr = np.asarray(target_raw, dtype=np.float32)
-        if target_arr.ndim != 4:
-            raise ValueError(
-                "coord_mlp_pod_residual target_raw must be [B,C,H,W], "
-                f"got {target_arr.shape}"
-            )
-        if int(target_arr.shape[0]) != int(cond_arr.shape[0]):
-            raise ValueError(
-                "coord_mlp_pod_residual target_raw batch mismatch: "
-                f"expected {cond_arr.shape[0]}, got {target_arr.shape[0]}"
-            )
-        if int(target_arr.shape[1]) != len(self.basis_keys):
-            raise ValueError(
-                "coord_mlp_pod_residual target_raw channel mismatch: "
-                f"expected {len(self.basis_keys)}, got {target_arr.shape[1]}"
-            )
-        if tuple(int(v) for v in target_arr.shape[2:]) != tuple(self.grid_shape):
-            raise ValueError(
-                "coord_mlp_pod_residual target_raw grid mismatch: "
-                f"expected {self.grid_shape}, got {target_arr.shape[2:]}"
-            )
-
-        # Spatial features do not enter the coefficient head, but validating
-        # them here keeps this public evaluation entry point consistent with
-        # the model's complete input contract.
-        self._resolve_spatial_features(cond_arr, spatial_features)
-
-        cached_out = self._torch_last_out
-        cached_coeff_norm = self._torch_last_coeff_norm
-        module_modes = [(module, bool(module.training)) for module in self.net.modules()]
-        try:
-            self.net.eval()
-            with self.torch.no_grad():
-                cond_t = self.torch.as_tensor(
-                    cond_arr,
-                    dtype=self.torch.float32,
-                    device=self.device,
-                )
-                target_t = self.torch.as_tensor(
-                    target_arr,
-                    dtype=self.torch.float32,
-                    device=self.device,
-                )
-                latent_t = self.net.encode_cond(cond_t)
-                coeff_pred_t = self.net.predict_coeff_norm(latent_t, self.basis_keys)
-                coeff_target_t = self._project_target_coeff_norm_torch(
-                    target_t,
-                    supervised_mask=supervised_mask,
-                )
-                coeff_loss, by_target, by_group = coefficient_aux_loss_tensor(
-                    coeff_pred_t,
-                    coeff_target_t,
-                    basis_keys=self.basis_keys,
-                    coeff_slices=self._coeff_slices,
-                    loss_cfg=loss_cfg,
-                )
-                coeff_loss_value = float(coeff_loss.detach().cpu().item())
-                target_values = {
-                    name: float(value.detach().cpu().item()) for name, value in by_target.items()
-                }
-                group_values = {
-                    name: float(value.detach().cpu().item()) for name, value in by_group.items()
-                }
-        finally:
-            for module, was_training in module_modes:
-                module.training = was_training
-            self._torch_last_out = cached_out
-            self._torch_last_coeff_norm = cached_coeff_norm
-
-        return coefficient_aux_loss_diagnostics(
-            coeff_loss=coeff_loss_value,
-            coeff_loss_weight=weight,
-            coeff_loss_by_target=target_values,
-            coeff_loss_by_group=group_values,
-        )
-
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        cond_arr = np.asarray(cond, dtype=np.float32)
-        if cond_arr.ndim == 1:
-            cond_arr = cond_arr[None, :]
-        spatial_arr = self._resolve_spatial_features(cond_arr, spatial_features)
-        cond_t = self.torch.as_tensor(cond_arr, dtype=self.torch.float32, device=self.device)
-        spatial_t = self.torch.as_tensor(spatial_arr, dtype=self.torch.float32, device=self.device)
-        if bool(training):
-            self.net.train()
-            latent = self.net.encode_cond(cond_t)
-            coeff_norm = self.net.predict_coeff_norm(latent, self.basis_keys)
-            coarse = self._reconstruct_from_coeff_norm(coeff_norm)
-            residual = self.net.decode_residual(latent, spatial_t)
-            self._torch_last_coeff_norm = coeff_norm
-            self._torch_last_out = coarse + self.net.residual_scale() * residual
-            return self._torch_last_out.detach().cpu().numpy().astype(np.float32)
-        self.net.eval()
-        with self.torch.no_grad():
-            latent = self.net.encode_cond(cond_t)
-            coeff_norm = self.net.predict_coeff_norm(latent, self.basis_keys)
-            coarse = self._reconstruct_from_coeff_norm(coeff_norm)
-            residual = self.net.decode_residual(latent, spatial_t)
-            out = coarse + self.net.residual_scale() * residual
-        self._torch_last_coeff_norm = None
-        self._torch_last_out = None
-        return out.detach().cpu().numpy().astype(np.float32)
-
-    def forward(
-        self,
-        cond: np.ndarray,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        return self.forward_raw(cond, training=bool(training), spatial_features=spatial_features)
-
-    def forward_features(self, cond: np.ndarray, spatial_features: np.ndarray | None = None) -> dict[str, np.ndarray]:
-        y = self.forward_raw(cond, training=False, spatial_features=spatial_features)
-        return {name: y[:, i : i + 1] for i, name in enumerate(self.output_keys)}
-
-    def predict_fields(self, cond: np.ndarray, spatial_features: np.ndarray | None = None) -> dict[str, np.ndarray]:
-        return self.forward_features(cond, spatial_features=spatial_features)
-
-    def _torch_step_reference(self):
-        first = None
-        last = None
-        for module in self.net.cond_encoder:
-            if hasattr(module, "weight"):
-                first = module.weight
-                break
-        for module in reversed(list(self.net.residual_decoder)):
-            if hasattr(module, "weight"):
-                last = module.weight
-                break
-        return first, last
-
-    def backward_raw(
-        self,
-        grad_raw: np.ndarray,
-        *,
-        lr: float,
-        weight_decay: float = 0.0,
-        apply_step: bool = True,
-        target_raw: np.ndarray | None = None,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        del weight_decay
-        if self._torch_last_out is None or self._torch_last_coeff_norm is None:
-            raise RuntimeError("CoordMLPPODResidual.backward_raw called without torch forward cache")
-        grad_t = self.torch.as_tensor(
-            np.asarray(grad_raw, dtype=np.float32),
-            dtype=getattr(self._torch_last_out, "dtype", None) or self.torch.float32,
-            device=getattr(self._torch_last_out, "device", None),
-        )
-        params = [p for p in self.net.parameters() if p.requires_grad]
-        hidden_w, out_w = self._torch_step_reference()
-        with self.torch.no_grad():
-            hidden_prev = hidden_w.detach().clone() if hidden_w is not None else None
-            out_prev = out_w.detach().clone() if out_w is not None else None
-        for p in params:
-            if p.grad is not None:
-                p.grad.zero_()
-        coeff_loss_weight = self._resolve_coeff_loss_weight(loss_cfg)
-        use_coeff_loss = bool(target_raw is not None and coeff_loss_weight > 0.0)
-        coeff_loss = None
-        coeff_loss_by_target: dict[str, Any] = {}
-        coeff_loss_by_group: dict[str, Any] = {}
-        if target_raw is not None:
-            coeff_loss, coeff_loss_by_target, coeff_loss_by_group = self._cached_coeff_loss_tensor(
-                target_raw,
-                supervised_mask=supervised_mask,
-                loss_cfg=loss_cfg,
-            )
-        self._torch_last_out.backward(grad_t, retain_graph=use_coeff_loss)
-        coeff_loss_val = 0.0
-        if coeff_loss is not None:
-            coeff_loss_val = float(coeff_loss.detach().cpu().item())
-        if use_coeff_loss and coeff_loss is not None:
-            (float(coeff_loss_weight) * coeff_loss).backward()
-        step_hidden = 0.0
-        step_out = 0.0
-        if bool(apply_step):
-            with self.torch.no_grad():
-                for p in params:
-                    if p.grad is not None:
-                        p -= float(lr) * p.grad
-                hidden_cur, out_cur = self._torch_step_reference()
-                if hidden_cur is not None and hidden_prev is not None:
-                    step_hidden = float(
-                        self.torch.linalg.norm(hidden_cur.detach() - hidden_prev)
-                        / max(float(self.torch.linalg.norm(hidden_prev)), 1.0e-12)
-                    )
-                if out_cur is not None and out_prev is not None:
-                    step_out = float(
-                        self.torch.linalg.norm(out_cur.detach() - out_prev)
-                        / max(float(self.torch.linalg.norm(out_prev)), 1.0e-12)
-                    )
-        self._torch_last_out = None
-        self._torch_last_coeff_norm = None
-        return {
-            "step_rel_hidden_mean": float(step_hidden),
-            "step_rel_output": float(step_out),
-            **coefficient_aux_loss_diagnostics(
-                coeff_loss=coeff_loss_val,
-                coeff_loss_weight=coeff_loss_weight,
-                coeff_loss_by_target={
-                    name: float(value.detach().cpu().item())
-                    for name, value in coeff_loss_by_target.items()
-                },
-                coeff_loss_by_group={
-                    name: float(value.detach().cpu().item())
-                    for name, value in coeff_loss_by_group.items()
-                },
-            ),
-        }
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        state = _state_dict_numpy_torch(self.net)
-        basis_bundle = self.basis_bundle_numpy()
-        for name in self.basis_keys:
-            state[f"basis::{name}"] = np.asarray(basis_bundle.basis_by_var[name], dtype=np.float32).copy()
-            state[f"mean::{name}"] = np.asarray(basis_bundle.mean_by_var[name], dtype=np.float32).copy()
-            state[f"coeff_std::{name}"] = np.asarray(basis_bundle.coeff_std_by_var[name], dtype=np.float32).copy()
-        return state
-
-    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        _load_state_dict_numpy_torch(
-            state,
-            torch=self.torch,
-            net=self.net,
-            empty_message="CoordMLPPODResidual state dict does not contain expected torch::* weights",
-            device=self.device,
-        )
-        self.net.to(self.device)
-        for name in self.basis_keys:
-            for prefix, tensor_getter in (
-                ("basis", self._basis_tensor),
-                ("mean", self._mean_tensor),
-                ("coeff_std", self._coeff_std_tensor),
-            ):
-                key = f"{prefix}::{name}"
-                if key not in state:
-                    raise ValueError(f"coord_mlp_pod_residual checkpoint missing {key}")
-                arr = np.asarray(state[key], dtype=np.float32)
-                tensor_getter(name).data.copy_(
-                    self.torch.as_tensor(arr, dtype=self.torch.float32, device=self.device)
-                )
-
-    def to_meta(self) -> dict[str, Any]:
-        return {
-            "model_type": self.model_type,
-            "coord_mlp_impl_version": self.coord_mlp_impl_version,
-            "input_dim": int(self.input_dim),
-            "grid_shape": [int(v) for v in self.grid_shape],
-            "out_channels": int(self.out_channels),
-            "output_keys": list(self.output_keys),
-            "backend": str(self.backend),
-            "input_feature_channels": list(self.input_feature_channels),
-            "model_cfg": dict(self.model_cfg),
-            "basis_keys": list(self.basis_keys),
-            "basis_rank_by_var": {str(k): int(v) for k, v in self.basis_rank_by_var.items()},
-        }
+    def field_tensors(self, cond, spatial_features=None):
+        cond_t, spatial_t = self._coordinate_inputs(cond, spatial_features)
+        latent = self.net.encode_cond(cond_t)
+        coefficients = self.net.predict_coeff_norm(latent, self.basis_keys)
+        coarse = self._reconstruct_from_coeff_norm(coefficients)
+        residual = self.net.decode_residual(latent, spatial_t)
+        return coarse + self.net.residual_scale() * residual, coefficients
 
 
 __all__ = [

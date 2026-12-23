@@ -1,0 +1,262 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "ICP学会正式UNOを基準としたモデル系譜・次期学習評価計画",
+    "description": "v38ではなくICP学会正式UNO seed1237を基準に、既存モデル・改良機能・採否と次期計画を整理した技術監査。",
+    "generatedAt": "2026-08-30T12:00:00+09:00",
+    "cards": [
+      {
+        "id": "formal_cases",
+        "description": "学会正式UNOが使用したignitedケース数。",
+        "dataset": "headline",
+        "sourceId": "baseline",
+        "metrics": [{"label": "Conference cases", "field": "formal_cases", "format": "number"}]
+      },
+      {
+        "id": "dim_error",
+        "description": "共通36 test case、ne/ni/Te/phiのcase-macro relative RMSE単純平均。",
+        "dataset": "headline",
+        "sourceId": "metrics",
+        "metrics": [{"label": "Dimension-UNO mean RMSE", "field": "dimension_uno_rmse_pct", "format": "number", "unit": "%"}]
+      },
+      {
+        "id": "sdf_error",
+        "description": "共通36 test case、ne/ni/Te/phiのcase-macro relative RMSE単純平均。",
+        "dataset": "headline",
+        "sourceId": "metrics",
+        "metrics": [{"label": "SDF-UNO mean RMSE", "field": "sdf_uno_rmse_pct", "format": "number", "unit": "%"}]
+      },
+      {
+        "id": "next_cases",
+        "description": "legacyとv43を合わせた次期ignited学習index。",
+        "dataset": "headline",
+        "sourceId": "splits",
+        "metrics": [{"label": "Next formal cases", "field": "next_cases", "format": "number"}]
+      }
+    ],
+    "charts": [
+      {
+        "id": "conference_accuracy",
+        "title": "Conference model-family relative RMSE",
+        "subtitle": "Common 36 structure-holdout test cases; arithmetic mean across ne, ni, Te, and phi; lower is better.",
+        "type": "bar",
+        "dataset": "conference_metrics",
+        "sourceId": "metrics",
+        "encodings": {
+          "x": {"field": "label", "type": "nominal", "label": "Model and geometry representation"},
+          "y": {"field": "mean4_relative_rmse_pct", "type": "quantitative", "label": "Mean relative RMSE", "format": "number"}
+        },
+        "yAxisTitle": "Mean relative RMSE (%)",
+        "valueFormat": "number",
+        "layout": "full"
+      }
+    ],
+    "tables": [
+      {
+        "id": "baseline_table",
+        "title": "Conference UNO baseline contract",
+        "dataset": "baseline_contract",
+        "sourceId": "baseline",
+        "defaultSort": {"field": "representation", "direction": "asc"},
+        "columns": [
+          {"field": "representation", "label": "Representation", "type": "text"},
+          {"field": "scalar_conditions", "label": "Scalar conditions", "type": "text"},
+          {"field": "spatial_geometry", "label": "Spatial geometry", "type": "text"},
+          {"field": "selected_epoch", "label": "Selected epoch", "format": "number"},
+          {"field": "mean4_rmse_pct", "label": "4-field RMSE (%)", "format": "number"}
+        ]
+      },
+      {
+        "id": "decision_table",
+        "title": "Feature decisions from the existing evidence",
+        "dataset": "feature_decisions",
+        "sourceId": "registry",
+        "defaultSort": {"field": "order", "direction": "asc"},
+        "columns": [
+          {"field": "order", "label": "#", "format": "number"},
+          {"field": "feature", "label": "Model or feature", "type": "text"},
+          {"field": "evidence", "label": "Observed evidence", "type": "text"},
+          {"field": "decision", "label": "Decision", "type": "text"}
+        ]
+      },
+      {
+        "id": "suite_table",
+        "title": "Planned minimal model suite",
+        "dataset": "planned_suite",
+        "sourceId": "suite",
+        "defaultSort": {"field": "order", "direction": "asc"},
+        "columns": [
+          {"field": "order", "label": "#", "format": "number"},
+          {"field": "model_id", "label": "Model", "type": "text"},
+          {"field": "role", "label": "Role", "type": "text"},
+          {"field": "change", "label": "Only change", "type": "text"},
+          {"field": "status", "label": "Formal status", "type": "text"}
+        ]
+      },
+      {
+        "id": "gates_table",
+        "title": "Pre-registered evaluation gates",
+        "dataset": "gates",
+        "sourceId": "gates",
+        "defaultSort": {"field": "order", "direction": "asc"},
+        "columns": [
+          {"field": "order", "label": "#", "format": "number"},
+          {"field": "stage", "label": "Stage", "type": "text"},
+          {"field": "metric", "label": "Metric", "type": "text"},
+          {"field": "gate", "label": "Gate", "type": "text"}
+        ]
+      },
+      {
+        "id": "conflict_table",
+        "title": "Source conflicts that change interpretation",
+        "dataset": "conflicts",
+        "sourceId": "conflicts",
+        "defaultSort": {"field": "id", "direction": "asc"},
+        "columns": [
+          {"field": "id", "label": "ID", "type": "text"},
+          {"field": "topic", "label": "Topic", "type": "text"},
+          {"field": "resolution", "label": "Authoritative resolution", "type": "text"}
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "baseline",
+        "label": "Conference-adopted UNO configuration and metadata",
+        "path": "BASELINE_CONTRACT.csv",
+        "query": {"engine": "DuckDB", "language": "sql", "description": "Formal baseline contract compiled from adopted materials and frozen run metadata.", "sql": "SELECT * FROM read_csv_auto('BASELINE_CONTRACT.csv', header=true)", "tables_used": ["BASELINE_CONTRACT.csv"]}
+      },
+      {
+        "id": "metrics",
+        "label": "Conference model-family RMSE",
+        "path": "CONFERENCE_MODEL_METRICS.csv",
+        "query": {"engine": "DuckDB", "language": "sql", "description": "Reviewed values copied from the adopted model-family RMSE CSV.", "sql": "SELECT * FROM read_csv_auto('CONFERENCE_MODEL_METRICS.csv', header=true)", "tables_used": ["CONFERENCE_MODEL_METRICS.csv"]}
+      },
+      {
+        "id": "registry",
+        "label": "Model and feature registry",
+        "path": "MODEL_FEATURE_REGISTRY.csv",
+        "query": {"engine": "DuckDB", "language": "sql", "description": "Inventory of formal, historical, adopted, diagnostic, and stopped model features.", "sql": "SELECT * FROM read_csv_auto('MODEL_FEATURE_REGISTRY.csv', header=true)", "tables_used": ["MODEL_FEATURE_REGISTRY.csv"]}
+      },
+      {
+        "id": "suite",
+        "label": "Planned model suite",
+        "path": "PLANNED_MODEL_SUITE.csv",
+        "query": {"engine": "DuckDB", "language": "sql", "description": "Minimal future model suite rooted in the conference baseline.", "sql": "SELECT * FROM read_csv_auto('PLANNED_MODEL_SUITE.csv', header=true)", "tables_used": ["PLANNED_MODEL_SUITE.csv"]}
+      },
+      {
+        "id": "gates",
+        "label": "Evaluation gates",
+        "path": "EVALUATION_GATES.csv",
+        "query": {"engine": "DuckDB", "language": "sql", "description": "Pre-registered validation and optimization gates.", "sql": "SELECT * FROM read_csv_auto('EVALUATION_GATES.csv', header=true)", "tables_used": ["EVALUATION_GATES.csv"]}
+      },
+      {
+        "id": "splits",
+        "label": "Formal dataset splits",
+        "path": "DATASET_SPLITS.csv",
+        "query": {"engine": "DuckDB", "language": "sql", "description": "Legacy, v43, and combined ignited split counts.", "sql": "SELECT * FROM read_csv_auto('DATASET_SPLITS.csv', header=true)", "tables_used": ["DATASET_SPLITS.csv"]}
+      },
+      {
+        "id": "conflicts",
+        "label": "Source conflict audit",
+        "path": "SOURCE_CONFLICT_AUDIT.csv",
+        "query": {"engine": "DuckDB", "language": "sql", "description": "Resolved source and interpretation conflicts.", "sql": "SELECT * FROM read_csv_auto('SOURCE_CONFLICT_AUDIT.csv', header=true)", "tables_used": ["SOURCE_CONFLICT_AUDIT.csv"]}
+      }
+    ],
+    "blocks": [
+      {"id": "title", "type": "markdown", "body": "# ICP学会正式UNOを基準としたモデル系譜・次期学習評価計画"},
+      {"id": "summary", "type": "markdown", "sourceId": "baseline", "body": "## 技術要約\n\n次の基準はv38ではなく、学会正式採用の **Dimension-UNO / SDF-UNO seed1237** である。U-Net v4はその入力・物理head・軸対称境界の設計元、v38は後期の高さ応答development baselineである。次期研究では正式UNOをそのまま再基準化し、複雑なv39-v41 headを持ち込まず、**per-coil構造carrier** と **matched structural delta supervision** の一つの候補だけを検証する。"},
+      {"id": "headline", "type": "metric-strip", "cardIds": ["formal_cases", "dim_error", "sdf_error", "next_cases"]},
+      {"id": "baseline_intro", "type": "markdown", "sourceId": "baseline", "body": "## 正式モデルはUNO seed1237の制御比較\n\n両モデルは同じ359ケース、structure-holdout、UNO、response head、loss、batch、120 epoch予算を使う。違いは構造を7 scalar条件で渡すか、union SDFとcount-neutral sourceの空間場で渡すかである。"},
+      {"id": "baseline", "type": "table", "tableId": "baseline_table", "layout": "full"},
+      {"id": "accuracy_intro", "type": "markdown", "sourceId": "metrics", "body": "## SDF効果はarchitecture依存で、UNOが正式軸\n\n図は既存の正式36 test caseに対する保存結果であり、新しい評価ではない。SDFはUNOとFFNOで改善したが、U-Net系とCNOではDimensionが良かった。このため『SDFは常に高精度』ではなく、『UNOではSDFが有効だった』を出発点にする。"},
+      {"id": "accuracy", "type": "chart", "chartId": "conference_accuracy", "layout": "full"},
+      {"id": "lineage", "type": "markdown", "body": "## v1-v41から残すものは少ない\n\nCOMSOL左右比較はSDFの右成功と左失敗を示した。Bohm loss、condition residual、磁場targetだけでは構造差分を安定化できなかった。v29のper-coil local fieldは応答方向を回復し、v38は高さgainを約0.43まで上げたが、v39-v41の複雑化は超えなかった。旧359教師に個別高さ・サイズ・不等間隔modeがなかったことと整合する。"},
+      {"id": "decisions", "type": "table", "tableId": "decision_table", "layout": "full"},
+      {"id": "data", "type": "markdown", "sourceId": "splits", "body": "## 新しい957ケースで初めて構造差分を直接学べる\n\ncombined formal indexはlegacy 359とv43 ignited 598の合計957ケースで、685/136/136へ固定されている。v43は同一layoutに5 operationを持ち、個別位置・高さ・幅・interactionを含む。off-state 3件はignited回帰へ混ぜない。"},
+      {"id": "suite_intro", "type": "markdown", "sourceId": "suite", "body": "## 次期モデルは正式2本、候補1本、監査1本\n\nC-DIM/C-SDFを正式継続baselineとし、SDF-R0/R1の一度限りablationで入力carrierとmatched lossを分離する。DIM-Xは、SDF利得が空間表現によるのか、個別coil変数の有無によるのかを判定する強対照である。"},
+      {"id": "suite", "type": "table", "tableId": "suite_table", "layout": "full"},
+      {"id": "metrics", "type": "markdown", "body": "## 評価は絶対誤差と構造応答を分ける\n\n絶対場relative L2、構造delta error、response gain、direction cosine、Bohm Dmax誤差、offline optimization regretを別々に報告する。delta errorの1は無応答、gainの1は正しい振幅である。入力可能範囲、教師被覆範囲、COMSOL検証済み範囲も別ラベルにする。"},
+      {"id": "gates", "type": "table", "tableId": "gates_table", "layout": "full"},
+      {"id": "optimization", "type": "markdown", "body": "## 最適化はequal-budgetを主結果にする\n\nまずCOMSOL真値付きG4 poolでoffline regretを測る。次に同じcandidate評価数・coil count・製造制約・optimizer seedでcontinuous optimizationを行う。設計次元に応じた追加探索はsecondaryへ分離し、学会採用版のSDF 8倍探索を公平比較の主値に使わない。最終結論はCOMSOL再解析Dmaxで出す。"},
+      {"id": "conflicts_intro", "type": "markdown", "sourceId": "conflicts", "body": "## 資料間の曖昧さは先に解消した\n\nU-Net/UNOの名称、seed、split、spatial loss、trial予算、v38の位置づけ、Br/Bzのsource限定を正本に沿って解決した。"},
+      {"id": "conflicts", "type": "table", "tableId": "conflict_table", "layout": "full"},
+      {"id": "limitations", "type": "markdown", "body": "## 制約と判断境界\n\nこの資料は保存成果物の監査と計画であり、新しい学習・推論・COMSOL計算を実行していない。SDF-R1がDIM-Xと同等なら、主張はSDF固有の精度優位ではなく、legacy Dimension manifoldより広い構造を空間operatorへ自然に接続できることへ限定する。"},
+      {"id": "next", "type": "markdown", "body": "## 実行順\n\n1. 学会seed1237 contract監査。\n2. C-DIM/C-SDFをcombined 957で3 seed学習。\n3. seed411でSDF-R0/R1を一度だけscreen。\n4. gate通過時だけSDF-R1を3 seed化。\n5. gate通過時だけDIM-X監査。\n6. G4を一度だけ開き、offline regret、equal-budget optimization、COMSOL再解析の順に進む。"}
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-30T12:00:00+09:00",
+    "status": "ready",
+    "datasets": {
+      "headline": [{"formal_cases": 359, "dimension_uno_rmse_pct": 5.558508, "sdf_uno_rmse_pct": 4.650005, "next_cases": 957}],
+      "baseline_contract": [
+        {"representation": "Dimension-UNO seed1237", "scalar_conditions": "llcoil, rrc, nncoil, rrce, zzc, pp, pp0", "spatial_geometry": "5 static chamber fields", "selected_epoch": 97, "mean4_rmse_pct": 5.558508},
+        {"representation": "SDF-UNO seed1237", "scalar_conditions": "pp, pp0", "spatial_geometry": "5 static + union SDF + mean source", "selected_epoch": 102, "mean4_rmse_pct": 4.650005}
+      ],
+      "conference_metrics": [
+        {"label": "UNO SDF", "model": "UNO", "representation": "union_sdf", "mean4_relative_rmse_pct": 4.650005, "test_cases": 36},
+        {"label": "CNO Dim", "model": "CNO", "representation": "dimension", "mean4_relative_rmse_pct": 4.686607, "test_cases": 36},
+        {"label": "UNO Dim", "model": "UNO", "representation": "dimension", "mean4_relative_rmse_pct": 5.558508, "test_cases": 36},
+        {"label": "CNO SDF", "model": "CNO", "representation": "union_sdf", "mean4_relative_rmse_pct": 6.581231, "test_cases": 36},
+        {"label": "FFNO SDF", "model": "FFNO", "representation": "union_sdf", "mean4_relative_rmse_pct": 6.605861, "test_cases": 36},
+        {"label": "FFNO Dim", "model": "FFNO", "representation": "dimension", "mean4_relative_rmse_pct": 7.152313, "test_cases": 36},
+        {"label": "Attn U++ Dim", "model": "Attention U-Net++", "representation": "dimension", "mean4_relative_rmse_pct": 9.347267, "test_cases": 36},
+        {"label": "U-Net++ Dim", "model": "U-Net++", "representation": "dimension", "mean4_relative_rmse_pct": 9.668866, "test_cases": 36},
+        {"label": "U-Net Dim", "model": "U-Net", "representation": "dimension", "mean4_relative_rmse_pct": 9.882749, "test_cases": 36},
+        {"label": "U-Net SDF", "model": "U-Net", "representation": "union_sdf", "mean4_relative_rmse_pct": 11.872423, "test_cases": 36},
+        {"label": "U-Net++ SDF", "model": "U-Net++", "representation": "union_sdf", "mean4_relative_rmse_pct": 12.607258, "test_cases": 36},
+        {"label": "Attn U++ SDF", "model": "Attention U-Net++", "representation": "union_sdf", "mean4_relative_rmse_pct": 13.057094, "test_cases": 36}
+      ],
+      "feature_decisions": [
+        {"order": 1, "feature": "Conference UNO-lite and response head", "evidence": "Adopted seed1237 pair and controlled 36-case test", "decision": "Keep unchanged as baseline"},
+        {"order": 2, "feature": "Union SDF + count-neutral mean source", "evidence": "Formal SDF input contract", "decision": "Keep in C-SDF"},
+        {"order": 3, "feature": "Per-coil local SDF + analytic EM carrier", "evidence": "v29 recovered left/right response direction and most amplitude", "decision": "Test once in SDF-R"},
+        {"order": 4, "feature": "Matched structural delta loss", "evidence": "Old data lacked matched structure cross; v43 now supplies it", "decision": "Test once in R0/R1 ablation"},
+        {"order": 5, "feature": "Magnetic targets alone", "evidence": "v18-v21 absolute field improved but response stayed nearly flat", "decision": "Do not use as sole remedy"},
+        {"order": 6, "feature": "Strict causal bottleneck", "evidence": "v27 increased dependence but accumulated mediator error", "decision": "Do not adopt"},
+        {"order": 7, "feature": "v38 low-rank correction", "evidence": "Best late height gain but only about 0.43", "decision": "Historical benchmark, not formal base"},
+        {"order": 8, "feature": "v39-v41 complex heads", "evidence": "None beat v38 height gain", "decision": "Stop unless new evidence requires them"},
+        {"order": 9, "feature": "Support-aware abstention", "evidence": "v41 exposed wide intervals in unidentified modes", "decision": "Keep as evaluation/optimization guardrail"}
+      ],
+      "planned_suite": [
+        {"order": 1, "model_id": "C-DIM", "role": "Conference continuity baseline", "change": "None", "status": "Formal baseline"},
+        {"order": 2, "model_id": "C-SDF", "role": "Conference continuity baseline", "change": "None", "status": "Formal baseline"},
+        {"order": 3, "model_id": "SDF-R0", "role": "Input ablation", "change": "Per-coil shared SDF + analytic EM carrier", "status": "Seed411 screen only"},
+        {"order": 4, "model_id": "SDF-R1", "role": "Final SDF candidate", "change": "Matched structural delta loss", "status": "Advance only through G3 gate"},
+        {"order": 5, "model_id": "DIM-X", "role": "Strong scientific audit", "change": "Explicit masked per-coil dimension tokens", "status": "Claim-boundary audit"}
+      ],
+      "gates": [
+        {"order": 1, "stage": "G3", "metric": "Structural delta error", "gate": "At least 20% lower median than C-SDF"},
+        {"order": 2, "stage": "G3", "metric": "Response gain and direction", "gate": "Closer to gain 1; no direction-cosine degradation"},
+        {"order": 3, "stage": "G3", "metric": "4-field absolute error", "gate": "No more than 10% relative regression"},
+        {"order": 4, "stage": "G3", "metric": "Family breadth", "gate": "Same improvement direction in at least 3 layout families"},
+        {"order": 5, "stage": "G4", "metric": "SDF-R1 versus DIM-X", "gate": "Paired interval plus delta or offline-regret advantage"},
+        {"order": 6, "stage": "Optimization", "metric": "COMSOL constraint violations", "gate": "Zero among final top candidates"}
+      ],
+      "conflicts": [
+        {"id": "C01", "topic": "Formal baseline", "resolution": "Conference UNO seed1237 pair; v38 is later development"},
+        {"id": "C02", "topic": "U-Net versus UNO", "resolution": "U-Net v4 is design basis; checkpoint meta identifies UNO-lite"},
+        {"id": "C03", "topic": "Seeds", "resolution": "1237 for adopted figure; 411/823/1237 for robustness"},
+        {"id": "C04", "topic": "Split", "resolution": "Use protocol split 287/36/36 for conference UNO"},
+        {"id": "C06", "topic": "Spatial loss", "resolution": "Gradient/multiscale train weights were zero"},
+        {"id": "C08", "topic": "Optimization budget", "resolution": "Adopted SDF had 8x trials; next primary result must be equal-budget"},
+        {"id": "C09", "topic": "Optimization truth", "resolution": "Adopted optimum was surrogate-only"},
+        {"id": "C12", "topic": "Br/Bz targets", "resolution": "v43-only; never silently fill legacy targets"},
+        {"id": "C14", "topic": "Dimension fairness", "resolution": "Keep legacy manifold baseline and add one full-information DIM-X audit"}
+      ]
+    }
+  },
+  "sources": [
+    {"id": "baseline", "label": "Conference-adopted UNO configuration and metadata", "path": "BASELINE_CONTRACT.csv", "query": {"engine": "DuckDB", "language": "sql", "description": "Formal baseline contract compiled from adopted materials and frozen run metadata.", "sql": "SELECT * FROM read_csv_auto('BASELINE_CONTRACT.csv', header=true)", "tables_used": ["BASELINE_CONTRACT.csv"]}},
+    {"id": "metrics", "label": "Conference model-family RMSE", "path": "CONFERENCE_MODEL_METRICS.csv", "query": {"engine": "DuckDB", "language": "sql", "description": "Reviewed values copied from the adopted model-family RMSE CSV.", "sql": "SELECT * FROM read_csv_auto('CONFERENCE_MODEL_METRICS.csv', header=true)", "tables_used": ["CONFERENCE_MODEL_METRICS.csv"]}},
+    {"id": "registry", "label": "Model and feature registry", "path": "MODEL_FEATURE_REGISTRY.csv", "query": {"engine": "DuckDB", "language": "sql", "description": "Inventory of formal, historical, adopted, diagnostic, and stopped model features.", "sql": "SELECT * FROM read_csv_auto('MODEL_FEATURE_REGISTRY.csv', header=true)", "tables_used": ["MODEL_FEATURE_REGISTRY.csv"]}},
+    {"id": "suite", "label": "Planned model suite", "path": "PLANNED_MODEL_SUITE.csv", "query": {"engine": "DuckDB", "language": "sql", "description": "Minimal future model suite rooted in the conference baseline.", "sql": "SELECT * FROM read_csv_auto('PLANNED_MODEL_SUITE.csv', header=true)", "tables_used": ["PLANNED_MODEL_SUITE.csv"]}},
+    {"id": "gates", "label": "Evaluation gates", "path": "EVALUATION_GATES.csv", "query": {"engine": "DuckDB", "language": "sql", "description": "Pre-registered validation and optimization gates.", "sql": "SELECT * FROM read_csv_auto('EVALUATION_GATES.csv', header=true)", "tables_used": ["EVALUATION_GATES.csv"]}},
+    {"id": "splits", "label": "Formal dataset splits", "path": "DATASET_SPLITS.csv", "query": {"engine": "DuckDB", "language": "sql", "description": "Legacy, v43, and combined ignited split counts.", "sql": "SELECT * FROM read_csv_auto('DATASET_SPLITS.csv', header=true)", "tables_used": ["DATASET_SPLITS.csv"]}},
+    {"id": "conflicts", "label": "Source conflict audit", "path": "SOURCE_CONFLICT_AUDIT.csv", "query": {"engine": "DuckDB", "language": "sql", "description": "Resolved source and interpretation conflicts.", "sql": "SELECT * FROM read_csv_auto('SOURCE_CONFLICT_AUDIT.csv', header=true)", "tables_used": ["SOURCE_CONFLICT_AUDIT.csv"]}}
+  ]
+}

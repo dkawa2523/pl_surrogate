@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "artifact_id": "icp_axisymmetric_dimension_sdf_bohm_optimization_model_case_v1",
+  "model_case_name": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+  "formal_runs": {
+    "dimension_model": "icp_stage4_axisymmetric_dimension_v4",
+    "sdf_model": "icp_stage4_axisymmetric_neumann_v4",
+    "dimension_optimization_aggregate": "icp_stage4_axisymmetric_dimension_r0_20_multiseed_v2",
+    "sdf_optimization_aggregate": "icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1",
+    "optimization_comparison": "icp_stage4_axisymmetric_dimension_vs_sdf_r0_20_v2"
+  },
+  "candidate_source": {
+    "summary": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1/summary.json",
+    "summary_sha256": "824f2edb2e8c08e1849815e9c52a6eee63dea8f30ce4b8108327fca147304fd6",
+    "aggregation": "best_feasible_candidate_per_exact_coil_count_across_seeds",
+    "representation": "union_sdf",
+    "source_seed": 823,
+    "candidate_id": 1,
+    "coil_count": 5,
+    "high_fidelity_icp_validation": "pending_external_solver",
+    "best": {
+      "loss": 0.026838241145014763,
+      "rank": 0.0528104305267334,
+      "bohm_max_deviation": 0.0528104305267334,
+      "mean_bohm_flux": 3.2970585470751526e+20,
+      "mean_density": 1.9115892694161818e+17,
+      "density_feasible": true,
+      "spacing_std": 2.8372902870178223,
+      "coil_line_slope": 0.2232488989830017,
+      "height_span": 2.995687484741211,
+      "size_slope": -0.44541382789611816,
+      "size_span": 0.8908276557922363,
+      "llcoil": 0.9991806745529175,
+      "rrc": 2.518202304840088,
+      "rrce": 22.19403076171875,
+      "zzc": 4.690184593200684,
+      "pp": 1681.001708984375,
+      "pp0": 0.08670329302549362,
+      "r_center_01": 3.2455646991729736,
+      "z_center_01": 17.692434310913086,
+      "coil_size_01": 1.4445945024490356,
+      "r_center_02": 6.330167293548584,
+      "z_center_02": 18.381067276000977,
+      "coil_size_02": 1.2218875885009766,
+      "r_center_03": 7.731166839599609,
+      "z_center_03": 18.69384002685547,
+      "coil_size_03": 0.9991806745529175,
+      "r_center_04": 15.792020797729492,
+      "z_center_04": 20.49341583251953,
+      "coil_size_04": 0.7764737606048584,
+      "r_center_05": 16.664165496826172,
+      "z_center_05": 20.688121795654297,
+      "coil_size_05": 0.5537668466567993,
+      "r_center_06": "",
+      "z_center_06": "",
+      "coil_size_06": "",
+      "representation": "union_sdf",
+      "nncoil": 5,
+      "candidate_id": 1,
+      "cma_rank_before_polish": 0.06644725799560547,
+      "cma_deviation_before_polish": 0.06644725799560547,
+      "source_seed": 823.0,
+      "source_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_seed823_v1\\union_sdf"
+    }
+  },
+  "grid": {
+    "source_npz": "data/outputs_icp_stage4_enriched_360_csv_npz_causal_em_pabs_v1/structure_features/case_g005_op06.npz",
+    "source_npz_sha256": "f20ac7183e5ffda9baaac13b9022f4dc430b79844933ab56296ca54bd3744203",
+    "source_usage": "r_coords and z_coords only; not the candidate geometry",
+    "shape_zr": [
+      440,
+      600
+    ],
+    "spacing_cm": 0.05,
+    "coordinate_system": "axisymmetric r-z cell centers"
+  },
+  "fixed_geometry_cm": {
+    "chamber_width": 30.0,
+    "chamber_height": 22.0,
+    "substrate_width": 15.0,
+    "substrate_height": 2.0,
+    "dielectric_block_right": 20.0,
+    "plasma_top": 12.0,
+    "dielectric_window_top": 14.0
+  },
+  "partition_validation": {
+    "components": [
+      "substrate",
+      "dielectric_block",
+      "plasma_domain",
+      "dielectric_window",
+      "upper_em_domain",
+      "coil_union"
+    ],
+    "cell_counts": {
+      "substrate": 12000,
+      "dielectric_block": 4000,
+      "plasma_domain": 128000,
+      "dielectric_window": 24000,
+      "upper_em_domain": 93757,
+      "coil_union": 2243,
+      "uncovered": 0,
+      "multiply_covered": 0
+    },
+    "exactly_one_component_per_grid_cell": true
+  },
+  "excluded_one_dimensional_entities": {
+    "entities": [
+      "walls",
+      "axis",
+      "top_dielectric_boundary"
+    ],
+    "reason": "one-dimensional boundaries have no signed solid interior; they require unsigned boundary-distance plots"
+  },
+  "figure_role": "physical_part_sdf_distributions",
+  "plotted_components": [
+    "substrate",
+    "dielectric_block",
+    "dielectric_window",
+    "coil_01",
+    "coil_02",
+    "coil_03",
+    "coil_04",
+    "coil_05"
+  ],
+  "component_statistics": {
+    "substrate": {
+      "mask_cells": 12000,
+      "sdf_range_grid_cells": [
+        -19.0,
+        699.0
+      ],
+      "sdf_range_cm": [
+        -0.9500000000000001,
+        34.95
+      ]
+    },
+    "dielectric_block": {
+      "mask_cells": 4000,
+      "sdf_range_grid_cells": [
+        -19.0,
+        699.0
+      ],
+      "sdf_range_cm": [
+        -0.9500000000000001,
+        34.95
+      ]
+    },
+    "dielectric_window": {
+      "mask_cells": 24000,
+      "sdf_range_grid_cells": [
+        -19.0,
+        239.0
+      ],
+      "sdf_range_cm": [
+        -0.9500000000000001,
+        11.950000000000001
+      ]
+    },
+    "coil_01": {
+      "mask_cells": 841,
+      "sdf_range_grid_cells": [
+        -14.0,
+        859.0
+      ],
+      "sdf_range_cm": [
+        -0.7000000000000001,
+        42.95
+      ]
+    },
+    "coil_02": {
+      "mask_cells": 625,
+      "sdf_range_grid_cells": [
+        -12.0,
+        815.0
+      ],
+      "sdf_range_cm": [
+        -0.6000000000000001,
+        40.75
+      ]
+    },
+    "coil_03": {
+      "mask_cells": 400,
+      "sdf_range_grid_cells": [
+        -9.0,
+        798.0
+      ],
+      "sdf_range_cm": [
+        -0.45,
+        39.900000000000006
+      ]
+    },
+    "coil_04": {
+      "mask_cells": 256,
+      "sdf_range_grid_cells": [
+        -7.0,
+        709.0
+      ],
+      "sdf_range_cm": [
+        -0.35000000000000003,
+        35.45
+      ]
+    },
+    "coil_05": {
+      "mask_cells": 121,
+      "sdf_range_grid_cells": [
+        -5.0,
+        735.0
+      ],
+      "sdf_range_cm": [
+        -0.25,
+        36.75
+      ]
+    }
+  },
+  "display": {
+    "unit": "cm",
+    "vmin_cm": -0.9500000000000001,
+    "vmax_cm": 5.0,
+    "positive_values_above_vmax_saturated": true,
+    "colorbar_label": "Signed Manhattan distance (cm): negative inside, zero at boundary"
+  },
+  "source_note": "explanatory hard-mask component SDFs (not extra model inputs)",
+  "distance_contract": {
+    "metric": "four-neighbor Manhattan distance in grid-cell units",
+    "sign": "negative inside each hard mask; positive outside",
+    "zero_band": "zero on inside boundary cells and on immediately adjacent outside cells",
+    "physical_unit_conversion": "grid-cell distance multiplied by grid.spacing_cm",
+    "role": "explanatory derived field; not an additional model input channel"
+  },
+  "outputs": [
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_physical_part_sdf_distributions.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_physical_part_sdf_distributions.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_physical_part_sdf_distributions.svg"
+  ],
+  "output_sha256": {
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_physical_part_sdf_distributions.png": "eb2c9552dac4b48e9ad1cb62604dab61d523933e302e38188092b2175ea1d3e1",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_physical_part_sdf_distributions.pdf": "44d60eae5e9399f081cd156c81a107baf2535349891fff01006196a321da0c83",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_physical_part_sdf_distributions.svg": "4944763426a1c074ee9a979617eaba727e221a892c9b89c30a6f654ab6df130b"
+  }
+}

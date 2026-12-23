@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +13,7 @@ from plasma_surrogate.core.spatial_regions import normalize_region_by_var, targe
 from plasma_surrogate.eval.spatial_metrics import (
     build_spatial_distribution_by_case_rows,
     build_spatial_distribution_summary_rows,
-    build_spatial_error_by_case_rows,
-    build_spatial_error_summary_rows,
+    build_spatial_error_rows,
     build_structure_residual_correlation_rows,
 )
 
@@ -55,6 +55,7 @@ def write_eval_diagnostics(
     pred_eval: dict[str, Any],
     true_eval: dict[str, Any],
     metric_mask: np.ndarray | None,
+    region_mask_plasma: np.ndarray,
     distance_any: np.ndarray | None = None,
     distance_signed: np.ndarray | None = None,
     te_idx: np.ndarray,
@@ -62,6 +63,7 @@ def write_eval_diagnostics(
     region_band_cfg: dict[str, Any],
     target_transforms: dict[str, Any] | None = None,
     target_scalers: dict[str, Any] | None = None,
+    boundary_type_available: bool = True,
 ) -> None:
     diagnostics_cfg = resolve_eval_diagnostics_cfg(eval_cfg)
     pred_spatial = dict(pred_eval)
@@ -87,14 +89,14 @@ def write_eval_diagnostics(
             pred_spatial=pred_spatial,
             true_spatial=true_spatial,
             geom_ctx=geom_ctx,
-            metric_mask=metric_mask,
+            mask_plasma=region_mask_plasma,
             distance_any=distance_any,
             distance_signed=distance_signed,
             wafer_mask=wafer_mask,
             spatial_vars=spatial_vars,
             case_ids=eval_case_ids,
             region_band_cfg=region_band_cfg,
-            boundary_type_breakdown=bool(spatial_cfg.get("boundary_type_breakdown", False)),
+            boundary_type_breakdown=boundary_type_available and bool(spatial_cfg.get("boundary_type_breakdown", False)),
         )
 
     distribution_cfg = dict(diagnostics_cfg.get("distribution", {}) or {})
@@ -114,7 +116,7 @@ def write_eval_diagnostics(
     distribution_case_rows = build_spatial_distribution_by_case_rows(
         pred_eval=pred_spatial,
         true_eval=true_spatial,
-        mask_plasma=metric_mask,
+        mask_plasma=region_mask_plasma,
         vars_for_summary=distribution_vars,
         case_ids=eval_case_ids,
         region_by_var=distribution_region_by_var,
@@ -144,7 +146,7 @@ def write_eval_diagnostics(
         distribution_region_by_var=distribution_region_by_var,
         true_spatial=true_spatial,
         pred_spatial=pred_spatial,
-        metric_mask=metric_mask,
+        metric_mask=region_mask_plasma,
         viz=viz,
     )
 
@@ -161,7 +163,7 @@ def _materialize_eval_structure_features(*, context: Any, te_idx: np.ndarray) ->
     if "data" in static_pack:
         data = np.asarray(static_pack["data"], dtype=np.float32)
         for channel_idx, name in enumerate(_pack_channels(static_pack)):
-            out[name] = np.repeat(data[channel_idx][None, ...], len(indices), axis=0)
+            out[name] = np.broadcast_to(data[channel_idx], (len(indices), *data.shape[1:]))
     case_pack = dict(getattr(context, "case_structure_feature_pack", {}) or {})
     if "data" in case_pack:
         data = np.asarray(case_pack["data"], dtype=np.float32)
@@ -176,12 +178,7 @@ def _write_structure_residual_correlation_tables(*, model_dir: Path, rows: list[
     if not rows:
         return
     store = ArtifactStore(model_dir / "eval")
-    header = list(rows[0].keys())
-    store.save_csv(
-        "structure_residual_correlation_by_case.csv",
-        header,
-        [[row.get(key, "") for key in header] for row in rows],
-    )
+    _save_rows(store, "structure_residual_correlation_by_case.csv", rows)
     targets = sorted({str(row["var"]) for row in rows})
     summary_rows: list[dict[str, Any]] = []
     for target in targets:
@@ -202,13 +199,7 @@ def _write_structure_residual_correlation_tables(*, model_dir: Path, rows: list[
                     "absolute_correlation_worst": float(np.max(values)),
                 }
             )
-    if summary_rows:
-        summary_header = list(summary_rows[0].keys())
-        store.save_csv(
-            "structure_residual_correlation_summary.csv",
-            summary_header,
-            [[row.get(key, "") for key in summary_header] for row in summary_rows],
-        )
+    _save_rows(store, "structure_residual_correlation_summary.csv", summary_rows)
 
 
 def _write_spatial_error_tables(
@@ -217,7 +208,7 @@ def _write_spatial_error_tables(
     pred_spatial: dict[str, Any],
     true_spatial: dict[str, Any],
     geom_ctx: Any,
-    metric_mask: np.ndarray | None,
+    mask_plasma: np.ndarray,
     distance_any: np.ndarray | None,
     distance_signed: np.ndarray | None,
     wafer_mask: np.ndarray | None,
@@ -230,7 +221,7 @@ def _write_spatial_error_tables(
     common_kwargs = {
         "pred_eval": pred_spatial,
         "true_eval": true_spatial,
-        "mask_plasma": metric_mask,
+        "mask_plasma": mask_plasma,
         "distance_signed": (
             distance_signed
             if distance_signed is not None
@@ -247,42 +238,18 @@ def _write_spatial_error_tables(
         "vars_for_summary": [v for v in spatial_vars if v in set(true_spatial.keys())],
         "region_band_cfg": region_band_cfg,
     }
-    spatial_rows = build_spatial_error_summary_rows(**common_kwargs)
-    if spatial_rows:
-        store.save_csv(
-            "spatial_error_summary.csv",
-            ["var", "region", "boundary_type", "n_points", "rmse", "r2"],
-            [
-                [
-                    r.get("var", ""),
-                    r.get("region", ""),
-                    r.get("boundary_type", "na"),
-                    r.get("n_points", 0.0),
-                    r.get("rmse", 0.0),
-                    r.get("r2", 0.0),
-                ]
-                for r in spatial_rows
-            ],
-        )
-    spatial_case_rows = build_spatial_error_by_case_rows(**common_kwargs, case_ids=case_ids)
-    if spatial_case_rows:
-        store.save_csv(
-            "spatial_error_by_case.csv",
-            ["case_id", "case_index", "var", "region", "boundary_type", "n_points", "rmse", "r2"],
-            [
-                [
-                    r.get("case_id", ""),
-                    r.get("case_index", 0.0),
-                    r.get("var", ""),
-                    r.get("region", ""),
-                    r.get("boundary_type", "na"),
-                    r.get("n_points", 0.0),
-                    r.get("rmse", 0.0),
-                    r.get("r2", 0.0),
-                ]
-                for r in spatial_case_rows
-            ],
-        )
+    metrics = ["var", "region", "boundary_type", "n_points", "rmse", "r2"]
+    summary, by_case = build_spatial_error_rows(**common_kwargs, case_ids=case_ids)
+    _save_rows(store, "spatial_error_summary.csv", summary, metrics)
+    _save_rows(store, "spatial_error_by_case.csv", by_case, ["case_id", "case_index", *metrics])
+
+
+def _save_rows(
+    store: ArtifactStore, path: str, rows: list[dict[str, Any]], header: list[str] | None = None,
+) -> None:
+    if rows:
+        columns = header or list(dict.fromkeys(key for row in rows for key in row))
+        store.save_csv(path, columns, [[row.get(key, "") for key in columns] for row in rows])
 
 
 def _resolve_distribution_vars(
@@ -307,21 +274,8 @@ def _write_distribution_tables(
     summary_rows: list[dict[str, Any]],
 ) -> None:
     store = ArtifactStore(model_dir / "eval")
-    if case_rows:
-        header = list(case_rows[0].keys())
-        store.save_csv(
-            "spatial_distribution_by_case.csv",
-            header,
-            [[r.get(key, "") for key in header] for r in case_rows],
-        )
-    if not summary_rows:
-        return
-    header = list(summary_rows[0].keys())
-    store.save_csv(
-        "spatial_distribution_summary.csv",
-        header,
-        [[r.get(key, "") for key in header] for r in summary_rows],
-    )
+    _save_rows(store, "spatial_distribution_by_case.csv", case_rows)
+    _save_rows(store, "spatial_distribution_summary.csv", summary_rows)
     for summary_row in summary_rows:
         var_name = str(summary_row.get("var", ""))
         if not var_name:
@@ -340,16 +294,10 @@ def _write_distribution_tables(
             diagnostics[f"dist_{var_name}_{metric_name}"] = float(summary_row.get(metric_name, float("nan")))
 
 
-def _plot_worst_distribution_cases(
-    *,
-    distribution_cfg: dict[str, Any],
-    distribution_case_rows: list[dict[str, Any]],
-    distribution_region_by_var: dict[str, str],
-    true_spatial: dict[str, Any],
-    pred_spatial: dict[str, Any],
-    metric_mask: np.ndarray | None,
-    viz: Any,
-) -> None:
+def select_distribution_plots(
+    distribution_cfg: dict[str, Any], distribution_case_rows: list[dict[str, Any]],
+) -> Iterator[tuple[str, str, int, str]]:
+    """Yield rank, variable, case index and output path in plotting order."""
     plot_worst_cases = int(distribution_cfg.get("plot_worst_cases", 0))
     plot_representative = bool(distribution_cfg.get("plot_representative_cases", False))
     if (plot_worst_cases <= 0 and not plot_representative) or not distribution_case_rows:
@@ -382,6 +330,24 @@ def _plot_worst_distribution_cases(
         if identity in seen:
             continue
         seen.add(identity)
+        case_token = "".join(
+            ch if ch.isalnum() or ch in {"-", "_"} else "_"
+            for ch in str(selected_row.get("case_id", case_idx))
+        )[:80]
+        yield label, var_name, case_idx, f"plots/spatial_distribution_{label}_{var_name}_{case_token}.png"
+
+
+def _plot_worst_distribution_cases(
+    *,
+    distribution_cfg: dict[str, Any],
+    distribution_case_rows: list[dict[str, Any]],
+    distribution_region_by_var: dict[str, str],
+    true_spatial: dict[str, Any],
+    pred_spatial: dict[str, Any],
+    metric_mask: np.ndarray | None,
+    viz: Any,
+) -> None:
+    for _, var_name, case_idx, rel_path in select_distribution_plots(distribution_cfg, distribution_case_rows):
         if var_name not in true_spatial or var_name not in pred_spatial:
             continue
         true_arr = np.asarray(true_spatial[var_name], dtype=np.float32)
@@ -401,14 +367,10 @@ def _plot_worst_distribution_cases(
             case_idx=case_idx,
             n_cases=int(true_arr.shape[0]),
         )
-        case_token = "".join(
-            ch if ch.isalnum() or ch in {"-", "_"} else "_"
-            for ch in str(selected_row.get("case_id", case_idx))
-        )[:80]
         viz.plot_field_triplet(
             true_field,
             pred_field,
-            rel_path=f"plots/spatial_distribution_{label}_{var_name}_{case_token}.png",
+            rel_path=rel_path,
             mask=plot_mask,
         )
 
@@ -432,4 +394,4 @@ def _plot_mask_for_distribution(
     return None
 
 
-__all__ = ["resolve_eval_diagnostics_cfg", "write_eval_diagnostics"]
+__all__ = ["resolve_eval_diagnostics_cfg", "select_distribution_plots", "write_eval_diagnostics"]

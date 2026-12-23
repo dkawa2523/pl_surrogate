@@ -5,6 +5,8 @@
 3モデルの学習曲線と空間分布を、発表資料へそのまま配置できる形式でまとめています。
 DeepONetは、採用済みのbranch調整版POD-DeepONetです。
 
+全11モデルで学習条件数を54・48・36・24件へ変えた結果は、[全モデル学習条件数アブレーション](../../../runs/gec_ccp_training_size_ablation_v1/summary_all_models/index.md)にあります。3モデルだけの要約は[こちら](../../../runs/gec_ccp_training_size_ablation_v1/summary/index.md)です。
+
 ## 比較条件
 
 | 項目 | 設定 |

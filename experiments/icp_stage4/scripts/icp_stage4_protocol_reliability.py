@@ -12,7 +12,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-import yaml
+
+from plasma_surrogate.core.config import read_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 _SPLIT_FILES = {
@@ -27,8 +30,7 @@ def _load_config(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        with path.open("r", encoding="utf-8") as f:
-            payload = yaml.safe_load(f) or {}
+        payload = read_config(path) or {}
     except Exception:
         return {}
     if not isinstance(payload, dict):
@@ -321,7 +323,7 @@ def read_validation_selection(
             "validation_selected_epoch": "",
             "validation_metrics": str(metrics_path),
         }
-    score, row = max(pool, key=lambda item: item[0])
+    score, row = min(pool, key=lambda item: item[0])
     try:
         selection_valid = float(row.get("selection_valid_flag", 1.0)) > 0.5
     except (TypeError, ValueError):

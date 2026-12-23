@@ -3,85 +3,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from plasma_surrogate.preprocessing.scalers import ScalerFactory, TransformBundle, fit_scalers_train_only
+from plasma_surrogate.preprocessing.scalers import Scaler, TransformBundle, fit_scalers_train_only
 
 
-def test_fit_scalers_train_only_uses_train_indices():
+def test_fit_uses_training_rows_and_the_pixel_distribution_not_just_case_means():
     cond = np.array([[0.0], [1.0], [100.0]], dtype=np.float32)
-    y = {
-        "ne": np.array([[1.0], [10.0], [1000.0]], dtype=np.float32),
-        "ni": np.array([[1.5], [11.0], [999.0]], dtype=np.float32),
-        "Te": np.array([[0.0], [10.0], [1000.0]], dtype=np.float32),
-        "phi": np.array([[0.0], [10.0], [1000.0]], dtype=np.float32),
-    }
-    train_idx = np.array([0, 1], dtype=np.int64)
-    bundle = fit_scalers_train_only(cond, y, train_idx)
-    transformed = bundle.cond_scaler.transform(np.array([[0.0], [1.0]], dtype=np.float32))
-    assert abs(float(np.mean(transformed))) < 1e-6
-    assert "ne" in bundle.y_scalers
-
-
-def test_fit_scalers_train_only_fits_field_distribution():
-    cond = np.array([[0.0], [1.0], [2.0]], dtype=np.float32)
-    # Train cases have identical case-means (=50), so mean-only fitting would collapse std to ~0.
-    y = {
-        "ne": np.array([[1.0, 100.0], [1.0, 100.0], [9.0, 9.0]], dtype=np.float32),
-        "ni": np.array([[2.0, 100.0], [2.0, 100.0], [9.0, 9.0]], dtype=np.float32),
-        "Te": np.array([[0.0, 100.0], [0.0, 100.0], [9.0, 9.0]], dtype=np.float32),
-        "phi": np.array([[0.0, 100.0], [0.0, 100.0], [9.0, 9.0]], dtype=np.float32),
-    }
-    train_idx = np.array([0, 1], dtype=np.int64)
-    bundle = fit_scalers_train_only(cond, y, train_idx)
+    fields = np.array([[1.0, 100.0], [1.0, 100.0], [9.0, 9.0]], dtype=np.float32)
+    bundle = fit_scalers_train_only(cond, {"ne": fields}, np.array([0, 1]))
+    np.testing.assert_array_equal(bundle.transform_cond(cond[:2]), [[-1.], [1.]])
     stats = bundle.y_scalers["ne"].to_dict()
-    assert stats["type"] == "zscore"
-    assert float(stats["std"][0]) > 10.0
-
-
-def test_fit_scalers_train_only_plasma_only_ignores_fill_region():
-    cond = np.array([[0.0], [1.0], [2.0]], dtype=np.float32)
-    y = {
-        "ne": np.array(
-            [
-                [[10.0, 0.0], [10.0, 0.0]],
-                [[12.0, 0.0], [12.0, 0.0]],
-                [[50.0, 0.0], [50.0, 0.0]],
-            ],
-            dtype=np.float32,
-        ),
-        "ni": np.array(
-            [
-                [[9.0, 0.0], [9.0, 0.0]],
-                [[11.0, 0.0], [11.0, 0.0]],
-                [[40.0, 0.0], [40.0, 0.0]],
-            ],
-            dtype=np.float32,
-        ),
-        "Te": np.array(
-            [
-                [[3.0, 0.0], [3.0, 0.0]],
-                [[4.0, 0.0], [4.0, 0.0]],
-                [[20.0, 0.0], [20.0, 0.0]],
-            ],
-            dtype=np.float32,
-        ),
-        "phi": np.array(
-            [
-                [[1.0, 0.0], [1.0, 0.0]],
-                [[2.0, 0.0], [2.0, 0.0]],
-                [[9.0, 0.0], [9.0, 0.0]],
-            ],
-            dtype=np.float32,
-        ),
-    }
-    train_idx = np.array([0, 1], dtype=np.int64)
-    mask = np.array([[1.0, 0.0], [1.0, 0.0]], dtype=np.float32)
-
-    bundle = fit_scalers_train_only(cond, y, train_idx, mask_plasma=mask, scaler_fit_policy="plasma_only")
-    stats = bundle.y_scalers["ne"].to_dict()
-    assert bundle.fit_policy == "plasma_only"
-    assert bundle.mask_applied is True
-    # mean should be based on [10,10,12,12] and not include fill zeros.
-    assert np.isclose(float(stats["mean"][0]), 11.0)
+    assert stats == {"type": "zscore", "mean": [50.5], "std": [49.5]}
 
 
 def test_fit_scalers_train_only_uses_each_train_cases_plasma_mask_without_holdout_leakage():
@@ -135,8 +66,9 @@ def test_fit_scalers_train_only_accepts_static_plasma_mask_forms(shape):
         {"ne": fields},
         np.array([0, 1], dtype=np.int64),
         mask_plasma=mask,
-        target_transforms={"ne": {"fit_scope": "plasma_only"}},
+        scaler_fit_policy="plasma_only",
     )
+    assert bundle.fit_policy == "plasma_only" and bundle.mask_applied
     assert float(bundle.y_scalers["ne"].to_dict()["mean"][0]) == pytest.approx(4.0)
 
 
@@ -173,22 +105,9 @@ def test_fit_scalers_train_only_rejects_plasma_mask_spatial_mismatch():
 
 def test_transform_bundle_cond_dim_roundtrip_and_fail_fast():
     cond = np.array([[0.0, 1.0, 2.0], [1.0, 2.0, 3.0], [2.0, 3.0, 4.0]], dtype=np.float32)
-    y = {
-        "ne": np.array([[1.0], [10.0], [20.0]], dtype=np.float32),
-        "ni": np.array([[1.0], [10.0], [20.0]], dtype=np.float32),
-        "Te": np.array([[0.0], [10.0], [20.0]], dtype=np.float32),
-        "phi": np.array([[0.0], [10.0], [20.0]], dtype=np.float32),
-    }
-    bundle = fit_scalers_train_only(cond, y, np.array([0, 1], dtype=np.int64))
-    payload = bundle.to_dict()
-    assert payload["cond_dim"] == 3
-
-    restored = TransformBundle.from_dict(
-        cond_scaler=payload["cond_scaler"],
-        y_scalers=payload["y_scalers"],
-        y_order=payload["y_order"],
-        cond_dim=payload["cond_dim"],
-    )
+    bundle = fit_scalers_train_only(cond, {"temperature": cond}, np.array([0, 1]))
+    restored = TransformBundle.from_dict(**bundle.to_dict())
+    assert restored.cond_dim == 3
     ok = restored.transform_cond(np.zeros((2, 3), dtype=np.float32))
     assert ok.shape == (2, 3)
 
@@ -197,28 +116,29 @@ def test_transform_bundle_cond_dim_roundtrip_and_fail_fast():
 
 
 def test_robust_scaler_serializes_and_roundtrips():
-    scaler = ScalerFactory.create("robust").fit(
+    scaler = Scaler.fit("robust",
         np.array([[0.0, 10.0], [2.0, 12.0], [100.0, 14.0]], dtype=np.float32)
     )
     transformed = scaler.transform(np.array([[2.0, 12.0]], dtype=np.float32))
     assert np.allclose(transformed, np.zeros((1, 2), dtype=np.float64))
 
-    restored = ScalerFactory.from_dict(scaler.to_dict())
+    restored = Scaler.from_dict(scaler.to_dict())
     roundtrip = restored.inverse_transform(transformed)
     assert np.allclose(roundtrip, np.array([[2.0, 12.0]], dtype=np.float64))
 
-    constant = ScalerFactory.create("robust").fit(np.full((3, 1), 5.0, dtype=np.float32))
+    constant = Scaler.fit("robust", np.full((3, 1), 5.0, dtype=np.float32))
     constant_payload = constant.to_dict()
     assert constant_payload["iqr"] == [1.0]
     assert np.allclose(constant.transform(np.array([[5.0]], dtype=np.float32)), np.zeros((1, 1), dtype=np.float64))
 
-    bundle = TransformBundle.from_dict(
-        cond_scaler=scaler.to_dict(),
-        y_scalers={"ne": {"type": "none"}},
-        y_order=["ne"],
-        cond_dim=2,
-    )
-    assert bundle.cond_dim == 2
+
+@pytest.mark.parametrize("artifact", [
+    {"type": "invalid"}, {"type": "robust", "median": [1.]},
+    {"type": "zscore", "mean": [1.], "std": [0.]}, {"type": "minmax", "min": [2.], "max": [1.]},
+])
+def test_unknown_or_invalid_scaler_artifacts_cannot_silently_disable_scaling(artifact):
+    with pytest.raises(ValueError, match="scaler"):
+        Scaler.from_dict(artifact)
 
 
 def test_target_value_transforms_floor_and_roundtrip():

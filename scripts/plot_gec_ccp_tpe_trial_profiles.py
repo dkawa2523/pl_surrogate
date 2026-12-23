@@ -7,10 +7,11 @@ TPE trial number; the fixed noisy sensor observations are drawn as points.
 
 from __future__ import annotations
 
+import sys
+
 import os
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-os.environ["PLASMA_SURROGATE_ENABLE_TORCH"] = "1"
 
 import argparse
 import csv
@@ -27,13 +28,13 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 import numpy as np
 import torch
-import yaml
 
-import run_gec_ccp_ne_profile_assimilation as common
-from plasma_surrogate.core.dataset_io import load_dataset
-from plasma_surrogate.infer.assimilation import (
-    LinearNeProfileAssimilationEngine,
-    LinearNeProfileObservation,
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from experiments.gec_ccp.assimilation import (
+    case_inputs,
+    load_cases,
+    load_interpolation_predictor,
+    sample_profile,
 )
 
 
@@ -97,33 +98,6 @@ def _load_tpe_trials(path: Path) -> list[dict[str, str]]:
     return rows
 
 
-def _assimilation_engine(
-    engine: Any,
-    *,
-    r_m: np.ndarray,
-    z_m: float,
-    sensor_ne: np.ndarray,
-    case_id: str,
-    td: float,
-) -> LinearNeProfileAssimilationEngine:
-    density_scale = float(np.sqrt(np.mean(sensor_ne * sensor_ne)))
-    observation = LinearNeProfileObservation(
-        r_m=r_m,
-        z_m=z_m,
-        ne_obs=sensor_ne,
-        density_scale=density_scale,
-        covariance_scaled=np.eye(r_m.size, dtype=np.float64),
-        case_id=case_id,
-    )
-    return LinearNeProfileAssimilationEngine(
-        engine,
-        observation=observation,
-        fixed_cond={"Td": td},
-        setpoints={},
-        nuisance_rel_sigma={},
-    )
-
-
 def _regenerate_profiles(
     *,
     engine: Any,
@@ -137,31 +111,17 @@ def _regenerate_profiles(
     case_id = str(metadata["case_id"])
     z_m = float(metadata["z_m"])
     td = float(dict(metadata["fixed_cond"])["Td"])
-    geom = common._case_geom(case)
-    axis = common._case_axis(case)
-    geom_ctx = common._geom_context(engine, geom, axis)
-    assimilation = _assimilation_engine(
-        engine,
-        r_m=sensor_r_m,
-        z_m=z_m,
-        sensor_ne=sensor_ne,
-        case_id=case_id,
-        td=td,
-    )
-    truth_plot_ne = common._profile(case["y"]["ne"], geom_ctx, z_m, plot_r_m)
+    geom, axis = case_inputs(case)
+    geom_ctx = engine.geometry(geom, axis=axis)
+    truth_plot_ne = sample_profile(engine, case["y"]["ne"], geom_ctx, z_m, plot_r_m)
     profiles: list[np.ndarray] = []
     profile_rows: list[dict[str, Any]] = []
     max_loss_difference = 0.0
     for row in trials:
         cond = {key: float(row[key]) for key in ("PP0", "PA", "gamma")}
-        result = assimilation.single_run_aggregated(
-            cond=cond,
-            geom=geom,
-            axis=axis,
-            save_outputs=False,
-        )
-        sensor_profile = common._profile(result.fields_phys["ne"], geom_ctx, z_m, sensor_r_m)
-        plot_profile = common._profile(result.fields_phys["ne"], geom_ctx, z_m, plot_r_m)
+        result = engine.predict({**cond, "Td": td}, geom=geom, axis=axis)
+        sensor_profile = sample_profile(engine, result.fields_phys["ne"], geom_ctx, z_m, sensor_r_m)
+        plot_profile = sample_profile(engine, result.fields_phys["ne"], geom_ctx, z_m, plot_r_m)
         recomputed_loss = float(
             np.linalg.norm(sensor_profile - sensor_ne) / np.linalg.norm(sensor_ne)
         )
@@ -400,12 +360,9 @@ def main() -> None:
     measurement_dirs = _measurement_dirs(args.optimization_root)
     first_metadata = _read_json(measurement_dirs[0] / "run_metadata.json")
     run_root = Path(str(first_metadata["run_root"]))
-    with (run_root / "resolved_config.yaml").open("r", encoding="utf-8") as handle:
-        cfg = dict(yaml.safe_load(handle) or {})
-    dataset = load_dataset(cfg, run_root)
-    cases = {str(case["case_id"]): case for case in dataset.cases}
+    cases = load_cases(run_root)
     args.out_root.mkdir(parents=True, exist_ok=True)
-    engine = common._load_engine(run_root, cfg, Path(dataset.geometry_root), args.out_root)
+    engine = load_interpolation_predictor(run_root, "fno")
     measurements: list[dict[str, Any]] = []
     long_rows: list[dict[str, Any]] = []
     summary_rows: list[dict[str, Any]] = []
@@ -416,6 +373,8 @@ def main() -> None:
         metadata["measurement_id"] = measurement_dir.name
         if Path(str(metadata["run_root"])) != run_root:
             raise ValueError(f"run_root differs across measurements: {measurement_dir}")
+        if metadata["weights_sha256"] != engine.result_metadata["weights_sha256"]:
+            raise ValueError(f"model weights differ from recorded trials: {measurement_dir}")
         current_seed = int(metadata["optimizer_seed"])
         if optimizer_seed is not None and current_seed != optimizer_seed:
             raise ValueError("optimizer seed differs across measurement directories")

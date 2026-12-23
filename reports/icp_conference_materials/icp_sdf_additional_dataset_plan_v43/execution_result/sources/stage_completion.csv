@@ -1,0 +1,9 @@
+stage,stage_role,layout_count,failure_count,series,cases
+G1,fixed training,60,0,Planned,300
+G1,fixed training,60,0,Accepted,300
+G2,adaptive training,20,0,Planned,100
+G2,adaptive training,20,0,Accepted,100
+G3,validation,20,0,Planned,100
+G3,validation,20,0,Accepted,100
+G4,test,20,0,Planned,100
+G4,test,20,0,Accepted,100

@@ -17,10 +17,11 @@ import numpy as np
 import yaml
 
 from plasma_surrogate.core.dataset_io import load_dataset
+from plasma_surrogate.core.task_spec import GridSpec
 from plasma_surrogate.data.geometry_provider import build_geometry_provider
 
 
-DEFAULT_RUN = Path("runs/gec_ccp_ffno_pap_inverse_cmaes_target_at_mixed_best_gamma07_v1")
+DEFAULT_RUN = Path("runs/gec_ccp_ffno_pap_inverse_example_v1")
 DEFAULT_CONFERENCE_DIR = Path("reports/gec_conference_materials/optimization_assets/pap_inverse_example")
 OUTPUT_STEM = "ccp_pseudo_pap_problem_setup"
 
@@ -39,7 +40,7 @@ def _read_observation(path: Path) -> dict[str, np.ndarray]:
     }
 
 
-def _resolve_case(run_dir: Path, summary: dict[str, Any]) -> tuple[Any, dict[str, Any], Path]:
+def _resolve_case(summary: dict[str, Any]) -> tuple[Any, dict[str, Any], Path]:
     run_root = Path(str(summary["run_root"]))
     with (run_root / "resolved_config.yaml").open("r", encoding="utf-8") as stream:
         cfg = dict(yaml.safe_load(stream) or {})
@@ -85,14 +86,17 @@ def main() -> None:
     run_dir = args.run_dir
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     observation = _read_observation(run_dir / "pap_observation.csv")
-    dataset, case, run_root = _resolve_case(run_dir, summary)
+    dataset, case, run_root = _resolve_case(summary)
 
-    geometry = build_geometry_provider(Path(dataset.geometry_root), provider_mode="fixed").get(
-        {"geom_id": str(case.get("geom_id", case.get("base_name", "base2")))}
-    )
-    r_mm = np.asarray(geometry.coord_grid[0], dtype=np.float64) * 1.0e3
-    z_mm = np.asarray(geometry.coord_grid[1], dtype=np.float64) * 1.0e3
-    plasma_mask = np.asarray(geometry.mask_plasma) > 0.5
+    schema = json.loads((run_root / "preprocessing/schema.json").read_text(encoding="utf-8"))
+    grid = GridSpec(**schema["grid_spec"])
+    if grid.coord_units != {"r": "m", "z": "m"} or grid.coord_source not in {"rz_linear", "coord_grid"}:
+        raise ValueError("PAP requires physical r,z coordinates in metres")
+    geometry = build_geometry_provider(dataset.geometry_root, coord_grid_source=grid.coord_source).get()
+    grid.verify_geometry(geometry, operation="PAP diagram")
+    r_mm, z_mm = np.asarray(geometry.coord_grid, dtype=np.float64) * 1.0e3
+    with np.load(case["structure_npz"]) as structure:
+        plasma_mask = np.asarray(structure["mask_plasma"]) > 0.5
     ne_scaled = np.asarray(case["y"]["ne"], dtype=np.float64) / 1.0e15
     ne_plot = np.ma.masked_where(~plasma_mask, ne_scaled)
 
@@ -139,22 +143,10 @@ def main() -> None:
         scan_r,
         np.full_like(scan_r, scan_z),
         s=31,
-        facecolors="#ff9f1c",
+        facecolors="white",
         edgecolors="white",
         linewidths=0.85,
         zorder=5,
-    )
-    ax_field.annotate(
-        f"PAP radial scan  $z={scan_z:g}$ mm\n{scan_r.size} measurement positions",
-        xy=(float(scan_r[-3]), scan_z),
-        xytext=(54.0, 35.0),
-        color="#111111",
-        fontsize=10.0,
-        ha="center",
-        va="bottom",
-        arrowprops={"arrowstyle": "->", "color": "#333333", "lw": 1.0},
-        bbox={"boxstyle": "round,pad=0.28", "fc": "white", "ec": "#777777", "alpha": 0.92},
-        zorder=6,
     )
     ax_field.set_title("Spatial pseudo-truth and PAP scan")
     ax_field.set_xlabel("Radius, $r$ [mm]")
@@ -177,9 +169,9 @@ def main() -> None:
         observation["r_mm"],
         observation["observed_ne"] / 1.0e15,
         s=52,
-        color="#ff9f1c",
-        edgecolor="white",
-        linewidth=0.9,
+        facecolor="white",
+        edgecolor="black",
+        linewidth=1.2,
         label="Pseudo-PAP observations",
         zorder=3,
     )
@@ -190,29 +182,8 @@ def main() -> None:
     ax_profile.set_ylim(bottom=0.0)
     ax_profile.grid(True, color="#d8d8d8", linewidth=0.75, alpha=0.8)
     ax_profile.legend(loc="upper right", frameon=True, framealpha=0.95)
-    ax_profile.text(
-        0.03,
-        0.05,
-        "Frozen 5% multiplicative noise\n(clipped to $\\pm$10%)",
-        transform=ax_profile.transAxes,
-        ha="left",
-        va="bottom",
-        fontsize=9.8,
-        bbox={"boxstyle": "round,pad=0.28", "fc": "white", "ec": "#999999", "alpha": 0.94},
-    )
-
-    truth = dict(summary["truth_conditions"])
     fig.suptitle("GEC-CCP pseudo-PAP inverse problem", fontsize=15.0, y=0.995)
-    fig.text(
-        0.5,
-        0.005,
-        r"Find $\theta=(PP0,\,PA,\,\gamma)$ that minimizes the linear relative $L_2$ mismatch "
-        + rf"at the PAP positions; $T_d={float(truth['Td']):g}$ and geometry are fixed.",
-        ha="center",
-        va="bottom",
-        fontsize=10.5,
-    )
-    fig.subplots_adjust(top=0.90, bottom=0.14)
+    fig.subplots_adjust(top=0.90, bottom=0.10)
 
     run_paths = _save_figure(fig, run_dir)
     plt.close(fig)
@@ -237,7 +208,7 @@ def main() -> None:
             "noise_clip_rel": float(summary["noise_clip_rel"]),
             "noise_seed": int(summary["noise_seed"]),
         },
-        "inverse_variables": ["PP0", "PA", "gamma"],
+        "inverse_variables": list(summary["search_space"]),
         "fixed_conditions": dict(summary["fixed_conditions"]),
         "objective": str(summary["objective"]),
         "outputs": [str(path) for path in run_paths + conference_paths],

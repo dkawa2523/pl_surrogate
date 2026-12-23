@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
 from plasma_surrogate.data.geometry_context import GeometryContext
-from plasma_surrogate.core.physics_numeric import laplacian2d
+from plasma_surrogate.core.physics_numeric import DEFAULT_EXTENSION_ITERS, harmonic_extension, laplacian2d
 
 POTENTIAL_HEAD_KEY = "phi"
 
@@ -29,31 +29,6 @@ def _expand_batch(arr: np.ndarray, bsz: int) -> np.ndarray:
     if a.shape[0] == 1 and bsz > 1:
         a = np.repeat(a, bsz, axis=0)
     return a.astype(np.float32)
-
-
-def _harmonic_extension(
-    bc_mask: np.ndarray,
-    bc_value: np.ndarray,
-    mask_active: np.ndarray,
-    n_iters: int = 64,
-) -> np.ndarray:
-    """Simple harmonic extension used for hard BC embedding and phi0 init."""
-
-    bsz, h, w = bc_mask.shape
-    phi = np.zeros((bsz, h, w), dtype=np.float32)
-    phi = (1.0 - bc_mask) * phi + bc_mask * bc_value
-    active = (mask_active > 0.5).astype(np.float32)
-
-    for _ in range(max(1, int(n_iters))):
-        padded = np.pad(phi, ((0, 0), (1, 1), (1, 1)), mode="edge")
-        neigh = (
-            padded[:, :-2, 1:-1]
-            + padded[:, 2:, 1:-1]
-            + padded[:, 1:-1, :-2]
-            + padded[:, 1:-1, 2:]
-        ) * 0.25
-        phi = active * ((1.0 - bc_mask) * neigh + bc_mask * bc_value)
-    return phi.astype(np.float32)
 
 
 def _jacobi_poisson(
@@ -104,23 +79,7 @@ def _jacobi_poisson(
 class PlasmaHead:
     mode: str = "direct"
     jacobi_iters: int = 3
-    hard_bc_extension_iters: int = 64
-
-    def _phi_bc_ext(self, geom_ctx: GeometryContext, bsz: int) -> np.ndarray:
-        if "phi_bc_ext" in geom_ctx.regions:
-            return _expand_batch(np.asarray(geom_ctx.regions["phi_bc_ext"], dtype=np.float32), bsz)
-        if "bc_basis" in geom_ctx.regions and "bc_coeffs" in geom_ctx.regions:
-            basis = np.asarray(geom_ctx.regions["bc_basis"], dtype=np.float32)  # [G,H,W]
-            coeffs = np.asarray(geom_ctx.regions["bc_coeffs"], dtype=np.float32).reshape(-1, 1, 1)
-            ext = np.sum(basis * coeffs, axis=0)
-            return _expand_batch(ext, bsz)
-
-        bc_mask = np.zeros_like(geom_ctx.mask_plasma, dtype=np.float32) if geom_ctx.bc_dir_mask is None else geom_ctx.bc_dir_mask
-        bc_val = np.zeros_like(geom_ctx.mask_plasma, dtype=np.float32) if geom_ctx.bc_dir_value is None else geom_ctx.bc_dir_value
-        m = _expand_batch(bc_mask, bsz)
-        v = _expand_batch(bc_val, bsz)
-        active = _expand_batch(geom_ctx.mask_plasma, bsz)
-        return _harmonic_extension(m, v, active, n_iters=self.hard_bc_extension_iters)
+    hard_bc_extension_iters: int = DEFAULT_EXTENSION_ITERS
 
     def apply(
         self,
@@ -130,6 +89,8 @@ class PlasmaHead:
         deeponet_head: Any | None = None,
         cond_vec: np.ndarray | None = None,
         potential_key: str = POTENTIAL_HEAD_KEY,
+        rho_eff_model: np.ndarray | None = None,
+        inverse_potential: Callable[[np.ndarray], np.ndarray] | None = None,
     ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
         """Apply potential post-processing and return (fields, aux)."""
 
@@ -141,6 +102,18 @@ class PlasmaHead:
         bsz = phi_in.shape[0]
 
         active = _expand_batch(geom_ctx.mask_plasma, bsz)
+        if self.mode == "hard_bc_embed":
+            mask = geom_ctx.bc_dir_mask
+            value = geom_ctx.bc_dir_value
+            if mask is None or value is None:
+                raise ValueError("hard_bc_embed requires geometry bc_dir_mask and bc_dir_value")
+            if mask.shape != geom_ctx.mask_plasma.shape or value.shape != mask.shape:
+                raise ValueError("hard_bc_embed requires Dirichlet data on the prediction grid")
+            selected = mask > 0.5
+            if not np.all(np.isfinite(mask)) or not np.any(selected) or np.any(selected & (geom_ctx.mask_plasma <= 0.5)):
+                raise ValueError("hard_bc_embed requires a finite, nonempty Dirichlet mask inside the active region")
+            if not np.all(np.isfinite(value[selected])):
+                raise ValueError("hard_bc_embed requires finite Dirichlet values on the selected points")
         bc_mask = _expand_batch(
             np.zeros_like(geom_ctx.mask_plasma, dtype=np.float32) if geom_ctx.bc_dir_mask is None else geom_ctx.bc_dir_mask,
             bsz,
@@ -150,7 +123,16 @@ class PlasmaHead:
             bsz,
         )
         eps = _expand_batch(geom_ctx.eps, bsz)
-        phi_bc_ext = self._phi_bc_ext(geom_ctx, bsz)
+        # The geometry cache stores the hard (binary) extension at the default iteration count.
+        cached = geom_ctx.regions.get("phi_bc_ext")
+        if self.mode == "hard_bc_embed":
+            bc_mask = (bc_mask > 0.5).astype(np.float32)
+        elif cached is not None and np.any((bc_mask != 0) & (bc_mask != 1)):
+            cached = None
+        if cached is not None and self.hard_bc_extension_iters == DEFAULT_EXTENSION_ITERS:
+            phi_bc_ext = _expand_batch(cached, bsz)
+        else:
+            phi_bc_ext = harmonic_extension(bc_mask, bc_val, active > 0.5, self.hard_bc_extension_iters)
         aux: dict[str, np.ndarray] = {"phi_bc_ext": phi_bc_ext}
 
         if self.mode == "direct":
@@ -158,17 +140,12 @@ class PlasmaHead:
         elif self.mode == "hard_bc_embed":
             dist0 = _expand_batch(geom_ctx.dist0, bsz)
             phi = phi_bc_ext + dist0 * phi_in
-            phi = active * ((1.0 - bc_mask) * phi + bc_mask * bc_val)
+            phi = np.where(bc_mask > 0.5, bc_val, active * phi)
         elif self.mode == "poisson_hybrid":
-            rho_eff = out.get("rho_eff")
-            if rho_eff is None:
-                # Direct-only backbones can still enter the hybrid solve.
-                rho_eff = -laplacian2d(phi_in)
-            else:
-                rho_eff = np.asarray(rho_eff, dtype=np.float32)[:, 0]
-            aux["rho_eff"] = rho_eff[:, None]
+            grid_source = -laplacian2d(phi_in)
+            aux["rho_grid_proxy"] = grid_source[:, None]
             phi = _jacobi_poisson(
-                rho_eff=rho_eff,
+                rho_eff=grid_source,
                 eps=eps,
                 bc_mask=bc_mask,
                 bc_value=bc_val,
@@ -187,18 +164,15 @@ class PlasmaHead:
 
             phi0: np.ndarray
             if hasattr(deeponet_head, "predict_phi"):
-                rho_eff_in = out.get("rho_eff")
+                rho_eff_in = rho_eff_model
                 if rho_eff_in is None:
                     rho_eff_in = -laplacian2d(phi_in)[:, None]
-                try:
-                    phi_pred = deeponet_head.predict_phi(
-                        rho_eff=rho_eff_in,
-                        cond_vec=cond_arr,
-                        geom_ctx=geom_ctx,
-                        refine_iters=max(0, int(refine_iters)),
-                    )
-                except TypeError:
-                    phi_pred = deeponet_head.predict_phi(rho_eff_in, cond_arr, geom_ctx)
+                phi_pred = deeponet_head.predict_phi(
+                    rho_eff=rho_eff_in,
+                    cond_vec=cond_arr,
+                    geom_ctx=geom_ctx,
+                    refine_iters=0,
+                )
                 phi0 = _to_numpy_f32(phi_pred)
                 if phi0.ndim == 4:
                     phi0 = phi0[:, 0]
@@ -207,10 +181,7 @@ class PlasmaHead:
             else:
                 if not hasattr(deeponet_head, "predict_fields"):
                     raise TypeError("deeponet_head must implement predict_phi(...) or predict_fields(cond)")
-                try:
-                    pred = deeponet_head.predict_fields(cond_arr, grid_shape=geom_ctx.mask_plasma.shape)
-                except TypeError:
-                    pred = deeponet_head.predict_fields(cond_arr)
+                pred = deeponet_head.predict_fields(cond_arr)
                 if not isinstance(pred, dict) or potential_name not in pred:
                     raise ValueError(
                         f"deeponet_head.predict_fields must return dict containing potential_key={potential_name!r}"
@@ -223,6 +194,8 @@ class PlasmaHead:
                 elif phi0.ndim != 3:
                     raise ValueError(f"deeponet_head potential field has invalid shape: {phi0.shape}")
 
+            if inverse_potential is not None:
+                phi0 = _to_numpy_f32(inverse_potential(phi0))
             if phi0.shape[0] == 1 and bsz > 1:
                 phi0 = np.repeat(phi0, bsz, axis=0)
             if phi0.shape != phi_in.shape:
@@ -230,14 +203,10 @@ class PlasmaHead:
                     f"deeponet_head potential field shape mismatch: expected {phi_in.shape}, got {phi0.shape}"
                 )
 
-            rho_eff = out.get("rho_eff")
-            if rho_eff is None:
-                rho_eff = -laplacian2d(phi0)
-            else:
-                rho_eff = np.asarray(rho_eff, dtype=np.float32)[:, 0]
-            aux["rho_eff"] = rho_eff[:, None]
+            grid_source = -laplacian2d(phi0)
+            aux["rho_grid_proxy"] = grid_source[:, None]
             phi = _jacobi_poisson(
-                rho_eff=rho_eff,
+                rho_eff=grid_source,
                 eps=eps,
                 bc_mask=bc_mask,
                 bc_value=bc_val,

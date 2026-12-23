@@ -1,0 +1,6 @@
+id,title,png,measure
+01,UNO holdout error distributions,01_holdout_error_distributions.png,36 holdout cases × 4 fieldsのphysical relative L2 error
+02,Current optimized UNO results,02_current_optimized_profiles.png,現行最適化候補のnormalized Bohm fluxとDmax
+03,Model-input PCA,03_model_input_pca.png,train fit PCA上のtrain/test/current候補
+04,Training-support distance,04_training_support_distance.png,最近傍train距離 ÷ train leave-one-out p95
+05,SDF spatial nearest-train comparison,05_sdf_spatial_nearest_train.png,SDF境界近接場の候補・最近傍train・絶対差

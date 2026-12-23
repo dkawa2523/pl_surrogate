@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from plasma_surrogate.core.input_modes import (
     EFFECTIVE_RUNTIME_METADATA_KEYS,
@@ -42,14 +46,17 @@ def merge_checkpoint_dispatch_metadata(
     )
 
 
-def record_model_contract(extra_artifacts: dict[str, Any], model_name: str, contract: dict[str, Any]) -> None:
-    model_contracts = dict(extra_artifacts.get("model_contracts", {}) or {})
-    model_contracts[str(model_name)] = dict(contract)
-    extra_artifacts["model_contracts"] = model_contracts
-
-
-__all__ = [
-    "CHECKPOINT_TRAINING_PROVENANCE_KEYS",
-    "merge_checkpoint_dispatch_metadata",
-    "record_model_contract",
-]
+@dataclass
+class TrainDispatchResult:
+    model: Any
+    history: list[dict[str, float]]
+    pred_eval: dict[str, np.ndarray]
+    true_eval: dict[str, np.ndarray]
+    metrics: dict[str, float] = field(default_factory=dict)
+    r2_scores: dict[str, float] = field(default_factory=dict)
+    extra_artifacts: dict[str, Any] = field(default_factory=dict)
+    checkpoint_meta: dict[str, Any] = field(default_factory=dict)
+    prediction_config: dict[str, Any] = field(default_factory=dict)
+    evaluation_geometry: Any | None = None
+    held_out_path: Path | None = None
+    test_case_ids: tuple[str, ...] = ()

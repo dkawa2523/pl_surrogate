@@ -4,68 +4,18 @@ import pytest
 
 from plasma_surrogate.core.contracts import (
     EvaluationProtocol,
-    RuntimeContract,
     build_product_manifest,
     validate_geom_deeponet_siren_descriptor_contract,
-    validate_pod_descriptor_latent_contract,
-    validate_runtime_metadata_pair,
+    validate_pod_descriptor_contract,
 )
 
 
-def test_runtime_contract_round_trips_effective_metadata() -> None:
-    meta = {
-        "input_mode_effective": "table_plus_structure",
-        "structure_feature_profile_effective": "geom_v1_mainline",
-        "structure_adapter_mode_effective": "grid_pack",
-        "geometry_provider_mode_effective": "fixed",
-        "target_schema_hash": "target123",
-        "feature_schema_hash": "feature456",
-        "descriptor_profile": "struct_desc_v1",
-    }
-
-    contract = RuntimeContract.from_metadata(meta)
-
-    assert contract.input_mode == "table_plus_structure"
-    assert contract.descriptor_profile == "struct_desc_v1"
-    assert contract.to_metadata()["target_schema_hash"] == "target123"
-
-
-def test_runtime_contract_rejects_pending_hashes_for_execution() -> None:
-    meta = {
-        "input_mode_effective": "table_only",
-        "structure_feature_profile_effective": "none",
-        "structure_adapter_mode_effective": "none",
-        "geometry_provider_mode_effective": "fixed",
-        "target_schema_hash": "pending",
-        "feature_schema_hash": "feature456",
-    }
-
-    with pytest.raises(ValueError, match="schema hashes must be concrete"):
-        RuntimeContract.from_metadata(meta)
-
-    assert RuntimeContract.from_metadata(meta, allow_pending_schema_hashes=True).target_schema_hash == "pending"
-
-
-def test_validate_runtime_metadata_pair_uses_runtime_contract_values() -> None:
-    meta = {
-        "input_mode_effective": "table_only",
-        "structure_feature_profile_effective": "none",
-        "structure_adapter_mode_effective": "none",
-        "geometry_provider_mode_effective": "fixed",
-        "target_schema_hash": "pending",
-        "feature_schema_hash": "pending",
-    }
-
-    assert validate_runtime_metadata_pair(request_meta=dict(meta), checkpoint_meta=dict(meta)) == meta
-
-
-def test_validate_pod_descriptor_latent_contract_rejects_table_only_descriptor() -> None:
+def test_validate_pod_descriptor_contract_rejects_table_only_descriptor() -> None:
     with pytest.raises(ValueError, match="table_only"):
-        validate_pod_descriptor_latent_contract(
+        validate_pod_descriptor_contract(
             input_mode="table_only",
             adapter_mode="none",
             descriptor_profile="struct_desc_v1",
-            latent_profile="none",
         )
 
 
@@ -112,18 +62,15 @@ def test_product_manifest_groups_contract_domains_without_flat_compatibility() -
         "geometry_provider_mode_effective": "fixed",
         "target_schema_hash": "target123",
         "feature_schema_hash": "feature456",
-        "model_contracts": {"unet": {"target_family_effective": "allvars"}},
         "effective_steps_per_model": {"unet": 1},
         "diagnostics_effective": {"spatial": {"enabled": True}},
         "artifact_hashes": {"lock_hash": "abc"},
         "split": {"seed": 3, "ratios": [0.7, 0.2, 0.1]},
     }
 
-    manifest = build_product_manifest(split={"train": [0]}, resolved=resolved).as_dict()
+    manifest = build_product_manifest(split={"train": [0]}, resolved=resolved)
 
     assert manifest["input_mode"]["input_mode_effective"] == "table_only"
-    assert manifest["model"]["contracts"]["unet"] == {"target_family_effective": "allvars"}
-    assert "unet_contract_effective" not in manifest["model"]
     assert manifest["training"]["effective_steps_per_model"] == {"unet": 1}
     assert manifest["physics"]["diagnostics_effective"] == {"spatial": {"enabled": True}}
     assert manifest["artifacts"]["split"] == {"train": [0]}

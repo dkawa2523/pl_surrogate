@@ -1,0 +1,49 @@
+{
+  "adaptive_status": "selected from G1 center only by SDF coverage and dimension-SDF disagreement; validation/test not accessed",
+  "case_count": 600,
+  "cases_sha256": "d0b9dadf98774acb51f453642203412beee03e30d7d97524dc60013c2a2c5c61",
+  "design_manifest_sha256": "57f14330eef3b213ad8c147f707e80dcebc090cd3671d80740a2d7a2f14879f9",
+  "gate0_case_count": 25,
+  "ground_truth_status": "inputs_only_until_comsol_success_and_QA",
+  "layout_count": 120,
+  "operation_grid": [
+    {
+      "operation_id": "center",
+      "pp": 1758.995,
+      "pp0": 0.017931
+    },
+    {
+      "operation_id": "low_low",
+      "pp": 1141.205,
+      "pp0": 0.0073285
+    },
+    {
+      "operation_id": "high_low",
+      "pp": 2409.13,
+      "pp0": 0.0073285
+    },
+    {
+      "operation_id": "low_high",
+      "pp": 1141.205,
+      "pp0": 0.0405195
+    },
+    {
+      "operation_id": "high_high",
+      "pp": 2409.13,
+      "pp0": 0.0405195
+    }
+  ],
+  "schema": "icp_v43_structure_600_design_v1",
+  "seed": 43017,
+  "split_layout_counts": {
+    "test": 20,
+    "train": 80,
+    "validation": 20
+  },
+  "stage_layout_counts": {
+    "G1": 60,
+    "G2": 20,
+    "G3": 20,
+    "G4": 20
+  }
+}

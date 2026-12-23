@@ -19,6 +19,8 @@ import numpy as np  # noqa: E402
 
 MODEL_ORDER = (
     "global_mlp",
+    "global_resmlp",
+    "global_densemlp",
     "deeponet_pod",
     "unet",
     "unetpp",

@@ -1,0 +1,45 @@
+model_id,model,family,train_size,common_case_mean_relative_rmse
+global_mlp,Global MLP,Neural network,24,0.18795266
+global_resmlp,ResMLP,Neural network,24,0.0736358285
+global_densemlp,DenseMLP,Neural network,24,0.18608279249999998
+unet,U-Net,Neural network,24,0.1060557055
+unetpp,U-Net++,Neural network,24,0.1150945085
+fno,FNO,Neural operator,24,0.06930907225
+ffno,FFNO,Neural operator,24,0.053233869749999996
+u_no,U-NO,Neural operator,24,0.04209506175
+cno,CNO,Neural operator,24,0.07965850800000002
+deeponet_pod,POD-DeepONet,Neural operator,24,0.10202154549999999
+deeponet_plasma,DeepONet Plasma,Neural operator,24,0.19121425250000001
+global_mlp,Global MLP,Neural network,36,0.14147813
+global_resmlp,ResMLP,Neural network,36,0.046307809250000005
+global_densemlp,DenseMLP,Neural network,36,0.083693704
+unet,U-Net,Neural network,36,0.0439314025
+unetpp,U-Net++,Neural network,36,0.07936106975
+fno,FNO,Neural operator,36,0.041099036000000005
+ffno,FFNO,Neural operator,36,0.0272237155
+u_no,U-NO,Neural operator,36,0.0167937232
+cno,CNO,Neural operator,36,0.043595181999999996
+deeponet_pod,POD-DeepONet,Neural operator,36,0.07756573625
+deeponet_plasma,DeepONet Plasma,Neural operator,36,0.151937715
+global_mlp,Global MLP,Neural network,48,0.322430885
+global_resmlp,ResMLP,Neural network,48,0.02399000425
+global_densemlp,DenseMLP,Neural network,48,0.02599229925
+unet,U-Net,Neural network,48,0.035612527000000005
+unetpp,U-Net++,Neural network,48,0.04516197575
+fno,FNO,Neural operator,48,0.0225342915
+ffno,FFNO,Neural operator,48,0.014448967
+u_no,U-NO,Neural operator,48,0.009774197625
+cno,CNO,Neural operator,48,0.03105755875
+deeponet_pod,POD-DeepONet,Neural operator,48,0.03494293875
+deeponet_plasma,DeepONet Plasma,Neural operator,48,0.12540139625000002
+global_mlp,Global MLP,Neural network,54,0.21777250000000004
+global_resmlp,ResMLP,Neural network,54,0.03849612225
+global_densemlp,DenseMLP,Neural network,54,0.0663324195
+unet,U-Net,Neural network,54,0.02905474225
+unetpp,U-Net++,Neural network,54,0.04354854825
+fno,FNO,Neural operator,54,0.02107173
+ffno,FFNO,Neural operator,54,0.013877908100000001
+u_no,U-NO,Neural operator,54,0.0092392195
+cno,CNO,Neural operator,54,0.02843673875
+deeponet_pod,POD-DeepONet,Neural operator,54,0.02344149575
+deeponet_plasma,DeepONet Plasma,Neural operator,54,0.12494712625

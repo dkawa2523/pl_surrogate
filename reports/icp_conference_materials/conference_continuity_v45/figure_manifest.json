@@ -1,0 +1,44 @@
+{
+  "outputs": {
+    "00": [
+      "00_unknown_combination_field_comparison.png",
+      "00_unknown_combination_field_comparison.svg",
+      "00_unknown_combination_field_comparison.pdf"
+    ],
+    "01": [
+      "01_unknown_combination_bohm_profiles.png",
+      "01_unknown_combination_bohm_profiles.svg",
+      "01_unknown_combination_bohm_profiles.pdf"
+    ],
+    "02": [
+      "02_unknown_family_accuracy.png",
+      "02_unknown_family_accuracy.svg",
+      "02_unknown_family_accuracy.pdf"
+    ],
+    "03": [
+      "03_incremental_sdf_improvement.png",
+      "03_incremental_sdf_improvement.svg",
+      "03_incremental_sdf_improvement.pdf"
+    ],
+    "04": [
+      "04_structural_response_fidelity.png",
+      "04_structural_response_fidelity.svg",
+      "04_structural_response_fidelity.pdf"
+    ],
+    "05": [
+      "05_dimension_fairness_audit.png",
+      "05_dimension_fairness_audit.svg",
+      "05_dimension_fairness_audit.pdf"
+    ]
+  },
+  "chart_map": "experiments/icp_stage4/conference_continuity_v45/CHART_MAP.md",
+  "source_files": [
+    "data/outputs_icp_stage4_plus_v43_vacuum_q3_v45/index.csv",
+    "data/outputs_icp_stage4_plus_v43_vacuum_q3_v45/design_metadata_v43.csv",
+    "reports/icp_conference_materials/conference_continuity_v45/case_metrics_unknown75.csv",
+    "reports/icp_conference_materials/conference_continuity_v45/structural_response_metrics_unknown75.csv",
+    "reports/icp_conference_materials/conference_continuity_v45/summary_metrics.csv"
+  ],
+  "figure_00_color_scale": "shared physical ion density in 1e17 m^-3, vmax=99.5th percentile of three COMSOL fields",
+  "uncertainty": "2000-case-bootstrap 95% CI of median"
+}

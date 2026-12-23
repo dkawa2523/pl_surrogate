@@ -14,7 +14,7 @@ from plasma_surrogate.core.target_roles import resolve_physics_symbol_keys
 
 
 def _as_chw(value: Any, *, name: str) -> np.ndarray:
-    arr = np.asarray(value, dtype=np.float32)
+    arr = np.asarray(value, dtype=np.float64)
     if arr.ndim == 2:
         arr = arr[None, ...]
     if arr.ndim != 3:
@@ -31,7 +31,7 @@ def _clean_text(value: Any) -> str:
     return text
 
 
-def _finite_float32(value: np.ndarray) -> np.ndarray:
+def _as_float32(value: np.ndarray) -> np.ndarray:
     return np.asarray(value, dtype=np.float32)
 
 
@@ -39,21 +39,21 @@ def negative_gradient(source: np.ndarray, *, output_id: str = "electric_field") 
     """Return ``-grad(source)`` components over the last two spatial axes."""
 
     arr = _as_chw(source, name="negative_gradient.source")
-    grad_y = np.empty_like(arr, dtype=np.float32)
-    grad_x = np.empty_like(arr, dtype=np.float32)
+    grad_y = np.empty_like(arr)
+    grad_x = np.empty_like(arr)
     for idx in range(arr.shape[0]):
         gy, gx = np.gradient(arr[idx], edge_order=1)
-        grad_y[idx] = -_finite_float32(gy)
-        grad_x[idx] = -_finite_float32(gx)
+        grad_y[idx] = -gy
+        grad_x[idx] = -gx
     field_id = _clean_text(output_id)
     return {
-        f"{field_id}_x": grad_x.astype(np.float32, copy=False),
-        f"{field_id}_y": grad_y.astype(np.float32, copy=False),
+        f"{field_id}_x": _as_float32(grad_x),
+        f"{field_id}_y": _as_float32(grad_y),
     }
 
 
 def vector_magnitude(sources: Iterable[np.ndarray]) -> np.ndarray:
-    """Return Euclidean magnitude for same-shaped vector component fields."""
+    """Use wide hypot intermediates, preserving true float32 overflow/nonfinite outputs."""
 
     arrays = [_as_chw(source, name="vector_magnitude.source") for source in sources]
     if not arrays:
@@ -62,10 +62,10 @@ def vector_magnitude(sources: Iterable[np.ndarray]) -> np.ndarray:
     for arr in arrays[1:]:
         if arr.shape != shape:
             raise ValueError(f"vector_magnitude source shape mismatch: expected={shape}, got={arr.shape}")
-    total = np.zeros(shape, dtype=np.float32)
+    total = np.zeros(shape, dtype=np.float64)
     for arr in arrays:
-        total = total + arr.astype(np.float32, copy=False) ** 2
-    return np.sqrt(total).astype(np.float32, copy=False)
+        total = np.hypot(total, arr)
+    return _as_float32(total)
 
 
 def compute_electric_field_magnitude(potential: np.ndarray) -> np.ndarray:
@@ -95,30 +95,6 @@ def _resolve_potential_source(
             raise
         return None
     return resolved["potential"]
-
-
-def compute_default_derived_fields(
-    fields_phys: dict[str, np.ndarray],
-    *,
-    symbols: dict[str, Any] | None = None,
-    target_role_schema: dict[str, Any] | None = None,
-    strict: bool = False,
-) -> dict[str, np.ndarray]:
-    """Compute the backwards-compatible default derived fields.
-
-    The default path only emits ``E_mag`` and only when a unique potential field
-    can be resolved from explicit physics symbols or target-role metadata.
-    """
-
-    source_key = _resolve_potential_source(
-        fields_phys,
-        symbols=symbols,
-        target_role_schema=target_role_schema,
-        strict=strict,
-    )
-    if source_key is None:
-        return {}
-    return {"E_mag": compute_electric_field_magnitude(fields_phys[source_key])}
 
 
 def _lookup_field(
@@ -165,7 +141,7 @@ def compute_configured_derived_fields(
     later entries may reference fields produced by earlier entries.
     """
 
-    available: dict[str, np.ndarray] = {str(key): np.asarray(value, dtype=np.float32) for key, value in fields_phys.items()}
+    available: dict[str, np.ndarray] = {str(key): np.asarray(value) for key, value in fields_phys.items()}
     derived: dict[str, np.ndarray] = {}
     for raw in configs:
         cfg = dict(raw or {})
@@ -177,7 +153,7 @@ def compute_configured_derived_fields(
             output_id = _clean_text(cfg.get("id", "electric_field"))
             out = negative_gradient(source, output_id=output_id)
         elif operator == "vector_magnitude":
-            source_keys = _config_sources(cfg.get("sources", cfg.get("source")), operator=operator)
+            source_keys = _config_sources(cfg.get("sources"), operator=operator)
             sources: list[np.ndarray] = []
             missing = False
             for key in source_keys:
@@ -217,7 +193,6 @@ def compute_configured_derived_fields(
 
 __all__ = [
     "compute_configured_derived_fields",
-    "compute_default_derived_fields",
     "compute_electric_field_magnitude",
     "negative_gradient",
     "vector_magnitude",

@@ -1,0 +1,238 @@
+{
+  "schema": "icp_response_preserving_operator_v35_evaluation",
+  "data": {
+    "labelled_training_cases": 359,
+    "new_comsol_teacher_cases": 0,
+    "external_height_cases_used_for_selection": false,
+    "training_structures_have_common_within_structure_coil_height": true
+  },
+  "architecture": {
+    "per_coil_sdf": true,
+    "per_coil_analytic_vacuum_aphi_br_bz": true,
+    "query_condition_aware_late_aggregation": true,
+    "paired_structural_secant_learning": true,
+    "physics_residual_loss": false
+  },
+  "internal": [
+    {
+      "seed": "411",
+      "split": "val",
+      "case_count": "36",
+      "mean_flux_relative_l2_pct": "1.6286997754209085",
+      "median_flux_relative_l2_pct": "1.0701476958368015",
+      "p90_flux_relative_l2_pct": "3.7463635722159117",
+      "aphi_transformed_rmse": "0.03005513735115528",
+      "pabs_transformed_rmse": "0.0311614777892828",
+      "pair_count": "7",
+      "pair_relative_l2_pct": "13.7705794688811",
+      "pair_response_gain": "0.9849731821562446",
+      "pair_direction_cosine": "0.991491913239951"
+    },
+    {
+      "seed": "411",
+      "split": "test",
+      "case_count": "36",
+      "mean_flux_relative_l2_pct": "1.1012222728754586",
+      "median_flux_relative_l2_pct": "0.8732396707377269",
+      "p90_flux_relative_l2_pct": "1.6196676975304456",
+      "aphi_transformed_rmse": "0.02671506628394127",
+      "pabs_transformed_rmse": "0.029287677258253098",
+      "pair_count": "24",
+      "pair_relative_l2_pct": "15.2720963223142",
+      "pair_response_gain": "0.9674306707990757",
+      "pair_direction_cosine": "0.9897556050074002"
+    },
+    {
+      "seed": "823",
+      "split": "val",
+      "case_count": "36",
+      "mean_flux_relative_l2_pct": "1.9780822264622175",
+      "median_flux_relative_l2_pct": "1.1752973743348623",
+      "p90_flux_relative_l2_pct": "5.025629885742054",
+      "aphi_transformed_rmse": "0.029037484899163246",
+      "pabs_transformed_rmse": "0.04015449061989784",
+      "pair_count": "7",
+      "pair_relative_l2_pct": "10.927624566550127",
+      "pair_response_gain": "0.9483818774953515",
+      "pair_direction_cosine": "0.9950500209847954"
+    },
+    {
+      "seed": "823",
+      "split": "test",
+      "case_count": "36",
+      "mean_flux_relative_l2_pct": "1.3866745260738425",
+      "median_flux_relative_l2_pct": "1.194614343638261",
+      "p90_flux_relative_l2_pct": "2.612927756761903",
+      "aphi_transformed_rmse": "0.023235265165567398",
+      "pabs_transformed_rmse": "0.03448440507054329",
+      "pair_count": "24",
+      "pair_relative_l2_pct": "20.879105399639773",
+      "pair_response_gain": "0.9107136410405835",
+      "pair_direction_cosine": "0.9878253947730643"
+    },
+    {
+      "seed": "1237",
+      "split": "val",
+      "case_count": "36",
+      "mean_flux_relative_l2_pct": "2.187230682111542",
+      "median_flux_relative_l2_pct": "1.657424115544997",
+      "p90_flux_relative_l2_pct": "4.024485631453391",
+      "aphi_transformed_rmse": "0.05759977921843529",
+      "pabs_transformed_rmse": "0.08792654424905777",
+      "pair_count": "7",
+      "pair_relative_l2_pct": "14.035270626712487",
+      "pair_response_gain": "0.9435987014133147",
+      "pair_direction_cosine": "0.9897040260892443"
+    },
+    {
+      "seed": "1237",
+      "split": "test",
+      "case_count": "36",
+      "mean_flux_relative_l2_pct": "1.7345164098257957",
+      "median_flux_relative_l2_pct": "1.6555176841801882",
+      "p90_flux_relative_l2_pct": "3.202480600516016",
+      "aphi_transformed_rmse": "0.05268505960702896",
+      "pabs_transformed_rmse": "0.07043921202421188",
+      "pair_count": "24",
+      "pair_relative_l2_pct": "24.399272446490198",
+      "pair_response_gain": "0.9332673845670043",
+      "pair_direction_cosine": "0.9706091516700738"
+    }
+  ],
+  "external_profile_errors": [
+    {
+      "case": "anchor",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.4398500518149557
+    },
+    {
+      "case": "anchor",
+      "model": "SDF v29",
+      "relative_l2_error_pct": 1.226204461882111
+    },
+    {
+      "case": "anchor",
+      "model": "SDF v35",
+      "relative_l2_error_pct": 0.7699047038691222
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.9068671238046357
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v29",
+      "relative_l2_error_pct": 1.758317454940643
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v35",
+      "relative_l2_error_pct": 1.869252252524477
+    },
+    {
+      "case": "height_gradient",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 4.689369927726587
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v29",
+      "relative_l2_error_pct": 3.353331292370504
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v35",
+      "relative_l2_error_pct": 3.636621185094762
+    }
+  ],
+  "external_response": [
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v29",
+      "response_norm_ratio_pred_over_comsol": 0.4155359716789882,
+      "response_direction_cosine": 0.9894552299616911,
+      "prediction_change_rel_anchor_pct": 1.182784722160141,
+      "comsol_change_rel_anchor_pct": 2.879920822494948
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v29",
+      "response_norm_ratio_pred_over_comsol": 0.3936119198770379,
+      "response_direction_cosine": 0.9907728591793392,
+      "prediction_change_rel_anchor_pct": 2.2883858930168732,
+      "comsol_change_rel_anchor_pct": 5.882263661065029
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "SDF v35",
+      "response_norm_ratio_pred_over_comsol": 0.392447000401442,
+      "response_direction_cosine": 0.9905557142030538,
+      "prediction_change_rel_anchor_pct": 1.1225321323329416,
+      "comsol_change_rel_anchor_pct": 2.879920822494948
+    },
+    {
+      "case": "height_gradient",
+      "model": "SDF v35",
+      "response_norm_ratio_pred_over_comsol": 0.3788801621160577,
+      "response_direction_cosine": 0.9916026832964576,
+      "prediction_change_rel_anchor_pct": 2.213520625921022,
+      "comsol_change_rel_anchor_pct": 5.882263661065029
+    }
+  ],
+  "external_seed_metrics": [
+    {
+      "seed": 411,
+      "case": "anchor",
+      "relative_l2_error_pct": 1.040124322121408
+    },
+    {
+      "seed": 411,
+      "case": "height_gradient_mild",
+      "relative_l2_error_pct": 1.7059193583099181
+    },
+    {
+      "seed": 411,
+      "case": "height_gradient",
+      "relative_l2_error_pct": 3.115488814460867
+    },
+    {
+      "seed": 823,
+      "case": "anchor",
+      "relative_l2_error_pct": 0.7646699558171538
+    },
+    {
+      "seed": 823,
+      "case": "height_gradient_mild",
+      "relative_l2_error_pct": 2.3431863461029874
+    },
+    {
+      "seed": 823,
+      "case": "height_gradient",
+      "relative_l2_error_pct": 4.417819760450368
+    },
+    {
+      "seed": 1237,
+      "case": "anchor",
+      "relative_l2_error_pct": 0.9861747109207842
+    },
+    {
+      "seed": 1237,
+      "case": "height_gradient_mild",
+      "relative_l2_error_pct": 1.80283691318568
+    },
+    {
+      "seed": 1237,
+      "case": "height_gradient",
+      "relative_l2_error_pct": 3.540453381356952
+    }
+  ],
+  "artifacts": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_local_field_response_v35\\00_bohm_flux_height_response_v35_comparison.svg",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_local_field_response_v35\\00_bohm_flux_height_response_v35_comparison.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_local_field_response_v35\\01_height_response_metrics_v35.svg",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_local_field_response_v35\\01_height_response_metrics_v35.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_local_field_response_v35\\02_internal_learning_v35.svg",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_local_field_response_v35\\02_internal_learning_v35.png"
+  ]
+}

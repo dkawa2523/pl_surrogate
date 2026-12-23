@@ -8,23 +8,42 @@ from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.features.geometry_feature_store import hash_json
 
-def load_deeponet_task_artifacts(
-    pre_dir: Path,
-    task: str,
-) -> tuple[np.ndarray, np.ndarray, dict[str, Any], dict[str, Any]]:
-    root = pre_dir / "sampling" / "deeponet" / str(task)
-    idx_path = root / "sensor_query_index.json"
-    meta_path = root / "index_meta.json"
-    if not idx_path.exists() or not meta_path.exists():
-        raise FileNotFoundError(f"DeepONet task artifacts missing for task='{task}'")
-    with idx_path.open("r", encoding="utf-8") as f:
-        idx = json.load(f)
-    with meta_path.open("r", encoding="utf-8") as f:
-        meta = json.load(f)
-    sensor_indices = np.asarray(idx.get("sensor_indices", []), dtype=np.int64)
-    query_indices = np.asarray(idx.get("query_indices", []), dtype=np.int64)
-    return sensor_indices, query_indices, idx, meta
+
+def deeponet_task_hash(task: str, index: dict[str, Any], meta: dict[str, Any]) -> str:
+    return hash_json({
+        "task": task, "index": index, "meta": meta, "primary_qoi_key": index.get("primary_qoi_key", ""),
+    })
+
+
+def load_deeponet_schemas(pre: Path) -> dict[str, Any]:
+    """Read only tasks declared by this run, even when the directory was reused."""
+    root = pre / "sampling" / "deeponet"
+    repro = json.loads((pre / "validation" / "repro_hashes.json").read_text(encoding="utf-8"))
+    hashes = repro["deeponet_task_hashes"]
+
+    def read_task(task: str) -> tuple[dict, dict]:
+        if task not in hashes:
+            return {}, {}
+        index = json.loads((root / task / "sensor_query_index.json").read_text(encoding="utf-8"))
+        meta = json.loads((root / task / "index_meta.json").read_text(encoding="utf-8"))
+        if deeponet_task_hash(task, index, meta) != hashes[task]:
+            raise ValueError(f"DeepONet task {task!r} does not match repro_hashes.json")
+        return index, meta
+
+    default, default_meta = read_task("default")
+    poisson, poisson_meta = read_task("poisson_head")
+    boundary, boundary_meta = read_task("boundary_operator")
+    return {
+        "deeponet_index": default or poisson or boundary,
+        "deeponet_index_meta": default_meta or poisson_meta or boundary_meta,
+        "deeponet_task_hashes": hashes,
+        "deeponet_poisson_head_index": poisson,
+        "deeponet_poisson_head_meta": poisson_meta,
+        "deeponet_boundary_operator_index": boundary,
+        "deeponet_boundary_operator_meta": boundary_meta,
+    }
 
 
 def validate_deeponet_task_meta(
@@ -56,18 +75,20 @@ def resolve_sample_idx_source(
     if sample_idx_source is None:
         return None
     if isinstance(sample_idx_source, (list, tuple, np.ndarray)):
-        idx = np.asarray(sample_idx_source, dtype=np.int64).reshape(-1)
-        return idx if idx.size > 0 else None
+        idx = np.asarray(sample_idx_source)
+        if idx.ndim != 1 or idx.size == 0 or idx.dtype.kind not in {"i", "u"}:
+            raise ValueError("physics.boundary_operator.sample_idx_source must contain nonempty integer indices")
+        return idx.astype(np.int64)
     src = str(sample_idx_source).strip()
-    if src in {"", "none", "dense_mask"}:
+    if src == "dense_mask":
         return None
-    if src in {"boundary_operator.query_indices", "deeponet_task:boundary_operator.query_indices"}:
+    if src == "boundary_operator.query_indices":
         return np.asarray(boundary_query_idx, dtype=np.int64).reshape(-1)
-    if src in {"boundary_operator.sensor_indices", "deeponet_task:boundary_operator.sensor_indices"}:
+    if src == "boundary_operator.sensor_indices":
         return np.asarray(boundary_sensor_idx, dtype=np.int64).reshape(-1)
-    if src in {"poisson_head.query_indices", "deeponet_task:poisson_head.query_indices"}:
+    if src == "poisson_head.query_indices":
         return np.asarray(poisson_query_idx, dtype=np.int64).reshape(-1)
-    if src in {"poisson_head.sensor_indices", "deeponet_task:poisson_head.sensor_indices"}:
+    if src == "poisson_head.sensor_indices":
         return np.asarray(poisson_sensor_idx, dtype=np.int64).reshape(-1)
     raise ValueError(f"Unsupported physics.boundary_operator.sample_idx_source: {src}")
 
@@ -87,11 +108,10 @@ def load_supervised_boundary_targets(
     if not path.exists():
         raise FileNotFoundError(f"supervised boundary target file not found: {path}")
     if path.suffix.lower() == ".npz":
-        payload = np.load(path)
-        key = primary_qoi_key if primary_qoi_key in payload else (payload.files[0] if payload.files else None)
-        if key is None:
-            raise ValueError(f"supervised boundary target npz has no arrays: {path}")
-        arr = np.asarray(payload[key], dtype=np.float32)
+        with np.load(path) as payload:
+            if primary_qoi_key not in payload:
+                raise ValueError(f"supervised boundary target NPZ is missing {primary_qoi_key!r}: {path}")
+            arr = np.asarray(payload[primary_qoi_key], dtype=np.float32)
     elif path.suffix.lower() == ".npy":
         arr = np.asarray(np.load(path), dtype=np.float32)
     else:
@@ -106,41 +126,6 @@ def load_supervised_boundary_targets(
         raise ValueError(
             f"supervised boundary target grid mismatch: expected={expected_grid_shape}, actual={tuple(arr.shape[-2:])}"
         )
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"supervised boundary target must contain finite values: {path}")
     return {str(primary_qoi_key): arr.astype(np.float32)}
-
-
-def masked_r2_score(y_true: np.ndarray, y_pred: np.ndarray, mask_bhw: np.ndarray) -> float:
-    m = np.asarray(mask_bhw, dtype=bool).reshape(-1)
-    if not np.any(m):
-        return float("nan")
-    t = np.asarray(y_true, dtype=np.float32).reshape(-1)[m]
-    p = np.asarray(y_pred, dtype=np.float32).reshape(-1)[m]
-    denom = float(np.sum((t - float(np.mean(t))) ** 2))
-    if denom <= 0.0:
-        return 0.0
-    numer = float(np.sum((t - p) ** 2))
-    return float(1.0 - numer / max(denom, 1.0e-12))
-
-
-def allvars_plasma_balance_score(
-    *,
-    pred: np.ndarray,
-    target: np.ndarray,
-    y_vars: list[str],
-    weights: dict[str, float],
-    plasma_mask: np.ndarray,
-) -> tuple[float, dict[str, float]]:
-    parts: dict[str, float] = {}
-    score_sum = 0.0
-    score_weight = 0.0
-    mask_base = np.asarray(plasma_mask, dtype=bool)
-    for idx, name in enumerate(y_vars):
-        r2_val = masked_r2_score(target[:, idx], pred[:, idx], mask_base)
-        parts[f"r2_{name}_plasma"] = float(r2_val)
-        w = float(weights.get(name, 0.0))
-        if w > 0.0 and np.isfinite(r2_val):
-            score_sum += w * float(r2_val)
-            score_weight += w
-    if score_weight <= 0.0:
-        return float("nan"), parts
-    return float(score_sum / score_weight), parts

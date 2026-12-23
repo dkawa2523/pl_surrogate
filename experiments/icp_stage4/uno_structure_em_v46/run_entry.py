@@ -10,7 +10,6 @@ from pathlib import Path
 
 import yaml
 
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]

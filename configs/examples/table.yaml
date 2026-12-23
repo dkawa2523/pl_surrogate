@@ -1,0 +1,61 @@
+run_dir: ../../runs/examples/table
+runtime:
+  input_mode: table_only
+  structure:
+    adapter_mode: none
+    provider_mode: fixed
+dataset:
+  type: synthetic
+  n_cases: 12
+  height: 8
+  width: 8
+  cond_dim: 2
+  seed: 7
+preprocessing:
+  split:
+    seed: 7
+    ratios:
+    - 0.7
+    - 0.15
+    - 0.15
+  axis_schema:
+    mode: steady
+  coord_grid_source: normalized
+  scalers:
+    target_transforms:
+      ne:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      ni:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      Te:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      phi:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: all
+        clip:
+          mode: none
+inference:
+  single:
+    cond:
+      c0: 0.25
+      c1: 0.75
+  qoi:
+    enabled: false
+seed: 7
+models:
+  global_mlp:
+    epochs: 10
+    lr: 0.01

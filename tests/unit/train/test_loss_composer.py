@@ -5,8 +5,6 @@ import pytest
 
 from plasma_surrogate.core.torch_backend import require_torch
 from plasma_surrogate.train.loss_composer import compose_numpy, compose_supervised_numpy, compose_supervised_torch
-from plasma_surrogate.train.loss_contract import REMOVED_SUPERVISED_KEYS
-from plasma_surrogate.train.loss_protocols import resolve_loss_protocol
 from tests._runtime_requirements import require_torch_runtime
 
 
@@ -67,14 +65,12 @@ def test_gradient_loss_does_not_cross_mask_boundary():
 def test_compose_numpy_resolves_explicit_physics_symbols_for_dynamic_targets():
     rng = np.random.default_rng(4)
     pred = {
-        "density_main": np.ones((1, 6, 6), dtype=np.float32),
-        "temp_main": np.ones((1, 6, 6), dtype=np.float32),
         "potential_main": rng.normal(size=(1, 6, 6)).astype(np.float32),
     }
     cfg = {
         "enabled": True,
         "terms": {"poisson": {"weight": 0.1}, "boundary": {"weight": 0.2}},
-        "symbols": {"density": "density_main", "temperature": "temp_main", "potential": "potential_main"},
+        "symbols": {"potential": "potential_main"},
         "bc_mask": np.ones((6, 6), dtype=np.float32),
         "bc_value": np.zeros((6, 6), dtype=np.float32),
     }
@@ -122,6 +118,7 @@ def test_compose_numpy_ambiguous_density_role_requires_symbol():
     }
     cfg = {
         "enabled": True,
+        "terms": {"boundary_operator": {"weight": 1.0}},
         "target_role_schema": {
             "targets": [
                 {"id": "electron_density", "field_family": "density"},
@@ -233,77 +230,10 @@ def test_compose_supervised_numpy_rejects_unknown_supervised_type():
         )
 
 
-@pytest.mark.parametrize("alias_cfg", [{"base": "mse"}, {"type": "huber", "delta": 1.0}])
-def test_compose_supervised_numpy_rejects_removed_supervised_aliases(alias_cfg):
-    pred = {"electron_density": _field(1.0, (1, 2, 2))}
-    target = {"electron_density": np.zeros((1, 2, 2), dtype=np.float32)}
-
-    with pytest.raises(ValueError, match="removed"):
-        compose_supervised_numpy(
-            pred,
-            target,
-            y_order=["electron_density"],
-            loss_cfg={"supervised": alias_cfg},
-        )
 
 
-@pytest.mark.parametrize(
-    "removed_key",
-    REMOVED_SUPERVISED_KEYS,
-)
-def test_compose_supervised_numpy_rejects_research_supervised_keys(removed_key):
-    pred = {"electron_density": np.ones((1, 2, 2), dtype=np.float32)}
-    target = {"electron_density": np.zeros((1, 2, 2), dtype=np.float32)}
-
-    with pytest.raises(ValueError, match=removed_key):
-        compose_supervised_numpy(
-            pred,
-            target,
-            y_order=["electron_density"],
-            loss_cfg={"supervised": {"type": "mse", removed_key: {"enabled": True}}},
-            mask=np.ones((2, 2), dtype=np.float32),
-        )
 
 
-def test_compose_supervised_numpy_protocol_v2_uses_standard_loss_only():
-    loss_cfg = resolve_loss_protocol(
-        {"protocol": "plasma_surrogate_v2"},
-        target_role_schema={
-            "targets": [
-                {
-                    "id": "electron_density",
-                    "role": "density_electron",
-                    "positive": True,
-                    "field_family": "density",
-                }
-            ]
-        },
-    )
-    pred = {
-        "electron_density": np.array(
-            [[[0.0, 2.0, 0.0, 2.0], [0.0, 2.0, 0.0, 2.0], [0.0, 2.0, 0.0, 2.0], [0.0, 2.0, 0.0, 2.0]]],
-            dtype=np.float32,
-        )
-    }
-    target = {
-        "electron_density": np.array(
-            [[[0.0, 1.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]]],
-            dtype=np.float32,
-        )
-    }
-
-    loss, grads, per_var = compose_supervised_numpy(
-        pred,
-        target,
-        y_order=["electron_density"],
-        loss_cfg=loss_cfg,
-        mask=np.ones((1, 4, 4), dtype=np.float32),
-        distance_any=np.ones((1, 4, 4), dtype=np.float32),
-    )
-
-    assert np.isfinite(loss)
-    assert np.all(np.isfinite(grads["electron_density"]))
-    assert "__spatial_consistency__" not in per_var
 
 
 def test_compose_supervised_numpy_group_weighting_none_preserves_target_sum():
@@ -449,7 +379,7 @@ def test_compose_supervised_numpy_weighted_by_group_rejects_missing_group_weight
 
 @pytest.mark.torch_runtime
 def test_compose_supervised_torch_uniform_by_group_reports_breakdown():
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     y_order = ["electron_density", "ion_density", "electron_temperature"]
     pred = {
@@ -484,7 +414,7 @@ def test_compose_supervised_torch_uniform_by_group_reports_breakdown():
 
 @pytest.mark.torch_runtime
 def test_compose_supervised_torch_weighted_by_group_reports_breakdown():
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     y_order = ["electron_density", "ion_density", "electron_temperature"]
     pred = {
@@ -519,7 +449,7 @@ def test_compose_supervised_torch_weighted_by_group_reports_breakdown():
 
 @pytest.mark.torch_runtime
 def test_compose_supervised_torch_huber_is_differentiable():
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     pred = {"electron_density": torch.full((1, 1, 2, 2), 2.0, requires_grad=True)}
     target = torch.zeros((1, 1, 2, 2), dtype=torch.float32)
@@ -541,9 +471,69 @@ def test_compose_supervised_torch_huber_is_differentiable():
     )
 
 
+def test_density_decomposition_separates_shape_from_inventory_numpy():
+    target = np.asarray([[[1.0, 2.0], [3.0, 4.0]]], dtype=np.float32)
+    pred = 2.0 * target
+    loss, grads, parts = compose_supervised_numpy(
+        {"ne": pred},
+        {"ne": target},
+        y_order=["ne"],
+        mask=np.ones_like(target),
+        target_affine={"ne": {"mean": 0.0, "scale": 1.0}},
+        loss_cfg={
+            "supervised": {
+                "type": "huber",
+                "normalization": "sample_mean",
+                "density_decomposition": {
+                    "enabled": True,
+                    "targets": ["ne"],
+                    "shape_weight": 1.0,
+                    "inventory_weight": 1.0,
+                },
+            }
+        },
+    )
+    assert parts["loss_supervised_density_shape_ne"] == pytest.approx(0.0, abs=1.0e-7)
+    assert parts["loss_supervised_density_inventory_ne"] > 0.0
+    assert loss == pytest.approx(parts["loss_supervised_density_inventory_ne"])
+    assert np.all(np.isfinite(grads["ne"]))
+
+
+@pytest.mark.torch_runtime
+def test_density_decomposition_torch_is_differentiable():
+    require_torch_runtime()
+    torch = require_torch()
+    target = torch.tensor([[[[1.0, 2.0], [3.0, 4.0]]]], dtype=torch.float32)
+    pred_tensor = (2.0 * target).clone().requires_grad_(True)
+    loss, parts = compose_supervised_torch(
+        {"ne": pred_tensor},
+        target,
+        y_order=["ne"],
+        mask=torch.ones((1, 2, 2), dtype=torch.float32),
+        target_affine={"ne": {"mean": 0.0, "scale": 1.0}},
+        loss_cfg={
+            "supervised": {
+                "type": "huber",
+                "normalization": "sample_mean",
+                "density_decomposition": {
+                    "enabled": True,
+                    "targets": ["ne"],
+                    "shape_weight": 1.0,
+                    "inventory_weight": 1.0,
+                },
+            }
+        },
+    )
+    loss.backward()
+    assert parts["loss_supervised_density_shape_ne"] == pytest.approx(0.0, abs=1.0e-7)
+    assert parts["loss_supervised_density_inventory_ne"] > 0.0
+    assert pred_tensor.grad is not None
+    assert torch.all(torch.isfinite(pred_tensor.grad))
+
+
 @pytest.mark.torch_runtime
 def test_compose_supervised_torch_spatial_loss_is_differentiable():
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     pred_tensor = torch.arange(16, dtype=torch.float32).reshape(1, 1, 4, 4).clone().requires_grad_(True)
     target = torch.zeros((1, 1, 4, 4), dtype=torch.float32)
@@ -569,6 +559,80 @@ def test_compose_supervised_torch_spatial_loss_is_differentiable():
     assert torch.all(torch.isfinite(pred_tensor.grad))
     assert parts["loss_supervised_spatial_gradient_field"] > 0.0
     assert parts["loss_supervised_spatial_multiscale_field"] > 0.0
+
+
+def test_bohm_wafer_profile_numpy_gradient_matches_finite_difference():
+    target_ni = np.ones((1, 3, 2), dtype=np.float32)
+    target_te = np.full((1, 3, 2), 2.0, dtype=np.float32)
+    pred_ni = np.full((1, 3, 2), 1.2, dtype=np.float32)
+    pred_te = target_te.copy()
+    cfg = {
+        "supervised": {
+            "type": "huber",
+            "huber_delta": 1.0,
+            "normalization": "sample_mean",
+            "derived_qoi": {
+                "bohm_wafer_profile": {
+                    "enabled": True,
+                    "weight": 0.7,
+                    "wafer_layers": 2,
+                    "huber_delta": 0.2,
+                }
+            },
+        }
+    }
+
+    def evaluate(value: np.ndarray):
+        return compose_supervised_numpy(
+            {"ni": value, "Te": pred_te},
+            {"ni": target_ni, "Te": target_te},
+            y_order=["ni", "Te"],
+            mask=np.ones_like(target_ni),
+            target_affine={
+                "ni": {"mean": 0.0, "scale": 1.0e18},
+                "Te": {"mean": 0.0, "scale": 1.0},
+            },
+            loss_cfg=cfg,
+        )
+
+    loss, grads, parts = evaluate(pred_ni)
+    eps = 1.0e-3
+    plus = pred_ni.copy()
+    minus = pred_ni.copy()
+    plus[0, 0, 0] += eps
+    minus[0, 0, 0] -= eps
+    numeric = (evaluate(plus)[0] - evaluate(minus)[0]) / (2.0 * eps)
+    assert loss > 0.0
+    assert parts["loss_supervised_qoi_bohm_wafer_profile"] > 0.0
+    assert grads["ni"][0, 0, 0] == pytest.approx(numeric, rel=2.0e-3, abs=2.0e-4)
+
+
+def test_spatial_targets_can_exclude_density_decomposition_targets():
+    target = np.ones((1, 4, 4), dtype=np.float32)
+    loss, grads, parts = compose_supervised_numpy(
+        {"ne": 1.1 * target, "Te": 1.2 * target},
+        {"ne": target, "Te": target},
+        y_order=["ne", "Te"],
+        mask=np.ones_like(target),
+        target_affine={"ne": {"mean": 0.0, "scale": 1.0}},
+        loss_cfg={
+            "supervised": {
+                "type": "huber",
+                "normalization": "sample_mean",
+                "density_decomposition": {"enabled": True, "targets": ["ne"]},
+                "spatial": {
+                    "targets": ["Te"],
+                    "gradient_weight": 0.1,
+                    "multiscale_weight": 0.05,
+                    "multiscale_scales": [2, 4],
+                },
+            }
+        },
+    )
+    assert loss > 0.0
+    assert np.all(np.isfinite(grads["ne"])) and np.all(np.isfinite(grads["Te"]))
+    assert "loss_supervised_spatial_gradient_ne" not in parts
+    assert "loss_supervised_spatial_gradient_Te" in parts
 
 
 def test_compose_supervised_removed_region_weighting_rejects():

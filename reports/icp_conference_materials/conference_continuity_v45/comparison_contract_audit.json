@@ -1,0 +1,168 @@
+{
+  "status": "pass",
+  "case_count": 957,
+  "unique_case_count": 957,
+  "explicit_index_case_count": 957,
+  "split_counts": {
+    "train": 685,
+    "val": 136,
+    "test": 136
+  },
+  "split_disjoint": true,
+  "membership_exactly_matches_index": true,
+  "test_family_counts": {
+    "regular_anchor": 25,
+    "unknown_gap_topology": 25,
+    "unseen_rank_height_size": 25,
+    "coupled_transform": 25
+  },
+  "training_contract_equal_except_input_and_warmstart": {
+    "conference_dimension": true,
+    "explicit_dimension": true,
+    "conference_sdf": true,
+    "sdf_vacuum": true,
+    "sdf_vacuum_structure": true
+  },
+  "input_channels": {
+    "conference_dimension": [
+      "x",
+      "y",
+      "mask_plasma",
+      "distance_signed",
+      "distance_any"
+    ],
+    "explicit_dimension": [
+      "x",
+      "y",
+      "mask_plasma",
+      "distance_signed",
+      "distance_any"
+    ],
+    "conference_sdf": [
+      "x",
+      "y",
+      "mask_plasma",
+      "distance_signed",
+      "distance_any",
+      "part_sdf_union",
+      "part_source_mean"
+    ],
+    "sdf_vacuum": [
+      "x",
+      "y",
+      "mask_plasma",
+      "distance_signed",
+      "distance_any",
+      "part_sdf_union",
+      "part_source_mean",
+      "vacuum_aphi_unit",
+      "vacuum_br_unit",
+      "vacuum_bz_unit",
+      "vacuum_bmag_unit"
+    ],
+    "sdf_vacuum_structure": [
+      "x",
+      "y",
+      "mask_plasma",
+      "distance_signed",
+      "distance_any",
+      "part_sdf_union",
+      "part_source_mean",
+      "vacuum_aphi_unit",
+      "vacuum_br_unit",
+      "vacuum_bz_unit",
+      "vacuum_bmag_unit",
+      "part_second_proximity",
+      "part_competition",
+      "solid_proximity"
+    ]
+  },
+  "condition_columns": {
+    "conference_dimension": [
+      "llcoil",
+      "rrc",
+      "nncoil",
+      "rrce",
+      "zzc",
+      "pp",
+      "pp0"
+    ],
+    "explicit_dimension": [
+      "coil_01_active",
+      "coil_01_r_center",
+      "coil_01_z_center",
+      "coil_01_width",
+      "coil_01_height",
+      "coil_02_active",
+      "coil_02_r_center",
+      "coil_02_z_center",
+      "coil_02_width",
+      "coil_02_height",
+      "coil_03_active",
+      "coil_03_r_center",
+      "coil_03_z_center",
+      "coil_03_width",
+      "coil_03_height",
+      "coil_04_active",
+      "coil_04_r_center",
+      "coil_04_z_center",
+      "coil_04_width",
+      "coil_04_height",
+      "coil_05_active",
+      "coil_05_r_center",
+      "coil_05_z_center",
+      "coil_05_width",
+      "coil_05_height",
+      "coil_06_active",
+      "coil_06_r_center",
+      "coil_06_z_center",
+      "coil_06_width",
+      "coil_06_height",
+      "pp",
+      "pp0"
+    ],
+    "conference_sdf": [
+      "pp",
+      "pp0"
+    ],
+    "sdf_vacuum": [
+      "pp",
+      "pp0"
+    ],
+    "sdf_vacuum_structure": [
+      "pp",
+      "pp0"
+    ]
+  },
+  "forbidden_response_channels": {
+    "conference_dimension": [],
+    "explicit_dimension": [],
+    "conference_sdf": [],
+    "sdf_vacuum": [],
+    "sdf_vacuum_structure": []
+  },
+  "sampled_v43_vacuum_fields_finite": true,
+  "sampled_v43_vacuum_case_count": 20,
+  "v43_source_quality": {
+    "trust_status": "accepted",
+    "requested_case_count": 600,
+    "accepted_case_count": 600,
+    "critical_failure_count": 0,
+    "branch_audit_failure_case_ids": [],
+    "family_split_leaks": {}
+  },
+  "hashes": {
+    "index.csv": "aece11604552aa861a5250370901da7fec441b0af88687f3037593372a05b691",
+    "index_explicit_dimension.csv": "2d5883c429a48aa8e486a0d29c7bcaeb7516f3e12922cd2d363a85d60f62cdf1",
+    "split_membership.json": "69f6d3a47fcbc8701b758f7685a664da95ac0fe27d3e081a06751cf69d16315f"
+  },
+  "allowed_differences": [
+    "dataset.index_csv",
+    "dataset.cond_columns",
+    "train.u_no.input_features.features",
+    "train.u_no.initial_weights_path",
+    "runtime.structure.feature_profile",
+    "runtime.structure.provider_mode",
+    "output paths and descriptive metadata"
+  ]
+}

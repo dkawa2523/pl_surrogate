@@ -1,0 +1,74 @@
+[
+  {
+    "variant": "A_multires",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\A_multires\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/A_multires/seed_1237",
+    "epochs": 15,
+    "question": "Does a true U-shaped multi-resolution UNO improve structural response over the flat adopted trunk?",
+    "warm_start_fraction_lower_bound": 0.42844031418727613
+  },
+  {
+    "variant": "AB_separate_fusion",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\AB_separate_fusion\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/AB_separate_fusion/seed_1237",
+    "epochs": 15,
+    "question": "Does separating process, geometry, and EM lifting prevent weak structural channels from being ignored?",
+    "warm_start_fraction_lower_bound": 0.4281515765813598
+  },
+  {
+    "variant": "ABC_adaptive_mix",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\ABC_adaptive_mix\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/ABC_adaptive_mix/seed_1237",
+    "epochs": 15,
+    "question": "Does spatially adaptive local/global mixing help both coil-near and chamber-wide responses?",
+    "warm_start_fraction_lower_bound": 0.4269189594575535
+  },
+  {
+    "variant": "ABD_shared_coils",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\ABD_shared_coils\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/ABD_shared_coils/seed_1237",
+    "epochs": 15,
+    "question": "Does a shared permutation-invariant per-coil encoder improve variable layout learning?",
+    "warm_start_fraction_lower_bound": 0.4275567338695102
+  },
+  {
+    "variant": "ABE_em_shape_amplitude",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\ABE_em_shape_amplitude\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/ABE_em_shape_amplitude/seed_1237",
+    "epochs": 15,
+    "question": "Does bounded vector-field shape/amplitude encoding make the deterministic EM carrier learnable?",
+    "warm_start_fraction_lower_bound": 0.4281515765813598
+  },
+  {
+    "variant": "ABF_structure_delta",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\ABF_structure_delta\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/ABF_structure_delta/seed_1237",
+    "epochs": 15,
+    "question": "Does direct supervision of structural response plus H1/multiscale loss improve geometry sensitivity?",
+    "warm_start_fraction_lower_bound": 0.4281515765813598
+  },
+  {
+    "variant": "ABG_sdf_em_aux",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\ABG_sdf_em_aux\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/ABG_sdf_em_aux/seed_1237",
+    "epochs": 15,
+    "question": "Does SDF-to-EM auxiliary reconstruction force the geometry latent to retain electromagnetic meaning?",
+    "warm_start_fraction_lower_bound": 0.4276205590849775
+  },
+  {
+    "variant": "ABH_target_decoders",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\ABH_target_decoders\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/ABH_target_decoders/seed_1237",
+    "epochs": 15,
+    "question": "Do density, temperature, and potential-specific decoders reduce destructive target interference?",
+    "warm_start_fraction_lower_bound": 0.42703133066221705
+  },
+  {
+    "variant": "ALL_combined",
+    "config": "experiments\\icp_stage4\\uno_structure_em_v46\\configs\\final\\ALL_combined\\seed_1237.yaml",
+    "run": "runs/icp_uno_structure_em_v46/final/ALL_combined/seed_1237",
+    "epochs": 15,
+    "question": "Are the individually motivated upgrades compatible when combined in one UNO?",
+    "warm_start_fraction_lower_bound": 0.4246939010010251
+  }
+]

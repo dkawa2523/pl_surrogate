@@ -1,0 +1,3 @@
+representation,training_seed,dataset_cases,train,validation,test,scalar_conditions,spatial_geometry,selected_epoch,mean4_rmse_pct,run_root
+Dimension-UNO,1237,359,287,36,36,"llcoil,rrc,nncoil,rrce,zzc,pp,pp0",5 static chamber fields,97,5.558508,runs/icp_axisymmetric_operator_case_v1/final/dimension/u_no/seed_1237
+SDF-UNO,1237,359,287,36,36,"pp,pp0",5 static plus union SDF plus mean source,102,4.650005,runs/icp_axisymmetric_operator_case_v1/final/union_sdf/u_no/seed_1237

@@ -7,7 +7,50 @@ from typing import Any
 import numpy as np
 
 from plasma_surrogate.core.torch_backend import require_torch
-from plasma_surrogate.models._torch_spatial_common import _resolve_torch_device
+from plasma_surrogate.core.model_specs import resolve_model_backend
+from plasma_surrogate.models._config import checked_config
+from plasma_surrogate.models._torch_spatial_common import (
+    TorchModule, _load_state_dict_numpy_torch, _resolve_torch_device, _state_dict_numpy_torch,
+)
+
+
+def check_deeponet_plasma_model_cfg(
+    raw: dict[str, Any] | None, *, extra_keys: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Validate the operator settings shared by direct construction and training."""
+    path = "models.deeponet_plasma.model_cfg"
+    cfg = checked_config(raw, path=path, allowed={
+        "backend", "latent_dim", "hidden_dim", "trunk_input_mode", "sensor_pool_mode", "sensor_embed_dim",
+        "branch_mode", "trunk_fourier_n_freq", "trunk_fourier_mode", "trunk_cond_modulation", "trunk_cond_mod_hidden",
+        "residual_head", "latent_layer_norm", "output_path", "missing_geom_feature_policy", *extra_keys,
+    })
+    resolve_model_backend("deeponet_plasma", cfg.get("backend"))
+    cfg["residual_head"] = checked_config(cfg.get("residual_head"), path=f"{path}.residual_head",
+                   allowed={"enabled", "hidden_dim", "scale_init", "gain_mode", "gain_value"})
+    output = checked_config(cfg.get("output_path"), path=f"{path}.output_path",
+        allowed={"mode", "dot_skip", "dot_skip_mode", "fused_hidden_dim", "global_local", "global_hidden_dim"})
+    output["global_local"] = checked_config(output.get("global_local"), path=f"{path}.output_path.global_local", allowed={"enabled"})
+    cfg["output_path"] = output
+    branch = str(cfg.get("branch_mode", "moments")).strip().lower()
+    if "sensor_pool_mode" in cfg and branch in {"set_mlp_pool", "cond_only"}:
+        effective = "set_mlp_pool" if branch == "set_mlp_pool" else "moments"
+        if str(cfg["sensor_pool_mode"]).strip().lower() != effective:
+            raise ValueError(f"{path}.sensor_pool_mode must be {effective} when branch_mode={branch}")
+    return cfg
+
+
+def plasma_operator_options(model_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Flatten the two validated nested options. The operator supplies defaults."""
+    options = dict(model_cfg)
+    for name in ("backend", "poisson_head", "boundary_operator"):
+        options.pop(name, None)
+    residual = options.pop("residual_head")
+    output = dict(options.pop("output_path"))
+    global_local = output.pop("global_local")
+    options.update({f"residual_head_{key}": value for key, value in residual.items()})
+    options.update({f"output_path_{key}": value for key, value in output.items()})
+    options["output_path_global_local_enabled"] = global_local.get("enabled", False)
+    return options
 
 
 def _safe_logit(prob: float) -> float:
@@ -15,10 +58,11 @@ def _safe_logit(prob: float) -> float:
     return float(np.log(p / (1.0 - p)))
 
 
-class DeepONetPlasmaOperatorTorch:
+class DeepONetPlasmaOperatorTorch(TorchModule):
     """Lightweight DeepONet-like operator with branch/trunk factorization."""
 
     model_type = "deeponet_plasma"
+    backend = "torch"
     requires_spatial_features = True
     requires_scaled_spatial_features = False
 
@@ -57,9 +101,10 @@ class DeepONetPlasmaOperatorTorch:
         missing_geom_feature_policy: str = "error",
         seed: int = 0,
     ) -> None:
+        super().__init__()
         torch = require_torch()
         self._torch = torch
-        self.device = _resolve_torch_device(torch)
+        device = _resolve_torch_device(torch)
         self.cond_dim = int(cond_dim)
         self.grid_shape = (int(grid_shape[0]), int(grid_shape[1]))
         self.flatten_order = str(flatten_order)
@@ -184,7 +229,7 @@ class DeepONetPlasmaOperatorTorch:
                         (self.out_dim,),
                         _safe_logit(self.output_path_dot_skip),
                         dtype=self._torch.float32,
-                        device=self.device,
+                        device=device,
                     )
                 )
             else:
@@ -230,7 +275,7 @@ class DeepONetPlasmaOperatorTorch:
                         (1,),
                         float(self.residual_head_scale_init),
                         dtype=self._torch.float32,
-                        device=self.device,
+                        device=device,
                     )
                 )
             else:
@@ -239,12 +284,12 @@ class DeepONetPlasmaOperatorTorch:
             self.residual_cond = None
             self.residual_head = None
             self.residual_scale = None
-        self.out_bias = nn.Parameter(self._torch.zeros((self.out_dim,), dtype=self._torch.float32, device=self.device))
-        self._attached_poisson_head: Any | None = None
-        self._attached_boundary_operator: Any | None = None
+        self.out_bias = nn.Parameter(self._torch.zeros((self.out_dim,), dtype=self._torch.float32, device=device))
+        self.poisson_head: Any | None = None
+        self.boundary_operator: Any | None = None
         self._static_feature_rows: np.ndarray | None = None
         self._static_feature_channels: list[str] = []
-        self._move_modules_to_device()
+        self.to(device)
 
     @staticmethod
     def _build_coord_flat(shape: tuple[int, int], order: str) -> np.ndarray:
@@ -271,150 +316,9 @@ class DeepONetPlasmaOperatorTorch:
         )
         raise ValueError(msg)
 
-    def named_parameters(self):
-        seen: set[int] = set()
-
-        def _yield_named(module: Any | None, prefix: str):
-            if module is None or not hasattr(module, "named_parameters"):
-                return
-            for name, p in module.named_parameters():
-                if p is None:
-                    continue
-                pid = id(p)
-                if pid in seen:
-                    continue
-                seen.add(pid)
-                yield f"{prefix}{name}", p
-
-        if self.sensor_encoder is not None:
-            yield from _yield_named(self.sensor_encoder, "sensor_encoder.")
-        yield from _yield_named(self.branch, "branch.")
-        if self.fused_head is not None:
-            yield from _yield_named(self.fused_head, "fused_head.")
-        if self.global_head is not None:
-            yield from _yield_named(self.global_head, "global_head.")
-        if self.branch_latent_norm is not None:
-            yield from _yield_named(self.branch_latent_norm, "branch_latent_norm.")
-        yield from _yield_named(self.trunk, "trunk.")
-        if self.trunk_latent_norm is not None:
-            yield from _yield_named(self.trunk_latent_norm, "trunk_latent_norm.")
-        if self.trunk_film is not None:
-            yield from _yield_named(self.trunk_film, "trunk_film.")
-        if self.residual_cond is not None:
-            yield from _yield_named(self.residual_cond, "residual_cond.")
-        if self.residual_head is not None:
-            yield from _yield_named(self.residual_head, "residual_head.")
-        if self.residual_scale is not None:
-            pid = id(self.residual_scale)
-            if pid not in seen:
-                seen.add(pid)
-                yield "residual_scale", self.residual_scale
-        pid = id(self.out_bias)
-        if pid not in seen:
-            seen.add(pid)
-            yield "out_bias", self.out_bias
-        if self.output_path_dot_skip_logits is not None:
-            pid = id(self.output_path_dot_skip_logits)
-            if pid not in seen:
-                seen.add(pid)
-                yield "output_path_dot_skip_logits", self.output_path_dot_skip_logits
-        if self._attached_poisson_head is not None and hasattr(self._attached_poisson_head, "named_parameters"):
-            yield from _yield_named(self._attached_poisson_head, "poisson_head.")
-        if self._attached_boundary_operator is not None and hasattr(self._attached_boundary_operator, "named_parameters"):
-            yield from _yield_named(self._attached_boundary_operator, "boundary_operator.")
-
-    def parameters(self):
-        for _, p in self.named_parameters():
-            yield p
-
-    def _move_modules_to_device(self) -> None:
-        module_names = (
-            "sensor_encoder",
-            "branch",
-            "trunk",
-            "fused_head",
-            "global_head",
-            "branch_latent_norm",
-            "trunk_latent_norm",
-            "trunk_film",
-            "residual_cond",
-            "residual_head",
-        )
-        for name in module_names:
-            module = getattr(self, name, None)
-            if module is not None and hasattr(module, "to"):
-                module.to(self.device)
-        for name in ("residual_scale", "out_bias", "output_path_dot_skip_logits"):
-            param = getattr(self, name, None)
-            if param is not None and hasattr(param, "data"):
-                param.data = param.data.to(self.device)
-        for name in ("_attached_poisson_head", "_attached_boundary_operator"):
-            obj = getattr(self, name, None)
-            if obj is not None and hasattr(obj, "to"):
-                obj.to(self.device)
-
-    def to(self, device):
-        self.device = device
-        self._move_modules_to_device()
-        return self
-
-    def train(self) -> None:
-        if self.sensor_encoder is not None:
-            self.sensor_encoder.train()
-        self.branch.train()
-        self.trunk.train()
-        if self.fused_head is not None:
-            self.fused_head.train()
-        if self.global_head is not None:
-            self.global_head.train()
-        if self.trunk_film is not None:
-            self.trunk_film.train()
-        if self.branch_latent_norm is not None:
-            self.branch_latent_norm.train()
-        if self.trunk_latent_norm is not None:
-            self.trunk_latent_norm.train()
-        if self.residual_cond is not None:
-            self.residual_cond.train()
-        if self.residual_head is not None:
-            self.residual_head.train()
-        if self._attached_poisson_head is not None:
-            self._attached_poisson_head.train()
-        if self._attached_boundary_operator is not None:
-            self._attached_boundary_operator.train()
-
-    def eval(self) -> None:
-        if self.sensor_encoder is not None:
-            self.sensor_encoder.eval()
-        self.branch.eval()
-        self.trunk.eval()
-        if self.fused_head is not None:
-            self.fused_head.eval()
-        if self.global_head is not None:
-            self.global_head.eval()
-        if self.trunk_film is not None:
-            self.trunk_film.eval()
-        if self.branch_latent_norm is not None:
-            self.branch_latent_norm.eval()
-        if self.trunk_latent_norm is not None:
-            self.trunk_latent_norm.eval()
-        if self.residual_cond is not None:
-            self.residual_cond.eval()
-        if self.residual_head is not None:
-            self.residual_head.eval()
-        if self._attached_poisson_head is not None:
-            self._attached_poisson_head.eval()
-        if self._attached_boundary_operator is not None:
-            self._attached_boundary_operator.eval()
-
-    def attach_poisson_head(self, head: Any) -> None:
-        self._attached_poisson_head = head
-        if hasattr(head, "to"):
-            head.to(self.device)
-
-    def attach_boundary_operator(self, op: Any) -> None:
-        self._attached_boundary_operator = op
-        if hasattr(op, "to"):
-            op.to(self.device)
+    @property
+    def device(self):
+        return self.out_bias.device
 
     def set_static_spatial_features(
         self,
@@ -489,14 +393,6 @@ class DeepONetPlasmaOperatorTorch:
                 f"expected=1 or {int(batch_size)}, got={int(rows.shape[0])}"
             )
         return rows, channels
-
-    @property
-    def poisson_head(self) -> Any | None:
-        return self._attached_poisson_head
-
-    @property
-    def boundary_operator(self) -> Any | None:
-        return self._attached_boundary_operator
 
     def _trunk_features(self, query: dict[str, Any], x_q):
         qx = x_q[..., 0]
@@ -623,7 +519,6 @@ class DeepONetPlasmaOperatorTorch:
 
     def forward(self, sensors: dict[str, Any], query: dict[str, Any], cond):
         torch = self._torch
-        self._move_modules_to_device()
         cond_t = torch.as_tensor(cond, dtype=torch.float32, device=self.device)
         x_q = torch.as_tensor(query["x"], dtype=torch.float32, device=self.device)
         if x_q.ndim == 2:
@@ -810,10 +705,8 @@ class DeepONetPlasmaOperatorTorch:
         self,
         cond_vec: np.ndarray,
         geom_ctx: Any | None = None,
-        cache_key: str = "poisson_head_v1",
         spatial_features: Any | None = None,
     ) -> dict[str, np.ndarray]:
-        del cache_key
         torch = self._torch
         cond_t = torch.as_tensor(np.asarray(cond_vec, dtype=np.float32), dtype=torch.float32, device=self.device)
         if cond_t.ndim == 1:
@@ -828,158 +721,62 @@ class DeepONetPlasmaOperatorTorch:
         return {k: v.detach().cpu().numpy().astype(np.float32) for k, v in pred.items()}
 
     def predict_phi(self, rho_eff, cond_vec, geom_ctx: Any, refine_iters: int = 0):
-        if self._attached_poisson_head is None:
+        if self.poisson_head is None:
             raise RuntimeError("deeponet_plasma has no attached poisson_head")
-        return self._attached_poisson_head.predict_phi(
+        return self.poisson_head.predict_phi(
             rho_eff=rho_eff,
             cond_vec=cond_vec,
             geom_ctx=geom_ctx,
             refine_iters=refine_iters,
         )
 
+    # The plasma operator and the nested Poisson operator have the same
+    # constructor. Sensor/query locations are part of their numerical input.
+    _settings = (
+        "cond_dim", "flatten_order", "latent_dim", "hidden_dim", "output_keys",
+        "sensor_feature_names", "trunk_input_mode", "trunk_fourier_n_freq", "trunk_fourier_mode",
+        "trunk_cond_modulation", "trunk_cond_mod_hidden", "residual_head_enabled",
+        "residual_head_hidden_dim", "residual_head_scale_init", "residual_head_gain_mode",
+        "residual_head_gain_value", "output_path_mode", "output_path_dot_skip",
+        "output_path_dot_skip_mode", "output_path_fused_hidden_dim",
+        "output_path_global_local_enabled", "output_path_global_hidden_dim", "sensor_pool_mode",
+        "branch_mode", "sensor_embed_dim", "query_feature_names", "latent_layer_norm",
+        "missing_geom_feature_policy",
+    )
+
     def to_meta(self) -> dict[str, Any]:
-        meta = {
-            "model_type": self.model_type,
-            "cond_dim": int(self.cond_dim),
-            "grid_shape": [int(self.grid_shape[0]), int(self.grid_shape[1])],
-            "flatten_order": self.flatten_order,
-            "latent_dim": int(self.latent_dim),
-            "hidden_dim": int(self.hidden_dim),
-            "output_keys": list(self.output_keys),
-            "sensor_indices": [int(v) for v in self.sensor_indices.tolist()],
-            "query_indices": [int(v) for v in self.query_indices.tolist()],
-            "sensor_feature_names": list(self.sensor_feature_names),
-            "input_feature_channels": list(self.input_feature_channels),
-            "sensor_feature_dim": int(self.sensor_feature_dim),
-            "trunk_input_mode": str(self.trunk_input_mode),
-            "trunk_fourier_n_freq": int(self.trunk_fourier_n_freq),
-            "trunk_fourier_mode": str(self.trunk_fourier_mode),
-            "trunk_cond_modulation": str(self.trunk_cond_modulation),
-            "trunk_cond_mod_hidden": int(self.trunk_cond_mod_hidden),
-            "residual_head_enabled": bool(self.residual_head_enabled),
-            "residual_head_hidden_dim": int(self.residual_head_hidden_dim),
-            "residual_head_scale_init": float(self.residual_head_scale_init),
-            "residual_head_gain_mode": str(self.residual_head_gain_mode),
-            "residual_head_gain_value": float(self.residual_head_gain_value),
-            "output_path_mode": str(self.output_path_mode),
-            "output_path_dot_skip": float(self.output_path_dot_skip),
-            "output_path_dot_skip_mode": str(self.output_path_dot_skip_mode),
-            "output_path_fused_hidden_dim": int(self.output_path_fused_hidden_dim),
-            "output_path_global_local_enabled": bool(self.output_path_global_local_enabled),
-            "output_path_global_hidden_dim": int(self.output_path_global_hidden_dim),
-            "sensor_pool_mode": str(self.sensor_pool_mode),
-            "branch_mode": str(self.branch_mode),
-            "sensor_embed_dim": int(self.sensor_embed_dim),
-            "query_feature_names": list(self.query_feature_names),
-            "latent_layer_norm": bool(self.latent_layer_norm),
-            "missing_geom_feature_policy": str(self.missing_geom_feature_policy),
-        }
-        if self._attached_poisson_head is not None:
-            meta["poisson_head"] = self._attached_poisson_head.to_meta()
-        if self._attached_boundary_operator is not None:
-            meta["boundary_operator"] = self._attached_boundary_operator.to_meta()
+        meta = {name: getattr(self, name) for name in self._settings}
+        meta.update(
+            model_type=self.model_type, grid_shape=list(self.grid_shape),
+            sensor_indices=self.sensor_indices.tolist(), query_indices=self.query_indices.tolist(),
+            input_feature_channels=self.input_feature_channels, sensor_feature_dim=self.sensor_feature_dim,
+        )
+        if self.poisson_head is not None:
+            meta["poisson_head"] = self.poisson_head.to_meta()
+        if self.boundary_operator is not None:
+            meta["boundary_operator"] = self.boundary_operator.to_meta()
         return meta
 
+    @classmethod
+    def from_meta(cls, meta):
+        from plasma_surrogate.models.deeponet.boundary_operator_torch import BoundaryOperatorTorch
+        from plasma_surrogate.models.deeponet.poisson_head_torch import DeepONetPoissonHeadTorch
+
+        model = cls(
+            grid_shape=tuple(meta["grid_shape"]),
+            sensor_indices=np.asarray(meta["sensor_indices"], dtype=np.int64),
+            query_indices=np.asarray(meta["query_indices"], dtype=np.int64),
+            **{key: meta[key] for key in cls._settings},
+        )
+        if "poisson_head" in meta:
+            head = meta["poisson_head"]
+            model.poisson_head = DeepONetPoissonHeadTorch(cls.from_meta(head), freeze=head["freeze"])
+        if "boundary_operator" in meta:
+            model.boundary_operator = BoundaryOperatorTorch(**meta["boundary_operator"])
+        return model
+
     def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        out: dict[str, np.ndarray] = {}
-        for k, v in self.branch.state_dict().items():
-            out[f"branch::{k}"] = v.detach().cpu().numpy()
-        if self.sensor_encoder is not None:
-            for k, v in self.sensor_encoder.state_dict().items():
-                out[f"sensor_encoder::{k}"] = v.detach().cpu().numpy()
-        for k, v in self.trunk.state_dict().items():
-            out[f"trunk::{k}"] = v.detach().cpu().numpy()
-        if self.fused_head is not None:
-            for k, v in self.fused_head.state_dict().items():
-                out[f"fused_head::{k}"] = v.detach().cpu().numpy()
-        if self.global_head is not None:
-            for k, v in self.global_head.state_dict().items():
-                out[f"global_head::{k}"] = v.detach().cpu().numpy()
-        if self.trunk_film is not None:
-            for k, v in self.trunk_film.state_dict().items():
-                out[f"trunk_film::{k}"] = v.detach().cpu().numpy()
-        if self.residual_cond is not None:
-            for k, v in self.residual_cond.state_dict().items():
-                out[f"residual_cond::{k}"] = v.detach().cpu().numpy()
-        if self.residual_head is not None:
-            for k, v in self.residual_head.state_dict().items():
-                out[f"residual_head::{k}"] = v.detach().cpu().numpy()
-        if self.residual_scale is not None:
-            out["residual_scale"] = self.residual_scale.detach().cpu().numpy()
-        if self.output_path_dot_skip_logits is not None:
-            out["output_path_dot_skip_logits"] = self.output_path_dot_skip_logits.detach().cpu().numpy()
-        out["out_bias"] = self.out_bias.detach().cpu().numpy()
-        if self._attached_poisson_head is not None:
-            for k, v in self._attached_poisson_head.state_dict_numpy().items():
-                out[f"poisson_head::{k}"] = v
-        if self._attached_boundary_operator is not None:
-            for k, v in self._attached_boundary_operator.state_dict_numpy().items():
-                out[f"boundary_operator::{k}"] = v
-        return out
+        return _state_dict_numpy_torch(self)
 
     def load_state_dict_numpy(self, weights: dict[str, np.ndarray]) -> None:
-        torch = self._torch
-        device = self.device
-        branch_state = {
-            k.split("branch::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("branch::")
-        }
-        sensor_state = {
-            k.split("sensor_encoder::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("sensor_encoder::")
-        }
-        trunk_state = {
-            k.split("trunk::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("trunk::")
-        }
-        fused_head_state = {
-            k.split("fused_head::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("fused_head::")
-        }
-        global_head_state = {
-            k.split("global_head::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("global_head::")
-        }
-        trunk_film_state = {
-            k.split("trunk_film::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("trunk_film::")
-        }
-        residual_cond_state = {
-            k.split("residual_cond::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("residual_cond::")
-        }
-        residual_head_state = {
-            k.split("residual_head::", 1)[1]: torch.as_tensor(v, dtype=torch.float32, device=device)
-            for k, v in weights.items()
-            if k.startswith("residual_head::")
-        }
-        self.branch.load_state_dict(branch_state, strict=True)
-        if self.sensor_encoder is not None and sensor_state:
-            self.sensor_encoder.load_state_dict(sensor_state, strict=True)
-        self.trunk.load_state_dict(trunk_state, strict=True)
-        if self.fused_head is not None and fused_head_state:
-            self.fused_head.load_state_dict(fused_head_state, strict=True)
-        if self.global_head is not None and global_head_state:
-            self.global_head.load_state_dict(global_head_state, strict=True)
-        if self.trunk_film is not None and trunk_film_state:
-            self.trunk_film.load_state_dict(trunk_film_state, strict=True)
-        if self.residual_cond is not None and residual_cond_state:
-            self.residual_cond.load_state_dict(residual_cond_state, strict=True)
-        if self.residual_head is not None and residual_head_state:
-            self.residual_head.load_state_dict(residual_head_state, strict=True)
-        if self.residual_scale is not None and "residual_scale" in weights:
-            self.residual_scale.data.copy_(torch.as_tensor(weights["residual_scale"], dtype=torch.float32, device=device))
-        if self.output_path_dot_skip_logits is not None and "output_path_dot_skip_logits" in weights:
-            self.output_path_dot_skip_logits.data.copy_(
-                torch.as_tensor(weights["output_path_dot_skip_logits"], dtype=torch.float32, device=device)
-            )
-        if "out_bias" in weights:
-            self.out_bias.data.copy_(torch.as_tensor(weights["out_bias"], dtype=torch.float32, device=device))
-        self._move_modules_to_device()
+        _load_state_dict_numpy_torch(self, weights)

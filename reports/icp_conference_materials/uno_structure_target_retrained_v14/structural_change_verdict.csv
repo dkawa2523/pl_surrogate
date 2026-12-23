@@ -1,0 +1,3 @@
+case,sdf_change_error_pct,sdf_change_skill_pct,sdf_better_than_unchanged_dimension,dimension_change_error_pct
+left,112.65165819385926,-12.651658193859262,False,100.0
+right,70.04351825954029,29.956481740459708,True,100.0

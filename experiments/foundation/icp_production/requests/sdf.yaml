@@ -1,0 +1,18 @@
+run_dir: ../../../../runs/rebuild_20261221/production/foundation/icp_retry/sdf
+checkpoint_dir: checkpoints
+evaluation:
+  predictions_path: ../../../../runs/rebuild_20261221/production/foundation/icp_retry/evaluation/sdf/old75/test_predictions.npz
+inference:
+  single:
+    case_id: layout_n2_s01_geometry_center
+    cond:
+      pp: 1758.995
+      pp0: 0.017931
+    axis:
+      mode: steady
+      value: 0.0
+    geom:
+      structure_npz: ../../../../runs/foundation_teacher_preparation_20261123/prepared_external_views/new_shape_inputs/layout_n2_s01.npz
+  qoi:
+    enabled: false
+  derived_fields: []

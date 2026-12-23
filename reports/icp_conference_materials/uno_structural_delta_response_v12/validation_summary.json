@@ -1,0 +1,48 @@
+{
+  "schema": "icp_uno_structural_delta_response_v12",
+  "source_dir": "reports/icp_conference_materials/uno_unequal_spacing_left_right_v10",
+  "training_changed": false,
+  "evaluated_cases": [
+    "left",
+    "right"
+  ],
+  "anchor_case": "equal spacing",
+  "response_definition": "delta y = y(changed) - y(equal anchor)",
+  "response_error_definition": "100 * ||delta prediction - delta COMSOL|| / ||delta COMSOL||",
+  "response_skill_definition": "100 - response error percent",
+  "interpretation": {
+    "100_pct": "exact COMSOL structural response",
+    "0_pct": "same error as a no-response model",
+    "negative": "worse than keeping the anchor output unchanged"
+  },
+  "representation": {
+    "dimension_distinguishable_pairs": "0/3",
+    "sdf_distinguishable_pairs": "3/3",
+    "dimension_nonzero_response_cases": "0/2",
+    "sdf_nonzero_response_cases": "2/2",
+    "sdf_comsol_geometry_iou": {
+      "left": 1.0,
+      "anchor": 1.0,
+      "right": 1.0
+    }
+  },
+  "positive_response_skill_count": {
+    "left": {
+      "Dimension-UNO": "0/5",
+      "SDF-UNO": "0/5"
+    },
+    "right": {
+      "Dimension-UNO": "0/5",
+      "SDF-UNO": "5/5"
+    }
+  },
+  "required_caveat": "SDF represents and responds to both shifted geometries, but physical response accuracy is validated only for the right shift; the left shift is a failure case under this checkpoint.",
+  "generated_files": [
+    "00_structural_response_scorecard.png",
+    "00_structural_response_scorecard.pdf",
+    "00_structural_response_scorecard.svg",
+    "01_bohm_delta_profiles.png",
+    "01_bohm_delta_profiles.pdf",
+    "01_bohm_delta_profiles.svg"
+  ]
+}

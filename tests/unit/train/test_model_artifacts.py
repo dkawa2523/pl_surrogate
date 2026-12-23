@@ -20,7 +20,7 @@ def test_checkpoint_dispatch_metadata_keeps_objective_provenance_only() -> None:
         "case_supervision_pack_storage": "case_structure_feature_pack.npz",
         "case_supervision_channels": ["mask_plasma", "distance_any", "part_sdf_nearest"],
         "effective_steps": 123,
-        "model_contracts": {"large": {"payload": "manifest-only"}},
+        "debug_info": {"large": {"payload": "manifest-only"}},
     }
 
     merged = merge_checkpoint_dispatch_metadata(runtime_meta=runtime, dispatch_meta=dispatch)
@@ -36,7 +36,7 @@ def test_checkpoint_dispatch_metadata_keeps_objective_provenance_only() -> None:
         "part_sdf_nearest",
     ]
     assert "effective_steps" not in merged
-    assert "model_contracts" not in merged
+    assert "debug_info" not in merged
 
 
 def test_checkpoint_dispatch_metadata_rejects_runtime_conflicts() -> None:

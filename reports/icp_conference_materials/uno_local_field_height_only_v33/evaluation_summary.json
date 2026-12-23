@@ -1,0 +1,68 @@
+{
+  "schema": "icp_uno_height_only_evaluation_v33",
+  "conditional_gate": {
+    "threshold_pct": 2.0,
+    "size_gradient_comsol_change_rel_anchor_pct": 0.3772634157797358,
+    "add_height_gradient": true
+  },
+  "cases": [
+    "anchor",
+    "size_gradient",
+    "height_gradient"
+  ],
+  "profile_accuracy": [
+    {
+      "case": "anchor",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.4398500518149557
+    },
+    {
+      "case": "anchor",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 1.226204461882111
+    },
+    {
+      "case": "size_gradient",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.268894439175118
+    },
+    {
+      "case": "size_gradient",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 0.9726174369232461
+    },
+    {
+      "case": "height_gradient",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 4.689369927726587
+    },
+    {
+      "case": "height_gradient",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 3.353331292370504
+    }
+  ],
+  "response_fidelity": [
+    {
+      "case": "size_gradient",
+      "comsol_change_rel_anchor_pct": 0.3772634157797358,
+      "sdf_change_rel_anchor_pct": 0.34762019692649965,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "response_norm_ratio_pred_over_comsol": 0.9322744363135094,
+      "response_direction_cosine": -0.4787350440256353
+    },
+    {
+      "case": "height_gradient",
+      "comsol_change_rel_anchor_pct": 5.882263661065029,
+      "sdf_change_rel_anchor_pct": 2.2883858930168732,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "response_norm_ratio_pred_over_comsol": 0.3936119198770379,
+      "response_direction_cosine": 0.9907728591793392
+    }
+  ],
+  "generated_files": [
+    "reports\\icp_conference_materials\\uno_local_field_height_only_v33\\00_bohm_flux_size_vs_height_only_comsol_comparison.svg",
+    "reports\\icp_conference_materials\\uno_local_field_height_only_v33\\00_bohm_flux_size_vs_height_only_comsol_comparison.png"
+  ],
+  "comsol_manifest": "artifacts\\comsol_validation\\uno_gradient_geometry_v32\\run_manifest.json"
+}

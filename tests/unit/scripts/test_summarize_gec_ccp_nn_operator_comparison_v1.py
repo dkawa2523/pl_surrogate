@@ -7,9 +7,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 import yaml
 
+from tests._config_presets import record_comparison
+
 from scripts import summarize_gec_ccp_nn_operator_comparison_v1 as summary
+from scripts.prepare_gec_ccp_nn_operator_comparison_v1_configs import comparison_config
 
 
 def _write_csv(path: Path, row: dict[str, Any]) -> None:
@@ -21,62 +25,7 @@ def _write_csv(path: Path, row: dict[str, Any]) -> None:
 
 
 def _resolved(seed: int, model: str) -> dict[str, Any]:
-    return {
-        "seed": seed,
-        "dataset": {
-            "index_csv": summary.DATASET_INDEX,
-            "cond_columns": ["PP0", "Td", "gamma", "PA"],
-            "targets": [
-                {"id": target, "value_transform": "identity"}
-                for target in summary.TARGETS
-            ],
-        },
-        "split": {"seed": 7, "ratios": [0.7, 0.15, 0.15]},
-        "eval": {"target_vars_for_score": list(summary.TARGETS)},
-        "eval_protocol": {
-            "mode": "primary_axis",
-            "primary_split": "interp",
-            "interp_mode": "marginal",
-        },
-        "preprocessing": {
-            "scalers": {
-                "y_fit_policy": "plasma_only",
-                "target_transforms": {
-                    target: {
-                        "value_transform": "identity",
-                        "scaler": "zscore",
-                        "fit_scope": "plasma_only",
-                    }
-                    for target in summary.TARGETS
-                },
-            }
-        },
-        "train": {
-            "loss": {
-                "protocol": summary.LOSS_PROTOCOL,
-                "supervised": {
-                    "type": "huber",
-                    "mask": "plasma_only",
-                    "normalization": "sample_mean",
-                    "spatial": {
-                        "gradient_weight": 0.1,
-                        "multiscale_weight": 0.05,
-                        "multiscale_scales": [2, 4],
-                        "boundary_weight": 0.25,
-                        "boundary_band_px": 2.0,
-                        "boundary_distance_channels": list(summary.BOUNDARY_CHANNELS),
-                    },
-                },
-                "group_weighting": {"mode": "uniform_by_group"},
-            },
-            model: {
-                "selection": {
-                    "mode": summary.SELECTION_MODE,
-                    "weights": {target: 0.25 for target in summary.TARGETS},
-                }
-            },
-        },
-    }
+    return comparison_config(model, seed, Path("runs"), Path("data"), "comparison")
 
 
 def _write_seed(
@@ -86,6 +35,7 @@ def _write_seed(
     model: str,
     validation: float,
     quality: float,
+    objective_version: str = "case_macro_spatial_rmse_v2",
 ) -> None:
     model_root = run_root / f"seed_{seed}" / "n78" / model
     model_root.mkdir(parents=True, exist_ok=True)
@@ -105,7 +55,7 @@ def _write_seed(
         "scaler_fit_split": "interp",
         "validation_selection_mode": "min",
         "validation_selection_metric": "selected_epoch_score",
-        "validation_selection_objective_version": summary.SELECTION_OBJECTIVE_VERSION,
+        "validation_selection_objective_version": objective_version,
         "validation_selection_value": validation,
         "surrogate_quality_score": quality,
         "quality_score_protocol": summary.QUALITY_PROTOCOL,
@@ -129,9 +79,11 @@ def _write_seed(
             "loss_protocol_effective": summary.LOSS_PROTOCOL,
             "loss_protocol_definition_hash": "loss-hash",
         },
-        "artifacts": {"artifact_hashes": {"split_hash": "split-hash"}},
     }
     (model_root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    hashes = model_root / "preprocessing" / "validation" / "repro_hashes.json"
+    hashes.parent.mkdir(parents=True)
+    hashes.write_text(json.dumps({"split_hash": "split-hash"}), encoding="utf-8")
     checkpoint = {
         "scaler_fit_split": "interp",
         "scaler_train_only": True,
@@ -153,26 +105,15 @@ def _write_seed(
 
 
 def _write_status(run_root: Path, *, seed: int, models: list[str]) -> None:
-    path = run_root / f"seed_{seed}" / "run_status.csv"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(
-            handle,
-            fieldnames=["dataset_size", "model_id", "status", "seconds"],
-        )
-        writer.writeheader()
-        for model in models:
-            writer.writerow(
-                {
-                    "dataset_size": 78,
-                    "model_id": model,
-                    "status": "passed",
-                    "seconds": 10.0 + seed,
-                }
-            )
+    for model in models:
+        run = run_root / f"seed_{seed}" / "n78" / model
+        record_comparison(run, 10.0)
 
 
-def test_comparison_summary_selects_seed_only_by_minimum_validation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("objective_version", ["case_macro_spatial_rmse_v2", "case_macro_spatial_rmse_v3"])
+def test_comparison_summary_selects_seed_only_by_minimum_validation(
+    tmp_path: Path, objective_version: str,
+) -> None:
     run_root = tmp_path / "comparison"
     models = ["global_mlp", "fno"]
     seeds = [11, 12, 13]
@@ -190,6 +131,7 @@ def test_comparison_summary_selects_seed_only_by_minimum_validation(tmp_path: Pa
                 model=model,
                 validation=validation,
                 quality=quality,
+                objective_version=objective_version,
             )
         _write_status(run_root, seed=seed, models=models)
 
@@ -202,6 +144,9 @@ def test_comparison_summary_selects_seed_only_by_minimum_validation(tmp_path: Pa
     )
 
     assert all(path.exists() for path in paths)
+    for path in paths[:3]:
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            assert {row["validation_selection_objective_version"] for row in csv.DictReader(handle)} == {objective_version}
     with paths[1].open("r", encoding="utf-8", newline="") as handle:
         aggregate = list(csv.DictReader(handle))
     assert {row["validation_selected_seed"] for row in aggregate} == {"12"}
@@ -220,6 +165,39 @@ def test_comparison_summary_selects_seed_only_by_minimum_validation(tmp_path: Pa
     assert "Representative plotting seeds use only" in report
     assert "Physical diagnostics (three-seed means)" in report
     assert "does not penalize sign violations" in report
+    assert objective_version in report
+
+
+@pytest.mark.parametrize("invalid_version", [None, "", "case_macro_spatial_rmse_v2"])
+def test_comparison_summary_rejects_missing_or_mixed_objective_versions(
+    tmp_path: Path, invalid_version: str | None,
+) -> None:
+    run_root = tmp_path / "comparison"
+    models = ["global_mlp", "fno"]
+    seeds = [11, 12, 13]
+    for seed in seeds:
+        for model in models:
+            _write_seed(
+                run_root, seed=seed, model=model, validation=0.1, quality=0.2,
+                objective_version="case_macro_spatial_rmse_v3",
+            )
+        _write_status(run_root, seed=seed, models=models)
+    path = run_root / "seed_13/n78/fno/leaderboard.csv"
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        row = next(csv.DictReader(handle))
+    if invalid_version is None:
+        row.pop("validation_selection_objective_version")
+    else:
+        row["validation_selection_objective_version"] = invalid_version
+    _write_csv(path, row)
+    _write_status(run_root, seed=13, models=["fno"])
+
+    with pytest.raises(ValueError, match="validation_selection_objective_version"):
+        summary.summarize_comparison(
+            run_root=run_root, out_dir=run_root / "evaluation/seed_matrix",
+            size=78, seeds=seeds, models=models,
+        )
+    assert not (run_root / "evaluation/seed_matrix").exists()
 
 
 def test_comparison_seed_audit_rejects_non_interp_protocol(tmp_path: Path) -> None:

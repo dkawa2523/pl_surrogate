@@ -1,18 +1,31 @@
 import math
 
 import numpy as np
+import pytest
 
 from plasma_surrogate.eval.metrics import finite_pair_stats, r2_masked, rmse_masked, uniformity
 
 
 def test_masked_rmse_uses_float64_for_large_linear_density() -> None:
     y_true = np.full((2, 2), 1.0e18, dtype=np.float32)
-    y_pred = y_true + np.full((2, 2), 1.0e9, dtype=np.float32)
+    y_pred = np.full_like(y_true, 3.0e19)
     mask = np.ones((2, 2), dtype=np.float32)
 
     value = rmse_masked(y_true, y_pred, mask)
 
-    assert math.isfinite(value)
+    assert value == pytest.approx(2.9e19)
+
+
+def test_mask_broadcast_is_limited_to_cases_and_channels() -> None:
+    truth = np.zeros((2, 3, 2, 2))
+    pred = np.ones_like(truth)
+    pred[1, :, 0, 0] = np.nan
+    masks = np.array([[[1, 1], [1, 1]], [[0, 1], [1, 1]]])
+    assert finite_pair_stats(truth, pred, masks)["n_active"] == 21
+    assert rmse_masked(truth, pred, masks) == 1
+    assert math.isnan(rmse_masked(truth, pred, masks[0]))
+    with pytest.raises(ValueError, match="mask mismatch"):
+        rmse_masked(truth[0, 0], pred[0, 0], np.ones((1, 2)))
 
 
 def test_uniformity_uses_float64_for_large_linear_density() -> None:

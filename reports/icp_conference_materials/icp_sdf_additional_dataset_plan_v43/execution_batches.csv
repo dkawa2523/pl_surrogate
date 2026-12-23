@@ -1,0 +1,16 @@
+batch_id,gate,split,coil_count,layouts,cases,seed_policy,expected_raw_gb,acceptance_before_next
+00_gate0_anchors,G0,mixed,2-6,5,25,"cold center then same-geometry operation continuation",3.3,"25 geometry QA; >=24 converged by tier2; compact round-trip"
+10_fixed_n2,G1,train,2,11,55,"matched N2 anchors; family-local warm start",7.2,"all critical QA pass"
+11_fixed_n3,G1,train,3,11,55,"matched N3 anchors; family-local warm start",7.2,"all critical QA pass"
+12_fixed_n4,G1,train,4,11,55,"matched N4 anchors; family-local warm start",7.2,"all critical QA pass"
+13_fixed_n5,G1,train,5,11,55,"matched N5 anchors; family-local warm start",7.2,"all critical QA pass"
+14_fixed_n6,G1,train,6,11,55,"matched N6 anchors; family-local warm start",7.2,"all critical QA pass"
+20_adaptive_n2,G2,train,2,4,20,"nearest accepted train solution",2.6,"train-only acquisition log saved"
+21_adaptive_n3,G2,train,3,4,20,"nearest accepted train solution",2.6,"train-only acquisition log saved"
+22_adaptive_n4,G2,train,4,4,20,"nearest accepted train solution",2.6,"train-only acquisition log saved"
+23_adaptive_n5,G2,train,5,4,20,"nearest accepted train solution",2.6,"train-only acquisition log saved"
+24_adaptive_n6,G2,train,6,4,20,"nearest accepted train solution",2.6,"train-only acquisition log saved"
+30_validation,G3,val,2-6,20,100,"split-local validation anchors",13.1,"no test access; validation manifest frozen"
+40_test,G4,test,2-6,20,100,"split-local test anchors",13.1,"model and thresholds already frozen"
+TOTAL,model_dataset,mixed,2-6,120,600,"recorded per case",78.6,"dataset quality report complete"
+

@@ -146,13 +146,13 @@ def build_casewise_splits(
     }
 
 
-def _build_edge_extrapolation_split(
+def build_extrapolation_split(
     case_ids: Sequence[str],
     cond_values: dict[str, dict[str, float]],
     key: str,
+    direction: str = "high",
     holdout_ratio: float = 0.2,
     val_ratio_within_remain: float = 0.2,
-    direction: str = "high",
 ) -> dict[str, list[str]]:
     """Build deterministic extrapolation split by holding out one edge for a condition key."""
 
@@ -219,26 +219,6 @@ def _build_edge_extrapolation_split(
     return {"train": train, "val": val, "test": test}
 
 
-def build_extrapolation_split(
-    case_ids: Sequence[str],
-    cond_values: dict[str, dict[str, float]],
-    key: str,
-    direction: str = "high",
-    holdout_ratio: float = 0.2,
-    val_ratio_within_remain: float = 0.2,
-) -> dict[str, list[str]]:
-    """Build deterministic extrapolation split by holding out high or low condition values."""
-
-    return _build_edge_extrapolation_split(
-        case_ids=case_ids,
-        cond_values=cond_values,
-        key=key,
-        direction=direction,
-        holdout_ratio=holdout_ratio,
-        val_ratio_within_remain=val_ratio_within_remain,
-    )
-
-
 def build_interpolation_split(
     case_ids: Sequence[str],
     cond_values: dict[str, dict[str, float]],
@@ -255,17 +235,8 @@ def build_interpolation_split(
     """
 
     mode_norm = str(mode).strip().lower()
-    if mode_norm == "overlap":
-        return build_interpolation_overlap_split(
-            case_ids=case_ids,
-            cond_values=cond_values,
-            keys=keys,
-            seed=seed,
-            ratios=ratios,
-            split_groups=split_groups,
-        )
-    if mode_norm != "marginal":
-        raise ValueError("mode must be one of: marginal, overlap")
+    if mode_norm not in {"marginal", "overlap"}:
+        raise ValueError("split.interp_mode must be one of: marginal, overlap")
 
     keys_list = [str(k) for k in keys]
     if len(keys_list) == 0:
@@ -364,109 +335,22 @@ def build_interpolation_split(
                 "without crossing a condition-tuple group"
             )
 
-    return {"train": train, "val": val, "test": test}
-
-
-def build_interpolation_overlap_split(
-    case_ids: Sequence[str],
-    cond_values: dict[str, dict[str, float]],
-    keys: Sequence[str],
-    seed: int = 0,
-    ratios: tuple[float, float, float] = (0.7, 0.15, 0.15),
-    split_groups: Sequence[str] | None = None,
-) -> dict[str, list[str]]:
-    """
-    Build interpolation split with train marginal-level overlap and exact-tuple isolation.
-
-    Complete condition tuples are treated as indivisible groups.  "Overlap" therefore means
-    that every held-out marginal condition level is represented in train, not that identical
-    input tuples leak across train and test.
-    """
-
-    return build_interpolation_overlap_split_with_status(
-        case_ids=case_ids,
-        cond_values=cond_values,
-        keys=keys,
-        seed=seed,
-        ratios=ratios,
-        split_groups=split_groups,
-    )["split"]
-
-
-def build_interpolation_overlap_split_with_status(
-    case_ids: Sequence[str],
-    cond_values: dict[str, dict[str, float]],
-    keys: Sequence[str],
-    seed: int = 0,
-    ratios: tuple[float, float, float] = (0.7, 0.15, 0.15),
-    split_groups: Sequence[str] | None = None,
-) -> dict[str, object]:
-    """
-    Build tuple-isolated interpolation split with marginal overlap status.
-
-    Returns:
-      {
-        "split": {"train": [...], "val": [...], "test": [...]},
-        "feasible": bool,
-        "reason": str,
-      }
-    """
-
-    keys_list = [str(k) for k in keys]
-    if len(keys_list) == 0:
-        split = build_casewise_splits(
-            case_ids=case_ids,
-            split_groups=split_groups,
-            seed=seed,
-            ratios=ratios,
-        )
-        return {"split": split, "feasible": True, "reason": ""}
-
-    try:
-        out = build_interpolation_split(
-            case_ids=case_ids,
-            cond_values=cond_values,
-            keys=keys_list,
-            seed=seed,
-            ratios=ratios,
-            mode="marginal",
-            split_groups=split_groups,
-        )
-    except ValueError as exc:
-        fallback = build_condition_grouped_splits(
-            case_ids,
-            cond_values=cond_values,
-            keys=keys_list,
-            split_groups=split_groups,
-            seed=seed,
-            ratios=ratios,
-        )
-        return {"split": fallback, "feasible": False, "reason": str(exc)}
-
-    tuple_by_case = {
-        str(cid): tuple(float(cond_values[str(cid)][key]) for key in keys_list)
-        for cid in case_ids
-    }
-    train_tuples = {tuple_by_case[cid] for cid in out["train"]}
-    val_tuples = {tuple_by_case[cid] for cid in out["val"]}
-    test_tuples = {tuple_by_case[cid] for cid in out["test"]}
-    if train_tuples & val_tuples or train_tuples & test_tuples or val_tuples & test_tuples:
-        return {"split": out, "feasible": False, "reason": "condition_tuple_group_crossed"}
-
-    train_levels = {
-        key: {float(cond_values[cid][key]) for cid in out["train"]}
-        for key in keys_list
-    }
-    missing: list[str] = []
-    for split_name in ("val", "test"):
+    result = {"train": train, "val": val, "test": test}
+    if mode_norm == "overlap":
+        # Strict overlap requires every held-out marginal level in train.
+        # Complete tuples are isolated by combined_groups in both modes.
+        missing = []
         for key in keys_list:
-            held_levels = {float(cond_values[cid][key]) for cid in out[split_name]}
-            absent = sorted(held_levels - train_levels[key])
-            if absent:
-                missing.append(f"{split_name}.{key}={absent}")
-    if missing:
-        return {"split": out, "feasible": False, "reason": "missing_train_marginal_levels:" + ";".join(missing)}
-    return {"split": out, "feasible": True, "reason": ""}
+            train_levels = {float(cond_values[cid][key]) for cid in train}
+            for partition in ("val", "test"):
+                levels = {float(cond_values[cid][key]) for cid in result[partition]}
+                if absent := sorted(levels - train_levels):
+                    missing.append(f"{partition}.{key}={absent}")
+        if missing:
+            raise ValueError(
+                "split.interp_mode=overlap is not feasible: missing_train_marginal_levels:" + ";".join(missing)
+            )
+    return result
 
 
 def build_structure_holdout_split(
@@ -491,52 +375,3 @@ def build_structure_holdout_split(
         seed=seed,
         ratios=ratios,
     )
-
-
-def build_group_kfold_splits(
-    case_ids: Sequence[str],
-    split_groups: Sequence[str],
-    n_folds: int = 5,
-    seed: int = 0,
-    val_ratio_within_remain: float = 0.2,
-) -> list[dict[str, list[str]]]:
-    """Build grouped K-fold splits where test fold is held-out group-wise."""
-
-    ids = np.array(list(case_ids), dtype=object)
-    groups = np.array(list(split_groups), dtype=object)
-    if ids.shape[0] == 0:
-        raise ValueError("No case IDs provided")
-    if groups.shape[0] != ids.shape[0]:
-        raise ValueError("split_groups must have the same length as case_ids")
-    if n_folds < 2:
-        raise ValueError("n_folds must be >= 2")
-    if val_ratio_within_remain <= 0.0 or val_ratio_within_remain >= 1.0:
-        raise ValueError("val_ratio_within_remain must be in (0,1)")
-
-    unique_groups = np.unique(groups)
-    if unique_groups.shape[0] < 3:
-        raise ValueError("At least 3 unique groups are required for grouped k-fold split")
-    k = int(min(n_folds, unique_groups.shape[0]))
-    rng = np.random.default_rng(seed)
-    shuffled = unique_groups.copy()
-    rng.shuffle(shuffled)
-    folds = [np.asarray(x, dtype=object) for x in np.array_split(shuffled, k)]
-    out: list[dict[str, list[str]]] = []
-
-    for fold_idx in range(k):
-        test_groups = set(folds[fold_idx].tolist())
-        remain_groups = [g for i, f in enumerate(folds) if i != fold_idx for g in f.tolist()]
-        if len(remain_groups) < 2:
-            raise ValueError("Not enough remaining groups to form train/val split")
-        n_val_groups = max(1, int(round(len(remain_groups) * float(val_ratio_within_remain))))
-        n_val_groups = min(n_val_groups, len(remain_groups) - 1)
-        val_groups = set(remain_groups[:n_val_groups])
-        train_groups = set(remain_groups[n_val_groups:])
-
-        train = [str(cid) for cid, gid in zip(ids.tolist(), groups.tolist()) if gid in train_groups]
-        val = [str(cid) for cid, gid in zip(ids.tolist(), groups.tolist()) if gid in val_groups]
-        test = [str(cid) for cid, gid in zip(ids.tolist(), groups.tolist()) if gid in test_groups]
-        if len(train) == 0 or len(val) == 0 or len(test) == 0:
-            raise ValueError("Grouped k-fold produced an empty split; adjust n_folds or val_ratio_within_remain")
-        out.append({"train": train, "val": val, "test": test})
-    return out

@@ -1,0 +1,207 @@
+{
+  "decision": "stop",
+  "external_gain": [
+    {
+      "case": "Mild",
+      "model": "SDF v38",
+      "response_gain": 0.4295778168276937,
+      "ideal": 1.0
+    },
+    {
+      "case": "Mild",
+      "model": "K1-only",
+      "response_gain": 0.41804297196567025,
+      "ideal": 1.0
+    },
+    {
+      "case": "Mild",
+      "model": "CVJ v41",
+      "response_gain": 0.415851497881919,
+      "ideal": 1.0
+    },
+    {
+      "case": "Strong",
+      "model": "SDF v38",
+      "response_gain": 0.4279977077534263,
+      "ideal": 1.0
+    },
+    {
+      "case": "Strong",
+      "model": "K1-only",
+      "response_gain": 0.41932638926064525,
+      "ideal": 1.0
+    },
+    {
+      "case": "Strong",
+      "model": "CVJ v41",
+      "response_gain": 0.4178911418643584,
+      "ideal": 1.0
+    }
+  ],
+  "external_l2": [
+    {
+      "case": "Mild",
+      "model": "SDF v38",
+      "relative_l2_pct": 1.8741224784731005
+    },
+    {
+      "case": "Mild",
+      "model": "K1-only",
+      "relative_l2_pct": 1.8779774678624754
+    },
+    {
+      "case": "Mild",
+      "model": "CVJ v41",
+      "relative_l2_pct": 1.8783267404751842
+    },
+    {
+      "case": "Strong",
+      "model": "SDF v38",
+      "relative_l2_pct": 3.320157978974597
+    },
+    {
+      "case": "Strong",
+      "model": "K1-only",
+      "relative_l2_pct": 3.359162093750106
+    },
+    {
+      "case": "Strong",
+      "model": "CVJ v41",
+      "relative_l2_pct": 3.3670677024920974
+    }
+  ],
+  "internal_gain": [
+    {
+      "split": "val",
+      "model": "SDF v38",
+      "pair_response_gain": 0.2187501257943395
+    },
+    {
+      "split": "val",
+      "model": "K1-only",
+      "pair_response_gain": 0.270944144006169
+    },
+    {
+      "split": "val",
+      "model": "CVJ v41",
+      "pair_response_gain": 0.26094878730758725
+    },
+    {
+      "split": "test",
+      "model": "SDF v38",
+      "pair_response_gain": 0.36935627717912517
+    },
+    {
+      "split": "test",
+      "model": "K1-only",
+      "pair_response_gain": 0.3187075532130264
+    },
+    {
+      "split": "test",
+      "model": "CVJ v41",
+      "pair_response_gain": 0.3481092408037314
+    }
+  ],
+  "gates": [
+    {
+      "gate_order": 1,
+      "gate": "Anchor preservation",
+      "required": "v38を数式上固定",
+      "observed": "L2 1.1856% = v38 1.1856%",
+      "result": "PASS"
+    },
+    {
+      "gate_order": 2,
+      "gate": "Internal family holdout",
+      "required": "v38から25%以上改善",
+      "observed": "val +19%、test -6%（pair gain中央値）",
+      "result": "FAIL"
+    },
+    {
+      "gate_order": 3,
+      "gate": "External response",
+      "required": "Mild/Strongともgain 0.60以上",
+      "observed": "0.416 / 0.418",
+      "result": "FAIL"
+    },
+    {
+      "gate_order": 4,
+      "gate": "External L2",
+      "required": "各ケースでv38から20%以上低減",
+      "observed": "両ケースで僅かに悪化",
+      "result": "FAIL"
+    },
+    {
+      "gate_order": 5,
+      "gate": "Useful uncertainty",
+      "required": "校正され、構造差より十分狭い",
+      "observed": "半幅約8%、真値構造差2.9%/5.9%より広い",
+      "result": "FAIL"
+    }
+  ],
+  "condition_crossfit": [
+    {
+      "fold": 0,
+      "held_structures": 10,
+      "within_rmse": 1.0472516891178107,
+      "within_truth_rms": 1.0493038570542874,
+      "explained_fraction_proxy": 0.001955742297791385
+    },
+    {
+      "fold": 1,
+      "held_structures": 10,
+      "within_rmse": 1.0559397658394187,
+      "within_truth_rms": 1.1569725027094049,
+      "explained_fraction_proxy": 0.08732509772996944
+    },
+    {
+      "fold": 2,
+      "held_structures": 10,
+      "within_rmse": 1.5104822001479632,
+      "within_truth_rms": 1.5913563505611086,
+      "explained_fraction_proxy": 0.05082089274638535
+    },
+    {
+      "fold": 3,
+      "held_structures": 9,
+      "within_rmse": 1.7109777804228388,
+      "within_truth_rms": 1.6063940119310383,
+      "explained_fraction_proxy": -0.06510468024347338
+    },
+    {
+      "fold": 4,
+      "held_structures": 9,
+      "within_rmse": 1.0446170866047566,
+      "within_truth_rms": 1.0698439229676717,
+      "explained_fraction_proxy": 0.02357992210016735
+    }
+  ],
+  "uncertainty": [
+    {
+      "case": "Mild",
+      "design_coverage": 0.650160199021075,
+      "nullspace_fraction": 0.7597971542516306,
+      "pointwise_comsol_coverage": 1.0,
+      "median_relative_half_width_pct": 8.110192027829891
+    },
+    {
+      "case": "Strong",
+      "design_coverage": 0.6729723076668326,
+      "nullspace_fraction": 0.7396676774833263,
+      "pointwise_comsol_coverage": 0.9,
+      "median_relative_half_width_pct": 7.974989613389005
+    }
+  ],
+  "verified_dataset": {
+    "labelled_cases": 359,
+    "structures": 60,
+    "split": {
+      "train": 48,
+      "val": 6,
+      "test": 6
+    },
+    "unique_raw_conditions": 359,
+    "condition_residual_structure_share": 0.8093096466753319,
+    "condition_residual_structure_icc": 0.7748903986645108
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+  "representation": "dimension",
+  "source_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_stage4_axisymmetric_dimension_v4",
+  "optimization_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\axisymmetric_dimension_sdf_bohm_optimization_v1_smoke",
+  "total_cma_candidates": 33600,
+  "sampled_cma_frames": 9,
+  "final_frame": "L-BFGS best candidate",
+  "frame_count": 10,
+  "fps": 4.0,
+  "fixed_shared_profile_ylim_scaled_1e20": [
+    0.0,
+    9.325695847008467
+  ],
+  "radial_range": [
+    0.0,
+    20.0
+  ],
+  "radial_bins": 200,
+  "wafer_layers": 10,
+  "density_threshold": 1e+17,
+  "interpretation_limit": "boundary-active candidates require ICP validation"
+}

@@ -1,0 +1,24 @@
+{
+  "source_run": "runs\\gec_ccp_ffno_pap_inverse_cmaes_target_at_mixed_best_gamma07_v1",
+  "frames": 500,
+  "fps": 12.0,
+  "gif": "reports\\gec_conference_materials\\optimization_assets\\pap_inverse_example\\field_loss_animation\\pap_500trial_ne_te_loss_history.gif",
+  "objective": "linear electron-density profile relative L2; no logarithm",
+  "measured_optimization_wall_s": 87.14583799999673,
+  "elapsed_display": "linear interpolation by completed trial of the measured total wall time; final frame is exact",
+  "virtual_sensor": "PAP local electron density sampled as a radial scan at one height",
+  "sensor_height_mm": 12.7,
+  "left_panels": [
+    "electron density",
+    "electron temperature"
+  ],
+  "electron_temperature_color_scale": {
+    "type": "linear",
+    "vmin_eV": 0.0,
+    "vmax_eV": 79.05655670166016
+  },
+  "layout": "unchanged 11.7 x 4.55 inch canvas; left column split equally into two shorter panels",
+  "density_annotation": "trial number and elapsed time only",
+  "loss_annotation": "PP0, PA, gamma, current loss, and best loss",
+  "loss_legend": "upper left, separated from the upper-right condition/current/best annotation"
+}

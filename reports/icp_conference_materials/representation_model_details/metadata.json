@@ -1,0 +1,122 @@
+{
+  "purpose": "GEC-ICP conference comparison matching the adopted GEC-CCP learning/spatial layout",
+  "model_id": "unet",
+  "protocol": "structure_holdout",
+  "controlled_comparison": "same dataset, split, seed, U-Net, loss, batch size, and 70-epoch budget",
+  "dataset_case_count": 359,
+  "split_counts": {
+    "train": 288,
+    "val": 36,
+    "test": 35
+  },
+  "case_id": "case_g035_op02",
+  "case_selection": {
+    "method": "median of mean plasma physical relative L2 across both representations",
+    "common_case_count": 35,
+    "rank_zero_based": 17,
+    "mean_physical_rel_l2": 0.1164433660543163,
+    "per_representation_physical_rel_l2": {
+      "dimension": 0.10264480590468979,
+      "sdf": 0.13024192620394281
+    }
+  },
+  "case_conditions": {
+    "llcoil": 0.6566,
+    "rrc": 2.018,
+    "nncoil": 5.0,
+    "rrce": 23.8754,
+    "zzc": 4.6792,
+    "pp": 992.326,
+    "pp0": 0.018101
+  },
+  "density_field": {
+    "id": "ne",
+    "units": "m^-3"
+  },
+  "field_color_scale": {
+    "shared_between_truth_prediction_and_representations": true,
+    "percentiles": [
+      2.0,
+      98.0
+    ],
+    "limits": [
+      1585850595976151.0,
+      2.22341866979328e+17
+    ],
+    "colormap": "jet"
+  },
+  "signed_error": {
+    "definition": "100 * (prediction - truth) / max(abs(truth[plasma]))",
+    "limits_percent": [
+      -30.0,
+      30.0
+    ],
+    "colormap": "coolwarm"
+  },
+  "representations": [
+    {
+      "key": "dimension",
+      "display_name": "Dimension vector",
+      "structure_input": "llcoil, rrc, nncoil, rrce, zzc (plus pp, pp0)",
+      "run_root": "runs/icp_stage4_regular_layout_representation_v1_dimension",
+      "history_csv": "runs/icp_stage4_regular_layout_representation_v1_dimension/models/unet/eval_protocol/structure_holdout/train/scalars/metrics.csv",
+      "checkpoint": "runs/icp_stage4_regular_layout_representation_v1_dimension/models/unet/eval_protocol/structure_holdout/checkpoints",
+      "selected_epoch": 65,
+      "spatial_feature_source": "preprocess_pack",
+      "metrics": {
+        "relative_rmse": 0.1026447121943877,
+        "r2": 0.9725785817926431,
+        "signed_error_percent_mean": -3.693517885490817,
+        "signed_error_percent_abs_mean": 3.933888687434617,
+        "signed_error_percent_abs_p99": 11.952758005683116,
+        "signed_error_percent_abs_max": 13.10970797454558
+      }
+    },
+    {
+      "key": "sdf",
+      "display_name": "Union SDF",
+      "structure_input": "case-varying part_sdf_union (plus pp, pp0)",
+      "run_root": "runs/icp_stage4_regular_layout_representation_v1_union_sdf",
+      "history_csv": "runs/icp_stage4_regular_layout_representation_v1_union_sdf/models/unet/eval_protocol/structure_holdout/train/scalars/metrics.csv",
+      "checkpoint": "runs/icp_stage4_regular_layout_representation_v1_union_sdf/models/unet/eval_protocol/structure_holdout/checkpoints",
+      "selected_epoch": 62,
+      "spatial_feature_source": "compact_case_spatial_pack",
+      "metrics": {
+        "relative_rmse": 0.1302420119940922,
+        "r2": 0.955851196006406,
+        "signed_error_percent_mean": 4.003079161117378,
+        "signed_error_percent_abs_mean": 4.87796156155303,
+        "signed_error_percent_abs_p99": 14.388128444859195,
+        "signed_error_percent_abs_max": 19.879272283864083
+      }
+    }
+  ],
+  "outputs": [
+    "reports/icp_conference_materials/representation_model_details/dimension_learning_curve.png",
+    "reports/icp_conference_materials/representation_model_details/dimension_learning_curve.pdf",
+    "reports/icp_conference_materials/representation_model_details/dimension_learning_curve.svg",
+    "reports/icp_conference_materials/representation_model_details/sdf_learning_curve.png",
+    "reports/icp_conference_materials/representation_model_details/sdf_learning_curve.pdf",
+    "reports/icp_conference_materials/representation_model_details/sdf_learning_curve.svg",
+    "reports/icp_conference_materials/representation_model_details/dimension_sdf_learning_curves.png",
+    "reports/icp_conference_materials/representation_model_details/dimension_sdf_learning_curves.pdf",
+    "reports/icp_conference_materials/representation_model_details/dimension_sdf_learning_curves.svg",
+    "reports/icp_conference_materials/representation_model_details/dimension_ne_truth_prediction_error.png",
+    "reports/icp_conference_materials/representation_model_details/dimension_ne_truth_prediction_error.pdf",
+    "reports/icp_conference_materials/representation_model_details/dimension_ne_truth_prediction_error.svg",
+    "reports/icp_conference_materials/representation_model_details/sdf_ne_truth_prediction_error.png",
+    "reports/icp_conference_materials/representation_model_details/sdf_ne_truth_prediction_error.pdf",
+    "reports/icp_conference_materials/representation_model_details/sdf_ne_truth_prediction_error.svg",
+    "reports/icp_conference_materials/representation_model_details/dimension_vs_sdf_ne_comparison.png",
+    "reports/icp_conference_materials/representation_model_details/dimension_vs_sdf_ne_comparison.pdf",
+    "reports/icp_conference_materials/representation_model_details/dimension_vs_sdf_ne_comparison.svg"
+  ],
+  "derived_data": [
+    "reports/icp_conference_materials/representation_model_details/learning_curves.csv",
+    "reports/icp_conference_materials/representation_model_details/spatial_metrics.csv"
+  ],
+  "reference_scripts": [
+    "experiments/conference/scripts/plot_gec_ccp_selected_model_details.py",
+    "scripts/plot_gec_ccp_all_best_publication_fields.py"
+  ]
+}

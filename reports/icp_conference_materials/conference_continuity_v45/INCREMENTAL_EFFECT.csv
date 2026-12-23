@@ -1,0 +1,4 @@
+order,model_id,model,ni_median_rel_l2_pct,bohm_median_rel_l2_pct,ni_paired_win_rate_vs_previous_pct,bohm_paired_win_rate_vs_previous_pct
+1,conference_sdf,Formal SDF,7.0697,14.0017,,
+2,sdf_vacuum,SDF + vacuum magnetic field,6.2607,14.2748,54.67,58.67
+3,sdf_vacuum_structure,SDF + magnetic + structural maps,6.3471,14.4734,69.33,53.33

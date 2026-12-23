@@ -33,7 +33,7 @@ CCP_CONFIG = (
     / "gec_ccp_nn_operator_comparison_v1"
     / "seed_412"
     / "n78"
-    / "benchmark_ext0520_fno_n78.yaml"
+    / "fno.yaml"
 )
 CCP_EFFECTIVE_RUN = (
     REPO_ROOT

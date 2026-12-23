@@ -1,0 +1,6 @@
+figure_id,title,png,takeaway,limit,status
+01,入力情報の保持と欠落,01_input_information_contract.png,SDFは、寸法変数として未定義の構造差も異なる空間入力として保持する。,柔軟構造が学習分布内、または高精度であること。,exploratory_not_adopted
+02,周辺入力範囲と構造支持範囲,02_marginal_range_vs_structural_support.png,共通7変数はtrain周辺範囲内だが、間隔差・高さ差・サイズ差は学習支持外。,多変量同時分布内、またはSDF全体が内挿であること。,exploratory_not_adopted
+03,局所部品の既知性と全体配置の新規性,03_local_components_vs_global_layout.png,候補の各コイルはtrainの位置・高さ・サイズ範囲内だが、その組合せは新しい。,UNOが個別部品を独立学習したこと、または全体構造が分布内であること。,exploratory_not_adopted
+04,採用候補と最近傍train SDF,04_candidate_vs_nearest_training_sdf.png,局所SDFモチーフを再利用しながら、全体配置は最近傍train構造と異なる。,校正済みOOD判定、UNO内部表現での近さ、またはICP精度。,exploratory_not_adopted
+05,エビデンス境界と検証状態,05_evidence_boundary_and_validation_status.png,表現能力とサロゲート推論は確認済みだが、柔軟構造の物理精度は未検証。,ICP検証前の物理的優位性。,exploratory_not_adopted

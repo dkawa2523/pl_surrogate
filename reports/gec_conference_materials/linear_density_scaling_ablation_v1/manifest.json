@@ -1,0 +1,16 @@
+{
+  "completed": [
+    "zscore_plasma/ffno",
+    "robust_plasma/ffno",
+    "minmax_plasma/ffno",
+    "zscore_all/ffno",
+    "zscore_clip_1e12/ffno",
+    "zscore_clip_1e13/ffno",
+    "zscore_clip_1e14/ffno",
+    "zscore_clip_1e15/ffno"
+  ],
+  "missing": [],
+  "reference_root": "runs\\gec_ccp_target_preprocessing_ablation_v1\\seed_412\\temperature_log",
+  "evaluation_truth": "original unclipped physical test fields",
+  "test_case_count_per_run": 13
+}

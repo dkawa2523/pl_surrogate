@@ -1,0 +1,4 @@
+model,role,geometry_input,training_scope,headline_use
+D0 Dimension-manifold UNO,formal constrained-search baseline,"nncoil,llcoil,rrc,rrce,zzc",exactly representable layouts only,regular/equal-spacing optimization
+D1 Explicit-dimension set UNO,"scientific control, not headline optimizer","six masked [r,z,width,height] coil objects",all 957 ignited cases,tests whether gains come from SDF or merely extra variables
+SDF-F Per-coil SDF+EM UNO,formal flexible-structure model,six masked per-coil SDFs + analytic unit Aphi/Br/Bz,all 957 ignited cases,irregular/count-varying structure prediction and optimization

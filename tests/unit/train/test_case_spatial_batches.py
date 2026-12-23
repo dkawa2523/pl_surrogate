@@ -14,7 +14,7 @@ from plasma_surrogate.preprocessing.spatial_features import (
     build_case_spatial_features,
     resolve_shared_distance_transform_cfg,
 )
-from plasma_surrogate.train import trainer as trainer_module
+from plasma_surrogate.train import selection, trainer as trainer_module
 from plasma_surrogate.train.trainer import Trainer, train_one_epoch_unet
 from plasma_surrogate.train.torch_trainer import TorchTrainer
 from tests._runtime_requirements import require_torch_runtime
@@ -22,140 +22,50 @@ from tests._runtime_requirements import require_torch_runtime
 
 class _RecordingGridModel:
     output_keys = ["phi"]
-    out_channels = 1
     with_rho_eff_head = False
-    backend = "numpy"
+    tensor_supervision = False
 
-    def __init__(self, grid_shape: tuple[int, int]):
+    def __init__(self, grid_shape):
+        require_torch_runtime()
+        import torch
+
+        self.torch = torch
+        self.net = torch.nn.Linear(1, 1, bias=False)
+        self.out_channels = len(self.output_keys)
         self.grid_shape = grid_shape
-        self.spatial_batches: list[np.ndarray] = []
+        self.spatial_batches = []
 
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        *,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        del cond, training
-        if spatial_features is None:
-            raise AssertionError("spatial_features must be passed batch-by-batch")
-        self.spatial_batches.append(np.asarray(spatial_features, dtype=np.float32).copy())
-        bsz = int(spatial_features.shape[0])
-        h, w = self.grid_shape
-        return np.zeros((bsz, 1, h, w), dtype=np.float32)
+    def field_tensors(self, cond, spatial_features):
+        if spatial_features is not None:
+            self.spatial_batches.append(spatial_features.copy())
+        channels = self.out_channels + self.with_rho_eff_head
+        fields = self.net.weight.expand(len(cond), channels, *self.grid_shape) * 0
+        return fields, None
 
-    def backward_raw(self, grad_raw: np.ndarray, **kwargs: object) -> dict[str, float]:
-        del grad_raw, kwargs
-        return {"step_rel_hidden_mean": 0.0, "step_rel_output": 0.0}
+    def _torch_step_reference(self):
+        return None, self.net.weight
 
+    def state_dict_numpy(self):
+        return {"weight": self.net.weight.detach().numpy().copy()}
 
-class _ZeroMultiTargetGridModel:
-    output_keys = ["electron_density", "ion_density", "electron_temperature"]
-    out_channels = 3
-    with_rho_eff_head = False
-    backend = "numpy"
-
-    def __init__(self, grid_shape: tuple[int, int]):
-        self.grid_shape = grid_shape
-
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        *,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        del training, spatial_features
-        bsz = int(cond.shape[0])
-        h, w = self.grid_shape
-        return np.zeros((bsz, self.out_channels, h, w), dtype=np.float32)
-
-    def backward_raw(self, grad_raw: np.ndarray, **kwargs: object) -> dict[str, float]:
-        del grad_raw, kwargs
-        return {"step_rel_hidden_mean": 0.0, "step_rel_output": 0.0}
-
-
-class _ZeroRhoAuxGridModel(_ZeroMultiTargetGridModel):
-    output_keys = ["electron_density", "electron_temperature", "plasma_potential"]
-    out_channels = 3
-    with_rho_eff_head = True
-
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        *,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        del training, spatial_features
-        bsz = int(cond.shape[0])
-        h, w = self.grid_shape
-        return np.zeros((bsz, self.out_channels + 1, h, w), dtype=np.float32)
+    def load_state_dict_numpy(self, state):
+        self.net.load_state_dict({"weight": self.torch.from_numpy(state["weight"])})
 
 
 class _ModelOwnedAuxGridModel(_RecordingGridModel):
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        *,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        del training, spatial_features
-        return np.zeros((int(cond.shape[0]), 1, *self.grid_shape), dtype=np.float32)
+    def field_tensors(self, cond, spatial_features):
+        fields, _ = super().field_tensors(cond, spatial_features)
+        return fields, fields[:, :, 0, 0]
 
-    def forward(
-        self,
-        cond: np.ndarray,
-        *,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        return self.forward_raw(cond, training=training, spatial_features=spatial_features)
-
-    def backward_raw(self, grad_raw: np.ndarray, **kwargs: object) -> dict[str, float]:
-        del grad_raw
-        self.backward_supervised_masks = getattr(self, "backward_supervised_masks", [])
-        mask = kwargs.get("supervised_mask")
-        self.backward_supervised_masks.append(
-            None if mask is None else np.asarray(mask, dtype=np.float32).copy()
-        )
-        return {
-            "step_rel_hidden_mean": 0.0,
-            "step_rel_output": 0.0,
-            "coeff_loss": 1.5,
-            "loss_aux_coeff": 1.5,
-            "loss_aux_coeff_weighted": 0.3,
-            "loss_aux_total": 0.3,
+    def coefficient_loss(self, coefficients, target, *, supervised_mask, loss_cfg):
+        key = "backward_supervised_masks" if self.net.training else "validation_supervised_masks"
+        self.__dict__.setdefault(key, []).append(supervised_mask)
+        value = 1.5 if self.net.training else 2.0
+        return None, {
+            "loss_aux_coeff": value,
+            "loss_aux_coeff_weighted": value * 0.2,
+            "loss_aux_total": value * 0.2,
         }
-
-    def evaluate_auxiliary_losses(
-        self,
-        cond: np.ndarray,
-        target_raw: np.ndarray,
-        *,
-        spatial_features: np.ndarray | None = None,
-        loss_cfg: dict | None = None,
-        supervised_mask: np.ndarray | None = None,
-    ) -> dict[str, float]:
-        del cond, target_raw, spatial_features, loss_cfg
-        self.validation_supervised_masks = getattr(self, "validation_supervised_masks", [])
-        self.validation_supervised_masks.append(
-            None if supervised_mask is None else np.asarray(supervised_mask, dtype=np.float32).copy()
-        )
-        return {
-            "coeff_loss": 2.0,
-            "loss_aux_coeff": 2.0,
-            "loss_aux_coeff_weighted": 0.4,
-            "loss_aux_total": 0.4,
-        }
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        return {"dummy": np.zeros((1,), dtype=np.float32)}
-
-    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        assert "dummy" in state
 
 
 def _raw_supervision_source(
@@ -180,6 +90,7 @@ def _raw_supervision_source(
     )
 
 
+@pytest.mark.torch_runtime
 def test_train_one_epoch_unet_passes_case_spatial_batches() -> None:
     h, w, c = 4, 5, 3
     model = _RecordingGridModel((h, w))
@@ -205,6 +116,7 @@ def test_train_one_epoch_unet_passes_case_spatial_batches() -> None:
     assert float(np.mean(model.spatial_batches[1][..., 1])) == 2.0
 
 
+@pytest.mark.torch_runtime
 def test_train_one_epoch_unet_includes_model_owned_auxiliary_loss() -> None:
     model = _ModelOwnedAuxGridModel((2, 2))
     stats = train_one_epoch_unet(
@@ -223,6 +135,7 @@ def test_train_one_epoch_unet_includes_model_owned_auxiliary_loss() -> None:
     assert stats["loss_aux_coeff_weighted"] == pytest.approx(0.3)
 
 
+@pytest.mark.torch_runtime
 def test_run_unet_uses_same_auxiliary_objective_for_validation(tmp_path) -> None:
     model = _ModelOwnedAuxGridModel((2, 2))
     out = Trainer(tmp_path / "aux_validation").run_unet(
@@ -247,6 +160,7 @@ def test_run_unet_uses_same_auxiliary_objective_for_validation(tmp_path) -> None
     assert row["val_loss_aux_coeff_weighted"] == pytest.approx(0.4)
 
 
+@pytest.mark.torch_runtime
 def test_train_one_epoch_unet_uses_raw_case_mask_for_supervision() -> None:
     h, w = 2, 3
     masks = np.ones((2, 1, h, w), dtype=np.float32)
@@ -314,7 +228,7 @@ def test_run_global_uses_independent_case_supervision_for_train_and_spatial_sele
         return 1.0, {"spatial_phi": 1.0}
 
     monkeypatch.setattr(trainer_module, "compose_supervised_numpy", _record_compose)
-    monkeypatch.setattr(trainer_module, "case_macro_spatial_objective", _record_selection)
+    monkeypatch.setattr(selection, "case_macro_spatial_objective", _record_selection)
     model = GlobalMLP(
         input_dim=2,
         grid_shape=(h, w),
@@ -352,6 +266,7 @@ def test_run_global_uses_independent_case_supervision_for_train_and_spatial_sele
     np.testing.assert_allclose(selection_distances[0][:, 0, 0], [11.0, 12.0])
 
 
+@pytest.mark.torch_runtime
 def test_run_unet_pod_style_lane_keeps_model_inputs_separate_from_case_supervision(
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,
@@ -383,7 +298,7 @@ def test_run_unet_pod_style_lane_keeps_model_inputs_separate_from_case_supervisi
         return 1.0, {"spatial_phi": 1.0}
 
     monkeypatch.setattr(trainer_module, "compose_supervised_numpy", _record_compose)
-    monkeypatch.setattr(trainer_module, "case_macro_spatial_objective", _record_selection)
+    monkeypatch.setattr(selection, "case_macro_spatial_objective", _record_selection)
     model = _ModelOwnedAuxGridModel((h, w))
     Trainer(tmp_path / "pod_style_case_supervision").run_unet(
         model,
@@ -496,13 +411,16 @@ def test_torch_trainer_passes_case_spatial_batches_to_deeponet(tmp_path) -> None
     np.testing.assert_allclose(calls[1][:, 0, 0, 2], [12.0, 13.0])
     np.testing.assert_allclose(calls[2][:, 0, 0, 2], [20.0, 21.0])
     assert out.history[-1]["selection_mode_effective"] == "best_val_spatial_objective"
-    assert out.history[-1]["selection_objective_version"] == "case_macro_spatial_rmse_v2"
+    assert out.history[-1]["selection_objective_version"] == "case_macro_spatial_rmse_v3"
     assert np.isfinite(out.history[-1]["selected_epoch_score"])
 
 
+@pytest.mark.torch_runtime
 def test_train_one_epoch_unet_reports_group_weighting_breakdown() -> None:
     h, w = 3, 3
-    model = _ZeroMultiTargetGridModel((h, w))
+    model = _RecordingGridModel((h, w))
+    model.output_keys = ["electron_density", "ion_density", "electron_temperature"]
+    model.out_channels = 3
     cond = np.zeros((1, 2), dtype=np.float32)
     y = np.ones((1, 3, h, w), dtype=np.float32)
     stats = train_one_epoch_unet(
@@ -529,9 +447,13 @@ def test_train_one_epoch_unet_reports_group_weighting_breakdown() -> None:
     assert stats["loss_supervised_group_temperature"] == 0.25
 
 
+@pytest.mark.torch_runtime
 def test_train_one_epoch_unet_resolves_rho_aux_potential_by_role() -> None:
     h, w = 3, 3
-    model = _ZeroRhoAuxGridModel((h, w))
+    model = _RecordingGridModel((h, w))
+    model.output_keys = ["electron_density", "electron_temperature", "plasma_potential"]
+    model.out_channels = 3
+    model.with_rho_eff_head = True
     cond = np.zeros((1, 2), dtype=np.float32)
     y = np.zeros((1, 3, h, w), dtype=np.float32)
     y[:, 2, 1, 1] = 1.0
@@ -643,28 +565,28 @@ def test_compact_case_spatial_source_rejects_case_id_contract_mismatch(
 def test_shared_distance_transform_cfg_rejects_active_model_conflict() -> None:
     with pytest.raises(ValueError, match="different input_features.distance_transform"):
         resolve_shared_distance_transform_cfg(
-            train_cfg={
+            {
                 "cno": {"input_features": {"distance_transform": {"mode": "bounded_auto"}}},
                 "fno": {"input_features": {"distance_transform": {"mode": "raw"}}},
             },
-            model_names=["cno", "fno"],
+
         )
 
 
 def test_shared_distance_transform_cfg_ignores_non_spatial_models() -> None:
     resolved = resolve_shared_distance_transform_cfg(
-        train_cfg={
+        {
             "global_mlp": {"epochs": 2},
             "cno": {"input_features": {"distance_transform": {"mode": "bounded_auto"}}},
         },
-        model_names=["global_mlp", "cno"],
+
     )
     assert resolved["mode"] == "bounded_auto"
 
 
-def test_coord_scaler_v2_rejects_runtime_distance_transform_mismatch() -> None:
+def test_coord_scaler_rejects_runtime_distance_transform_mismatch() -> None:
     artifact = {
-        "contract_version": 2,
+        "contract_version": 3,
         "enabled": True,
         "mode": "zscore",
         "input_space": "post_distance_transform",
@@ -687,40 +609,8 @@ def test_coord_scaler_v2_rejects_runtime_distance_transform_mismatch() -> None:
         )
 
 
-def test_legacy_coord_scaler_rejects_nonraw_distance_transform() -> None:
-    legacy = {
-        "enabled": True,
-        "mode": "zscore",
-        "channels": {
-            "distance_signed": {"type": "zscore", "mean": [44.0], "std": [30.0]},
-        },
-    }
-    with pytest.raises(ValueError, match="legacy coord_feature_scaler"):
-        apply_coord_feature_scaling(
-            np.zeros((2, 1), dtype=np.float32),
-            channels=["distance_signed"],
-            coord_feature_scaler_artifact=legacy,
-            distance_transform_cfg={"mode": "bounded_auto"},
-        )
 
 
-def test_legacy_coord_scaler_accepts_raw_distance_transform() -> None:
-    legacy = {
-        "enabled": True,
-        "mode": "zscore",
-        "channels": {
-            "distance_signed": {"type": "zscore", "mean": [2.0], "std": [4.0]},
-        },
-    }
-    scaled, mode, applied = apply_coord_feature_scaling(
-        np.asarray([[2.0], [6.0]], dtype=np.float32),
-        channels=["distance_signed"],
-        coord_feature_scaler_artifact=legacy,
-        distance_transform_cfg={"mode": "raw"},
-    )
-    assert mode == "zscore"
-    assert applied is True
-    np.testing.assert_allclose(scaled, np.asarray([[0.0], [1.0]], dtype=np.float32))
 
 
 def test_missing_split_spatial_packs_returns_missing() -> None:
@@ -736,3 +626,18 @@ def test_missing_split_spatial_packs_returns_missing() -> None:
     )
     assert source is None
     assert status == "missing"
+
+
+def test_case_varying_domain_source_does_not_fall_back_to_reference_features() -> None:
+    case_pack = {
+        "case_varying_domain": True,
+        "channels": np.asarray(["mask_plasma"]),
+        "data": np.ones((2, 1, 4, 5), dtype=np.float32),
+    }
+    with pytest.raises(ValueError, match="case_varying_domain requires both static_spatial_feature_pack"):
+        build_case_spatial_features(channels=["mask_plasma"], h=4, w=5, case_pack=case_pack)
+    static_pack = {"channels": np.asarray(["x"]), "data": np.ones((1, 4, 5), dtype=np.float32)}
+    with pytest.raises(ValueError, match="case_varying_domain compact spatial packs.*distance_any"):
+        build_case_spatial_features(
+            channels=["distance_any"], h=4, w=5, static_pack=static_pack, case_pack=case_pack,
+        )

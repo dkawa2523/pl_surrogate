@@ -17,16 +17,14 @@ def test_head_mode_comparison_configs_are_minimal_and_distinct() -> None:
     }
     for filename, mode in expected.items():
         payload = yaml.safe_load((CONFIG_DIR / filename).read_text(encoding="utf-8")) or {}
-        benchmark = dict(payload["benchmark"])
-        fno_cfg = dict(benchmark["train"]["fno"])
+        benchmark = payload
+        fno_cfg = dict(benchmark["models"]["fno"])
         output_heads = dict(fno_cfg["model_cfg"]["output_heads"])
 
-        assert benchmark["profile"] == "m7_fno_isolated"
         assert benchmark["dataset"]["type"] == "synthetic"
         assert benchmark["dataset"]["n_cases"] == 8
         assert benchmark["eval"]["primary_metric"] == "surrogate_quality_score"
         assert benchmark["eval_protocol"]["mode"] == "single"
-        assert benchmark["eval_protocol"]["scope"] == "fno_isolated"
         assert output_heads["mode"] == mode
         if mode == "custom_groups":
             assert output_heads["strict"] is True

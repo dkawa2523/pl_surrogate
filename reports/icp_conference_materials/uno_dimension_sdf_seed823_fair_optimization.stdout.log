@@ -1,0 +1,15 @@
+dimension: rendered 1/300
+dimension: rendered 50/300
+dimension: rendered 100/300
+dimension: rendered 150/300
+dimension: rendered 200/300
+dimension: rendered 250/300
+dimension: rendered 300/300
+union_sdf: rendered 1/300
+union_sdf: rendered 50/300
+union_sdf: rendered 100/300
+union_sdf: rendered 150/300
+union_sdf: rendered 200/300
+union_sdf: rendered 250/300
+union_sdf: rendered 300/300
+C:\Users\user\Desktop\pl_surrogate\reports\icp_conference_materials\uno_dimension_sdf_seed823_fair_optimization

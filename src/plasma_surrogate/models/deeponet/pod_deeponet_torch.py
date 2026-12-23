@@ -6,27 +6,25 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from plasma_surrogate.models._config import checked_config
 from plasma_surrogate.models._auxiliary_losses import (
     coefficient_aux_loss_diagnostics,
     coefficient_aux_loss_tensor,
     project_masked_pod_coefficients_torch,
 )
+from plasma_surrogate.models._torch_spatial_base import TorchField
 from plasma_surrogate.models._torch_spatial_common import (
-    _load_state_dict_numpy_torch,
     _resolve_torch_device,
-    _state_dict_numpy_torch,
 )
 
 
 POD_DEEPONET_IMPL_VERSION = "deeponet_pod_v2_coeffnorm"
 
 
-def _cfg_prefix(model_type: str) -> str:
-    return f"train.{str(model_type).strip().lower()}"
-
-
 def _resolve_basis_cfg(model_cfg: dict[str, Any], *, cfg_prefix: str) -> dict[str, Any]:
-    basis_cfg = dict(model_cfg.get("basis", {}))
+    basis_cfg = checked_config(model_cfg.get("basis"), path=f"{cfg_prefix}.model_cfg.basis", allowed={
+        "rank", "min_rank", "energy_threshold", "coeff_std_floor_rel", "fit_scope", "per_var", "center",
+    })
     rank = int(basis_cfg.get("rank", 32))
     if rank < 1:
         raise ValueError(f"{cfg_prefix}.model_cfg.basis.rank must be >= 1")
@@ -78,8 +76,12 @@ def _resolve_hidden_dims(cfg: dict[str, Any], *, cfg_prefix: str) -> list[int]:
         hidden = [hidden_dim, latent_dim]
     else:
         hidden = [int(v) for v in list(hidden_raw)]
+        if "hidden_dim" in cfg:
+            raise ValueError(f"{cfg_prefix}.model_cfg.hidden_dim is unused when hidden is provided")
         if len(hidden) == 1:
             hidden.append(int(cfg.get("latent_dim", hidden[0])))
+        elif "latent_dim" in cfg and hidden and int(cfg["latent_dim"]) != hidden[-1]:
+            raise ValueError(f"{cfg_prefix}.model_cfg.latent_dim must match hidden[-1] when hidden is provided")
     if len(hidden) == 0:
         raise ValueError(f"{cfg_prefix}.model_cfg.hidden must be a non-empty list")
     if any(v < 1 for v in hidden):
@@ -97,29 +99,23 @@ def _resolve_activation_name(value: Any, *, cfg_key: str) -> str:
 def _resolve_branch_cfg(cfg: dict[str, Any], *, cfg_prefix: str) -> dict[str, Any]:
     """Resolve the coefficient branch without hiding input-shape changes.
 
-    ``activate_last_hidden`` defaults to the legacy behavior.  Improved configs
-    opt in explicitly, which keeps both old YAML reruns and old checkpoints
-    numerically stable.
-
     A structure descriptor, when present, is always the suffix after the
     condition vector.  Keeping ``condition_dim`` and ``dim`` explicit prevents
     an accidental descriptor slice from silently consuming condition columns.
     """
 
-    branch_raw = dict(cfg.get("branch", {}) or {})
+    branch_raw = checked_config(cfg.get("branch"), path=f"{cfg_prefix}.model_cfg.branch",
+                                allowed={"activation", "activate_last_hidden", "descriptor"})
     activation = _resolve_activation_name(
         branch_raw.get("activation", "gelu"),
         cfg_key=f"{cfg_prefix}.model_cfg.branch.activation",
     )
-    activate_last_hidden = bool(branch_raw.get("activate_last_hidden", False))
+    activate_last_hidden = bool(branch_raw.get("activate_last_hidden", True))
 
-    descriptor_raw = dict(branch_raw.get("descriptor", {}) or {})
+    descriptor_raw = checked_config(branch_raw.get("descriptor"), path=f"{cfg_prefix}.model_cfg.branch.descriptor", allowed={
+        "mode", "dim", "condition_dim", "normalization", "compact_dim", "compact_activation",
+    })
     mode = str(descriptor_raw.get("mode", "raw")).strip().lower()
-    mode_aliases = {
-        "drop_descriptor": "drop",
-        "compact_descriptor": "compact",
-    }
-    mode = mode_aliases.get(mode, mode)
     if mode not in {"raw", "drop", "compact"}:
         raise ValueError(
             f"{cfg_prefix}.model_cfg.branch.descriptor.mode must be one of: raw, drop, compact"
@@ -176,6 +172,8 @@ def _resolve_branch_cfg(cfg: dict[str, Any], *, cfg_prefix: str) -> dict[str, An
                 f"{cfg_prefix}.model_cfg.branch.descriptor.compact_dim is only valid when mode=compact"
             )
         compact_activation = activation
+        if "compact_activation" in descriptor_raw and descriptor_raw["compact_activation"] != activation:
+            raise ValueError(f"{cfg_prefix}.model_cfg.branch.descriptor.compact_activation is only used when mode=compact")
 
     return {
         "activation": activation,
@@ -191,13 +189,13 @@ def _resolve_branch_cfg(cfg: dict[str, Any], *, cfg_prefix: str) -> dict[str, An
     }
 
 
-def normalize_pod_deeponet_model_cfg(
-    raw_cfg: dict[str, Any] | None,
-    *,
-    model_type: str = "deeponet_pod",
-) -> dict[str, Any]:
-    cfg = dict(raw_cfg or {})
-    cfg_prefix = _cfg_prefix(model_type)
+def normalize_pod_deeponet_model_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
+    cfg_prefix = "models.deeponet_pod"
+    cfg = checked_config(raw_cfg, path=f"{cfg_prefix}.model_cfg", allowed={
+        "backend", "hidden", "hidden_dim", "latent_dim", "basis", "branch", "coeff_loss_weight",
+    })
+    if str(cfg.get("backend", "torch")).strip().lower() != "torch":
+        raise ValueError(f"{cfg_prefix}.model_cfg.backend must be torch")
     hidden = _resolve_hidden_dims(cfg, cfg_prefix=cfg_prefix)
     basis_cfg = _resolve_basis_cfg(cfg, cfg_prefix=cfg_prefix)
     branch_cfg = _resolve_branch_cfg(cfg, cfg_prefix=cfg_prefix)
@@ -411,7 +409,7 @@ def fit_pod_basis_from_targets(
             coeff_floor = np.maximum(np.float32(1.0e-6), relative_floor)
             coeff_std = np.maximum(coeff_std, coeff_floor).astype(np.float32)
         else:
-            # Preserve the legacy fixed-rank behavior when the new weighting
+            # A fixed-rank basis retains the requested number of modes when the weighting
             # control is not requested.
             coeff_std = np.where(
                 coeff_std > np.float32(1.0e-6), coeff_std, np.float32(1.0)
@@ -428,11 +426,171 @@ def fit_pod_basis_from_targets(
     )
 
 
-class PODDeepONetTorch:
+class PODField(TorchField):
+    """The two POD models use the same variable order, scaling and masked projection."""
+
+    coefficient_loss_key = "deeponet_pod"
+
+    def _set_basis_layout(self, bundle: PODBasisBundle) -> None:
+        if len(self.output_keys) != self.out_channels or len(set(self.output_keys)) != self.out_channels:
+            raise ValueError(f"{self.model_type} requires one unique output key per channel")
+        self.basis_keys = list(self.output_keys)
+        self.basis_rank_by_var = {}
+        self._coeff_slices = {}
+        self.coeff_dim = 0
+        for name in self.basis_keys:
+            if name not in bundle.basis_by_var or name not in bundle.mean_by_var:
+                raise ValueError(f"{self.model_type} missing POD basis/mean for {name}")
+            rank = bundle.rank_by_var[name]
+            if bundle.basis_by_var[name].shape != (rank, *self.grid_shape):
+                raise ValueError(f"{self.model_type} basis[{name}] must be [rank,H,W]")
+            if bundle.mean_by_var[name].shape != self.grid_shape:
+                raise ValueError(f"{self.model_type} mean[{name}] must be [H,W]")
+            self.basis_rank_by_var[name] = rank
+            self._coeff_slices[name] = self.coeff_dim, self.coeff_dim + rank
+            self.coeff_dim += rank
+
+    def _register_basis(self, bundle: PODBasisBundle) -> None:
+        for name in self.basis_keys:
+            self.net.register_buffer(f"_pod_basis__{name}", self.torch.from_numpy(bundle.basis_by_var[name]))
+            self.net.register_buffer(f"_pod_mean__{name}", self.torch.from_numpy(bundle.mean_by_var[name]))
+            self.net.register_buffer(f"_pod_coeff_std__{name}", self.torch.from_numpy(bundle.coeff_std_by_var[name]))
+        self.net.to(self.device)
+
+    def _basis_tensor(self, name: str):
+        return getattr(self.net, f"_pod_basis__{name}")
+
+    def _mean_tensor(self, name: str):
+        return getattr(self.net, f"_pod_mean__{name}")
+
+    def _coeff_std_tensor(self, name: str):
+        return getattr(self.net, f"_pod_coeff_std__{name}")
+
+    def basis_bundle_numpy(self) -> PODBasisBundle:
+        return PODBasisBundle.from_dicts(
+            basis_by_var={
+                name: self._basis_tensor(name).detach().cpu().numpy().astype(np.float32)
+                for name in self.basis_keys
+            },
+            mean_by_var={
+                name: self._mean_tensor(name).detach().cpu().numpy().astype(np.float32)
+                for name in self.basis_keys
+            },
+            rank_by_var=dict(self.basis_rank_by_var),
+            coeff_std_by_var={
+                name: self._coeff_std_tensor(name).detach().cpu().numpy().astype(np.float32)
+                for name in self.basis_keys
+            },
+        )
+
+    def _reconstruct_from_coeff_norm(self, coeff_norm_t):
+        bsz = int(coeff_norm_t.shape[0])
+        fields = []
+        for name in self.basis_keys:
+            start, stop = self._coeff_slices[name]
+            coeff_norm = coeff_norm_t[:, start:stop]
+            coeff_var = coeff_norm * self._coeff_std_tensor(name).reshape(1, -1)
+            basis_t = self._basis_tensor(name).reshape(int(stop - start), -1)
+            mean_t = self._mean_tensor(name).reshape(1, -1)
+            field_flat = self.torch.matmul(coeff_var, basis_t) + mean_t
+            fields.append(field_flat.reshape(bsz, *self.grid_shape))
+        return self.torch.stack(fields, dim=1)
+
+    def _projection_mask_torch(self, supervised_mask: Any | None, target_t):
+        if supervised_mask is None:
+            if bool(self.torch.any(~self.torch.isfinite(target_t)).detach().cpu().item()):
+                raise ValueError(f"{self.model_type} target_raw must contain only finite values")
+            return None
+        mask = self.torch.as_tensor(
+            supervised_mask,
+            dtype=self.torch.float32,
+            device=target_t.device,
+        )
+        if mask.ndim == 2:
+            mask = mask[None, ...]
+        if mask.ndim == 4 and int(mask.shape[1]) == 1:
+            mask = mask[:, 0]
+        if mask.ndim != 3:
+            raise ValueError(
+                f"{self.model_type} supervised_mask must be [H,W], [B,H,W], or [B,1,H,W]"
+            )
+        if int(mask.shape[0]) == 1 and int(target_t.shape[0]) > 1:
+            mask = mask.expand(int(target_t.shape[0]), -1, -1)
+        expected = (int(target_t.shape[0]), *self.grid_shape)
+        if tuple(int(value) for value in mask.shape) != expected:
+            raise ValueError(
+                f"{self.model_type} supervised_mask mismatch: expected={expected}, got={tuple(mask.shape)}"
+            )
+        if bool(self.torch.any(~self.torch.isfinite(mask)).detach().cpu().item()):
+            raise ValueError(f"{self.model_type} supervised_mask must contain only finite values")
+        active = mask > 0.0
+        invalid = active[:, None, :, :] & ~self.torch.isfinite(target_t)
+        if bool(self.torch.any(invalid).detach().cpu().item()):
+            raise ValueError(f"{self.model_type} target_raw is non-finite inside supervised_mask")
+        return active.reshape(int(target_t.shape[0]), -1)
+
+    def _project_target_coeff_norm_torch(self, target_t, *, supervised_mask: Any | None = None):
+        active_flat = self._projection_mask_torch(supervised_mask, target_t)
+        chunks = []
+        for var_idx, name in enumerate(self.basis_keys):
+            flat = target_t[:, var_idx].reshape(int(target_t.shape[0]), -1)
+            mean_t = self._mean_tensor(name).reshape(1, -1)
+            centered = flat - mean_t
+            basis_t = self._basis_tensor(name).reshape(int(self.basis_rank_by_var[name]), -1)
+            coeff_raw = project_masked_pod_coefficients_torch(
+                centered,
+                basis_t,
+                active_mask=active_flat,
+            )
+            coeff_norm = coeff_raw / self._coeff_std_tensor(name).reshape(1, -1)
+            chunks.append(coeff_norm)
+        return self.torch.cat(chunks, dim=1)
+
+    def _resolve_coeff_loss_weight(self, loss_cfg):
+        options = (loss_cfg or {}).get(self.coefficient_loss_key, {})
+        weight = float(options.get("coeff_loss_weight", self.model_cfg["coeff_loss_weight"]))
+        if not np.isfinite(weight) or weight < 0.0:
+            raise ValueError(f"{self.model_type} coeff_loss_weight must be finite and >= 0")
+        return weight
+
+    def coefficient_loss(self, coefficients, target_raw, *, supervised_mask=None, loss_cfg=None):
+        """Return the differentiable contribution and diagnostics for this same pass."""
+        weight = self._resolve_coeff_loss_weight(loss_cfg)
+        target = self.torch.as_tensor(target_raw, dtype=self.torch.float32, device=coefficients.device)
+        expected = (len(coefficients), len(self.basis_keys), *self.grid_shape)
+        if tuple(target.shape) != expected:
+            raise ValueError(f"{self.model_type} target_raw must be [B,C,H,W]={expected}, got {tuple(target.shape)}")
+        projected = self._project_target_coeff_norm_torch(target, supervised_mask=supervised_mask)
+        loss, by_target, by_group = coefficient_aux_loss_tensor(
+            coefficients, projected, basis_keys=self.basis_keys, coeff_slices=self._coeff_slices, loss_cfg=loss_cfg,
+        )
+        diagnostics = coefficient_aux_loss_diagnostics(
+            coeff_loss=float(loss.detach()),
+            coeff_loss_weight=weight,
+            coeff_loss_by_target={key: float(value.detach()) for key, value in by_target.items()},
+            coeff_loss_by_group={key: float(value.detach()) for key, value in by_group.items()},
+        )
+        return (weight * loss if weight else None), diagnostics
+
+    def _torch_step_reference(self):
+        first = None
+        last = None
+        for module in self.net.modules():
+            if hasattr(module, "weight"):
+                first = module.weight
+                break
+        for module in reversed(list(self.net.modules())):
+            if hasattr(module, "weight"):
+                last = module.weight
+                break
+        return first, last
+
+
+class PODDeepONetTorch(PODField):
     """Reduced-order torch wrapper that predicts POD coefficients from cond."""
 
     model_type = "deeponet_pod"
-    pod_impl_version = POD_DEEPONET_IMPL_VERSION
+    impl_version = POD_DEEPONET_IMPL_VERSION
     requires_spatial_features = False
     requires_scaled_spatial_features = False
 
@@ -443,63 +601,21 @@ class PODDeepONetTorch:
         grid_shape: tuple[int, int],
         out_channels: int,
         output_keys: list[str] | None,
-        pod_basis_bundle: PODBasisBundle | None = None,
-        pod_basis: dict[str, np.ndarray] | None = None,
-        pod_mean: dict[str, np.ndarray] | None = None,
+        pod_basis_bundle: PODBasisBundle,
         model_cfg: dict[str, Any] | None = None,
         descriptor_normalization_stats: dict[str, np.ndarray] | None = None,
-        basis_rank_by_var: dict[str, int] | None = None,
         seed: int = 0,
         backend: str = "torch",
-        model_type: str = "deeponet_pod",
     ) -> None:
-        self.model_type = str(model_type).strip().lower() or "deeponet_pod"
         self.input_dim = int(input_dim)
         self.grid_shape = tuple(int(v) for v in grid_shape)
         self.out_channels = int(out_channels)
         self.output_keys = list(output_keys or [f"out_{i}" for i in range(self.out_channels)])
         self.backend = str(backend).strip().lower()
         if self.backend != "torch":
-            raise ValueError(f"{_cfg_prefix(self.model_type)}.model_cfg.backend must be torch")
-        self.model_cfg = normalize_pod_deeponet_model_cfg(model_cfg, model_type=self.model_type)
-        self.coeff_loss_weight = float(self.model_cfg.get("coeff_loss_weight", 0.1))
-        if list(self.output_keys) != list(self.output_keys[: self.out_channels]):
-            self.output_keys = list(self.output_keys[: self.out_channels])
-        basis_bundle = pod_basis_bundle or PODBasisBundle.from_dicts(
-            basis_by_var=dict(pod_basis or {}),
-            mean_by_var=dict(pod_mean or {}),
-            rank_by_var=dict(basis_rank_by_var or {}),
-        )
-        self.basis_keys = [str(v) for v in self.output_keys]
-        missing_basis = [name for name in self.basis_keys if name not in basis_bundle.basis_by_var]
-        missing_mean = [name for name in self.basis_keys if name not in basis_bundle.mean_by_var]
-        if missing_basis:
-            raise ValueError(f"deeponet_pod missing basis for output keys: {missing_basis}")
-        if missing_mean:
-            raise ValueError(f"deeponet_pod missing mean for output keys: {missing_mean}")
-
-        h, w = self.grid_shape
-        self.basis_rank_by_var: dict[str, int] = {}
-        total_rank = 0
-        for name in self.basis_keys:
-            basis_arr = np.asarray(basis_bundle.basis_by_var[name], dtype=np.float32)
-            mean_arr = np.asarray(basis_bundle.mean_by_var[name], dtype=np.float32)
-            if basis_arr.ndim != 3 or tuple(basis_arr.shape[1:]) != (h, w):
-                raise ValueError(f"deeponet_pod basis[{name}] must be [rank,H,W], got {basis_arr.shape}")
-            if mean_arr.shape != (h, w):
-                raise ValueError(f"deeponet_pod mean[{name}] must be [H,W], got {mean_arr.shape}")
-            rank_eff = int(basis_bundle.rank_by_var[name])
-            self.basis_rank_by_var[name] = int(rank_eff)
-            total_rank += int(rank_eff)
-        self.coeff_dim = int(total_rank)
-        self._coeff_slices: dict[str, tuple[int, int]] = {}
-        offset = 0
-        for name in self.basis_keys:
-            stop = offset + int(self.basis_rank_by_var[name])
-            self._coeff_slices[name] = (offset, stop)
-            offset = stop
-        if offset != self.coeff_dim:
-            raise RuntimeError("deeponet_pod coefficient slice construction failed")
+            raise ValueError("models.deeponet_pod.model_cfg.backend must be torch")
+        self.model_cfg = normalize_pod_deeponet_model_cfg(model_cfg)
+        self._set_basis_layout(pod_basis_bundle)
 
         from plasma_surrogate.core.torch_backend import require_torch
 
@@ -525,12 +641,12 @@ class PODDeepONetTorch:
         )
         if self.descriptor_dim > self.input_dim:
             raise ValueError(
-                f"{_cfg_prefix(self.model_type)}.model_cfg.branch.descriptor.dim exceeds model input_dim: "
+                f"models.deeponet_pod.model_cfg.branch.descriptor.dim exceeds model input_dim: "
                 f"descriptor_dim={self.descriptor_dim}, input_dim={self.input_dim}"
             )
         if self.condition_dim + self.descriptor_dim != self.input_dim:
             raise ValueError(
-                f"{_cfg_prefix(self.model_type)}.model_cfg.branch.descriptor dimensions must cover "
+                f"models.deeponet_pod.model_cfg.branch.descriptor dimensions must cover "
                 "the model input exactly: "
                 f"condition_dim={self.condition_dim}, descriptor_dim={self.descriptor_dim}, "
                 f"input_dim={self.input_dim}"
@@ -604,64 +720,7 @@ class PODDeepONetTorch:
         self.net.var_heads = nn.ModuleDict(
             {str(name): nn.Linear(int(hidden[-1]), int(self.basis_rank_by_var[name])) for name in self.basis_keys}
         )
-        for name in self.basis_keys:
-            self.net.register_buffer(
-                f"_pod_basis__{name}",
-                self.torch.as_tensor(basis_bundle.basis_by_var[name], dtype=self.torch.float32),
-                persistent=False,
-            )
-            self.net.register_buffer(
-                f"_pod_mean__{name}",
-                self.torch.as_tensor(basis_bundle.mean_by_var[name], dtype=self.torch.float32),
-                persistent=False,
-            )
-            self.net.register_buffer(
-                f"_pod_coeff_std__{name}",
-                self.torch.as_tensor(basis_bundle.coeff_std_by_var[name], dtype=self.torch.float32),
-                persistent=False,
-            )
-        self.net.to(self.device)
-        self._torch_last_out = None
-        self._torch_last_coeff_norm = None
-
-    def _basis_tensor(self, name: str):
-        return getattr(self.net, f"_pod_basis__{name}")
-
-    def _mean_tensor(self, name: str):
-        return getattr(self.net, f"_pod_mean__{name}")
-
-    def _coeff_std_tensor(self, name: str):
-        return getattr(self.net, f"_pod_coeff_std__{name}")
-
-    def basis_bundle_numpy(self) -> PODBasisBundle:
-        return PODBasisBundle.from_dicts(
-            basis_by_var={
-                name: self._basis_tensor(name).detach().cpu().numpy().astype(np.float32)
-                for name in self.basis_keys
-            },
-            mean_by_var={
-                name: self._mean_tensor(name).detach().cpu().numpy().astype(np.float32)
-                for name in self.basis_keys
-            },
-            rank_by_var=dict(self.basis_rank_by_var),
-            coeff_std_by_var={
-                name: self._coeff_std_tensor(name).detach().cpu().numpy().astype(np.float32)
-                for name in self.basis_keys
-            },
-        )
-
-    def _reconstruct_from_coeff_norm(self, coeff_norm_t):
-        bsz = int(coeff_norm_t.shape[0])
-        fields = []
-        for name in self.basis_keys:
-            start, stop = self._coeff_slices[name]
-            coeff_norm = coeff_norm_t[:, start:stop]
-            coeff_var = coeff_norm * self._coeff_std_tensor(name).reshape(1, -1)
-            basis_t = self._basis_tensor(name).reshape(int(stop - start), -1)
-            mean_t = self._mean_tensor(name).reshape(1, -1)
-            field_flat = self.torch.matmul(coeff_var, basis_t) + mean_t
-            fields.append(field_flat.reshape(bsz, *self.grid_shape))
-        return self.torch.stack(fields, dim=1)
+        self._register_basis(pod_basis_bundle)
 
     def _adapt_branch_input_torch(self, cond_t):
         if self.descriptor_dim == 0:
@@ -690,442 +749,9 @@ class PODDeepONetTorch:
         chunks = [self.net.var_heads[name](z) for name in self.basis_keys]
         return self.torch.cat(chunks, dim=1)
 
-    def _projection_mask_torch(self, supervised_mask: Any | None, target_t):
-        if supervised_mask is None:
-            if bool(self.torch.any(~self.torch.isfinite(target_t)).detach().cpu().item()):
-                raise ValueError("deeponet_pod target_raw must contain only finite values")
-            return None
-        mask = self.torch.as_tensor(
-            supervised_mask,
-            dtype=self.torch.float32,
-            device=target_t.device,
-        )
-        if mask.ndim == 2:
-            mask = mask[None, ...]
-        if mask.ndim == 4 and int(mask.shape[1]) == 1:
-            mask = mask[:, 0]
-        if mask.ndim != 3:
-            raise ValueError(
-                "deeponet_pod supervised_mask must be [H,W], [B,H,W], or [B,1,H,W]"
-            )
-        if int(mask.shape[0]) == 1 and int(target_t.shape[0]) > 1:
-            mask = mask.expand(int(target_t.shape[0]), -1, -1)
-        expected = (int(target_t.shape[0]), *self.grid_shape)
-        if tuple(int(value) for value in mask.shape) != expected:
-            raise ValueError(
-                f"deeponet_pod supervised_mask mismatch: expected={expected}, got={tuple(mask.shape)}"
-            )
-        if bool(self.torch.any(~self.torch.isfinite(mask)).detach().cpu().item()):
-            raise ValueError("deeponet_pod supervised_mask must contain only finite values")
-        active = mask > 0.0
-        invalid = active[:, None, :, :] & ~self.torch.isfinite(target_t)
-        if bool(self.torch.any(invalid).detach().cpu().item()):
-            raise ValueError("deeponet_pod target_raw is non-finite inside supervised_mask")
-        return active.reshape(int(target_t.shape[0]), -1)
-
-    def _project_target_coeff_norm_torch(self, target_t, *, supervised_mask: Any | None = None):
-        active_flat = self._projection_mask_torch(supervised_mask, target_t)
-        chunks = []
-        for var_idx, name in enumerate(self.basis_keys):
-            flat = target_t[:, var_idx].reshape(int(target_t.shape[0]), -1)
-            mean_t = self._mean_tensor(name).reshape(1, -1)
-            centered = flat - mean_t
-            basis_t = self._basis_tensor(name).reshape(int(self.basis_rank_by_var[name]), -1)
-            coeff_raw = project_masked_pod_coefficients_torch(
-                centered,
-                basis_t,
-                active_mask=active_flat,
-            )
-            coeff_norm = coeff_raw / self._coeff_std_tensor(name).reshape(1, -1)
-            chunks.append(coeff_norm)
-        return self.torch.cat(chunks, dim=1)
-
-    def _resolve_coeff_loss_weight(self, loss_cfg: dict[str, Any] | None) -> float:
-        weight = float(self.coeff_loss_weight)
-        if isinstance(loss_cfg, dict):
-            weight = float(dict(loss_cfg.get("deeponet_pod", {})).get("coeff_loss_weight", weight))
-        if not np.isfinite(weight) or weight < 0.0:
-            raise ValueError("deeponet_pod coeff_loss_weight must be finite and >= 0")
-        return float(weight)
-
-    def _validate_auxiliary_evaluation_inputs(
-        self,
-        cond: np.ndarray,
-        target_raw: np.ndarray,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        cond_arr = np.asarray(cond, dtype=np.float32)
-        if cond_arr.ndim == 1:
-            cond_arr = cond_arr[None, :]
-        if cond_arr.ndim != 2:
-            raise ValueError(f"deeponet_pod cond must be [B,D], got {cond_arr.shape}")
-        if int(cond_arr.shape[0]) < 1:
-            raise ValueError("deeponet_pod cond must contain at least one case")
-        if int(cond_arr.shape[1]) != int(self.input_dim):
-            raise ValueError(
-                f"deeponet_pod cond feature mismatch: expected {self.input_dim}, got {cond_arr.shape[1]}"
-            )
-        if not np.all(np.isfinite(cond_arr)):
-            raise ValueError("deeponet_pod cond must contain only finite values")
-
-        target_arr = np.asarray(target_raw, dtype=np.float32)
-        if target_arr.ndim != 4:
-            raise ValueError(f"deeponet_pod target_raw must be [B,C,H,W], got {target_arr.shape}")
-        if int(target_arr.shape[0]) != int(cond_arr.shape[0]):
-            raise ValueError(
-                "deeponet_pod target_raw batch mismatch: "
-                f"expected {int(cond_arr.shape[0])}, got {int(target_arr.shape[0])}"
-            )
-        if int(target_arr.shape[1]) != int(len(self.basis_keys)):
-            raise ValueError(
-                f"deeponet_pod target_raw channel mismatch: expected {len(self.basis_keys)}, "
-                f"got {target_arr.shape[1]}"
-            )
-        if tuple(int(v) for v in target_arr.shape[2:]) != tuple(self.grid_shape):
-            raise ValueError(
-                f"deeponet_pod target_raw grid mismatch: expected {self.grid_shape}, got {target_arr.shape[2:]}"
-            )
-        return cond_arr.astype(np.float32, copy=False), target_arr.astype(np.float32, copy=False)
-
-    def evaluate_auxiliary_losses(
-        self,
-        cond: np.ndarray,
-        target_raw: np.ndarray,
-        *,
-        spatial_features: np.ndarray | None = None,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        """Evaluate coefficient diagnostics without consuming training caches or gradients."""
-
-        del spatial_features  # POD coefficients depend on conditions only.
-        cond_arr, target_arr = self._validate_auxiliary_evaluation_inputs(cond, target_raw)
-        weight = self._resolve_coeff_loss_weight(loss_cfg)
-        module_modes = [(module, bool(module.training)) for module in self.net.modules()]
-        cached_out = self._torch_last_out
-        cached_coeff = self._torch_last_coeff_norm
-        device = next(self.net.parameters()).device
-        try:
-            self.net.eval()
-            with self.torch.no_grad():
-                cond_t = self.torch.as_tensor(cond_arr, dtype=self.torch.float32, device=device)
-                target_t = self.torch.as_tensor(target_arr, dtype=self.torch.float32, device=device)
-                coeff_pred = self._predict_coeff_norm_torch(cond_t)
-                coeff_target = self._project_target_coeff_norm_torch(
-                    target_t,
-                    supervised_mask=supervised_mask,
-                )
-                coeff_loss, by_target, by_group = coefficient_aux_loss_tensor(
-                    coeff_pred,
-                    coeff_target,
-                    basis_keys=self.basis_keys,
-                    coeff_slices=self._coeff_slices,
-                    loss_cfg=loss_cfg,
-                )
-                coeff_loss_value = float(coeff_loss.detach().cpu().item())
-                target_values = {
-                    name: float(value.detach().cpu().item()) for name, value in by_target.items()
-                }
-                group_values = {
-                    name: float(value.detach().cpu().item()) for name, value in by_group.items()
-                }
-        finally:
-            for module, was_training in module_modes:
-                module.training = was_training
-            self._torch_last_out = cached_out
-            self._torch_last_coeff_norm = cached_coeff
-        return coefficient_aux_loss_diagnostics(
-            coeff_loss=coeff_loss_value,
-            coeff_loss_weight=weight,
-            coeff_loss_by_target=target_values,
-            coeff_loss_by_group=group_values,
-        )
-
-    def _cached_coeff_loss_tensor(
-        self,
-        target_raw: np.ndarray,
-        *,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ):
-        if self._torch_last_coeff_norm is None:
-            raise RuntimeError("PODDeepONetTorch auxiliary loss requires a cached training forward")
-        target_arr = np.asarray(target_raw, dtype=np.float32)
-        if target_arr.ndim != 4:
-            raise ValueError(f"deeponet_pod target_raw must be [B,C,H,W], got {target_arr.shape}")
-        if int(target_arr.shape[1]) != int(len(self.basis_keys)):
-            raise ValueError(
-                f"deeponet_pod target_raw channel mismatch: expected {len(self.basis_keys)}, got {target_arr.shape[1]}"
-            )
-        if int(target_arr.shape[0]) != int(self._torch_last_coeff_norm.shape[0]):
-            raise ValueError(
-                "deeponet_pod target_raw batch mismatch: "
-                f"expected {int(self._torch_last_coeff_norm.shape[0])}, got {int(target_arr.shape[0])}"
-            )
-        if tuple(int(v) for v in target_arr.shape[2:]) != tuple(self.grid_shape):
-            raise ValueError(
-                f"deeponet_pod target_raw grid mismatch: expected {self.grid_shape}, got {target_arr.shape[2:]}"
-            )
-        target_t = self.torch.as_tensor(
-            target_arr,
-            dtype=self.torch.float32,
-            device=getattr(self._torch_last_coeff_norm, "device", None),
-        )
-        coeff_target = self._project_target_coeff_norm_torch(
-            target_t,
-            supervised_mask=supervised_mask,
-        )
-        return coefficient_aux_loss_tensor(
-            self._torch_last_coeff_norm,
-            coeff_target,
-            basis_keys=self.basis_keys,
-            coeff_slices=self._coeff_slices,
-            loss_cfg=loss_cfg,
-        )
-
-    def auxiliary_loss_diagnostics(
-        self,
-        target_raw: np.ndarray,
-        *,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        """Inspect cached coefficient loss without changing caches or gradients."""
-
-        weight = self._resolve_coeff_loss_weight(loss_cfg)
-        with self.torch.no_grad():
-            coeff_loss, by_target, by_group = self._cached_coeff_loss_tensor(
-                target_raw,
-                supervised_mask=supervised_mask,
-                loss_cfg=loss_cfg,
-            )
-            coeff_loss_value = float(coeff_loss.detach().cpu().item())
-        return coefficient_aux_loss_diagnostics(
-            coeff_loss=coeff_loss_value,
-            coeff_loss_weight=weight,
-            coeff_loss_by_target={
-                name: float(value.detach().cpu().item()) for name, value in by_target.items()
-            },
-            coeff_loss_by_group={
-                name: float(value.detach().cpu().item()) for name, value in by_group.items()
-            },
-        )
-
-    def _forward_raw_torch(self, cond: np.ndarray, *, training: bool) -> np.ndarray:
-        cond_arr = np.asarray(cond, dtype=np.float32)
-        if cond_arr.ndim == 1:
-            cond_arr = cond_arr[None, :]
-        device = next(self.net.parameters()).device
-        cond_t = self.torch.as_tensor(cond_arr.astype(np.float32), dtype=self.torch.float32, device=device)
-        if bool(training):
-            self.net.train()
-            coeff_norm_t = self._predict_coeff_norm_torch(cond_t)
-            self._torch_last_coeff_norm = coeff_norm_t
-            self._torch_last_out = self._reconstruct_from_coeff_norm(coeff_norm_t)
-        else:
-            self.net.eval()
-            with self.torch.no_grad():
-                self._torch_last_out = None
-                self._torch_last_coeff_norm = None
-                coeff_norm_t = self._predict_coeff_norm_torch(cond_t)
-                return self._reconstruct_from_coeff_norm(coeff_norm_t).detach().cpu().numpy().astype(np.float32)
-        return self._torch_last_out.detach().cpu().numpy().astype(np.float32)
-
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        del spatial_features
-        return self._forward_raw_torch(cond, training=bool(training))
-
-    def forward(
-        self,
-        cond: np.ndarray,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        return self.forward_raw(cond, training=bool(training), spatial_features=spatial_features)
-
-    def forward_features(
-        self,
-        cond: np.ndarray,
-        spatial_features: np.ndarray | None = None,
-    ) -> dict[str, np.ndarray]:
-        pred = self.forward(cond, training=False, spatial_features=spatial_features)
-        return {name: pred[:, i : i + 1] for i, name in enumerate(self.output_keys)}
-
-    def predict_fields(
-        self,
-        cond: np.ndarray,
-        spatial_features: np.ndarray | None = None,
-        geom_ctx: Any | None = None,
-    ) -> dict[str, np.ndarray]:
-        del geom_ctx
-        return self.forward_features(cond, spatial_features=spatial_features)
-
-    def _torch_step_reference(self):
-        first = None
-        last = None
-        for module in self.net.modules():
-            if hasattr(module, "weight"):
-                first = module.weight
-                break
-        for module in reversed(list(self.net.modules())):
-            if hasattr(module, "weight"):
-                last = module.weight
-                break
-        return first, last
-
-    def backward_raw(
-        self,
-        grad_raw: np.ndarray,
-        *,
-        lr: float,
-        weight_decay: float = 0.0,
-        apply_step: bool = True,
-        target_raw: np.ndarray | None = None,
-        supervised_mask: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        del weight_decay
-        if self._torch_last_out is None:
-            raise RuntimeError("PODDeepONetTorch.backward_raw called without torch forward cache")
-        if self._torch_last_coeff_norm is None:
-            raise RuntimeError("PODDeepONetTorch.backward_raw missing coeff cache")
-        grad_np = np.asarray(grad_raw, dtype=np.float32)
-        grad_t = self.torch.as_tensor(
-            grad_np,
-            dtype=getattr(self._torch_last_out, "dtype", None) or self.torch.float32,
-            device=getattr(self._torch_last_out, "device", None),
-        )
-        params = [p for p in self.net.parameters() if p.requires_grad]
-        if not params:
-            self._torch_last_out = None
-            self._torch_last_coeff_norm = None
-            return {
-                "step_rel_hidden_mean": 0.0,
-                "step_rel_output": 0.0,
-                **coefficient_aux_loss_diagnostics(
-                    coeff_loss=0.0,
-                    coeff_loss_weight=self._resolve_coeff_loss_weight(loss_cfg),
-                ),
-            }
-        hidden_w, out_w = self._torch_step_reference()
-        with self.torch.no_grad():
-            w_hidden_prev = hidden_w.detach().clone() if hidden_w is not None else None
-            w_out_prev = out_w.detach().clone() if out_w is not None else None
-        for p in params:
-            if p.grad is not None:
-                p.grad.zero_()
-        coeff_loss_weight = self._resolve_coeff_loss_weight(loss_cfg)
-        use_coeff_loss = bool(target_raw is not None and coeff_loss_weight > 0.0)
-        coeff_loss = None
-        coeff_loss_by_target: dict[str, Any] = {}
-        coeff_loss_by_group: dict[str, Any] = {}
-        if target_raw is not None:
-            coeff_loss, coeff_loss_by_target, coeff_loss_by_group = self._cached_coeff_loss_tensor(
-                target_raw,
-                supervised_mask=supervised_mask,
-                loss_cfg=loss_cfg,
-            )
-        self._torch_last_out.backward(grad_t, retain_graph=bool(use_coeff_loss))
-        coeff_loss_val = 0.0
-        if coeff_loss is not None:
-            coeff_loss_val = float(coeff_loss.detach().cpu().item())
-        if use_coeff_loss and coeff_loss is not None:
-            (float(coeff_loss_weight) * coeff_loss).backward()
-        step_hidden = 0.0
-        step_out = 0.0
-        if bool(apply_step):
-            with self.torch.no_grad():
-                for p in params:
-                    if p.grad is not None:
-                        p -= float(lr) * p.grad
-                hidden_cur, out_cur = self._torch_step_reference()
-                if hidden_cur is not None and w_hidden_prev is not None:
-                    dh = hidden_cur.detach() - w_hidden_prev
-                    step_hidden = float(
-                        self.torch.linalg.norm(dh) / max(float(self.torch.linalg.norm(w_hidden_prev)), 1.0e-12)
-                    )
-                if out_cur is not None and w_out_prev is not None:
-                    do = out_cur.detach() - w_out_prev
-                    step_out = float(
-                        self.torch.linalg.norm(do) / max(float(self.torch.linalg.norm(w_out_prev)), 1.0e-12)
-                    )
-        self._torch_last_out = None
-        self._torch_last_coeff_norm = None
-        return {
-            "step_rel_hidden_mean": float(step_hidden),
-            "step_rel_output": float(step_out),
-            **coefficient_aux_loss_diagnostics(
-                coeff_loss=coeff_loss_val,
-                coeff_loss_weight=coeff_loss_weight,
-                coeff_loss_by_target={
-                    name: float(value.detach().cpu().item())
-                    for name, value in coeff_loss_by_target.items()
-                },
-                coeff_loss_by_group={
-                    name: float(value.detach().cpu().item())
-                    for name, value in coeff_loss_by_group.items()
-                },
-            ),
-        }
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        state = _state_dict_numpy_torch(self.net)
-        basis_bundle = self.basis_bundle_numpy()
-        for name in self.basis_keys:
-            state[f"basis::{name}"] = np.asarray(basis_bundle.basis_by_var[name], dtype=np.float32).copy()
-            state[f"mean::{name}"] = np.asarray(basis_bundle.mean_by_var[name], dtype=np.float32).copy()
-            state[f"coeff_std::{name}"] = np.asarray(basis_bundle.coeff_std_by_var[name], dtype=np.float32).copy()
-        return state
-
-    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        _load_state_dict_numpy_torch(
-            state,
-            torch=self.torch,
-            net=self.net,
-            empty_message="PODDeepONetTorch state dict does not contain expected torch::* weights",
-            device=self.device,
-        )
-        self.net.to(self.device)
-        for name in self.basis_keys:
-            basis_key = f"basis::{name}"
-            mean_key = f"mean::{name}"
-            coeff_std_key = f"coeff_std::{name}"
-            if basis_key in state:
-                arr = np.asarray(state[basis_key], dtype=np.float32)
-                self._basis_tensor(name).data.copy_(self.torch.as_tensor(arr, dtype=self.torch.float32, device=self.device))
-            if mean_key in state:
-                arr = np.asarray(state[mean_key], dtype=np.float32)
-                self._mean_tensor(name).data.copy_(self.torch.as_tensor(arr, dtype=self.torch.float32, device=self.device))
-            if coeff_std_key in state:
-                arr = np.asarray(state[coeff_std_key], dtype=np.float32).reshape(-1)
-                self._coeff_std_tensor(name).data.copy_(self.torch.as_tensor(arr, dtype=self.torch.float32, device=self.device))
-            else:
-                raise ValueError(
-                    "legacy deeponet_pod checkpoint format is not supported; missing coeff_std::<var> entries"
-                )
-
-    def to_meta(self) -> dict[str, Any]:
-        basis_bundle = self.basis_bundle_numpy()
-        return {
-            "model_type": self.model_type,
-            "impl_version": self.pod_impl_version,
-            "input_dim": int(self.input_dim),
-            "grid_shape": [int(self.grid_shape[0]), int(self.grid_shape[1])],
-            "out_channels": int(self.out_channels),
-            "output_keys": list(self.output_keys),
-            "backend": str(self.backend),
-            "model_cfg": dict(self.model_cfg),
-            "basis_keys": list(self.basis_keys),
-            "basis_rank_by_var": {str(k): int(v) for k, v in self.basis_rank_by_var.items()},
-            "coeff_std_by_var": {
-                str(k): np.asarray(v, dtype=np.float32).reshape(-1).tolist()
-                for k, v in basis_bundle.coeff_std_by_var.items()
-            },
-        }
+    def field_tensors(self, cond, spatial_features=None):
+        coefficients = self._predict_coeff_norm_torch(self._condition(cond))
+        return self._reconstruct_from_coeff_norm(coefficients), coefficients
 
 
 __all__ = [

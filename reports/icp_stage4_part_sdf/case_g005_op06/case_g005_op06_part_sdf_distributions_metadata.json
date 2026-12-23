@@ -1,0 +1,565 @@
+{
+  "figure": "ICP case-wise component signed-distance-field distributions",
+  "case_id": "case_g005_op06",
+  "base_case_id": "case_g005",
+  "conditions_and_geometry_parameters": {
+    "pp": 2486.109,
+    "pp0": 0.014636,
+    "llcoil": 1.0834,
+    "rrc": 9.923,
+    "nncoil": 4.0,
+    "rrce": 21.6876,
+    "zzc": 2.1761
+  },
+  "coordinate_system": "2D axisymmetric r-z",
+  "coordinate_unit": "cm",
+  "grid_shape": [
+    440,
+    600
+  ],
+  "grid_spacing_cm": 0.05,
+  "stored_sdf_unit": "grid cells",
+  "display_sdf_unit": "cm",
+  "distance_metric": "Manhattan (L1) distance on the raster grid",
+  "sign_convention": "negative inside part, zero on rasterized boundary band, positive outside",
+  "part_ids": [
+    "coil_01",
+    "coil_02",
+    "coil_03",
+    "coil_04",
+    "coil_05",
+    "coil_06"
+  ],
+  "active_part_ids": [
+    "coil_01",
+    "coil_02",
+    "coil_03",
+    "coil_04"
+  ],
+  "inactive_part_ids": [
+    "coil_05",
+    "coil_06"
+  ],
+  "noncoil_physical_solid_ids": [
+    "substrate",
+    "dielectric_block",
+    "dielectric_window"
+  ],
+  "computational_region_ids": [
+    "plasma_domain",
+    "upper_em_domain"
+  ],
+  "component_scope": "physical",
+  "plotted_component_ids": [
+    "substrate",
+    "dielectric_block",
+    "dielectric_window",
+    "coil_01",
+    "coil_02",
+    "coil_03",
+    "coil_04"
+  ],
+  "inactive_sentinel_px": 600.0,
+  "display": {
+    "vmin_cm": -0.9500000000000001,
+    "vcenter_cm": 0.0,
+    "vmax_cm": 5.0,
+    "raw_plotted_range_cm": [
+      -0.9500000000000001,
+      35.15
+    ],
+    "negative_values_below_vmin_saturated": false,
+    "positive_values_above_vmax_saturated": true,
+    "inactive_constant_sentinel_slots_rendered": false,
+    "shared_normalization_across_plotted_components": true,
+    "boundary_overlay": "component mask contour at level 0.5"
+  },
+  "component_statistics": {
+    "coil_01": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        703.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        35.15
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.8,
+        "q99": 31.55
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_02": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        644.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        32.2
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.350000000000001,
+        "q99": 28.650000000000002
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_03": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        639.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        31.950000000000003
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.3,
+        "q99": 28.450000000000003
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_04": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        698.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        34.9
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.700000000000001,
+        "q99": 31.3
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_05": {
+      "active": false,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        600.0,
+        600.0
+      ],
+      "physical_range_cm": [
+        30.0,
+        30.0
+      ],
+      "physical_quantiles_cm": {
+        "q01": 30.0,
+        "q50": 30.0,
+        "q99": 30.0
+      },
+      "negative_cells": 0,
+      "zero_cells": 0,
+      "positive_cells": 264000,
+      "component_mask_cells": 0,
+      "part_mask_cells": 0,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": true
+    },
+    "coil_06": {
+      "active": false,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        600.0,
+        600.0
+      ],
+      "physical_range_cm": [
+        30.0,
+        30.0
+      ],
+      "physical_quantiles_cm": {
+        "q01": 30.0,
+        "q50": 30.0,
+        "q99": 30.0
+      },
+      "negative_cells": 0,
+      "zero_cells": 0,
+      "positive_cells": 264000,
+      "component_mask_cells": 0,
+      "part_mask_cells": 0,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": true
+    },
+    "substrate": {
+      "active": true,
+      "category": "physical_solid",
+      "sdf_source": "derived_from_verified_component_mask",
+      "stored_range_px": [
+        -19.0,
+        699.0
+      ],
+      "physical_range_cm": [
+        -0.9500000000000001,
+        34.95
+      ],
+      "physical_quantiles_cm": {
+        "q01": -0.75,
+        "q50": 12.8,
+        "q99": 31.35
+      },
+      "negative_cells": 11324,
+      "zero_cells": 1016,
+      "positive_cells": 251660,
+      "component_mask_cells": 12000,
+      "part_mask_cells": null,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "dielectric_block": {
+      "active": true,
+      "category": "physical_solid",
+      "sdf_source": "derived_from_verified_component_mask",
+      "stored_range_px": [
+        -19.0,
+        699.0
+      ],
+      "physical_range_cm": [
+        -0.9500000000000001,
+        34.95
+      ],
+      "physical_quantiles_cm": {
+        "q01": -0.25,
+        "q50": 14.450000000000001,
+        "q99": 31.35
+      },
+      "negative_cells": 3724,
+      "zero_cells": 456,
+      "positive_cells": 259820,
+      "component_mask_cells": 4000,
+      "part_mask_cells": null,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "dielectric_window": {
+      "active": true,
+      "category": "physical_solid",
+      "sdf_source": "derived_from_verified_component_mask",
+      "stored_range_px": [
+        -19.0,
+        239.0
+      ],
+      "physical_range_cm": [
+        -0.9500000000000001,
+        11.950000000000001
+      ],
+      "physical_quantiles_cm": {
+        "q01": -0.8500000000000001,
+        "q50": 4.475,
+        "q99": 11.75
+      },
+      "negative_cells": 22724,
+      "zero_cells": 2476,
+      "positive_cells": 238800,
+      "component_mask_cells": 24000,
+      "part_mask_cells": null,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "plasma_domain": {
+      "active": true,
+      "category": "computational_region",
+      "sdf_source": "derived_from_verified_component_mask",
+      "stored_range_px": [
+        -119.0,
+        199.0
+      ],
+      "physical_range_cm": [
+        -5.95,
+        9.950000000000001
+      ],
+      "physical_quantiles_cm": {
+        "q01": -5.1000000000000005,
+        "q50": 0.15000000000000002,
+        "q99": 9.75
+      },
+      "negative_cells": 126325,
+      "zero_cells": 2714,
+      "positive_cells": 134961,
+      "component_mask_cells": 128000,
+      "part_mask_cells": null,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "upper_em_domain": {
+      "active": true,
+      "category": "computational_region",
+      "sdf_source": "derived_from_verified_component_mask",
+      "stored_range_px": [
+        -79.0,
+        279.0
+      ],
+      "physical_range_cm": [
+        -3.95,
+        13.950000000000001
+      ],
+      "physical_quantiles_cm": {
+        "q01": -3.5500000000000003,
+        "q50": 2.975,
+        "q99": 13.75
+      },
+      "negative_cells": 92292,
+      "zero_cells": 2788,
+      "positive_cells": 168920,
+      "component_mask_cells": 94152,
+      "part_mask_cells": null,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    }
+  },
+  "part_statistics": {
+    "coil_01": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        703.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        35.15
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.8,
+        "q99": 31.55
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_02": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        644.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        32.2
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.350000000000001,
+        "q99": 28.650000000000002
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_03": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        639.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        31.950000000000003
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.3,
+        "q99": 28.450000000000003
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_04": {
+      "active": true,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        -10.0,
+        698.0
+      ],
+      "physical_range_cm": [
+        -0.5,
+        34.9
+      ],
+      "physical_quantiles_cm": {
+        "q01": 0.9,
+        "q50": 13.700000000000001,
+        "q99": 31.3
+      },
+      "negative_cells": 380,
+      "zero_cells": 168,
+      "positive_cells": 263452,
+      "component_mask_cells": 462,
+      "part_mask_cells": 462,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": false
+    },
+    "coil_05": {
+      "active": false,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        600.0,
+        600.0
+      ],
+      "physical_range_cm": [
+        30.0,
+        30.0
+      ],
+      "physical_quantiles_cm": {
+        "q01": 30.0,
+        "q50": 30.0,
+        "q99": 30.0
+      },
+      "negative_cells": 0,
+      "zero_cells": 0,
+      "positive_cells": 264000,
+      "component_mask_cells": 0,
+      "part_mask_cells": 0,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": true
+    },
+    "coil_06": {
+      "active": false,
+      "category": "physical_solid_coil",
+      "sdf_source": "stored_case_sdf",
+      "stored_range_px": [
+        600.0,
+        600.0
+      ],
+      "physical_range_cm": [
+        30.0,
+        30.0
+      ],
+      "physical_quantiles_cm": {
+        "q01": 30.0,
+        "q50": 30.0,
+        "q99": 30.0
+      },
+      "negative_cells": 0,
+      "zero_cells": 0,
+      "positive_cells": 264000,
+      "component_mask_cells": 0,
+      "part_mask_cells": 0,
+      "strict_sign_contradiction_cells": 0,
+      "constant_sentinel": true
+    }
+  },
+  "derived_component_contract": {
+    "fixed_geometry_cm": {
+      "chamber_width": 30.0,
+      "chamber_height": 22.0,
+      "substrate_width": 15.0,
+      "substrate_height": 2.0,
+      "dielectric_block_right": 20.0,
+      "plasma_top": 12.0,
+      "dielectric_window_top": 14.0
+    },
+    "physical_solids": {
+      "substrate": "outside_mask AND r < 15 cm",
+      "dielectric_block": "outside_mask AND r >= 15 cm",
+      "dielectric_window": "valid_field AND NOT plasma AND z < 14 cm"
+    },
+    "computational_regions": {
+      "plasma_domain": "stored mask_plasma",
+      "upper_em_domain": "valid_field AND NOT plasma AND NOT dielectric_window AND NOT active_coil_union"
+    },
+    "sdf_generation": "same four-neighbor Manhattan convention as stored coil SDFs; inside and adjacent outside boundary bands are both zero",
+    "coil_sdf_reconstruction_matches_stored": true
+  },
+  "partition_validation": {
+    "components": [
+      "substrate",
+      "dielectric_block",
+      "plasma_domain",
+      "dielectric_window",
+      "upper_em_domain",
+      "active_coil_union"
+    ],
+    "cell_counts": {
+      "substrate": 12000,
+      "dielectric_block": 4000,
+      "plasma_domain": 128000,
+      "dielectric_window": 24000,
+      "upper_em_domain": 94152,
+      "active_coil_union": 1848,
+      "uncovered": 0,
+      "multiply_covered": 0
+    },
+    "exactly_one_component_per_grid_cell": true
+  },
+  "excluded_one_dimensional_entities": {
+    "entities": [
+      "walls",
+      "axis",
+      "top_dielectric_boundary"
+    ],
+    "reason": "one-dimensional boundaries have no signed solid interior; they require a separate unsigned boundary-distance plot"
+  },
+  "sources": {
+    "dataset_root": "data\\outputs_icp_stage4_enriched_360_csv_npz_core4_part_lite_v2",
+    "dataset_index": "data\\outputs_icp_stage4_enriched_360_csv_npz_core4_part_lite_v2\\index.csv",
+    "structure_npz": "data\\outputs_icp_stage4_enriched_360_csv_npz_core4_part_lite_v2\\structure_features\\case_g005_op06.npz"
+  },
+  "outputs": [
+    "reports\\icp_stage4_part_sdf\\case_g005_op06\\case_g005_op06_part_sdf_distributions.png"
+  ]
+}

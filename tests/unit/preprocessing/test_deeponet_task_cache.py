@@ -1,100 +1,90 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-from plasma_surrogate.core.synthetic_data import build_synthetic_dataset
-from plasma_surrogate.preprocessing.runner import PreprocessRunner
-from tests._config_presets import (
-    default_target_transforms_four_field_example,
-    runtime_table_plus_structure,
-)
+import numpy as np
+import pytest
+import yaml
+
+from plasma_surrogate.core.run_bundle import RunBundleLoader
+from plasma_surrogate.pipeline.workflows import execute
+from tests._config_presets import default_target_transforms_four_field_example, runtime_table_plus_structure
 
 
-def test_preprocess_writes_deeponet_task_caches(tmp_path: Path):
-    run_dir = tmp_path / "run"
-    dataset = build_synthetic_dataset(
-        {"n_cases": 8, "height": 8, "width": 8, "cond_dim": 3, "seed": 17},
-        run_dir,
-    )
-    pre = PreprocessRunner(
-        {
-            "split": {"seed": 2, "ratios": [0.6, 0.2, 0.2]},
+def _sample(run_dir, deeponet):
+    config = run_dir.parent / "sampling.yaml"
+    config.write_text(yaml.safe_dump({
+        "run_dir": str(run_dir),
+        "runtime": runtime_table_plus_structure(),
+        "dataset": {"type": "synthetic", "n_cases": 8, "height": 8, "width": 8, "cond_dim": 3, "seed": 17},
+        "preprocessing": {
             "scalers": {"target_transforms": default_target_transforms_four_field_example()},
-            "sampling": {
-                "deeponet": {
-                    "tasks": {
-                        "poisson_head": {"n_sensors": 8, "n_queries": 64, "seed": 5},
-                        "boundary_operator": {
-                            "n_sensors": 12,
-                            "n_queries": 20,
-                            "seed": 7,
-                            "primary_qoi_key": "Gamma_i",
-                        },
-                    }
-                }
-            },
+            "sampling": {"deeponet": deeponet},
         },
-        run_dir / "preprocessing",
-        runtime_cfg=runtime_table_plus_structure(),
-    )
-    pre.run(cases=dataset.cases, geometry_root=dataset.geometry_root)
-
-    base = run_dir / "preprocessing" / "sampling" / "deeponet"
-    assert (base / "poisson_head" / "sensor_query_index.json").exists()
-    assert (base / "poisson_head" / "index_meta.json").exists()
-    assert (base / "boundary_operator" / "sensor_query_index.json").exists()
-    assert (base / "boundary_operator" / "index_meta.json").exists()
-    assert (base / "task_hashes.json").exists()
-
-    with (base / "boundary_operator" / "sensor_query_index.json").open("r", encoding="utf-8") as f:
-        bo_idx = json.load(f)
-    assert bo_idx["primary_qoi_key"] == "Gamma_i"
-
-    with (run_dir / "preprocessing" / "validation" / "repro_hashes.json").open("r", encoding="utf-8") as f:
-        repro = json.load(f)
-    assert "deeponet_task_hashes" in repro
-    assert "poisson_head" in repro["deeponet_task_hashes"]
-    assert "boundary_operator" in repro["deeponet_task_hashes"]
-
-    with (base / "boundary_operator" / "index_meta.json").open("r", encoding="utf-8") as f:
-        bo_meta = json.load(f)
-    assert "boundary_sampling_spec" in bo_meta
-    assert bo_meta["boundary_sampling_spec"]["primary_qoi_key"] == "Gamma_i"
+    }), encoding="utf-8")
+    execute("prepare", config)
+    return RunBundleLoader.load(run_dir).schemas
 
 
-def test_preprocess_boundary_task_hash_changes_with_primary_qoi_key(tmp_path: Path):
-    dataset = build_synthetic_dataset(
-        {"n_cases": 8, "height": 8, "width": 8, "cond_dim": 3, "seed": 17},
-        tmp_path / "dataset_root",
-    )
+def test_deeponet_sampling_uses_only_current_tasks(tmp_path):
+    run = tmp_path / "run"
+    base = run / "preprocessing" / "sampling" / "deeponet"
+    schemas = _sample(run, {"enabled": True, "n_sensors": 6, "n_queries": 10, "seed": 7})
+    assert schemas["deeponet_index"]["seed"] == 7
+    assert schemas["deeponet_index"]["strategy"] == "uniform_fixed"
+    meta = schemas["deeponet_index_meta"]
+    assert meta["flatten_order"] == "C"
+    assert meta["grid_shape"] == [8, 8]
+    assert meta["n_points"] == 64
+    assert meta["coord_system"] == "cartesian"
+    assert np.load(base / "default" / "sensor_coords.npy").shape == (6, 2)
+    assert np.load(base / "default" / "query_coords.npy").shape == (10, 2)
+
+    schemas = _sample(run, {"tasks": {"poisson_head": {"seed": 54}}})
+    assert schemas["deeponet_index"]["seed"] == 54
+    assert schemas["deeponet_index_meta"]["task"] == "poisson_head"
+    assert list(schemas["deeponet_task_hashes"]) == ["poisson_head"]
+    index = base / "poisson_head" / "sensor_query_index.json"
+    index.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="poisson_head.*repro_hashes"):
+        RunBundleLoader.load(run)
+    (run / "preprocessing/validation/repro_hashes.json").unlink()
+    inference = RunBundleLoader.load(run, load_case_features=False)
+    assert "deeponet_index" not in inference.schemas
+
+    schemas = _sample(run, {"enabled": False})
+    assert not (base / "task_hashes.json").exists()
+    assert not schemas["deeponet_task_hashes"]
+    assert not schemas["deeponet_index"] and not schemas["deeponet_index_meta"]
+    assert not schemas["deeponet_poisson_head_index"]
+
+
+def test_boundary_sampling_hash_tracks_primary_qoi(tmp_path):
+    run = tmp_path / "run"
     hashes = {}
-    for key in ["Gamma_i", "Vs"]:
-        run_dir = tmp_path / f"run_{key}"
-        pre = PreprocessRunner(
-            {
-                "split": {"seed": 2, "ratios": [0.6, 0.2, 0.2]},
-                "scalers": {"target_transforms": default_target_transforms_four_field_example()},
-                "sampling": {
-                    "deeponet": {
-                        "tasks": {
-                            "poisson_head": {"n_sensors": 8, "n_queries": 64, "seed": 5},
-                            "boundary_operator": {
-                                "n_sensors": 12,
-                                "n_queries": 20,
-                                "seed": 7,
-                                "primary_qoi_key": key,
-                            },
-                        }
-                    }
-                },
-            },
-            run_dir / "preprocessing",
-            runtime_cfg=runtime_table_plus_structure(),
-        )
-        pre.run(cases=dataset.cases, geometry_root=dataset.geometry_root)
-        with (run_dir / "preprocessing" / "validation" / "repro_hashes.json").open("r", encoding="utf-8") as f:
-            repro = json.load(f)
-        hashes[key] = repro["deeponet_task_hashes"]["boundary_operator"]
+    for key in ("Gamma_i", "Vs"):
+        schemas = _sample(run, {"tasks": {
+            "poisson_head": {"n_sensors": 8, "n_queries": 64, "seed": 5},
+            "boundary_operator": {"n_sensors": 12, "n_queries": 20, "seed": 7, "primary_qoi_key": key},
+        }})
+        hashes[key] = schemas["deeponet_task_hashes"]
+        base = run / "preprocessing"
+        assert json.loads((base / "sampling/deeponet/task_hashes.json").read_text()) == hashes[key]
+        assert json.loads((base / "validation/repro_hashes.json").read_text())["deeponet_index_hash"] == hashes[key]["poisson_head"]
+        assert schemas["deeponet_index"]["seed"] == 5
+        assert schemas["deeponet_boundary_operator_index"]["primary_qoi_key"] == key
+        assert schemas["deeponet_boundary_operator_meta"]["boundary_sampling_spec"]["primary_qoi_key"] == key
 
-    assert hashes["Gamma_i"] != hashes["Vs"]
+    assert hashes["Gamma_i"]["boundary_operator"] != hashes["Vs"]["boundary_operator"]
+    assert hashes["Gamma_i"]["poisson_head"] == hashes["Vs"]["poisson_head"]
+
+
+@pytest.mark.parametrize("cfg, message", [
+    ({"enabled": True, "strategy": "adaptive_sampling"}, "deeponet.strategy.*uniform_fixed"),
+    ({"tasks": {"poisson_head": {"strategy": "unsupported"}}}, "poisson_head.strategy.*uniform_fixed"),
+    ({"tasks": {"../invalid": {}}}, "task name"),
+    ({"tasks": {"poisson_head": None}}, "poisson_head must be a mapping"),
+])
+def test_deeponet_rejects_invalid_sampling(tmp_path, cfg, message):
+    with pytest.raises(ValueError, match=message):
+        _sample(tmp_path / "run", cfg)

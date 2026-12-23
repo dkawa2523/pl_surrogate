@@ -41,9 +41,8 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
-addopts = "-m 'not config_catalog and not benchmark_slow and not torch_runtime'"
+addopts = "-m 'not benchmark_slow and not torch_runtime'"
 markers = [
-    "config_catalog: checks generated or curated experiment config inventory; excluded from default test runs",
     "benchmark_slow: full benchmark smoke/regression runs; excluded from default test runs",
-    "torch_runtime: tests that require an enabled and importable torch runtime",
+    "torch_runtime: tests that require an installed and importable torch runtime",
 ]

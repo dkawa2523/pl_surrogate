@@ -1,0 +1,160 @@
+{
+  "schema": "icp_v38_radical_design_v41_diagnostics",
+  "dataset": {
+    "labelled_cases": 359,
+    "structures": 60,
+    "split": {
+      "train": 48,
+      "val": 6,
+      "test": 6
+    },
+    "unique_raw_conditions": 359,
+    "condition_residual_structure_share": 0.8093096466753319,
+    "condition_residual_structure_icc": 0.7748903986645108
+  },
+  "layout_inventory": {
+    "structure_count": 60,
+    "count_distribution": {
+      "2": 12,
+      "3": 12,
+      "4": 12,
+      "5": 12,
+      "6": 12
+    },
+    "split_distribution": {
+      "test": 6,
+      "train": 48,
+      "val": 6
+    },
+    "structures_with_equal_coil_z": 60,
+    "structures_with_equal_coil_width": 60,
+    "structures_with_equal_coil_height": 60,
+    "structures_with_uniform_pitch": 60,
+    "common_z_cm": {
+      "min": 14.707950000000002,
+      "p25": 15.85525,
+      "median": 17.146075,
+      "p75": 18.2421875,
+      "max": 19.3013
+    },
+    "common_width_cm": {
+      "min": 0.5085,
+      "p25": 0.756775,
+      "median": 1.00635,
+      "p75": 1.2454,
+      "max": 1.4857000000000002
+    },
+    "common_height_cm": {
+      "min": 0.5085,
+      "p25": 0.756775,
+      "median": 1.00635,
+      "p75": 1.2454,
+      "max": 1.4857000000000002
+    },
+    "radial_center_cm": {
+      "min": 8.35865,
+      "p25": 11.6824625,
+      "median": 13.21368,
+      "p75": 14.846943749624998,
+      "max": 17.298458333333333
+    },
+    "mean_pitch_cm": {
+      "min": 2.4061,
+      "p25": 3.4733333335000003,
+      "median": 4.7457125,
+      "p75": 7.56377916625,
+      "max": 11.70545
+    },
+    "pitch_nonuniformity": {
+      "min": 0.0,
+      "p25": 7.619087983647345e-17,
+      "median": 2.1193142626269133e-16,
+      "p75": 1.4850701861102424e-10,
+      "max": 1.940471782533664e-09
+    }
+  },
+  "geometry_mode_audit": {
+    "three_coil_train_structures": 8,
+    "z_mode_rank": 1,
+    "width_mode_rank": 1,
+    "radial_position_rank": 2,
+    "z_common_variation_std_cm": 2.8927444995856124,
+    "z_differential_variation_max_cm": 8.72835832330117e-16,
+    "width_common_variation_std_cm": 0.40595493842451286,
+    "width_differential_variation_max_cm": 5.394462492118846e-17,
+    "external_height_modes": {
+      "mild": {
+        "offsets_cm": [
+          -0.25,
+          0.0,
+          0.25
+        ],
+        "offset_norm_cm": 0.3535533905932738,
+        "common_component_norm_cm": 0.0,
+        "differential_component_norm_cm": 0.3535533905932738,
+        "differential_fraction": 1.0,
+        "projection_on_train_three_coil_z_span": 2.355138688025663e-16
+      },
+      "strong": {
+        "offsets_cm": [
+          -0.5,
+          0.0,
+          0.5
+        ],
+        "offset_norm_cm": 0.7071067811865476,
+        "common_component_norm_cm": 0.0,
+        "differential_component_norm_cm": 0.7071067811865476,
+        "differential_fraction": 1.0,
+        "projection_on_train_three_coil_z_span": 2.355138688025663e-16
+      }
+    }
+  },
+  "input_field_support": {
+    "global_field_full_coverage": {
+      "mild": 0.4000250090087021,
+      "strong": 0.4853445712902514
+    },
+    "same_three_coil_per_coil_full_coverage": {
+      "mild": 0.15818125506028866,
+      "strong": 0.16942426364953195
+    },
+    "shared_single_coil_all_counts_full_coverage": {
+      "mild": 0.8575725960799588,
+      "strong": 0.9260145741455195
+    }
+  },
+  "output_response_support": {
+    "train_structure_residual_rank": 20,
+    "train_residual_cumulative_energy": {
+      "1": 0.4102163988562599,
+      "2": 0.6410783924982241,
+      "3": 0.7938010286982131,
+      "5": 0.9402371962468197,
+      "10": 0.9890013819094543
+    },
+    "mild": {
+      "truth_log_response_projection_top2": 0.8543713886227166,
+      "truth_log_response_projection_top5": 0.9915508191989194,
+      "truth_log_response_projection_full": 1.0,
+      "v37_correction_delta_projection_top2": 0.8497451455836685,
+      "v37_correction_delta_projection_top5": 0.9901119352188377,
+      "v37_correction_delta_projection_full": 1.0000000000000002,
+      "v38_response_gain": 0.4295778168276937,
+      "v38_response_direction_cosine": 0.9889886128709856
+    },
+    "strong": {
+      "truth_log_response_projection_top2": 0.8511407451340087,
+      "truth_log_response_projection_top5": 0.9913380606109714,
+      "truth_log_response_projection_full": 1.0000000000000002,
+      "v37_correction_delta_projection_top2": 0.8498881736154213,
+      "v37_correction_delta_projection_top5": 0.9899707286737036,
+      "v37_correction_delta_projection_full": 1.0000000000000002,
+      "v38_response_gain": 0.4279977077534263,
+      "v38_response_direction_cosine": 0.9924861765935781
+    }
+  },
+  "interpretation": {
+    "verified": "The external individual-height mode is exactly differential while all labelled layouts use common within-structure z and size.",
+    "inference": "The main missing object is the supervised geometry-to-response Jacobian for symmetry-breaking coil interventions, not raw input encodability or output-basis capacity alone."
+  }
+}

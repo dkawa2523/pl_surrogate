@@ -1,0 +1,13 @@
+representation,model,family,test_case_count,mean4_relative_rmse_pct,ne_pct,ni_pct,Te_pct,phi_pct,conference_role
+union_sdf,UNO,neural_operator,36,4.650005,7.518174,7.505008,1.827090,1.749749,formal primary SDF model
+dimension,CNO,neural_operator,36,4.686607,6.971980,7.004639,2.439132,2.330678,model-family comparison
+dimension,UNO,neural_operator,36,5.558508,8.791949,8.818304,2.550697,2.073082,formal primary Dimension model
+union_sdf,CNO,neural_operator,36,6.581231,10.420125,10.455024,2.489678,2.960096,model-family comparison
+union_sdf,FFNO,neural_operator,36,6.605861,10.312321,10.305797,2.983168,2.822158,model-family comparison
+dimension,FFNO,neural_operator,36,7.152313,11.202645,11.183651,3.103555,3.119402,model-family comparison
+dimension,Attention U-Net++,neural_network,36,9.347267,13.145010,13.131438,6.400581,4.712039,model-family comparison
+dimension,U-Net++,neural_network,36,9.668866,13.778349,13.806446,6.219598,4.871071,model-family comparison
+dimension,U-Net,neural_network,36,9.882749,13.749777,13.761816,6.876674,5.142728,formal U-Net design reference
+union_sdf,U-Net,neural_network,36,11.872423,18.846034,18.841279,4.581452,5.220928,formal U-Net design reference
+union_sdf,U-Net++,neural_network,36,12.607258,20.614063,20.543495,4.380753,4.890720,model-family comparison
+union_sdf,Attention U-Net++,neural_network,36,13.057094,21.070191,21.077753,4.771320,5.309110,model-family comparison

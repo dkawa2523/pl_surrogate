@@ -8,167 +8,80 @@ from typing import Any
 import numpy as np
 
 
-class BaseScaler:
-    def fit(self, x: np.ndarray) -> "BaseScaler":
-        return self
+@dataclass(frozen=True)
+class Scaler:
+    """Fitted affine transform. Min/max retains the measured extrema even on constant columns."""
 
-    def transform(self, x: np.ndarray) -> np.ndarray:
-        return x
+    kind: str
+    offset: np.ndarray
+    scale: np.ndarray
+    maximum: np.ndarray | None = None
 
-    def inverse_transform(self, x: np.ndarray) -> np.ndarray:
-        return x
+    def __post_init__(self) -> None:
+        if self.offset.shape != self.scale.shape or not np.all(np.isfinite(self.offset)):
+            raise ValueError(f"{self.kind} scaler has invalid fitted coefficients")
+        if not np.all(np.isfinite(self.scale) & (self.scale > 0)):
+            raise ValueError(f"{self.kind} scaler requires a finite positive scale")
 
-    def to_dict(self) -> dict[str, Any]:
-        return {"type": "none"}
-
-
-@dataclass
-class StandardScaler(BaseScaler):
-    mean: np.ndarray | None = None
-    std: np.ndarray | None = None
-
-    def fit(self, x: np.ndarray) -> "StandardScaler":
-        arr = np.asarray(x, dtype=np.float64)
-        self.mean = np.mean(arr, axis=0)
-        self.std = np.std(arr, axis=0)
-        self.std = np.where(self.std < 1e-12, 1.0, self.std)
-        return self
-
-    def transform(self, x: np.ndarray) -> np.ndarray:
-        if self.mean is None or self.std is None:
-            raise RuntimeError("Scaler not fitted")
-        return (np.asarray(x, dtype=np.float64) - self.mean) / self.std
-
-    def inverse_transform(self, x: np.ndarray) -> np.ndarray:
-        if self.mean is None or self.std is None:
-            raise RuntimeError("Scaler not fitted")
-        out = np.asarray(x, dtype=np.float64) * self.std + self.mean
-        if not np.all(np.isfinite(out)):
-            raise ValueError("StandardScaler.inverse_transform produced non-finite values")
-        return out
-
-    def to_dict(self) -> dict[str, Any]:
-        if self.mean is None or self.std is None:
-            return {"type": "zscore", "mean": None, "std": None}
-        return {"type": "zscore", "mean": np.asarray(self.mean).tolist(), "std": np.asarray(self.std).tolist()}
-
-
-@dataclass
-class RobustScaler(BaseScaler):
-    median: np.ndarray | None = None
-    iqr: np.ndarray | None = None
-
-    def fit(self, x: np.ndarray) -> "RobustScaler":
-        arr = np.asarray(x, dtype=np.float64)
-        self.median = np.median(arr, axis=0)
-        q25 = np.quantile(arr, 0.25, axis=0)
-        q75 = np.quantile(arr, 0.75, axis=0)
-        self.iqr = np.where((q75 - q25) < 1e-12, 1.0, q75 - q25)
-        return self
-
-    def transform(self, x: np.ndarray) -> np.ndarray:
-        if self.median is None or self.iqr is None:
-            raise RuntimeError("Scaler not fitted")
-        return (np.asarray(x, dtype=np.float64) - self.median) / self.iqr
-
-    def inverse_transform(self, x: np.ndarray) -> np.ndarray:
-        if self.median is None or self.iqr is None:
-            raise RuntimeError("Scaler not fitted")
-        out = np.asarray(x, dtype=np.float64) * self.iqr + self.median
-        if not np.all(np.isfinite(out)):
-            raise ValueError("RobustScaler.inverse_transform produced non-finite values")
-        return out
-
-    def to_dict(self) -> dict[str, Any]:
-        if self.median is None or self.iqr is None:
-            return {"type": "robust", "median": None, "iqr": None}
-        return {
-            "type": "robust",
-            "median": np.asarray(self.median).tolist(),
-            "iqr": np.asarray(self.iqr).tolist(),
-        }
-
-
-@dataclass
-class MinMaxScaler(BaseScaler):
-    min_: np.ndarray | None = None
-    max_: np.ndarray | None = None
-
-    def fit(self, x: np.ndarray) -> "MinMaxScaler":
-        arr = np.asarray(x, dtype=np.float64)
-        self.min_ = np.min(arr, axis=0)
-        self.max_ = np.max(arr, axis=0)
-        return self
-
-    def transform(self, x: np.ndarray) -> np.ndarray:
-        if self.min_ is None or self.max_ is None:
-            raise RuntimeError("Scaler not fitted")
-        denom = np.where((self.max_ - self.min_) < 1e-12, 1.0, self.max_ - self.min_)
-        return (np.asarray(x, dtype=np.float64) - self.min_) / denom
-
-    def inverse_transform(self, x: np.ndarray) -> np.ndarray:
-        if self.min_ is None or self.max_ is None:
-            raise RuntimeError("Scaler not fitted")
-        denom = np.where((self.max_ - self.min_) < 1e-12, 1.0, self.max_ - self.min_)
-        out = np.asarray(x, dtype=np.float64) * denom + self.min_
-        if not np.all(np.isfinite(out)):
-            raise ValueError("MinMaxScaler.inverse_transform produced non-finite values")
-        return out
-
-    def to_dict(self) -> dict[str, Any]:
-        if self.min_ is None or self.max_ is None:
-            return {"type": "minmax", "min": None, "max": None}
-        return {"type": "minmax", "min": np.asarray(self.min_).tolist(), "max": np.asarray(self.max_).tolist()}
-
-
-class IdentityScaler(BaseScaler):
-    def to_dict(self) -> dict[str, Any]:
-        return {"type": "none"}
-
-
-class ScalerFactory:
-    @staticmethod
-    def create(kind: str) -> BaseScaler:
-        kind = str(kind).strip().lower()
-        if kind == "zscore":
-            return StandardScaler()
-        if kind == "robust":
-            return RobustScaler()
-        if kind == "minmax":
-            return MinMaxScaler()
+    @classmethod
+    def fit(cls, kind: str, values: np.ndarray) -> "Scaler":
+        x = np.asarray(values, dtype=np.float64)
+        if not np.all(np.isfinite(x)):
+            raise ValueError(f"{kind} scaler cannot fit non-finite values")
+        kind = kind.strip().lower()
         if kind == "none":
-            return IdentityScaler()
-        raise ValueError(f"Unknown scaler type: {kind}")
-
-    @staticmethod
-    def from_dict(raw: dict[str, Any]) -> BaseScaler:
-        kind = str(raw.get("type", "none")).strip().lower()
+            return cls(kind, np.array(0.), np.array(1.))
         if kind == "zscore":
-            sc = StandardScaler()
-            if raw.get("mean") is not None:
-                sc.mean = np.array(raw["mean"], dtype=np.float64)
-            if raw.get("std") is not None:
-                sc.std = np.array(raw["std"], dtype=np.float64)
-            return sc
-        if kind == "robust":
-            sc = RobustScaler()
-            if raw.get("median") is not None:
-                sc.median = np.array(raw["median"], dtype=np.float64)
-            if raw.get("iqr") is not None:
-                sc.iqr = np.array(raw["iqr"], dtype=np.float64)
-            return sc
-        if kind == "minmax":
-            sc = MinMaxScaler()
-            if raw.get("min") is not None:
-                sc.min_ = np.array(raw["min"], dtype=np.float64)
-            if raw.get("max") is not None:
-                sc.max_ = np.array(raw["max"], dtype=np.float64)
-            return sc
-        return IdentityScaler()
+            center, scale = x.mean(axis=0), x.std(axis=0)
+        elif kind == "robust":
+            low, center, high = np.quantile(x, [0.25, 0.5, 0.75], axis=0)
+            scale = high - low
+        elif kind == "minmax":
+            return cls._minmax(x.min(axis=0), x.max(axis=0))
+        else:
+            raise ValueError(f"Unknown scaler type: {kind!r}")
+        return cls(kind, center, np.where(scale < 1e-12, 1.0, scale))
+
+    @classmethod
+    def _minmax(cls, lo: np.ndarray, hi: np.ndarray) -> "Scaler":
+        if lo.shape != hi.shape or np.any(hi < lo):
+            raise ValueError("minmax scaler requires matching min <= max")
+        span = hi - lo
+        return cls("minmax", lo, np.where(span < 1e-12, 1.0, span), hi)
+
+    def transform(self, values: np.ndarray) -> np.ndarray:
+        return (np.asarray(values, dtype=np.float64) - self.offset) / self.scale
+
+    def inverse_transform(self, values: np.ndarray) -> np.ndarray:
+        restored = np.asarray(values, dtype=np.float64) * self.scale + self.offset
+        if not np.all(np.isfinite(restored)):
+            raise ValueError(f"{self.kind} inverse_transform produced non-finite values")
+        return restored
+
+    def to_dict(self) -> dict[str, Any]:
+        if self.kind == "none":
+            return {"type": "none"}
+        a, b = _COEFFICIENTS[self.kind]
+        second = self.maximum if self.kind == "minmax" else self.scale
+        return {"type": self.kind, a: self.offset.tolist(), b: second.tolist()}
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> "Scaler":
+        kind = str(raw.get("type", "")).strip().lower()
+        if kind == "none":
+            return cls(kind, np.array(0.), np.array(1.))
+        if kind not in _COEFFICIENTS:
+            raise ValueError(f"Unknown scaler type: {kind!r}")
+        a, b = _COEFFICIENTS[kind]
+        if a not in raw or b not in raw:
+            raise ValueError(f"{kind} scaler requires fitted {a} and {b}")
+        first, second = (np.asarray(raw[key], dtype=np.float64) for key in (a, b))
+        return cls._minmax(first, second) if kind == "minmax" else cls(kind, first, second)
 
 
+_COEFFICIENTS = {"zscore": ("mean", "std"), "robust": ("median", "iqr"), "minmax": ("min", "max")}
 _ALLOWED_VALUE_TRANSFORMS = {"identity", "log10", "log10_floor", "log1p", "signed_log1p"}
-_ALLOWED_SCALERS = {"none", "zscore", "minmax", "robust"}
+_ALLOWED_SCALERS = {"none", *_COEFFICIENTS}
 _ALLOWED_FIT_SCOPES = {"all", "plasma_only"}
 _ALLOWED_CLIP_MODES = {"none", "quantile", "physical_bounds"}
 
@@ -181,16 +94,6 @@ def _to_float32_checked(values: np.ndarray, *, label: str) -> np.ndarray:
     return out
 
 
-def _default_target_transform(var: str, *, default_scaler: str, default_fit_scope: str) -> dict[str, Any]:
-    return {
-        "value_transform": "identity",
-        "scaler": str(default_scaler),
-        "fit_scope": str(default_fit_scope),
-        "clip": {"mode": "none"},
-        "floor": 0.0,
-    }
-
-
 def _normalize_target_transform_spec(
     var: str,
     raw: dict[str, Any] | None,
@@ -198,20 +101,23 @@ def _normalize_target_transform_spec(
     default_scaler: str,
     default_fit_scope: str,
 ) -> dict[str, Any]:
-    spec = _default_target_transform(var, default_scaler=default_scaler, default_fit_scope=default_fit_scope)
-    if raw is not None:
-        spec.update(dict(raw))
+    spec = raw or {}
+    unknown = set(spec) - {"value_transform", "scaler", "fit_scope", "clip", "floor"}
+    if unknown:
+        raise ValueError(f"target_transforms.{var} has unsupported keys: {sorted(unknown)}")
     value_transform = str(spec.get("value_transform", "identity")).strip().lower()
     if value_transform not in _ALLOWED_VALUE_TRANSFORMS:
         raise ValueError(f"target_transforms.{var}.value_transform must be one of: {sorted(_ALLOWED_VALUE_TRANSFORMS)}")
     scaler_kind = str(spec.get("scaler", default_scaler)).strip().lower()
     if scaler_kind not in _ALLOWED_SCALERS:
         raise ValueError(f"target_transforms.{var}.scaler must be one of: {sorted(_ALLOWED_SCALERS)}")
-    fit_scope = str(spec.get("fit_scope", "all")).strip().lower()
+    fit_scope = str(spec.get("fit_scope", default_fit_scope)).strip().lower()
     if fit_scope not in _ALLOWED_FIT_SCOPES:
         raise ValueError(f"target_transforms.{var}.fit_scope must be one of: {sorted(_ALLOWED_FIT_SCOPES)}")
     floor_raw = spec.get("floor", 0.0)
     floor = 0.0 if floor_raw is None else float(floor_raw)
+    if not np.isfinite(floor):
+        raise ValueError(f"target_transforms.{var}.floor must be finite")
     clip_raw = dict(spec.get("clip", {}))
     clip_mode = str(clip_raw.get("mode", "none")).strip().lower()
     if clip_mode not in _ALLOWED_CLIP_MODES:
@@ -313,116 +219,74 @@ def _apply_inverse_value_transform(
     raise ValueError(f"Unsupported value_transform: {mode}")
 
 
+def _clip_target(values: np.ndarray, var: str, clip: dict[str, Any]) -> np.ndarray:
+    mode = clip.get("mode", "none")
+    if mode == "none":
+        return values
+    if mode not in _ALLOWED_CLIP_MODES:
+        raise ValueError(f"target_transforms.{var}.clip mode is invalid: {mode!r}")
+    if "clip_low" not in clip or "clip_high" not in clip:
+        raise ValueError(f"target_transforms.{var}.clip {mode} artifact is missing fitted clip_low/clip_high")
+    lo, hi = float(clip["clip_low"]), float(clip["clip_high"])
+    if not np.isfinite(lo) or not np.isfinite(hi) or lo > hi:
+        raise ValueError(f"target_transforms.{var}.clip has invalid fitted bounds: {lo}, {hi}")
+    return np.clip(values, lo, hi)
+
+
+def _transform_target(
+    values: np.ndarray, var: str, scaler: Scaler, spec: dict[str, Any], *, inverse: bool = False,
+) -> np.ndarray:
+    mode = spec.get("value_transform", "identity")
+    floor = float(spec.get("floor") or 0.0)
+    clip = spec.get("clip", {})
+    flat = np.asarray(values).reshape(-1, 1)
+    if not np.all(np.isfinite(flat)):
+        raise ValueError(f"target '{var}' transform input contains non-finite values")
+    if inverse:
+        # Clip predictions before exponentiation in the same space as during fit.
+        clipped = _clip_target(scaler.inverse_transform(flat), var, clip)
+        out = _apply_inverse_value_transform(clipped, mode=mode, floor=floor)
+    else:
+        transformed = _apply_value_transform(flat, mode=mode, var=var, floor=floor)
+        out = scaler.transform(_clip_target(transformed, var, clip))
+    return _to_float32_checked(out.reshape(np.shape(values)), label=f"target '{var}' transform")
+
+
 @dataclass
 class TransformBundle:
-    """Holds fitted cond/y scalers and provides consistent apply/inverse paths."""
+    """Train-only fitted conditions and targets in schema order."""
 
-    cond_scaler: BaseScaler
-    y_scalers: dict[str, BaseScaler]
-    y_order: list[str] = field(default_factory=list)
-    cond_dim: int | None = None
+    cond_scaler: Scaler
+    y_scalers: dict[str, Scaler]
+    y_order: list[str]
+    cond_dim: int
     fit_policy: str = "all"
     mask_applied: bool = False
     target_transforms: dict[str, dict[str, Any]] = field(default_factory=dict)
 
-    def _resolve_cond_dim(self) -> int | None:
-        return None if self.cond_dim is None else int(self.cond_dim)
-
-    def _validate_cond_matrix(self, cond_matrix: np.ndarray, *, op: str) -> np.ndarray:
+    def transform_cond(self, cond_matrix: np.ndarray) -> np.ndarray:
         arr = np.asarray(cond_matrix, dtype=np.float32)
         if arr.ndim != 2:
-            raise ValueError(f"{op} expects cond_matrix with shape [N,D], got ndim={arr.ndim}")
-        expected = self._resolve_cond_dim()
-        if expected is not None and int(arr.shape[1]) != int(expected):
-            raise ValueError(f"{op} cond feature dim mismatch: expected {int(expected)}, got {int(arr.shape[1])}")
-        return arr
+            raise ValueError(f"transform_cond expects cond_matrix with shape [N,D], got ndim={arr.ndim}")
+        if arr.shape[1] != self.cond_dim:
+            raise ValueError(f"transform_cond cond feature dim mismatch: expected {self.cond_dim}, got {arr.shape[1]}")
+        return _to_float32_checked(self.cond_scaler.transform(arr), label="transform_cond")
 
-    def transform_cond(self, cond_matrix: np.ndarray) -> np.ndarray:
-        arr = self._validate_cond_matrix(cond_matrix, op="transform_cond")
-        return self.cond_scaler.transform(arr).astype(np.float32)
-
-    def inverse_cond(self, cond_matrix: np.ndarray) -> np.ndarray:
-        arr = self._validate_cond_matrix(cond_matrix, op="inverse_cond")
-        return self.cond_scaler.inverse_transform(arr).astype(np.float32)
-
-    def _apply_var(self, values: np.ndarray, var: str, inverse: bool) -> np.ndarray:
-        scaler = self.y_scalers[var]
-        spec = dict(
-            self.target_transforms.get(
-                var,
-                _default_target_transform(var, default_scaler="zscore", default_fit_scope="all"),
-            )
-        )
-        value_mode = str(spec.get("value_transform", "identity")).strip().lower()
-        floor_raw = spec.get("floor", 0.0)
-        floor = 0.0 if floor_raw is None else float(floor_raw)
-        clip_spec = dict(spec.get("clip", {}))
-        flat = np.asarray(values, dtype=np.float64).reshape(-1, 1)
-        if inverse:
-            out = scaler.inverse_transform(flat)
-            clip_mode = str(clip_spec.get("mode", "none")).strip().lower()
-            if clip_mode in {"quantile", "physical_bounds"}:
-                if "clip_low" not in clip_spec or "clip_high" not in clip_spec:
-                    raise ValueError(
-                        f"target_transforms.{var}.clip {clip_mode} artifact is missing fitted clip_low/clip_high"
-                    )
-                lo = float(clip_spec["clip_low"])
-                hi = float(clip_spec["clip_high"])
-                if not np.isfinite(lo) or not np.isfinite(hi) or lo > hi:
-                    raise ValueError(f"target_transforms.{var}.clip has invalid fitted bounds: {lo}, {hi}")
-                # The forward path clips in value-transform space before scaling.  Apply the
-                # same fitted domain to predictions before exponentiation; otherwise a poorly
-                # initialized log-target model can overflow during its first validation pass.
-                out = np.clip(out, lo, hi)
-            out = _apply_inverse_value_transform(out, mode=value_mode, floor=floor)
-        else:
-            out = _apply_value_transform(flat, mode=value_mode, var=var, floor=floor)
-            if str(clip_spec.get("mode", "none")).strip().lower() in {"quantile", "physical_bounds"}:
-                lo = float(clip_spec.get("clip_low", clip_spec.get("q_low_value", 0.0)))
-                hi = float(clip_spec.get("clip_high", clip_spec.get("q_high_value", 0.0)))
-                out = np.clip(out, lo, hi).astype(np.float32)
-            out = scaler.transform(out)
-        return _to_float32_checked(out.reshape(values.shape), label=f"target '{var}' transform")
+    def _apply_var(self, var: str, values: np.ndarray, *, inverse: bool = False) -> np.ndarray:
+        if var not in self.y_scalers:  # Auxiliary model heads are already in physical units.
+            return np.asarray(values, dtype=np.float32)
+        return _transform_target(values, var, self.y_scalers[var], self.target_transforms.get(var, {}), inverse=inverse)
 
     def transform_field_dict(self, fields: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-        out: dict[str, np.ndarray] = {}
-        for var, val in fields.items():
-            if var in self.y_scalers:
-                out[var] = self._apply_var(val, var, inverse=False)
-            else:
-                out[var] = np.asarray(val, dtype=np.float32)
-        return out
+        return {var: self._apply_var(var, val) for var, val in fields.items()}
 
     def inverse_field_dict(self, fields: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-        out: dict[str, np.ndarray] = {}
-        for var, val in fields.items():
-            if var in self.y_scalers:
-                out[var] = self._apply_var(val, var, inverse=True)
-            else:
-                out[var] = np.asarray(val, dtype=np.float32)
-        return out
+        return {var: self._apply_var(var, val, inverse=True) for var, val in fields.items()}
 
     def transform_fields(self, fields: np.ndarray) -> np.ndarray:
         arr = np.asarray(fields, dtype=np.float32).copy()
         for i, var in enumerate(self.y_order):
-            arr[:, i, ...] = self._apply_var(arr[:, i, ...], var, inverse=False)
-        return arr
-    def inverse_fields(self, fields: np.ndarray) -> np.ndarray:
-        arr = np.asarray(fields, dtype=np.float32).copy()
-        for i, var in enumerate(self.y_order):
-            arr[:, i, ...] = self._apply_var(arr[:, i, ...], var, inverse=True)
-        return arr
-
-    def transform_point_targets(self, values: np.ndarray) -> np.ndarray:
-        arr = np.asarray(values, dtype=np.float32).copy()
-        for i, var in enumerate(self.y_order):
-            arr[:, i] = self._apply_var(arr[:, i], var, inverse=False).reshape(-1)
-        return arr
-
-    def inverse_point_targets(self, values: np.ndarray) -> np.ndarray:
-        arr = np.asarray(values, dtype=np.float32).copy()
-        for i, var in enumerate(self.y_order):
-            arr[:, i] = self._apply_var(arr[:, i], var, inverse=True).reshape(-1)
+            arr[:, i] = self._apply_var(var, arr[:, i])
         return arr
 
     def to_dict(self) -> dict[str, Any]:
@@ -430,7 +294,7 @@ class TransformBundle:
             "cond_scaler": self.cond_scaler.to_dict(),
             "y_scalers": {k: v.to_dict() for k, v in self.y_scalers.items()},
             "y_order": list(self.y_order),
-            "cond_dim": self._resolve_cond_dim(),
+            "cond_dim": self.cond_dim,
             "fit_policy": str(self.fit_policy),
             "mask_applied": bool(self.mask_applied),
             "target_transforms": dict(self.target_transforms),
@@ -447,24 +311,17 @@ class TransformBundle:
         mask_applied: bool | None = None,
         target_transforms: dict[str, dict[str, Any]] | None = None,
     ) -> "TransformBundle":
-        order = list(y_order) if y_order is not None else list(y_scalers.keys())
-        inferred_dim = cond_dim
-        if inferred_dim is None:
-            inferred_dim = cond_scaler.get("cond_dim")
-        if inferred_dim is None:
+        dim = cond_dim if cond_dim is not None else cond_scaler.get("cond_dim")
+        if dim is None:
             raise ValueError("TransformBundle.from_dict requires cond_dim")
         return cls(
-            cond_scaler=ScalerFactory.from_dict(cond_scaler),
-            y_scalers={k: ScalerFactory.from_dict(v) for k, v in y_scalers.items()},
-            y_order=order,
-            cond_dim=None if inferred_dim is None else int(inferred_dim),
-            fit_policy=str(fit_policy or cond_scaler.get("fit_policy", "all")),
-            mask_applied=bool(mask_applied if mask_applied is not None else cond_scaler.get("mask_applied", False)),
-            target_transforms=dict(
-                target_transforms
-                if target_transforms is not None
-                else cond_scaler.get("target_transforms", {})
-            ),
+            cond_scaler=Scaler.from_dict(cond_scaler),
+            y_scalers={k: Scaler.from_dict(v) for k, v in y_scalers.items()},
+            y_order=list(y_order if y_order is not None else y_scalers),
+            cond_dim=int(dim),
+            fit_policy=fit_policy or cond_scaler.get("fit_policy", "all"),
+            mask_applied=mask_applied if mask_applied is not None else cond_scaler.get("mask_applied", False),
+            target_transforms=target_transforms if target_transforms is not None else cond_scaler.get("target_transforms", {}),
         )
 
 
@@ -477,30 +334,8 @@ def transform_target_with_artifact(
 ) -> np.ndarray:
     """Apply a fitted target transform to physical values for metric evaluation."""
 
-    spec = dict(transform_artifact or {})
-    mode = str(spec.get("value_transform", "identity")).strip().lower()
-    floor_raw = spec.get("floor", 0.0)
-    floor = 0.0 if floor_raw is None else float(floor_raw)
-    flat = _apply_value_transform(
-        np.asarray(values, dtype=np.float64).reshape(-1, 1),
-        mode=mode,
-        var=str(var),
-        floor=floor,
-    )
-    clip_spec = dict(spec.get("clip", {}))
-    clip_mode = str(clip_spec.get("mode", "none")).strip().lower()
-    if clip_mode in {"quantile", "physical_bounds"}:
-        if "clip_low" not in clip_spec or "clip_high" not in clip_spec:
-            raise ValueError(
-                f"target_transforms.{var}.clip {clip_mode} artifact is missing fitted clip_low/clip_high"
-            )
-        flat = np.clip(flat, float(clip_spec["clip_low"]), float(clip_spec["clip_high"]))
-    scaler = ScalerFactory.from_dict(dict(scaler_artifact or {"type": "none"}))
-    transformed = scaler.transform(flat)
-    return _to_float32_checked(
-        transformed.reshape(np.asarray(values).shape),
-        label=f"target '{var}' metric transform",
-    )
+    scaler = Scaler.from_dict(scaler_artifact or {"type": "none"})
+    return _transform_target(values, var, scaler, transform_artifact or {})
 
 
 def _normalize_case_plasma_mask(
@@ -553,7 +388,7 @@ def _normalize_case_plasma_mask(
     binary = mask > 0.5
     if np.any(np.count_nonzero(binary, axis=(1, 2)) == 0):
         raise ValueError("mask_plasma contains a case with no active cells")
-    return np.broadcast_to(binary, (int(n_cases), *binary.shape[1:])).copy()
+    return np.broadcast_to(binary, (n_cases, *binary.shape[1:]))
 
 
 def fit_scalers_train_only(
@@ -579,35 +414,19 @@ def fit_scalers_train_only(
     if np.any(tr < 0) or np.any(tr >= n_cases):
         raise IndexError(f"train_indices must be within [0, {n_cases}), got {tr.tolist()}")
 
-    cond_scaler = ScalerFactory.create(cond_scaler_type).fit(cond_values[tr])
+    cond_scaler = Scaler.fit(cond_scaler_type, cond_values[tr])
 
     fit_policy = str(scaler_fit_policy).strip().lower()
     if fit_policy not in {"all", "plasma_only"}:
         raise ValueError(f"Unknown scaler_fit_policy: {scaler_fit_policy}")
-    mask_applied = False
-    raw_transforms = dict(target_transforms or {})
-    resolved_target_transforms = {
-        var: _normalize_target_transform_spec(
-            var,
-            dict(raw_transforms.get(var, {})) if var in raw_transforms else None,
-            default_scaler=y_scaler_type,
-            default_fit_scope=fit_policy,
-        )
-        for var in y_by_var
-    }
-    requires_plasma_mask = any(
-        str(spec.get("fit_scope", fit_policy)).strip().lower() == "plasma_only"
-        for spec in resolved_target_transforms.values()
-    )
-    case_mask = (
-        _normalize_case_plasma_mask(mask_plasma, n_cases=n_cases)
-        if requires_plasma_mask
-        else None
-    )
-
-    y_scalers: dict[str, BaseScaler] = {}
+    raw_transforms = target_transforms or {}
+    resolved_target_transforms = {}
+    train_mask = None
+    y_scalers = {}
     for var, values in y_by_var.items():
-        spec = resolved_target_transforms[var]
+        spec = _normalize_target_transform_spec(
+            var, raw_transforms.get(var), default_scaler=y_scaler_type, default_fit_scope=fit_policy,
+        )
         values_all = np.asarray(values, dtype=np.float32)
         if values_all.ndim < 1 or int(values_all.shape[0]) != n_cases:
             raise ValueError(
@@ -615,57 +434,32 @@ def fit_scalers_train_only(
                 f"target_shape={values_all.shape}, n_cases={n_cases}"
             )
         sampled_all = values_all[tr]
-        fit_scope = str(spec.get("fit_scope", fit_policy)).strip().lower()
-        if fit_scope == "plasma_only":
-            if case_mask is None:  # Defensive: requires_plasma_mask resolves this above.
-                raise ValueError(f"target {var!r} fit_scope='plasma_only' requires mask_plasma")
+        if spec["fit_scope"] == "plasma_only":
+            if train_mask is None:
+                train_mask = _normalize_case_plasma_mask(mask_plasma, n_cases=n_cases)[tr]
             if sampled_all.ndim < 3:
                 raise ValueError(
                     f"target {var!r} fit_scope='plasma_only' requires spatial values [N,...,H,W], "
                     f"got {values_all.shape}"
                 )
-            if tuple(values_all.shape[-2:]) != tuple(case_mask.shape[-2:]):
+            if tuple(values_all.shape[-2:]) != tuple(train_mask.shape[-2:]):
                 raise ValueError(
                     f"target {var!r} spatial shape does not match mask_plasma: "
-                    f"target={tuple(values_all.shape[-2:])}, mask={tuple(case_mask.shape[-2:])}"
+                    f"target={tuple(values_all.shape[-2:])}, mask={tuple(train_mask.shape[-2:])}"
                 )
-            train_mask = case_mask[tr]
-            broadcast_shape = (
-                int(train_mask.shape[0]),
-                *([1] * (sampled_all.ndim - 3)),
-                int(train_mask.shape[1]),
-                int(train_mask.shape[2]),
-            )
+            broadcast_shape = (len(tr), *([1] * (sampled_all.ndim - 3)), *train_mask.shape[-2:])
             active = np.broadcast_to(train_mask.reshape(broadcast_shape), sampled_all.shape)
             sampled = sampled_all[active].reshape(-1, 1)
             if sampled.size == 0:
                 raise ValueError(f"target {var!r} plasma-only scaler fit selection is empty")
-            mask_applied = True
         else:
             sampled = sampled_all.reshape(-1, 1)
-        sampled_fit = _apply_value_transform(
-            sampled,
-            mode=str(spec["value_transform"]),
-            var=var,
-            floor=float(spec.get("floor", 0.0)),
-        )
-        clip_spec = dict(spec.get("clip", {}))
-        if str(clip_spec.get("mode", "none")).strip().lower() == "quantile":
-            flat = sampled_fit.reshape(-1).astype(np.float64)
-            q_lo = float(clip_spec.get("q_low", 0.01))
-            q_hi = float(clip_spec.get("q_high", 0.99))
-            lo = float(np.quantile(flat, q_lo))
-            hi = float(np.quantile(flat, q_hi))
-            sampled_fit = np.clip(sampled_fit, lo, hi).astype(np.float32)
-            clip_spec["clip_low"] = float(lo)
-            clip_spec["clip_high"] = float(hi)
-        elif str(clip_spec.get("mode", "none")).strip().lower() == "physical_bounds":
-            lo = float(clip_spec["clip_low"])
-            hi = float(clip_spec["clip_high"])
-            sampled_fit = np.clip(sampled_fit, lo, hi).astype(np.float32)
-        spec["clip"] = clip_spec
-        scaler_kind = str(spec.get("scaler", y_scaler_type)).strip().lower()
-        y_scalers[var] = ScalerFactory.create(scaler_kind).fit(sampled_fit)
+        transformed = _apply_value_transform(sampled, mode=spec["value_transform"], var=var, floor=spec["floor"])
+        clip = spec["clip"]
+        if clip["mode"] == "quantile":
+            lo, hi = np.quantile(transformed.astype(np.float64), [clip["q_low"], clip["q_high"]])
+            clip.update(clip_low=float(lo), clip_high=float(hi))
+        y_scalers[var] = Scaler.fit(spec["scaler"], _clip_target(transformed, var, clip))
         resolved_target_transforms[var] = spec
 
     return TransformBundle(
@@ -674,6 +468,6 @@ def fit_scalers_train_only(
         y_order=list(y_by_var.keys()),
         cond_dim=int(cond_values.shape[1]),
         fit_policy=fit_policy,
-        mask_applied=mask_applied,
+        mask_applied=train_mask is not None,
         target_transforms=resolved_target_transforms,
     )

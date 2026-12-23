@@ -10,143 +10,119 @@ from typing import Any
 import yaml
 import numpy as np
 
-from plasma_surrogate.core.artifact_store import ArtifactStore
-from plasma_surrogate.core.task_spec import TaskSpecV1
+from plasma_surrogate.core.deeponet_contract import load_deeponet_schemas
+from plasma_surrogate.core.input_modes import build_runtime_schema_hashes
+from plasma_surrogate.core.target_roles import build_target_role_schema
+from plasma_surrogate.core.task_spec import GridSpec, TaskSpec
+from plasma_surrogate.features.geometry_feature_store import hash_array, hash_json
 from plasma_surrogate.models.checkpoint import load_checkpoint
 from plasma_surrogate.preprocessing.scalers import TransformBundle
+from plasma_surrogate.preprocessing.split_plan import SPLIT_NAMES, SplitPlan, extrapolation_settings, validate_membership
 from plasma_surrogate.preprocessing.schema import AxisSchema, CondSchema
 
 
 @dataclass
 class RunBundle:
     cfg: dict[str, Any]
-    task_spec: TaskSpecV1
+    task_spec: TaskSpec
     model: Any
     transforms: dict[str, Any]
     schemas: dict[str, Any]
-    geometry_store: Any
     run_dir: Path
 
+    def verified_schema_hashes(self) -> dict[str, str]:
+        actual = build_runtime_schema_hashes(self.schemas)
+        saved = self.schemas["runtime_schema_hashes"]
+        mismatched = [key for key, value in actual.items() if saved.get(key) != value]
+        if mismatched:
+            raise ValueError(f"Preprocessing schema contents do not match runtime_schema_hashes.json: {mismatched}")
+        return actual
+
+    def preprocessing_hash(self, split_name: str) -> str:
+        """Identify the schemas and fitted artifacts used by a checkpoint."""
+        selected = self.transforms[split_name]
+        feature_packs = {
+            name: self.schemas.get(name) or {}
+            for name in ("coord_feature_pack", "static_spatial_feature_pack", "structure_descriptor_pack")
+        }
+        return hash_json(
+            {
+                **build_runtime_schema_hashes(self.schemas),
+                "grid_spec": self.task_spec.to_dict()["grid_spec"],
+                "base_geometry_hash": self.task_spec.base_geometry_hash,
+                "cond_schema": self.schemas.get("cond_schema"),
+                "axis_schema": self.schemas.get("axis_schema"),
+                "scaler_fit_split": split_name,
+                "cond_scaler": selected.get("cond_scaler"),
+                "y_scalers": selected.get("y_scalers"),
+                "coord_feature_scaler": selected.get("coord_feature_scaler"),
+                "distance_transform_stats": selected.get("distance_transform_stats"),
+                "feature_packs": {
+                    name: {
+                        key: value.tolist() if value.dtype.hasobject else {
+                            "shape": list(value.shape), "dtype": str(value.dtype), "hash": hash_array(value)
+                        }
+                        for key, value in pack.items()
+                    }
+                    for name, pack in feature_packs.items()
+                },
+            }
+        )
+
     def cond_schema_obj(self) -> CondSchema:
-        raw = self.schemas.get("cond_schema", {})
-        if not raw:
-            raise FileNotFoundError(f"Missing cond_schema.json under {self.run_dir / 'preprocessing' / 'schema'}")
-        return CondSchema.from_dict(raw)
+        return CondSchema.from_dict(self.schemas["cond_schema"])
 
     def axis_schema_obj(self) -> AxisSchema:
-        raw = self.schemas.get("axis_schema", {})
-        if not raw:
-            raise FileNotFoundError(f"Missing axis_schema.json under {self.run_dir / 'preprocessing' / 'schema'}")
-        return AxisSchema.from_dict(raw)
+        return AxisSchema.from_dict(self.schemas["axis_schema"])
 
-    def transform_bundle(
-        self,
-        split_name: str | None = None,
-        *,
-        require_protocol: bool = False,
-    ) -> TransformBundle:
-        protocol_name = "" if split_name is None else str(split_name).strip().lower()
-        protocol_transforms = dict(self.transforms.get("protocol_transforms", {}) or {})
-        selected = dict(protocol_transforms.get(protocol_name, {}) or {}) if protocol_name else {}
-        if protocol_name and require_protocol and not selected:
-            expected = self.run_dir / "preprocessing" / "scalers" / "by_split" / protocol_name
-            raise FileNotFoundError(
-                f"Missing train-only scaler artifacts for evaluation split={protocol_name!r}: {expected}"
-            )
-        cond_scaler = selected.get("cond_scaler", self.transforms.get("cond_scaler", {}))
-        y_scalers = selected.get("y_scalers", self.transforms.get("y_scalers", {}))
-        if not cond_scaler or not y_scalers:
-            raise FileNotFoundError(f"Missing scaler artifacts under {self.run_dir / 'preprocessing' / 'scalers'}")
-        layout = self.schemas.get("output_layout", {})
-        y_order = [str(v) for v in layout.get("vars", []) if str(v).strip()]
-        if not y_order:
-            raise FileNotFoundError(
-                f"Missing output_layout vars under {self.run_dir / 'preprocessing' / 'schema' / 'output_layout.json'}"
-            )
+    def transform_bundle(self, split_name: str) -> TransformBundle:
+        fitted = self.transforms.get(split_name)
+        if not fitted:
+            raise FileNotFoundError(f"Missing train-only scaler artifacts for evaluation split={split_name!r}")
         return TransformBundle.from_dict(
-            cond_scaler=cond_scaler,
-            y_scalers=y_scalers,
-            y_order=y_order,
+            cond_scaler=fitted["cond_scaler"],
+            y_scalers=fitted["y_scalers"],
+            y_order=self.task_spec.names,
         )
-
-    def transform_bundle_for_checkpoint(self, checkpoint_meta: dict[str, Any] | None) -> TransformBundle:
-        """Load the scaler fitted for the checkpoint's evaluation protocol.
-
-        Split-aware preprocessing stores independent train-only scalers under
-        ``scalers/by_split``.  Once those artifacts exist, silently falling
-        back to the root scaler would put checkpoint inputs and targets in a
-        different space, so missing checkpoint provenance is an error.  Runs
-        predating split-aware artifacts retain their legacy root-scaler path.
-        """
-
-        protocol_transforms = dict(self.transforms.get("protocol_transforms", {}) or {})
-        available = sorted(
-            str(name)
-            for name, payload in protocol_transforms.items()
-            if dict(payload or {}).get("cond_scaler") and dict(payload or {}).get("y_scalers")
-        )
-        split_name = str(dict(checkpoint_meta or {}).get("scaler_fit_split", "")).strip().lower()
-        if split_name:
-            return self.transform_bundle(split_name, require_protocol=True)
-        if available:
-            raise ValueError(
-                "checkpoint meta.json is missing scaler_fit_split while split-specific scaler artifacts exist; "
-                f"available={available}"
-            )
-        return self.transform_bundle()
 
     def spatial_transform_artifacts_for_checkpoint(
         self,
-        checkpoint_meta: dict[str, Any] | None,
+        checkpoint_meta: dict[str, Any],
     ) -> dict[str, dict[str, Any]]:
         """Select spatial scaler/stat artifacts from the checkpoint's scaler lane."""
 
-        protocol_transforms = dict(self.transforms.get("protocol_transforms", {}) or {})
-        available = sorted(
-            str(name)
-            for name, payload in protocol_transforms.items()
-            if dict(payload or {}).get("cond_scaler") and dict(payload or {}).get("y_scalers")
-        )
-        split_name = str(dict(checkpoint_meta or {}).get("scaler_fit_split", "")).strip().lower()
-        if split_name:
-            selected = dict(protocol_transforms.get(split_name, {}) or {})
-            if not selected:
-                expected = self.run_dir / "preprocessing" / "scalers" / "by_split" / split_name
-                raise FileNotFoundError(
-                    f"Missing train-only spatial scaler artifacts for checkpoint split={split_name!r}: {expected}"
-                )
-            coord_feature_scaler = dict(selected.get("coord_feature_scaler", {}) or {})
-            distance_transform_stats = dict(selected.get("distance_transform_stats", {}) or {})
-            if not coord_feature_scaler or not distance_transform_stats:
-                raise FileNotFoundError(
-                    "Checkpoint scaler lane is missing coord_feature_scaler or distance_transform_stats: "
-                    f"split={split_name!r}"
-                )
-            return {
-                "coord_feature_scaler": coord_feature_scaler,
-                "distance_transform_stats": distance_transform_stats,
-            }
-        if available:
-            raise ValueError(
-                "checkpoint meta.json is missing scaler_fit_split while split-specific spatial scaler "
-                f"artifacts exist; available={available}"
-            )
-        return {
-            "coord_feature_scaler": dict(self.transforms.get("coord_feature_scaler", {}) or {}),
-            "distance_transform_stats": dict(self.transforms.get("distance_transform_stats", {}) or {}),
-        }
+        split = checkpoint_meta["scaler_fit_split"]
+        if split not in self.transforms:
+            raise FileNotFoundError(f"Missing train-only spatial scaler artifacts for checkpoint split={split!r}")
+        fitted = self.transforms[split]
+        return {key: fitted[key] for key in ("coord_feature_scaler", "distance_transform_stats")}
 
-    def split_random(self) -> dict[str, list[str]]:
-        split_path = self.run_dir / "preprocessing" / "split" / "split_random_v1.json"
-        if not split_path.exists():
-            raise FileNotFoundError(f"Missing split artifact: {split_path}")
-        with split_path.open("r", encoding="utf-8") as f:
-            raw = json.load(f)
-        return {
-            "train": [str(v) for v in raw.get("train", [])],
-            "val": [str(v) for v in raw.get("val", [])],
-            "test": [str(v) for v in raw.get("test", [])],
-        }
+    def split(self, split_name: str) -> dict[str, list[str]]:
+        if split_name not in SPLIT_NAMES:
+            raise ValueError(f"Unsupported learning split: {split_name!r}")
+        available = self.schemas["preprocess_report"]["protocol_scaler_fit_splits"]
+        if split_name not in available:
+            raise ValueError(f"Split {split_name!r} was not generated by preprocessing; available={available}")
+        pre = self.run_dir / "preprocessing"
+        memberships = {}
+        for name in available:
+            path = pre / "split" / f"split_{name}_v1.json"
+            if not path.exists():
+                raise FileNotFoundError(f"Missing split artifact: {path}")
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            memberships[name] = validate_membership(raw, context=f"Split {name!r}")
+        membership = memberships[split_name]
+        fitted = self.transforms[split_name]["cond_scaler"]
+        if hash_json({"case_ids": sorted(membership["train"])}) != fitted["fit_train_case_ids_hash"]:
+            raise ValueError(f"Split {split_name!r} train cases do not match the fitted scalers, run prepare again")
+        split_cfg = self.cfg.get("preprocessing", {}).get("split", {})
+        extrapolation = extrapolation_settings(split_cfg, self.schemas["cond_schema"]["order"]) if "extrap" in available else {}
+        plan = SplitPlan(memberships, self.schemas["structure_holdout_meta"], extrapolation)
+        fit_split = self.schemas["preprocess_report"]["scaler_fit_split"]
+        repro = json.loads((pre / "validation/repro_hashes.json").read_text(encoding="utf-8"))
+        if plan.digest(fit_split) != repro["split_hash"]:
+            raise ValueError("Stored train/validation/test memberships do not match preprocessing")
+        return membership
 
 
 class RunBundleLoader:
@@ -163,185 +139,108 @@ class RunBundleLoader:
     def _load_npz_if_exists(path: Path) -> dict[str, Any]:
         if not path.exists():
             return {}
-        data = np.load(path, allow_pickle=True)
-        return {k: np.asarray(data[k]) for k in data.files}
-
-    @classmethod
-    def _load_task_spec(
-        cls,
-        run_path: Path,
-        cfg: dict[str, Any],
-    ) -> TaskSpecV1:
-        task_spec_path = run_path / "task_spec.yaml"
-        if cfg.get("task", {}).get("spec_path"):
-            task_spec_path = Path(cfg["task"]["spec_path"])
-            if not task_spec_path.is_absolute():
-                task_spec_path = run_path / task_spec_path
-        if task_spec_path.exists():
-            return TaskSpecV1.from_yaml(task_spec_path)
-        raise FileNotFoundError(f"Missing task_spec.yaml under {run_path}")
+        with np.load(path, allow_pickle=True) as data:
+            return {k: np.asarray(data[k]) for k in data.files}
 
     @classmethod
     def load(
         cls,
         run_dir: str | Path,
         model: Any = None,
-        geometry_store: Any = None,
+        *,
+        load_model: bool = True,
+        load_case_features: bool = True,
     ) -> RunBundle:
         run_path = Path(run_dir)
         cfg_path = run_path / "resolved_config.yaml"
-        cfg: dict[str, Any] = {}
-        if cfg_path.exists():
-            with cfg_path.open("r", encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
+        with cfg_path.open("r", encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
 
-        if model is None and (run_path / "checkpoints" / "meta.json").exists():
+        if load_model and model is None and (run_path / "checkpoints" / "meta.json").exists():
             model = load_checkpoint(run_path / "checkpoints")
 
-        transforms = {
-            "cond_scaler": cls._load_json_if_exists(run_path / "preprocessing" / "scalers" / "cond_scaler.json"),
-            "y_scalers": cls._load_json_if_exists(run_path / "preprocessing" / "scalers" / "y_scalers.json"),
-            "coord_scaler": cls._load_json_if_exists(run_path / "preprocessing" / "scalers" / "coord_scaler.json"),
-            "coord_feature_scaler": cls._load_json_if_exists(
-                run_path / "preprocessing" / "scalers" / "coord_feature_scaler.json"
-            ),
-            "distance_transform_stats": cls._load_json_if_exists(
-                run_path / "preprocessing" / "scalers" / "distance_transform_stats.json"
-            ),
-            "xgrid_channel_scalers": cls._load_json_if_exists(run_path / "preprocessing" / "scalers" / "xgrid_channel_scalers.json"),
-            "protocol_transforms": {
-                split_name: {
-                    "cond_scaler": cls._load_json_if_exists(
-                        run_path / "preprocessing" / "scalers" / "by_split" / split_name / "cond_scaler.json"
-                    ),
-                    "y_scalers": cls._load_json_if_exists(
-                        run_path / "preprocessing" / "scalers" / "by_split" / split_name / "y_scalers.json"
-                    ),
-                    "fit_policy": cls._load_json_if_exists(
-                        run_path / "preprocessing" / "scalers" / "by_split" / split_name / "fit_policy.json"
-                    ),
-                    "coord_feature_scaler": cls._load_json_if_exists(
-                        run_path
-                        / "preprocessing"
-                        / "scalers"
-                        / "by_split"
-                        / split_name
-                        / "coord_feature_scaler.json"
-                    ),
-                    "distance_transform_stats": cls._load_json_if_exists(
-                        run_path
-                        / "preprocessing"
-                        / "scalers"
-                        / "by_split"
-                        / split_name
-                        / "distance_transform_stats.json"
-                    ),
-                }
-                for split_name in ("random", "interp", "extrap", "structure_holdout")
-            },
-        }
-
-        preprocess_report = cls._load_json_if_exists(run_path / "preprocessing" / "validation" / "report.json")
-        coord_pack_rel = str(preprocess_report.get("coord_feature_pack_path", "features/coord_feature_pack.npz")).strip()
-        coord_pack_path: Path | None = None
-        coord_pack_meta_path: Path | None = None
-        if coord_pack_rel:
-            coord_pack_path = run_path / "preprocessing" / coord_pack_rel
-            coord_pack_meta_path = coord_pack_path.parent / f"{coord_pack_path.stem}_meta.json"
-        descriptor_pack_rel = str(
-            preprocess_report.get("structure_descriptor_pack_path", "features/structure_descriptor_pack.npz")
-        ).strip()
-        descriptor_pack_path: Path | None = None
-        descriptor_pack_meta_path: Path | None = None
-        if descriptor_pack_rel:
-            descriptor_pack_path = run_path / "preprocessing" / descriptor_pack_rel
-            descriptor_pack_meta_path = descriptor_pack_path.parent / f"{descriptor_pack_path.stem}_meta.json"
-        latent_pack_rel = str(preprocess_report.get("latent_feature_pack_path", "features/latent_feature_pack.npz")).strip()
-        latent_pack_path: Path | None = None
-        latent_pack_meta_path: Path | None = None
-        if latent_pack_rel:
-            latent_pack_path = run_path / "preprocessing" / latent_pack_rel
-            latent_pack_meta_path = latent_pack_path.parent / f"{latent_pack_path.stem}_meta.json"
-        static_spatial_pack_rel = str(preprocess_report.get("static_spatial_feature_pack_path", "")).strip()
-        static_spatial_pack_path: Path | None = None
-        static_spatial_pack_meta_path: Path | None = None
-        if static_spatial_pack_rel:
-            static_spatial_pack_path = run_path / "preprocessing" / static_spatial_pack_rel
-            static_spatial_pack_meta_path = static_spatial_pack_path.parent / f"{static_spatial_pack_path.stem}_meta.json"
-        case_structure_pack_rel = str(preprocess_report.get("case_structure_feature_pack_path", "")).strip()
-        case_structure_pack_path: Path | None = None
-        case_structure_pack_meta_path: Path | None = None
-        if case_structure_pack_rel:
-            case_structure_pack_path = run_path / "preprocessing" / case_structure_pack_rel
-            case_structure_pack_meta_path = case_structure_pack_path.parent / f"{case_structure_pack_path.stem}_meta.json"
-        deeponet_root = run_path / "preprocessing" / "sampling" / "deeponet"
-        deeponet_default_index = cls._load_json_if_exists(deeponet_root / "default" / "sensor_query_index.json")
-        deeponet_default_meta = cls._load_json_if_exists(deeponet_root / "default" / "index_meta.json")
-        deeponet_poisson_index = cls._load_json_if_exists(deeponet_root / "poisson_head" / "sensor_query_index.json")
-        deeponet_poisson_meta = cls._load_json_if_exists(deeponet_root / "poisson_head" / "index_meta.json")
-        deeponet_boundary_index = cls._load_json_if_exists(deeponet_root / "boundary_operator" / "sensor_query_index.json")
-        deeponet_boundary_meta = cls._load_json_if_exists(deeponet_root / "boundary_operator" / "index_meta.json")
-        deeponet_index = deeponet_default_index or deeponet_poisson_index or deeponet_boundary_index
-        deeponet_index_meta = deeponet_default_meta or deeponet_poisson_meta or deeponet_boundary_meta
-
+        pre = run_path / "preprocessing"
+        preprocess_report = json.loads((pre / "validation" / "report.json").read_text(encoding="utf-8"))
+        available = preprocess_report["protocol_scaler_fit_splits"]
+        schema = json.loads((pre / "schema.json").read_text(encoding="utf-8"))
+        task_spec = TaskSpec(GridSpec(**schema["grid_spec"]), schema["base_geometry_hash"], schema["targets"])
         schemas = {
-            "cond_schema": cls._load_json_if_exists(run_path / "preprocessing" / "schema" / "cond_schema.json"),
-            "axis_schema": cls._load_json_if_exists(run_path / "preprocessing" / "schema" / "axis_schema.json"),
-            "channel_map": cls._load_json_if_exists(run_path / "preprocessing" / "schema" / "channel_map.json"),
-            "output_layout": cls._load_json_if_exists(run_path / "preprocessing" / "schema" / "output_layout.json"),
-            "target_role_schema": cls._load_json_if_exists(
-                run_path / "preprocessing" / "schema" / "target_role_schema.json"
-            ),
-            "deeponet_index": deeponet_index,
-            "deeponet_index_meta": deeponet_index_meta,
-            "deeponet_task_hashes": cls._load_json_if_exists(deeponet_root / "task_hashes.json"),
-            "deeponet_poisson_head_index": deeponet_poisson_index,
-            "deeponet_poisson_head_meta": deeponet_poisson_meta,
-            "deeponet_boundary_operator_index": deeponet_boundary_index,
-            "deeponet_boundary_operator_meta": deeponet_boundary_meta,
-            "cond_stats": cls._load_json_if_exists(run_path / "preprocessing" / "stats" / "cond_stats.json"),
-            "y_stats": cls._load_json_if_exists(run_path / "preprocessing" / "stats" / "y_stats.json"),
+            "cond_schema": schema["cond_schema"],
+            "axis_schema": schema["axis_schema"],
+            "output_layout": task_spec.output_layout,
+            "target_role_schema": build_target_role_schema(task_spec.targets, y_vars=task_spec.names),
+        }
+        by_split = {}
+        for split in available:
+            if split not in SPLIT_NAMES:
+                raise ValueError(f"Unknown fitted split: {split!r}")
+            root = pre / "scalers" / "by_split" / split
+            fitted = {
+                name: json.loads((root / f"{name}.json").read_text(encoding="utf-8"))
+                for name in ("cond_scaler", "y_scalers", "coord_feature_scaler", "distance_transform_stats")
+            }
+            if set(fitted["y_scalers"]) != set(task_spec.names):
+                raise ValueError(f"Fitted targets do not match schema.json for split {split!r}")
+            if fitted["cond_scaler"]["fit_split"] != split:
+                raise ValueError(f"Fitted scaler split does not match {split!r}")
+            by_split[split] = fitted
+
+        for name in (
+            "coord_feature_pack", "structure_descriptor_pack", "static_spatial_feature_pack", "case_structure_feature_pack",
+        ):
+            key = f"{name}_path"
+            rel = str(preprocess_report[key] if name in {"coord_feature_pack", "structure_descriptor_pack"}
+                      else preprocess_report.get(key, "")).strip()
+            schemas[name] = None
+            schemas[f"{name}_meta"] = {}
+            if rel:
+                path = pre / rel
+                schemas[f"{name}_meta"] = cls._load_json_if_exists(path.with_name(f"{path.stem}_meta.json"))
+                if load_case_features or name != "case_structure_feature_pack":
+                    schemas[name] = cls._load_npz_if_exists(path)
+
+        case_structure_pack = schemas["case_structure_feature_pack"]
+        case_structure_pack_meta = schemas["case_structure_feature_pack_meta"]
+        if case_structure_pack and "logical_channels" in case_structure_pack_meta:
+            # Training needs the profile order across both storage groups.
+            case_structure_pack["logical_channels"] = case_structure_pack_meta["logical_channels"]
+        case_input_fields = case_structure_pack_meta.get("case_input_fields", {})
+        if load_case_features and case_input_fields:
+            available = set(np.asarray((case_structure_pack or {}).get("channels", [])).reshape(-1).tolist())
+            missing = sorted(set(case_input_fields) - available)
+            if missing:
+                raise ValueError(f"case_input_fields require case_structure_feature_pack channels: {missing}")
+            case_structure_pack["case_input_fields"] = case_input_fields
+        if load_case_features and case_structure_pack_meta.get("case_varying_domain") is True:
+            if not case_structure_pack:
+                raise ValueError("case_varying_domain requires the case_structure_feature_pack artifact")
+            channels = set(np.asarray(case_structure_pack.get("channels", [])).reshape(-1).tolist())
+            missing = sorted({"mask_plasma", "distance_any", "distance_signed"} - channels)
+            if missing:
+                raise ValueError(f"case_varying_domain requires case-aligned channels in case_structure_feature_pack: {missing}")
+            case_structure_pack["case_varying_domain"] = True
+        if load_case_features:
+            # Inference uses the sensor and query indices stored in the checkpoint.
+            schemas.update(load_deeponet_schemas(pre))
+        schemas.update({
+            "y_stats": cls._load_json_if_exists(pre / "stats" / "y_stats.json"),
             "runtime_schema_hashes": cls._load_json_if_exists(
-                run_path / "preprocessing" / "validation" / "runtime_schema_hashes.json"
+                pre / "validation" / "runtime_schema_hashes.json"
             ),
             "geometry_cache_index": cls._load_json_if_exists(run_path / "featurization" / "geometry_cache_index.json"),
             "preprocess_report": preprocess_report,
             "structure_holdout_meta": cls._load_json_if_exists(
-                run_path / "preprocessing" / "split" / "split_structure_holdout_meta_v1.json"
+                pre / "split" / "split_structure_holdout_meta_v1.json"
             ),
-            "coord_feature_pack_meta": cls._load_json_if_exists(coord_pack_meta_path) if coord_pack_meta_path else {},
-            "coord_feature_pack": cls._load_npz_if_exists(coord_pack_path) if coord_pack_path else None,
-            "structure_descriptor_pack_meta": cls._load_json_if_exists(descriptor_pack_meta_path) if descriptor_pack_meta_path else {},
-            "structure_descriptor_pack": cls._load_npz_if_exists(descriptor_pack_path) if descriptor_pack_path else None,
-            "latent_feature_pack_meta": cls._load_json_if_exists(latent_pack_meta_path) if latent_pack_meta_path else {},
-            "latent_feature_pack": cls._load_npz_if_exists(latent_pack_path) if latent_pack_path else None,
-            "static_spatial_feature_pack_meta": (
-                cls._load_json_if_exists(static_spatial_pack_meta_path) if static_spatial_pack_meta_path else {}
-            ),
-            "static_spatial_feature_pack": (
-                cls._load_npz_if_exists(static_spatial_pack_path) if static_spatial_pack_path else None
-            ),
-            "case_structure_feature_pack_meta": (
-                cls._load_json_if_exists(case_structure_pack_meta_path) if case_structure_pack_meta_path else {}
-            ),
-            "case_structure_feature_pack": (
-                cls._load_npz_if_exists(case_structure_pack_path) if case_structure_pack_path else None
-            ),
-        }
-        task_spec = cls._load_task_spec(run_path=run_path, cfg=cfg)
-
-        ArtifactStore(run_path / "artifacts")
-
+        })
         return RunBundle(
             cfg=cfg,
             task_spec=task_spec,
             model=model,
-            transforms=transforms,
+            transforms=by_split,
             schemas=schemas,
-            geometry_store=geometry_store,
             run_dir=run_path,
         )
-
 
 def require_artifacts(run_dir: str | Path, rel_paths: list[str | Path]) -> None:
     root = Path(run_dir)
@@ -353,30 +252,3 @@ def require_artifacts(run_dir: str | Path, rel_paths: list[str | Path]) -> None:
             missing.append(str(rel_path))
     if missing:
         raise FileNotFoundError(f"Missing required artifacts under {root}: {missing}")
-
-
-def required_preprocess_artifacts() -> list[str]:
-    return [
-        "preprocessing/split/split_random_v1.json",
-        "preprocessing/schema/cond_schema.json",
-        "preprocessing/schema/axis_schema.json",
-        "preprocessing/schema/output_layout.json",
-        "preprocessing/scalers/cond_scaler.json",
-        "preprocessing/scalers/y_scalers.json",
-    ]
-
-
-def ensure_preprocess_contract(
-    run_dir: str | Path,
-    *,
-    on_missing: Any | None = None,
-) -> None:
-    """Ensure preprocess artifacts exist; optionally run recovery callback once."""
-
-    try:
-        require_artifacts(run_dir, required_preprocess_artifacts())
-    except FileNotFoundError:
-        if on_missing is None:
-            raise
-        on_missing()
-        require_artifacts(run_dir, required_preprocess_artifacts())

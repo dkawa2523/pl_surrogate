@@ -1,9 +1,8 @@
 # GEC-CCP NN / Neural-Operator Comparison v1
 
-> Historical baseline: this directory retains the original POD coefficient
-> branch.  The validation-selected branch with GELU after every hidden layer
-> is adopted in `../gec_ccp_nn_operator_comparison_v2/`.  Do not overwrite the
-> v1 run artifacts when reproducing v2.
+These executable configs use the current POD coefficient branch with GELU
+after every hidden layer. Results already stored under the original run
+directory describe the settings recorded in those runs.
 
 This suite compares eight representative neural architectures under one
 spatial-learning and validation protocol.  It is intentionally narrower than
@@ -36,7 +35,7 @@ diagnostic; it must not be mixed with the 54/11/13 interpolation result.
 | neural operator | `fno` | current width 96, 12 modes, 4 layers reference |
 | neural operator | `ffno` | width 96, 16 factorized modes, 4 layers |
 | neural operator | `u_no` | width 96, 12 modes, 4 layers |
-| POD operator | `deeponet_pod` | historical 192x2 branch, GELU only between hidden layers, rank cap 24 |
+| POD operator | `deeponet_pod` | 192x2 branch, GELU after every hidden layer, rank cap 24 |
 
 `global_resmlp` and `global_densemlp` use width 48 because each prediction has
 `4 x 204 x 201 = 164,016` outputs and only 54 training cases.  This keeps the
@@ -61,9 +60,9 @@ generalization.
 ## Regenerate
 
 ```powershell
-$env:PLASMA_SURROGATE_ENABLE_TORCH = "1"
 .\.venv-torch\Scripts\python.exe `
-  scripts/prepare_gec_ccp_nn_operator_comparison_v1_configs.py
+  scripts/prepare_gec_ccp_nn_operator_comparison_v1_configs.py `
+  --run-root runs/gec_ccp_nn_operator_comparison_v1_current
 ```
 
 ## Run one seed
@@ -71,10 +70,10 @@ $env:PLASMA_SURROGATE_ENABLE_TORCH = "1"
 ```powershell
 .\.venv-torch\Scripts\python.exe scripts/run_benchmarkrun_ext0520.py `
   --sizes 78 `
+  --seeds 412 `
   --models global_mlp global_resmlp global_densemlp unet fno ffno u_no deeponet_pod `
-  --config-root configs/experimental/gec_ccp_nn_operator_comparison_v1/seed_412 `
-  --run-root runs/gec_ccp_nn_operator_comparison_v1/seed_412 `
-  --status-csv runs/gec_ccp_nn_operator_comparison_v1/seed_412/run_status.csv `
+  --config-root configs/experimental/gec_ccp_nn_operator_comparison_v1 `
+  --run-root runs/gec_ccp_nn_operator_comparison_v1_current `
   --load-profile normal `
   --stop-on-failure
 ```

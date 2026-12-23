@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from plasma_surrogate.core.physics_contract import BOUNDARY_OPERATOR_MODES
 from plasma_surrogate.core.torch_backend import require_torch
 
 
@@ -159,6 +160,8 @@ def boundary_operator_loss_torch(
     mask_band: Any | None = None,
     supervised_targets: dict[str, Any] | None = None,
     sample_idx: Any | None = None,
+    target_coeffs: dict[str, float] | None = None,
+    target_clamp: tuple[float, float] | None = None,
 ):
     """
     Boundary-operator loss.
@@ -167,6 +170,9 @@ def boundary_operator_loss_torch(
     If provided, loss is evaluated only on the selected flattened points.
     """
     torch = require_torch()
+    mode = str(mode).strip().lower()
+    if mode not in BOUNDARY_OPERATOR_MODES:
+        raise ValueError(f"train.physics.boundary_operator.mode must be one of {BOUNDARY_OPERATOR_MODES}; got {mode!r}")
     density = _as_bchw(pred_fields.get("density"))
     te = _as_bchw(pred_fields.get("temperature"))
     phi = _as_bchw(pred_fields.get("potential"))
@@ -176,6 +182,8 @@ def boundary_operator_loss_torch(
         m = _as_bchw(mask_band, batch_size=int(phi.shape[0]), device=phi.device)
     if sample_idx is not None:
         m = _gather_points(m, sample_idx)
+    if not bool(torch.any(m > 0.5)):
+        raise ValueError("train.physics.terms.boundary_operator has no active boundary points")
     pred = operator_model.predict_target(
         density=density,
         te=te,
@@ -192,16 +200,51 @@ def boundary_operator_loss_torch(
         if sample_idx is not None:
             tgt = _gather_points(tgt, sample_idx)
     else:
-        # operator-prior: compare against a simple Bohm-like proxy
+        coeff = target_coeffs or {}
+        tgt = (
+            float(coeff.get("density", 0.10)) * density
+            + float(coeff.get("temperature", 0.05)) * te
+            + float(coeff.get("bias", 0.0))
+        )
+        if target_clamp is not None:
+            tgt = tgt.clamp(*target_clamp)
         if sample_idx is not None:
-            tgt = 0.10 * _gather_points(density, sample_idx) + 0.05 * _gather_points(te, sample_idx)
-        else:
-            tgt = 0.10 * density + 0.05 * te
+            tgt = _gather_points(tgt, sample_idx)
     m = m.to(device=pred.device, dtype=pred.dtype)
     tgt = tgt.to(device=pred.device, dtype=pred.dtype)
     diff = (pred - tgt) * m
     denom = torch.clamp(m.sum(), min=1.0)
     return (diff * diff).sum() / denom
+
+
+def _poisson_loss_torch(pred_fields, phi, geom_ctx, cfg):
+    torch = require_torch()
+    poisson_mask = cfg.get("poisson_mask")
+    if poisson_mask is not None:
+        if poisson_mask.shape != phi.shape[-2:]:
+            raise ValueError("train.physics.terms.poisson plasma mask must match the prediction grid")
+        active = torch.as_tensor(poisson_mask, dtype=torch.bool, device=phi.device)
+        return poisson_residual_fd_torch(phi)[..., active].square().mean()
+
+    rhs = cfg.get("rhs")
+    if rhs is None and bool(cfg.get("use_pred_rho_eff", True)) and ("rho_eff" in pred_fields):
+        # lap(phi) + rho_eff = 0.
+        rhs = -_as_bchw(pred_fields["rho_eff"])
+    mask = cfg.get("mask")
+    if mask is None and geom_ctx is not None:
+        mask = getattr(geom_ctx, "mask_plasma", None)
+    eps = cfg.get("eps")
+    if eps is None and geom_ctx is not None:
+        eps = getattr(geom_ctx, "eps", None)
+    if mask is not None and not bool(torch.any(torch.as_tensor(mask, device=phi.device) > 0.5)):
+        raise ValueError("train.physics.terms.poisson requires a nonempty plasma mask")
+    residual = poisson_residual_fd_torch(
+        phi, rhs=rhs, eps=eps, mask=mask, scale=cfg.get("scale_rho", cfg.get("scale"))
+    )
+    if cfg.get("poisson_clamp") is not None:
+        bound = float(cfg["poisson_clamp"])
+        residual = torch.clamp(residual, min=-bound, max=bound)
+    return residual.square().mean()
 
 
 def physics_terms_torch(
@@ -222,33 +265,17 @@ def physics_terms_torch(
 
     phi = _as_bchw(pred_fields.get("potential"))
     poisson_weight = float(cfg.get("poisson_weight", 0.0))
-    rhs = cfg.get("rhs")
-    if rhs is None and bool(cfg.get("use_pred_rho_eff", True)) and ("rho_eff" in pred_fields):
-        # Poisson form: lap(phi) + rho_eff = 0  => lap(phi) - (-rho_eff) = 0
-        rhs = -_as_bchw(pred_fields["rho_eff"])
-    mask = cfg.get("mask")
-    if mask is None and (geom_ctx is not None) and hasattr(geom_ctx, "mask_plasma"):
-        mask = getattr(geom_ctx, "mask_plasma")
-    eps = cfg.get("eps")
-    if eps is None and (geom_ctx is not None) and hasattr(geom_ctx, "eps"):
-        eps = getattr(geom_ctx, "eps")
-    scale_rho = cfg.get("scale_rho", cfg.get("scale"))
     poisson = torch.zeros((), dtype=torch.float32, device=phi.device)
     if poisson_weight > 0.0:
-        res = poisson_residual_fd_torch(phi, rhs=rhs, eps=eps, mask=mask, scale=scale_rho)
-        clamp_val = cfg.get("poisson_clamp")
-        if clamp_val is not None:
-            cv = float(clamp_val)
-            res = torch.clamp(res, min=-cv, max=cv)
-        poisson = float(poisson_weight) * (res * res).mean()
+        poisson = poisson_weight * _poisson_loss_torch(pred_fields, phi, geom_ctx, cfg)
 
     bo_term = torch.zeros((), dtype=torch.float32, device=phi.device)
     bo_cfg = cfg.get("boundary_operator", {})
-    if (
-        boundary_operator_model is not None
-        and bool(bo_cfg.get("enabled", False))
-        and float(bo_cfg.get("weight", 0.0)) > 0.0
-    ):
+    if bool(bo_cfg.get("enabled", False)) and float(bo_cfg.get("weight", 0.0)) > 0.0:
+        if boundary_operator_model is None:
+            raise ValueError("train.physics.terms.boundary_operator requires an attached Torch boundary operator")
+        if bo_cfg.get("prior_coeffs") is not None:
+            raise ValueError("Torch boundary_operator uses target_coeffs for its linear proxy")
         bo = boundary_operator_loss_torch(
             pred_fields=pred_fields,
             cond_vec=cond_vec,
@@ -259,6 +286,8 @@ def physics_terms_torch(
             mask_band=bo_cfg.get("mask_band"),
             supervised_targets=supervised_targets,
             sample_idx=bo_cfg.get("sample_idx"),
+            target_coeffs=bo_cfg.get("target_coeffs"),
+            target_clamp=bo_cfg.get("target_clamp"),
         )
         bo_term = float(bo_cfg.get("weight", 0.0)) * bo
 

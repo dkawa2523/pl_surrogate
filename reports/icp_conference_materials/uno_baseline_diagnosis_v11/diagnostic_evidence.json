@@ -1,0 +1,43 @@
+{
+  "schema": "icp_uno_baseline_accuracy_diagnosis_v1",
+  "generated_local": "2026-08-23T21:44:10.9541500+09:00",
+  "case_id": "case_g023_op03",
+  "comparison_basis": "COMSOL 6.4 truth versus completed Dimension-UNO and SDF-UNO seed-1237 checkpoints",
+  "verified_facts": {
+    "case_split_dimension": "train",
+    "case_split_sdf": "train",
+    "dimension_condition_columns": ["llcoil", "rrc", "nncoil", "rrce", "zzc", "pp", "pp0"],
+    "sdf_condition_columns": ["pp", "pp0"],
+    "sdf_geometry_channels": ["part_sdf_union", "part_source_mean"],
+    "common_training_epochs": 120,
+    "common_batch_size_cases": 16,
+    "common_loss": "plasma-only pointwise Huber with equal target weights; no Bohm-profile term",
+    "dimension_selected_epoch": 97,
+    "sdf_selected_epoch": 102,
+    "dimension_test_quality_score": 0.00939497990684604,
+    "sdf_test_quality_score": 0.006114233511713607,
+    "sdf_test_quality_score_reduction_pct": 34.9202066173849
+  },
+  "metric_definitions": {
+    "relative_l2_pct": "100 * ||prediction - COMSOL||_2 / ||COMSOL||_2",
+    "full_field_population": "128000 valid plasma cells",
+    "wafer_profile_population": "10 wafer-near axial layers aggregated into 20 equal-area radial bins",
+    "bohm_flux": "Gamma_i = n_i * sqrt(T_e * e / m_Ar)"
+  },
+  "direct_diagnosis": "The plotted reversal is local and metric-specific: Dimension-UNO has much smaller wafer-near ni and Te profile errors in this training case, so their derived Bohm-flux profile also matches better. SDF-UNO is nevertheless lower on three of four full-field errors. The training objective is global field reconstruction rather than wafer Bohm-flux accuracy.",
+  "causal_status": {
+    "verified_driver": "wafer-near ni and Te profile errors",
+    "likely_modeling_reason": "the compact regular-layout dimension vector is an easier inductive bias for this known regular geometry, while SDF conditioning is higher-dimensional and must learn spatial feature use",
+    "not_proven": "a single seed and one training anchor cannot isolate architecture, representation complexity, and optimization as separate causal effects"
+  },
+  "source_lineage": [
+    "reports/icp_conference_materials/uno_unequal_spacing_left_right_v10/field_accuracy.csv",
+    "reports/icp_conference_materials/uno_unequal_spacing_left_right_v10/wafer_summary.csv",
+    "runs/icp_axisymmetric_operator_case_v1/final/dimension/u_no/seed_1237/preprocessing/split/split_structure_holdout_v1.json",
+    "runs/icp_axisymmetric_operator_case_v1/final/union_sdf/u_no/seed_1237/preprocessing/split/split_structure_holdout_v1.json",
+    "runs/icp_axisymmetric_operator_case_v1/final/dimension/u_no/seed_1237/resolved_config.yaml",
+    "runs/icp_axisymmetric_operator_case_v1/final/union_sdf/u_no/seed_1237/resolved_config.yaml",
+    "runs/icp_axisymmetric_operator_case_v1/final/dimension/u_no/seed_1237/core_metrics.csv",
+    "runs/icp_axisymmetric_operator_case_v1/final/union_sdf/u_no/seed_1237/core_metrics.csv"
+  ]
+}

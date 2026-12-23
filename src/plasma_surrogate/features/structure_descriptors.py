@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -338,12 +339,52 @@ def build_structure_descriptor(profile: Any, geom_ctx: GeometryContext) -> Struc
     raise ValueError(f"unsupported descriptor profile: {profile_name!r}")
 
 
+def build_case_structure_descriptor(
+    profile: Any,
+    base_geom: GeometryContext,
+    structure: Mapping[str, np.ndarray],
+    *,
+    case_id: str | None = None,
+    expected_feature_names: Sequence[str] | None = None,
+) -> StructureDescriptorPack:
+    """Build features from a validated case structure on the provider coordinate grid."""
+    context = f"; case={case_id}" if case_id is not None else ""
+    if "part_mask_stack" not in structure:
+        raise ValueError(
+            "case-specific structure descriptor requires structure npz key='part_mask_stack'"
+            f"{context}"
+        )
+    mask_plasma = structure["mask_plasma"]
+    distance_signed = build_signed_distance_fields(mask_plasma)
+    distance_any = np.abs(distance_signed)
+    case_geom = replace(
+        base_geom,
+        mask_plasma=mask_plasma,
+        distance_any=distance_any,
+        dist0=distance_any,
+        distance_signed=distance_signed,
+        regions={"part_mask_stack": structure["part_mask_stack"]},
+    )
+    try:
+        descriptor = build_structure_descriptor(profile, case_geom)
+    except ValueError as exc:
+        raise ValueError(f"{exc}{context}") from exc
+    if expected_feature_names is not None and descriptor.feature_names != tuple(expected_feature_names):
+        raise ValueError(
+            f"case-specific structure descriptor feature names differ from the fitted layout{context}; "
+            f"profile={descriptor.profile!r}, expected_dim={len(expected_feature_names)}, "
+            f"case_dim={len(descriptor.feature_names)}. Use the fitted part-slot layout."
+        )
+    return descriptor
+
+
 __all__ = [
     "STRUCT_DESC_V1",
     "STRUCT_DESC_V2",
     "STRUCT_DESC_LITE_V1",
     "STRUCTURE_DESCRIPTOR_PROFILES",
     "StructureDescriptorPack",
+    "build_case_structure_descriptor",
     "build_struct_desc_lite_v1",
     "build_struct_desc_v1",
     "build_struct_desc_v2",

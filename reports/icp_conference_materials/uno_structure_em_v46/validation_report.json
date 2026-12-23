@@ -1,0 +1,98 @@
+{
+  "status": "pass",
+  "issues": [],
+  "declared_model_count": 11,
+  "expected_rows": 825,
+  "actual_case_rows": 825,
+  "actual_response_rows": 825,
+  "coverage": {
+    "formal_dimension": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "formal_sdf": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "A_multires": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "AB_separate_fusion": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "ABC_adaptive_mix": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "ABD_shared_coils": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "ABE_em_shape_amplitude": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "ABF_structure_delta": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "ABG_sdf_em_aux": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "ABH_target_decoders": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    },
+    "ALL_combined": {
+      "unknown_cases": 75,
+      "response_rows": 75,
+      "unknown_gap_topology": 25,
+      "unseen_rank_height_size": 25,
+      "coupled_transform": 25
+    }
+  },
+  "formal_models_unchanged": true,
+  "checks": [
+    "unique model/case keys",
+    "75 matched cases per model",
+    "25 cases per family",
+    "finite physical metrics",
+    "complete paired bootstrap table",
+    "complete representative field pack",
+    "candidate leaderboards present",
+    "formal checkpoint hashes unchanged"
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "schema": "icp-v48-contract-validation-v1",
+  "manifest": "experiments/icp_stage4/uno_causal_response_v48/configs/manifest_final.json",
+  "manifest_rows": 15,
+  "case_count": 957,
+  "split_counts": {
+    "train": 685,
+    "val": 136,
+    "test": 136
+  },
+  "split_unique_count": 957,
+  "shared_contract_hash_count": 1,
+  "shared_contract_hashes": [
+    "b91624a309140bfe009fd2dab67a7b6d949de55e90d23a89bb90c69fd8fee158"
+  ],
+  "shared_contract_identical": true,
+  "completed_runs": 2,
+  "expected_runs": 15,
+  "runs": [
+    {
+      "variant": "D0_formal_dimension",
+      "seed": 411,
+      "run": "runs/icp_uno_causal_response_v48/final/D0_formal_dimension/seed_411",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "D0_formal_dimension",
+      "seed": 823,
+      "run": "runs/icp_uno_causal_response_v48/final/D0_formal_dimension/seed_823",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "D0_formal_dimension",
+      "seed": 1237,
+      "run": "runs/icp_uno_epoch500_four_model_v47/formal_200epoch/formal_dimension/seed_1237",
+      "completed": true,
+      "leaderboard_rows": 1
+    },
+    {
+      "variant": "E0_formal_sdf",
+      "seed": 411,
+      "run": "runs/icp_uno_causal_response_v48/final/E0_formal_sdf/seed_411",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E0_formal_sdf",
+      "seed": 823,
+      "run": "runs/icp_uno_causal_response_v48/final/E0_formal_sdf/seed_823",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E0_formal_sdf",
+      "seed": 1237,
+      "run": "runs/icp_uno_epoch500_four_model_v47/formal_200epoch/formal_sdf/seed_1237",
+      "completed": true,
+      "leaderboard_rows": 1
+    },
+    {
+      "variant": "E1_causal_em",
+      "seed": 411,
+      "run": "runs/icp_uno_causal_response_v48/final/E1_causal_em/seed_411",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E1_causal_em",
+      "seed": 823,
+      "run": "runs/icp_uno_causal_response_v48/final/E1_causal_em/seed_823",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E1_causal_em",
+      "seed": 1237,
+      "run": "runs/icp_uno_causal_response_v48/final/E1_causal_em/seed_1237",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E2_causal_em_pair",
+      "seed": 411,
+      "run": "runs/icp_uno_causal_response_v48/final/E2_causal_em_pair/seed_411",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E2_causal_em_pair",
+      "seed": 823,
+      "run": "runs/icp_uno_causal_response_v48/final/E2_causal_em_pair/seed_823",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E2_causal_em_pair",
+      "seed": 1237,
+      "run": "runs/icp_uno_causal_response_v48/final/E2_causal_em_pair/seed_1237",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E3_causal_em_pair_inventory",
+      "seed": 411,
+      "run": "runs/icp_uno_causal_response_v48/final/E3_causal_em_pair_inventory/seed_411",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E3_causal_em_pair_inventory",
+      "seed": 823,
+      "run": "runs/icp_uno_causal_response_v48/final/E3_causal_em_pair_inventory/seed_823",
+      "completed": false,
+      "leaderboard_rows": 0
+    },
+    {
+      "variant": "E3_causal_em_pair_inventory",
+      "seed": 1237,
+      "run": "runs/icp_uno_causal_response_v48/final/E3_causal_em_pair_inventory/seed_1237",
+      "completed": false,
+      "leaderboard_rows": 0
+    }
+  ],
+  "valid": true
+}

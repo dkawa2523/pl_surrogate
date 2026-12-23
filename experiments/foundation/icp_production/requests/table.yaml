@@ -1,0 +1,48 @@
+run_dir: ../../../../runs/rebuild_20261221/production/foundation/icp_retry/table
+checkpoint_dir: checkpoints
+evaluation:
+  predictions_path: ../../../../runs/rebuild_20261221/production/foundation/icp_retry/evaluation/table/old75/test_predictions.npz
+inference:
+  single:
+    case_id: layout_n2_s01_geometry_center
+    cond:
+      pp: 1758.995
+      pp0: 0.017931
+      coil_01_active: 1.0
+      coil_01_r_center: 2.9659872327522363
+      coil_01_z_center: 18.467653917175465
+      coil_01_width: 0.7319744655044724
+      coil_01_height: 0.7319744655044724
+      coil_02_active: 1.0
+      coil_02_r_center: 29.034012767247763
+      coil_02_z_center: 18.467653917175465
+      coil_02_width: 0.7319744655044724
+      coil_02_height: 0.7319744655044724
+      coil_03_active: 0.0
+      coil_03_r_center: 0.0
+      coil_03_z_center: 0.0
+      coil_03_width: 0.0
+      coil_03_height: 0.0
+      coil_04_active: 0.0
+      coil_04_r_center: 0.0
+      coil_04_z_center: 0.0
+      coil_04_width: 0.0
+      coil_04_height: 0.0
+      coil_05_active: 0.0
+      coil_05_r_center: 0.0
+      coil_05_z_center: 0.0
+      coil_05_width: 0.0
+      coil_05_height: 0.0
+      coil_06_active: 0.0
+      coil_06_r_center: 0.0
+      coil_06_z_center: 0.0
+      coil_06_width: 0.0
+      coil_06_height: 0.0
+    axis:
+      mode: steady
+      value: 0.0
+    geom:
+      geom_id: default
+  qoi:
+    enabled: false
+  derived_fields: []

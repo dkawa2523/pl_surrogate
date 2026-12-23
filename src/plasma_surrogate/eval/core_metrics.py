@@ -2,21 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import numpy as np
 
-from plasma_surrogate.core.spatial_regions import (
-    build_boundary_type_masks,
-    build_region_masks,
-)
+from plasma_surrogate.core.artifact_store import dumps_json
 from plasma_surrogate.eval.group_metrics import build_target_group_metric_columns
-from plasma_surrogate.eval.metrics import (
-    finite_pair_stats,
-    r2_masked,
-    rmse_masked,
-)
+from plasma_surrogate.eval.metrics import r2, rmse, selected_pairs
 from plasma_surrogate.eval.positive_diagnostics import (
     positive_diagnostic_columns,
     positive_targets_from_schema,
@@ -26,64 +18,79 @@ from plasma_surrogate.eval.quality_score import (
     build_spatial_huber_quality_components,
     build_surrogate_quality_components,
     finite_mean,
-    inf_if_nonfinite,
     quality_score_protocol_metadata,
     resolve_quality_score_protocol,
     target_std_for_score,
 )
-from plasma_surrogate.eval.sanity_checks import build_metric_validity_flags
-
-
-def _laplacian2d_bhw(arr: np.ndarray) -> np.ndarray:
-    a = np.asarray(arr, dtype=np.float32)
-    out = np.zeros_like(a, dtype=np.float32)
-    out[:, 1:-1, 1:-1] = (
-        a[:, 1:-1, 2:]
-        + a[:, 1:-1, :-2]
-        + a[:, 2:, 1:-1]
-        + a[:, :-2, 1:-1]
-        - 4.0 * a[:, 1:-1, 1:-1]
-    )
-    return out
+from plasma_surrogate.eval.sanity_checks import evaluate_target_metrics
+from plasma_surrogate.core.spatial_regions import to_bhw
+from plasma_surrogate.eval.spatial_metrics import _mask_as_nhw, evaluation_regions
 
 
 def _continuity_ratios(
     *,
     pred: np.ndarray,
     true: np.ndarray,
-    mask: np.ndarray,
-) -> tuple[float, float]:
-    p = np.asarray(pred, dtype=np.float32)
-    t = np.asarray(true, dtype=np.float32)
-    m = np.asarray(mask, dtype=bool)
-    if p.ndim != 3 or t.ndim != 3:
-        return float("nan"), float("nan")
+    mask: np.ndarray | None,
+) -> tuple[float, float, dict[str, Any]]:
+    p = np.asarray(pred, dtype=np.float64)
+    t = np.asarray(true, dtype=np.float64)
+    meta: dict[str, Any] = {"gradient_n_eligible": 0, "laplacian_n_eligible": 0, "unavailable_reasons": {}}
+    if p.ndim != 3 or p.shape != t.shape or min(p.shape[-2:]) < 2:
+        meta["unavailable_reasons"] = {"gradient": "unsupported_grid_shape", "laplacian": "unsupported_grid_shape"}
+        return float("nan"), float("nan"), meta
+    m = np.ones(p.shape[-2:], dtype=bool) if mask is None else np.asarray(mask, dtype=bool)
     if m.ndim == 2:
         m = np.repeat(m[None, ...], int(p.shape[0]), axis=0)
     elif m.ndim == 3 and int(m.shape[0]) == 1 and int(p.shape[0]) > 1:
         m = np.repeat(m, int(p.shape[0]), axis=0)
     if m.shape != p.shape:
-        return float("nan"), float("nan")
+        meta["unavailable_reasons"] = {"gradient": "mask_shape_mismatch", "laplacian": "mask_shape_mismatch"}
+        return float("nan"), float("nan"), meta
+    grad_support = m.copy()
+    grad_support[:, 1:-1, :] &= m[:, :-2, :] & m[:, 2:, :]
+    grad_support[:, :, 1:-1] &= m[:, :, :-2] & m[:, :, 2:]
+    grad_support[:, 0, :] &= m[:, 1, :]
+    grad_support[:, -1, :] &= m[:, -2, :]
+    grad_support[:, :, 0] &= m[:, :, 1]
+    grad_support[:, :, -1] &= m[:, :, -2]
+    lap_support = np.zeros_like(m)
+    lap_support[:, 1:-1, 1:-1] = (
+        m[:, 1:-1, 1:-1] & m[:, 1:-1, :-2] & m[:, 1:-1, 2:]
+        & m[:, :-2, 1:-1] & m[:, 2:, 1:-1]
+    )
+    # Excluded values never participate in an eligible derivative stencil.
+    p = np.where(m, p, 0.0)
+    t = np.where(m, t, 0.0)
     pg_y, pg_x = np.gradient(p, axis=(1, 2), edge_order=1)
     tg_y, tg_x = np.gradient(t, axis=(1, 2), edge_order=1)
-    # Density gradients can be O(1e20). Squaring them in float32 overflows
-    # even though the gradient magnitude itself is representable. Evaluation
-    # must not turn a finite physical prediction into an infinite continuity
-    # diagnostic, so only this norm reduction is promoted to float64.
-    pg = np.hypot(pg_x.astype(np.float64), pg_y.astype(np.float64))
-    tg = np.hypot(tg_x.astype(np.float64), tg_y.astype(np.float64))
-    active = m > 0.5
-    if not np.any(active):
-        return float("nan"), float("nan")
-    pg_mean = float(np.mean(pg[active]))
-    tg_mean = float(np.mean(tg[active]))
-    grad_ratio = float(pg_mean / max(tg_mean, 1.0e-12))
-    p_lap = np.abs(_laplacian2d_bhw(p))
-    t_lap = np.abs(_laplacian2d_bhw(t))
-    pl_mean = float(np.mean(p_lap[active]))
-    tl_mean = float(np.mean(t_lap[active]))
-    lap_ratio = float(pl_mean / max(tl_mean, 1.0e-12))
-    return grad_ratio, lap_ratio
+    pg, tg = np.hypot(pg_x, pg_y), np.hypot(tg_x, tg_y)
+    # Keep physical-density reductions in float64, including the Laplacian.
+    p_lap = np.zeros_like(p)
+    t_lap = np.zeros_like(t)
+    for source, dest in ((p, p_lap), (t, t_lap)):
+        dest[:, 1:-1, 1:-1] = np.abs(
+            source[:, 1:-1, 2:] + source[:, 1:-1, :-2]
+            + source[:, 2:, 1:-1] + source[:, :-2, 1:-1]
+            - 4.0 * source[:, 1:-1, 1:-1]
+        )
+
+    def ratio(name, predicted, reference, support):
+        meta[f"{name}_n_eligible"] = int(np.count_nonzero(support))
+        if not np.any(support):
+            meta["unavailable_reasons"][name] = "no_in_region_stencil"
+            return float("nan")
+        if not np.isfinite(predicted[support]).all() or not np.isfinite(reference[support]).all():
+            meta["unavailable_reasons"][name] = "nonfinite_stencil_values"
+            return float("nan")
+        predicted_mean = float(np.mean(predicted[support]))
+        reference_mean = float(np.mean(reference[support]))
+        if reference_mean == 0.0:
+            meta["unavailable_reasons"][name] = "zero_reference_norm"
+            return float("nan")
+        return predicted_mean / reference_mean
+
+    return ratio("gradient", pg, tg, grad_support), ratio("laplacian", p_lap, t_lap, lap_support), meta
 
 
 def _safe_ratio(num: float | None, den: float | None) -> float:
@@ -106,23 +113,8 @@ def _safe_diff(left: float | None, right: float | None) -> float:
     return float(left_f - right_f)
 
 
-def _json_safe(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {str(k): _json_safe(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(v) for v in value]
-    if isinstance(value, (np.bool_, bool)):
-        return bool(value)
-    if isinstance(value, (np.integer, int)):
-        return int(value)
-    if isinstance(value, (np.floating, float)):
-        value_f = float(value)
-        return value_f if np.isfinite(value_f) else None
-    return value
-
-
 def _json_dump_compact(payload: dict[str, Any]) -> str:
-    return json.dumps(_json_safe(payload), sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    return dumps_json(payload, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
 def build_region_metrics(
@@ -132,14 +124,14 @@ def build_region_metrics(
     mask_boundary: np.ndarray,
     density: np.ndarray | None = None,
     density_key: str = "density",
-) -> dict[str, float | str | bool]:
+) -> dict[str, float | str | bool | None]:
     density_arr = np.asarray(density, dtype=np.float32)
     return {
         "case_key": case_key,
         "density_key": str(density_key),
-        "plasma_mean_density": float(np.mean(density_arr[mask_plasma])),
-        "bulk_mean_density": float(np.mean(density_arr[mask_bulk])) if np.any(mask_bulk) else 0.0,
-        "boundary_mean_density": float(np.mean(density_arr[mask_boundary])) if np.any(mask_boundary) else 0.0,
+        "plasma_mean_density": float(np.mean(density_arr[mask_plasma])) if np.any(mask_plasma) else None,
+        "bulk_mean_density": float(np.mean(density_arr[mask_bulk])) if np.any(mask_bulk) else None,
+        "boundary_mean_density": float(np.mean(density_arr[mask_boundary])) if np.any(mask_boundary) else None,
     }
 
 
@@ -164,14 +156,17 @@ def build_benchmark_eval_row(
     target_transforms: dict[str, Any] | None = None,
     output_vars: list[str] | None = None,
     extended_diagnostics_enabled: bool = False,
+    boundary_type_breakdown: bool = True,
 ) -> dict[str, Any]:
     r2_scores = dict(r2_scores or {})
     quality_protocol = resolve_quality_score_protocol(quality_score_cfg)
     quality_score_cfg_effective = dict(quality_protocol["effective_config"])
     quality_protocol_meta = quality_score_protocol_metadata(quality_protocol)
-    paired_eval_keys = list(set(pred_eval.keys()) & set((true_eval or {}).keys()))
     target_vars_effective = [str(v) for v in list(target_vars_for_score or [])]
-    core_eval_keys = list(paired_eval_keys)
+    eval_truth = true_eval or {}
+    expected_targets = list(dict.fromkeys([*(output_vars or eval_truth), *target_vars_effective]))
+    core_eval_keys = [name for name in expected_targets if name in eval_truth and name in pred_eval]
+    score_keys_for_quality = target_vars_effective or expected_targets
 
     def _metric_val(src: dict[str, float], name: str | None, *, default: float = float("nan")) -> float:
         if name is None:
@@ -180,99 +175,48 @@ def build_benchmark_eval_row(
             return float(default)
         return float(src[name])
 
-    metrics_plasma: dict[str, float] = {}
-    r2_plasma: dict[str, float] = {}
-    finite_stats_plasma: dict[str, dict[str, float]] = {}
-    if true_eval is not None and mask_plasma is not None:
-        for name in core_eval_keys:
-            if name in true_eval and name in pred_eval:
-                finite_stats_plasma[name] = finite_pair_stats(true_eval[name], pred_eval[name], mask_plasma)
-                metrics_plasma[name] = float(rmse_masked(true_eval[name], pred_eval[name], mask_plasma))
-                r2_plasma[name] = float(r2_masked(true_eval[name], pred_eval[name], mask_plasma))
+    evaluated_rmse, evaluated_r2, finite_stats, validity_flags = evaluate_target_metrics(
+        target_vars=expected_targets, true_eval=eval_truth, pred_eval=pred_eval, mask_plasma=mask_plasma
+    )
+    metrics_plasma = evaluated_rmse if mask_plasma is not None else {}
+    r2_plasma = evaluated_r2 if mask_plasma is not None else {}
+    finite_stats_plasma = finite_stats if mask_plasma is not None else {}
 
-    boundary_rmse: dict[str, float] = {}
-    boundary_r2: dict[str, float] = {}
-    boundary_rmse_by_type: dict[str, dict[str, float]] = {"interface": {}, "bc_dir": {}, "wafer": {}}
-    boundary_r2_by_type: dict[str, dict[str, float]] = {"interface": {}, "bc_dir": {}, "wafer": {}}
-    deep_rmse: dict[str, float] = {}
-    deep_r2: dict[str, float] = {}
-    chamber_near_rmse: dict[str, float] = {}
-    outside_rmse: dict[str, float] = {}
-    neg_ratio_plasma: dict[str, float] = {}
-    continuity_grad_ratios: list[float] = []
-    continuity_lap_ratios: list[float] = []
-    region_masks: dict[str, np.ndarray] = {}
-    bands_cfg = dict(region_band_cfg or {})
-    band_mode = str(bands_cfg.get("mode", "fixed_px")).strip().lower()
-    boundary_in_px = float(bands_cfg.get("boundary_in_px", 2.0))
-    deep_plasma_px = float(bands_cfg.get("deep_plasma_px", 10.0))
-    boundary_q = float(bands_cfg.get("boundary_q", 0.15))
-    deep_q = float(bands_cfg.get("deep_q", 0.70))
-    region_plasma_mask = region_mask_plasma if region_mask_plasma is not None else mask_plasma
-    if true_eval is not None and (
-        distance_signed is not None or (region_plasma_mask is not None and distance_any is not None)
-    ):
-        region_masks = build_region_masks(
-            mask_plasma=region_plasma_mask,
-            distance_any=distance_any,
-            distance_signed=distance_signed,
-            mode=band_mode,
-            boundary_in_px=boundary_in_px,
-            mid_plasma_px=deep_plasma_px,
-            deep_plasma_px=deep_plasma_px,
-            boundary_q=boundary_q,
-            deep_q=deep_q,
+    continuity_grad_ratios: dict[str, float] = {}
+    continuity_lap_ratios: dict[str, float] = {}
+    continuity_support: dict[str, Any] = {}
+    regions, types = {}, {}
+    if core_eval_keys:
+        first = core_eval_keys[0]
+        regions, types = evaluation_regions(
+            n_cases=eval_truth[first].shape[0] if eval_truth[first].ndim > 2 else 1,
+            mask_plasma=region_mask_plasma if region_mask_plasma is not None else mask_plasma,
+            distance_any=distance_any, distance_signed=distance_signed,
+            bc_dir_mask=bc_dir_mask, wafer_mask=wafer_mask,
+            region_band_cfg=region_band_cfg, boundary_type_breakdown=boundary_type_breakdown,
         )
-    if true_eval is not None and region_masks:
-        boundary_mask = np.asarray(region_masks["boundary_in"], dtype=bool)
-        if np.any(boundary_mask):
+
+    def region_errors(mask: np.ndarray | None, *, include_r2: bool = True):
+        rmses, scores = {}, {}
+        if mask is not None and np.any(mask):
             for name in core_eval_keys:
-                if name in true_eval and name in pred_eval:
-                    boundary_rmse[name] = float(rmse_masked(true_eval[name], pred_eval[name], boundary_mask))
-                    boundary_r2[name] = float(r2_masked(true_eval[name], pred_eval[name], boundary_mask))
-        type_masks = build_boundary_type_masks(
-            mask_plasma=(
-                region_plasma_mask
-                if region_plasma_mask is not None
-                else region_masks["all_plasma"].astype(np.float32)
-            ),
-            distance_any=distance_any if distance_any is not None else np.abs(np.asarray(distance_signed, dtype=np.float32)),
-            band_px=boundary_in_px,
-            bc_dir_mask=bc_dir_mask,
-            wafer_mask=wafer_mask,
-        )
-        for type_name in ["interface", "bc_dir", "wafer"]:
-            mask_t = np.asarray(type_masks[type_name], dtype=bool)
-            if not np.any(mask_t):
-                continue
-            for name in core_eval_keys:
-                if name in true_eval and name in pred_eval:
-                    boundary_rmse_by_type[type_name][name] = float(rmse_masked(true_eval[name], pred_eval[name], mask_t))
-                    boundary_r2_by_type[type_name][name] = float(r2_masked(true_eval[name], pred_eval[name], mask_t))
-    if true_eval is not None and region_masks:
-        deep_mask = np.asarray(region_masks["plasma_deep"], dtype=bool)
-        chamber_near_mask = np.asarray(region_masks["chamber_near"], dtype=bool)
-        if np.any(deep_mask):
-            for name in core_eval_keys:
-                if name in true_eval and name in pred_eval:
-                    deep_rmse[name] = float(rmse_masked(true_eval[name], pred_eval[name], deep_mask))
-                    deep_r2[name] = float(r2_masked(true_eval[name], pred_eval[name], deep_mask))
-        if np.any(chamber_near_mask):
-            for name in core_eval_keys:
-                if name in true_eval and name in pred_eval:
-                    chamber_near_rmse[name] = float(rmse_masked(true_eval[name], pred_eval[name], chamber_near_mask))
-        outside_mask = np.logical_or(
-            np.asarray(region_masks["chamber_near"], dtype=bool),
-            np.asarray(region_masks["chamber_far"], dtype=bool),
-        )
-        if np.any(outside_mask):
-            for name in core_eval_keys:
-                if name in true_eval and name in pred_eval:
-                    outside_rmse[name] = float(rmse_masked(true_eval[name], pred_eval[name], outside_mask))
+                pair = selected_pairs(eval_truth[name], pred_eval[name], mask)
+                rmses[name] = rmse(*pair)
+                if include_r2:
+                    scores[name] = r2(*pair)
+        return rmses, scores
+
+    boundary_rmse, boundary_r2 = region_errors(regions.get("boundary_in"))
+    deep_rmse, deep_r2 = region_errors(regions.get("plasma_deep"))
+    chamber_near_rmse, _ = region_errors(regions.get("chamber_near"), include_r2=False)
+    outside = regions["chamber_near"] | regions["chamber_far"] if regions else None
+    outside_rmse, _ = region_errors(outside, include_r2=False)
+    boundary_rmse_by_type, boundary_r2_by_type = {}, {}
+    for kind, mask in types.items():
+        boundary_rmse_by_type[kind], boundary_r2_by_type[kind] = region_errors(mask)
 
     quality_nrmse_values: list[float] = []
-    metric_src_for_quality = metrics_plasma if metrics_plasma else metrics
-    score_keys_for_quality = [k for k in target_vars_effective if k in core_eval_keys] or core_eval_keys
+    metric_src_for_quality = evaluated_rmse
     for key in score_keys_for_quality:
         if true_eval is None or key not in true_eval or key not in metric_src_for_quality:
             continue
@@ -284,33 +228,20 @@ def build_benchmark_eval_row(
         if np.isfinite(rmse_val) and np.isfinite(scale):
             quality_nrmse_values.append(float(rmse_val / scale))
 
+    neg_ratio_plasma = {}
     if mask_plasma is not None:
-        plasma_mask_bool = np.asarray(mask_plasma, dtype=np.float32) > 0.5
         for name in core_eval_keys:
-            if name not in pred_eval:
-                continue
-            pred_arr = np.asarray(pred_eval[name], dtype=np.float32)
-            if pred_arr.ndim == 4 and int(pred_arr.shape[1]) == 1:
-                pred_arr = pred_arr[:, 0]
-            elif pred_arr.ndim == 2:
-                pred_arr = pred_arr[None, ...]
-            if pred_arr.ndim != 3:
-                continue
-            mask_eff = plasma_mask_bool
-            if mask_eff.ndim == 2:
-                mask_eff = np.repeat(mask_eff[None, ...], int(pred_arr.shape[0]), axis=0)
-            elif mask_eff.ndim == 3 and int(mask_eff.shape[0]) == 1 and int(pred_arr.shape[0]) > 1:
-                mask_eff = np.repeat(mask_eff, int(pred_arr.shape[0]), axis=0)
-            if mask_eff.shape != pred_arr.shape:
-                continue
-            active = mask_eff > 0.5
-            if np.any(active):
-                neg_ratio_plasma[name] = float(np.mean((pred_arr[active] < 0.0).astype(np.float32)))
+            arr = to_bhw(pred_eval[name], key=name)
+            active = _mask_as_nhw(mask_plasma, n_cases=len(arr), shape=arr.shape[-2:])
+            values = arr[active]
+            if values.size and np.isfinite(values).all():
+                neg_ratio_plasma[name] = float(np.mean((values < 0.0).astype(np.float32)))
 
-    if true_eval is not None and mask_plasma is not None:
-        plasma_mask_bool = np.asarray(mask_plasma, dtype=np.float32) > 0.5
-        for name in core_eval_keys:
+    if true_eval is not None:
+        continuity_mask = np.asarray(mask_plasma, dtype=np.float32) > 0.5 if mask_plasma is not None else None
+        for name in score_keys_for_quality:
             if name not in true_eval or name not in pred_eval:
+                continuity_support[name] = {"unavailable_reasons": {"gradient": "missing_target", "laplacian": "missing_target"}}
                 continue
             pred_arr = np.asarray(pred_eval[name], dtype=np.float32)
             true_arr = np.asarray(true_eval[name], dtype=np.float32)
@@ -318,82 +249,86 @@ def build_benchmark_eval_row(
                 pred_arr = pred_arr[:, 0]
             if true_arr.ndim == 4 and int(true_arr.shape[1]) == 1:
                 true_arr = true_arr[:, 0]
-            if pred_arr.ndim != 3 or true_arr.ndim != 3:
-                continue
-            g_ratio, l_ratio = _continuity_ratios(pred=pred_arr, true=true_arr, mask=plasma_mask_bool)
-            if np.isfinite(g_ratio):
-                continuity_grad_ratios.append(float(g_ratio))
-            if np.isfinite(l_ratio):
-                continuity_lap_ratios.append(float(l_ratio))
-    continuity_grad_ratio_all = float(np.mean(np.asarray(continuity_grad_ratios, dtype=np.float64))) if continuity_grad_ratios else float("nan")
-    continuity_lap_ratio_all = float(np.mean(np.asarray(continuity_lap_ratios, dtype=np.float64))) if continuity_lap_ratios else float("nan")
+            g_ratio, l_ratio, support = _continuity_ratios(pred=pred_arr, true=true_arr, mask=continuity_mask)
+            continuity_grad_ratios[name] = g_ratio
+            continuity_lap_ratios[name] = l_ratio
+            continuity_support[name] = support
+    grad_valid = sum(np.isfinite(value) for value in continuity_grad_ratios.values())
+    lap_valid = sum(np.isfinite(value) for value in continuity_lap_ratios.values())
+    continuity_grad_ratio_all = (
+        float(np.mean(list(continuity_grad_ratios.values())))
+        if score_keys_for_quality and grad_valid == len(score_keys_for_quality) else float("nan")
+    )
+    continuity_lap_ratio_all = (
+        float(np.mean(list(continuity_lap_ratios.values())))
+        if score_keys_for_quality and lap_valid == len(score_keys_for_quality) else float("nan")
+    )
     boundary_deep_rmse_ratio: dict[str, float] = {}
     boundary_deep_r2_gap: dict[str, float] = {}
     for name in core_eval_keys:
         boundary_deep_rmse_ratio[name] = _safe_ratio(boundary_rmse.get(name), deep_rmse.get(name))
         boundary_deep_r2_gap[name] = _safe_diff(boundary_r2.get(name), deep_r2.get(name))
     boundary_to_deep_rmse_ratio_mean = finite_mean(list(boundary_deep_rmse_ratio.values()))
-    mean_nrmse_plasma_by_target = finite_mean(quality_nrmse_values)
+    mean_nrmse_plasma_by_target = (
+        finite_mean(quality_nrmse_values) if len(quality_nrmse_values) == len(score_keys_for_quality) else float("nan")
+    )
     abs_log_continuity_grad_ratio = abs_log_ratio(continuity_grad_ratio_all)
     abs_log_continuity_lap_ratio = abs_log_ratio(continuity_lap_ratio_all)
-    poisson_residual_raw = single_diagnostics.get("poisson_residual_norm")
-    poisson_residual_penalty = 0.0 if poisson_residual_raw is None else inf_if_nonfinite(poisson_residual_raw)
-    boundary_residual_raw = single_diagnostics.get("boundary_operator_proxy_loss")
-    boundary_residual_penalty = (
-        0.0 if boundary_residual_raw is None else inf_if_nonfinite(boundary_residual_raw)
-    )
     positive_targets = positive_targets_from_schema(target_role_schema)
+    positive_columns, positive_violation_rate, _ = positive_diagnostic_columns(
+        pred_eval=pred_eval,
+        target_role_schema=target_role_schema,
+        mask=mask_plasma,
+    )
+    selected_negative_ratio = neg_ratio_plasma if mask_plasma is not None else positive_violation_rate
     positive_target_negative_ratio_penalty = finite_mean(
-        [float(neg_ratio_plasma[name]) for name in sorted(positive_targets) if name in neg_ratio_plasma],
+        [selected_negative_ratio[name] for name in sorted(positive_targets) if name in selected_negative_ratio],
         default=0.0,
     )
-    quality_components = build_surrogate_quality_components(
-        mean_nrmse_plasma_by_target=mean_nrmse_plasma_by_target,
-        boundary_to_deep_rmse_ratio_mean=boundary_to_deep_rmse_ratio_mean,
-        continuity_grad_ratio=continuity_grad_ratio_all,
-        continuity_lap_ratio=continuity_lap_ratio_all,
-        poisson_residual_penalty=poisson_residual_penalty,
-        boundary_residual_penalty=boundary_residual_penalty,
-        positive_target_negative_ratio_penalty=positive_target_negative_ratio_penalty,
-        quality_score_cfg=quality_score_cfg_effective,
+    quality_components: dict[str, float] = {}
+    if validity_flags["target_metrics_valid"]:
+        if quality_score_cfg_effective["mode"] == "spatial_huber":
+            quality_components = build_spatial_huber_quality_components(
+                true_eval=eval_truth,
+                pred_eval=pred_eval,
+                mask_plasma=mask_plasma,
+                distance_any=distance_any,
+                target_vars=score_keys_for_quality,
+                target_scalers=target_scalers,
+                target_transforms=target_transforms,
+                target_role_schema=target_role_schema,
+                cfg=quality_score_cfg_effective,
+            )
+        else:
+            quality_components = build_surrogate_quality_components(
+                mean_nrmse_plasma_by_target=mean_nrmse_plasma_by_target,
+                boundary_to_deep_rmse_ratio_mean=boundary_to_deep_rmse_ratio_mean,
+                continuity_grad_ratio=continuity_grad_ratio_all,
+                continuity_lap_ratio=continuity_lap_ratio_all,
+                positive_target_negative_ratio_penalty=positive_target_negative_ratio_penalty,
+                quality_score_cfg=quality_score_cfg_effective,
+            )
+    validity_flags["quality_score_valid"] = bool(
+        np.isfinite(quality_components.get("surrogate_quality_score", float("nan")))
     )
-    spatial_huber_components = build_spatial_huber_quality_components(
-        true_eval=true_eval,
-        pred_eval=pred_eval,
-        mask_plasma=mask_plasma,
-        distance_any=distance_any,
-        target_vars=score_keys_for_quality,
-        target_scalers=target_scalers,
-        target_transforms=target_transforms,
-        target_role_schema=target_role_schema,
-        cfg=quality_score_cfg_effective,
-    )
-    if spatial_huber_components:
-        quality_components.update(spatial_huber_components)
-    validity_flags = build_metric_validity_flags(
-        target_vars=score_keys_for_quality,
-        metrics_plasma=metrics_plasma,
-        r2_plasma=r2_plasma,
-        finite_stats_plasma=finite_stats_plasma,
-        mask_plasma=mask_plasma,
-        quality_components=quality_components,
-    )
-    if not bool(validity_flags["target_metrics_valid"]) or not np.isfinite(
-        float(quality_components.get("surrogate_quality_score", float("nan")))
-    ):
+    if not validity_flags["quality_score_valid"]:
         quality_components["surrogate_quality_score"] = float("inf")
-        validity_flags["quality_score_valid"] = False
 
     diagnostics: dict[str, Any] = {
+        **positive_columns,
         "continuity_grad_ratio_all_plasma": float(continuity_grad_ratio_all),
         "continuity_lap_ratio_all_plasma": float(continuity_lap_ratio_all),
+        "continuity_target_count": len(score_keys_for_quality),
+        "continuity_gradient_n_valid_targets": int(grad_valid),
+        "continuity_laplacian_n_valid_targets": int(lap_valid),
+        "continuity_support": _json_dump_compact(continuity_support),
         "sdf_boundary_to_deep_rmse_ratio_mean": boundary_to_deep_rmse_ratio_mean,
         "mean_nrmse_plasma_by_target": mean_nrmse_plasma_by_target,
         "boundary_to_deep_rmse_ratio_mean": boundary_to_deep_rmse_ratio_mean,
         "abs_log_continuity_grad_ratio": abs_log_continuity_grad_ratio,
         "abs_log_continuity_lap_ratio": abs_log_continuity_lap_ratio,
-        "poisson_residual_penalty": poisson_residual_penalty,
-        "boundary_residual_penalty": boundary_residual_penalty,
+        "probe_potential_grid_laplacian_mae": single_diagnostics.get("potential_grid_laplacian_mae"),
+        "probe_boundary_operator_proxy_loss": single_diagnostics.get("boundary_operator_proxy_loss"),
         "positive_target_negative_ratio_penalty": positive_target_negative_ratio_penalty,
         "sdf_boundary_minus_deep_r2_mean": finite_mean(list(boundary_deep_r2_gap.values())),
         "quality_components": _json_dump_compact(quality_components),
@@ -406,13 +341,10 @@ def build_benchmark_eval_row(
         "model_id": model_id,
         "surrogate_quality_score": float(quality_components.get("surrogate_quality_score", float("nan"))),
         "target_metrics_valid": bool(validity_flags["target_metrics_valid"]),
+        "evaluation_region": validity_flags["evaluation_region"],
         **quality_protocol_meta,
         "_diagnostics": diagnostics,
     }
-    positive_columns, positive_violation_rate, positive_negative_min = positive_diagnostic_columns(
-        pred_eval=pred_eval,
-        target_role_schema=target_role_schema,
-    )
     for name in core_eval_keys:
         row[f"test_rmse_{name}"] = _metric_val(metrics, name)
         row[f"test_r2_{name}"] = _metric_val(r2_scores, name)
@@ -438,10 +370,6 @@ def build_benchmark_eval_row(
         diagnostics[f"test_rmse_{name}_chamber_near"] = _metric_val(chamber_near_rmse, name)
         diagnostics[f"test_rmse_{name}_outside"] = _metric_val(outside_rmse, name)
         diagnostics[f"test_neg_ratio_{name}_plasma"] = _metric_val(neg_ratio_plasma, name)
-        if name in positive_violation_rate:
-            diagnostics[f"positive_violation_rate_{name}"] = float(positive_violation_rate[name])
-        if name in positive_negative_min:
-            diagnostics[f"negative_min_{name}"] = float(positive_negative_min[name])
         for boundary_type in ("interface", "bc_dir", "wafer"):
             diagnostics[f"test_rmse_{name}_boundary_in_{boundary_type}"] = _metric_val(
                 boundary_rmse_by_type.get(boundary_type, {}),

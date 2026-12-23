@@ -8,6 +8,7 @@ from plasma_surrogate.features.structure_descriptors import (
     STRUCT_DESC_LITE_V1,
     STRUCT_DESC_V1,
     STRUCT_DESC_V2,
+    build_case_structure_descriptor,
     build_struct_desc_lite_v1,
     build_struct_desc_v1,
     build_struct_desc_v2,
@@ -118,3 +119,52 @@ def test_struct_desc_v1_requires_part_mask_stack() -> None:
     geom.regions = {}
     with pytest.raises(ValueError, match="part_mask_stack"):
         build_struct_desc_v1(geom)
+
+
+@pytest.mark.parametrize(
+    ("profile", "mean_boundary_distance"),
+    [(STRUCT_DESC_V1, 1.0), (STRUCT_DESC_V2, 0.125), (STRUCT_DESC_LITE_V1, 0.125)],
+)
+def test_case_structure_descriptor_uses_case_parts_and_boundary(
+    profile: str, mean_boundary_distance: float,
+) -> None:
+    base_geom = _geom_ctx_with_parts()
+    base_geom.regions["solid_union_mask"] = np.ones_like(base_geom.mask_plasma)
+    mask_plasma = np.zeros_like(base_geom.mask_plasma)
+    mask_plasma[1:5, 1:5] = 1.0
+    part_mask_stack = base_geom.regions["part_mask_stack"].copy()
+    part_mask_stack[1] = 0.0
+    base = build_structure_descriptor(profile, base_geom)
+
+    pack = build_case_structure_descriptor(
+        profile,
+        base_geom,
+        {"mask_plasma": mask_plasma, "part_mask_stack": part_mask_stack},
+        expected_feature_names=base.feature_names,
+    )
+
+    values = dict(zip(pack.feature_names, pack.vector))
+    assert pack.n_parts == 1
+    assert pack.n_part_slots == 2
+    assert values["solid_area_frac"] == 4 / 64
+    assert values["plasma_area_frac"] == 16 / 64
+    assert values["mean_distance_to_plasma_boundary"] == mean_boundary_distance
+    if profile != STRUCT_DESC_LITE_V1:
+        assert values["part_000.min_gap_to_plasma"] == mean_boundary_distance
+        assert values["part_001.area_frac"] == 0.0
+
+
+def test_case_structure_descriptor_checks_required_part_stack_and_feature_order() -> None:
+    geom = _geom_ctx_with_parts()
+    with pytest.raises(ValueError, match="part_mask_stack.*case=case_a"):
+        build_case_structure_descriptor(STRUCT_DESC_V2, geom, {"mask_plasma": geom.mask_plasma}, case_id="case_a")
+
+    expected = build_struct_desc_v2(geom).feature_names
+    with pytest.raises(ValueError, match="feature names differ.*case=case_b"):
+        build_case_structure_descriptor(
+            STRUCT_DESC_V2,
+            geom,
+            {"mask_plasma": geom.mask_plasma, "part_mask_stack": geom.regions["part_mask_stack"]},
+            case_id="case_b",
+            expected_feature_names=expected[::-1],
+        )

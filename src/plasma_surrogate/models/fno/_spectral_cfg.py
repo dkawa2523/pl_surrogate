@@ -6,15 +6,23 @@ from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.models._config import checked_config
+
 
 def normalize_common_spectral_cfg(
     spectral_cfg: dict[str, Any] | None,
     *,
     cfg_prefix: str,
+    extra_keys: tuple[str, ...] = (),
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Normalize the common spectral config shared by FNO and FFNO."""
 
-    cfg = dict(spectral_cfg or {})
+    cfg = checked_config(spectral_cfg, path=f"{cfg_prefix}.model_cfg.spectral_cfg", allowed={
+        "width", "n_layers", "dropout", "dealias_ratio", "taper_alpha", "skip_filter", *extra_keys,
+    })
+    for key in ("dropout", "dealias_ratio", "taper_alpha"):
+        if key in cfg and not np.isfinite(float(cfg[key])):
+            raise ValueError(f"{cfg_prefix}.model_cfg.spectral_cfg.{key} must be finite")
     width = int(max(int(cfg.get("width", 64)), 8))
     n_layers = int(max(int(cfg.get("n_layers", 4)), 1))
     dropout = float(np.clip(float(cfg.get("dropout", 0.0)), 0.0, 0.9))

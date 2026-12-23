@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 
 from plasma_surrogate.models.fno._spectral_cfg import normalize_common_spectral_cfg
-from plasma_surrogate.models.fno._torch_grid_base import _TorchGridFieldBaseline
+from plasma_surrogate.models._torch_grid_base import _TorchGridFieldBaseline
 from plasma_surrogate.models.heads.role_grouped import (
     build_role_grouped_conv2d_head,
     is_grouped_output_head_mode,
@@ -18,6 +18,8 @@ from plasma_surrogate.models.operator_response import apply_operator_response_ad
 class FNOBaseline(_TorchGridFieldBaseline):
     """Lightweight spectral FNO-style model (torch-only)."""
 
+    model_type = "fno"
+
     def __init__(
         self,
         input_dim: int,
@@ -27,7 +29,6 @@ class FNOBaseline(_TorchGridFieldBaseline):
         seed: int = 0,
         with_rho_eff_head: bool = False,
         n_modes: int = 12,
-        head_mlp: dict[str, object] | None = None,
         input_feature_channels: list[str] | None = None,
         spectral_cfg: dict[str, Any] | None = None,
         backend: str = "torch",
@@ -42,20 +43,18 @@ class FNOBaseline(_TorchGridFieldBaseline):
             output_keys=output_keys,
             seed=seed,
             with_rho_eff_head=with_rho_eff_head,
-            head_mlp=head_mlp,
             input_feature_channels=input_feature_channels,
             backend=backend,
-            cfg_prefix="train.fno",
+            cfg_prefix="models.fno",
             default_output_keys=[],
             impl_version="spectral_v2",
-            head_arch_version="linear_v1",
             output_heads=output_heads,
             target_role_schema=target_role_schema,
         )
         self.n_modes = int(max(1, int(n_modes)))
         self.spectral_cfg, spectral_common = normalize_common_spectral_cfg(
             spectral_cfg,
-            cfg_prefix="train.fno",
+            cfg_prefix="models.fno",
         )
         self.dealias_ratio = float(spectral_common["dealias_ratio"])
         self.taper_alpha = float(spectral_common["taper_alpha"])
@@ -258,7 +257,5 @@ class FNOBaseline(_TorchGridFieldBaseline):
             output_keys=list(self.output_keys),
             target_groups=dict(self.target_groups),
             with_rho_eff_head=bool(self.with_rho_eff_head),
-        )
-        self._torch_width = int(width)
-        self._torch_layers = int(n_layers)
+        ).to(self.device)
         apply_operator_response_adapter(self, operator_response_cfg)

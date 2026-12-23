@@ -9,6 +9,7 @@ import numpy as np
 from plasma_surrogate.data.geometry_context import GeometryContext
 from plasma_surrogate.eval.metrics import boundary_band_mask, boundary_gamma_proxy, uniformity
 from plasma_surrogate.eval.positive_diagnostics import positive_targets_from_schema
+from plasma_surrogate.core.target_roles import resolve_target_by_role
 
 
 def _dict_or_empty(raw: Any) -> dict[str, Any]:
@@ -25,7 +26,7 @@ def _config_string_list(raw: Any) -> list[str]:
 
 
 def axisymmetric_weighted_cv(values: np.ndarray, radial_weights: np.ndarray) -> tuple[float, float]:
-    """Return area-weighted mean and CV for an axisymmetric radial sample."""
+    """Return radial-weighted mean and scale-invariant CV (undefined at zero mean)."""
 
     vals = np.asarray(values, dtype=np.float64).reshape(-1)
     weights = np.asarray(radial_weights, dtype=np.float64).reshape(-1)
@@ -38,7 +39,7 @@ def axisymmetric_weighted_cv(values: np.ndarray, radial_weights: np.ndarray) -> 
         return float("nan"), float("nan")
     mean = float(np.sum(weights * vals) / denom)
     variance = float(np.sum(weights * (vals - mean) ** 2) / denom)
-    return mean, float(np.sqrt(max(variance, 0.0)) / (abs(mean) + 1.0e-12))
+    return mean, float(np.sqrt(max(variance, 0.0)) / abs(mean)) if mean != 0.0 else float("nan")
 
 
 def pick_uniformity_target(
@@ -46,6 +47,7 @@ def pick_uniformity_target(
     *,
     preferred_keys: list[str] | None = None,
     target_role_schema: dict[str, Any] | None = None,
+    required: bool = True,
 ) -> tuple[str | None, np.ndarray | None]:
     excluded = {"rho_eff", "e_theta", "e_mag", "phi_raw", "phi_refined"}
     configured = [str(v).strip() for v in (preferred_keys or []) if str(v).strip()]
@@ -66,6 +68,8 @@ def pick_uniformity_target(
     if len(unique) == 1:
         key = unique[0]
         return key, np.asarray(fields_phys[key], dtype=np.float32)[0]
+    if not required:
+        return None, None
     if len(unique) > 1:
         raise ValueError(
             "qoi.uniformity.target is ambiguous because multiple positive targets are available; "
@@ -91,6 +95,8 @@ def uniformity_values_for_region(
     target = np.asarray(qoi_target, dtype=np.float32)
     plasma = np.asarray(mask_plasma, dtype=np.float32) > 0.5
     region_norm = str(region or "auto").strip().lower()
+    if region_norm == "all_domain":
+        return target.reshape(-1), {"uniformity_region": "all_domain", "uniformity_sample_count": float(target.size)}
     if region_norm in {"fixed_row", "row_range", "z_row", "z_line"}:
         h, w = target.shape
         if row_index is None:
@@ -190,11 +196,15 @@ def uniformity_values_for_region(
     if region_norm == "plasma":
         vals = target[plasma]
         return vals, {"uniformity_region": "plasma", "uniformity_sample_count": float(vals.size)}
+    if region_norm == "wafer" and wafer_mask is None:
+        return np.asarray([], dtype=np.float32), {"uniformity_region": "wafer", "uniformity_sample_count": 0.0}
     if wafer_mask is not None and region_norm in {"auto", "wafer"}:
         wafer = np.asarray(wafer_mask, dtype=np.float32) > 0.5
         vals = target[wafer]
         if vals.size > 0 or region_norm == "wafer":
             return vals, {"uniformity_region": "wafer", "uniformity_sample_count": float(vals.size)}
+    if region_norm != "auto":
+        raise ValueError(f"Unsupported qoi.uniformity.region: {region_norm!r}")
     vals = target[plasma]
     return vals, {"uniformity_region": "plasma", "uniformity_sample_count": float(vals.size)}
 
@@ -203,13 +213,27 @@ def compute_inference_qoi(
     *,
     fields_phys: dict[str, np.ndarray],
     geom_ctx: GeometryContext,
-    potential_field: np.ndarray | None,
     ood_cfg: dict[str, Any],
     target_role_schema: dict[str, Any],
     resolve_boundary_operator_inputs: Any,
 ) -> tuple[dict[str, Any], np.ndarray, dict[str, np.ndarray] | None, dict[str, Any]]:
     wafer = geom_ctx.regions.get("wafer_mask")
     qoi_cfg = _dict_or_empty(ood_cfg.get("qoi"))
+    unsupported = sorted(set(qoi_cfg) - {"enabled", "uniformity", "bohm_flux_proxy"})
+    if unsupported:
+        raise ValueError(f"inference.qoi has unsupported settings: {unsupported}")
+    bo_cfg = _dict_or_empty(ood_cfg.get("boundary_operator"))
+    band_mask = boundary_band_mask(
+        mask_plasma=geom_ctx.mask_plasma,
+        distance_any=geom_ctx.distance_any,
+        delta_edge=float(bo_cfg.get("delta_edge", 1.5)),
+        wafer_mask=wafer,
+        wafer_only=bool(bo_cfg.get("wafer_only", False)),
+    )
+    op_inputs = resolve_boundary_operator_inputs(fields_phys)
+    if not bool(qoi_cfg.get("enabled", True)):
+        return {}, band_mask, op_inputs, bo_cfg
+
     uniformity_cfg = _dict_or_empty(qoi_cfg.get("uniformity"))
     preferred_uniformity_keys: list[str] = []
     preferred_uniformity_keys.extend(_config_string_list(uniformity_cfg.get("target")))
@@ -219,6 +243,11 @@ def compute_inference_qoi(
         fields_phys,
         preferred_keys=preferred_uniformity_keys,
         target_role_schema=target_role_schema,
+        required=bool(
+            preferred_uniformity_keys
+            or any(value is not None for value in uniformity_cfg.values())
+            or ood_cfg.get("uniformity_region") is not None
+        ),
     )
 
     region_raw = uniformity_cfg.get("region")
@@ -226,37 +255,19 @@ def compute_inference_qoi(
         region_raw = ood_cfg.get("uniformity_region")
     if region_raw is None:
         region_raw = "auto"
+    if geom_ctx.domain_kind == "all_domain":
+        if region_raw == "auto":
+            region_raw = "all_domain"
+        elif str(region_raw) not in {"all_domain", "fixed_row", "row_range", "z_row", "z_line"}:
+            raise ValueError("qoi.uniformity.region requires a supplied plasma/wafer domain; use all_domain for this grid")
     band_px_raw = uniformity_cfg.get("mid_height_band_px")
     if band_px_raw is None:
         band_px_raw = ood_cfg.get("mid_height_band_px")
     if band_px_raw is None:
         band_px_raw = 0
-    row_index_raw = uniformity_cfg.get("row_index", uniformity_cfg.get("z_index"))
-    col_start_raw = uniformity_cfg.get("col_start", uniformity_cfg.get("r_start"))
-    col_end_raw = uniformity_cfg.get("col_end", uniformity_cfg.get("r_end"))
-    vals, uniformity_meta = uniformity_values_for_region(
-        qoi_target,
-        mask_plasma=geom_ctx.mask_plasma,
-        wafer_mask=wafer,
-        region=str(region_raw),
-        mid_height_band_px=int(band_px_raw or 0),
-        row_index=None if row_index_raw is None else int(row_index_raw),
-        col_start=None if col_start_raw is None else int(col_start_raw),
-        col_end=None if col_end_raw is None else int(col_end_raw),
-    )
-    relative_uniformity = uniformity(vals)
-    vals64 = np.asarray(vals, dtype=np.float64).reshape(-1)
-    if vals64.size > 0 and np.all(np.isfinite(vals64)):
-        mean_density = float(np.mean(vals64))
-        min_density = float(np.min(vals64))
-        max_density = float(np.max(vals64))
-        p95_density = float(np.percentile(vals64, 95.0))
-    else:
-        mean_density = float("nan")
-        min_density = float("nan")
-        max_density = float("nan")
-        p95_density = float("nan")
-
+    row_index_raw = uniformity_cfg.get("row_index")
+    col_start_raw = uniformity_cfg.get("col_start")
+    col_end_raw = uniformity_cfg.get("col_end")
     score_mode_raw = uniformity_cfg.get("score_mode")
     if score_mode_raw is None:
         score_mode_raw = ood_cfg.get("uniformity_score_mode")
@@ -265,83 +276,116 @@ def compute_inference_qoi(
     score_mode = str(score_mode_raw).strip().lower()
     if score_mode not in {"relative", "cv"}:
         raise ValueError("ood.uniformity_score_mode must be one of: relative, cv")
-    qoi = {
-        "uniformity": float(relative_uniformity),
-        "uniformity_relative": float(relative_uniformity),
-        "uniformity_mean_density": mean_density,
-        "uniformity_min_density": min_density,
-        "uniformity_max_density": max_density,
-        "uniformity_p95_density": p95_density,
-        "uniformity_score_mode": score_mode,
-        "uniformity_target": str(qoi_target_key),
+    region_kwargs = {
+        "mask_plasma": geom_ctx.mask_plasma,
+        "wafer_mask": wafer,
+        "region": str(region_raw),
+        "mid_height_band_px": int(band_px_raw or 0),
+        "row_index": None if row_index_raw is None else int(row_index_raw),
+        "col_start": None if col_start_raw is None else int(col_start_raw),
+        "col_end": None if col_end_raw is None else int(col_end_raw),
     }
-    qoi.update(uniformity_meta)
+    qoi: dict[str, Any] = {}
+    if qoi_target is None:
+        qoi["uniformity_unavailable_reason"] = "no_unique_default_target"
+    else:
+        vals, uniformity_meta = uniformity_values_for_region(qoi_target, **region_kwargs)
+        qoi.update(uniformity_meta)
+        qoi.update({"uniformity_score_mode": score_mode, "uniformity_target": str(qoi_target_key)})
+        vals = np.asarray(vals, dtype=np.float64)
+        if vals.size and np.all(np.isfinite(vals)):
+            relative_uniformity = uniformity(vals)
+            qoi.update(
+                {
+                    "uniformity": relative_uniformity,
+                    "uniformity_relative": relative_uniformity,
+                    "uniformity_mean_density": float(np.mean(vals)),
+                    "uniformity_min_density": float(np.min(vals)),
+                    "uniformity_max_density": float(np.max(vals)),
+                    "uniformity_p95_density": float(np.percentile(vals, 95.0)),
+                }
+            )
+            if not np.isfinite(relative_uniformity):
+                qoi["uniformity_unavailable_reason"] = "zero_mean"
+        else:
+            qoi["uniformity_unavailable_reason"] = "empty_or_nonfinite_region"
 
-    bohm_qoi_cfg = _dict_or_empty(qoi_cfg.get("bohm_flux"))
-    density_key = str(bohm_qoi_cfg.get("density_target", "ni")).strip()
-    temperature_key = str(bohm_qoi_cfg.get("temperature_target", "Te")).strip()
-    missing_bohm = [key for key in (density_key, temperature_key) if key not in fields_phys]
-    if missing_bohm and bohm_qoi_cfg:
-        raise ValueError(
-            "qoi.bohm_flux targets did not match prediction fields; "
-            f"missing={missing_bohm}, available={sorted(fields_phys)}"
-        )
-    if not missing_bohm:
+    bohm_qoi_cfg = _dict_or_empty(qoi_cfg.get("bohm_flux_proxy"))
+    unsupported = sorted(set(bohm_qoi_cfg) - {"enabled", "density_target", "temperature_target"})
+    if unsupported:
+        raise ValueError(f"inference.qoi.bohm_flux_proxy has unsupported settings: {unsupported}")
+    unavailable = []
+    resolved = {}
+    for setting, role in (("density_target", "ion_density"), ("temperature_target", "electron_temperature")):
+        explicit = bohm_qoi_cfg.get(setting)
+        if explicit is not None:
+            if not isinstance(explicit, str) or explicit not in fields_phys:
+                raise ValueError(
+                    f"inference.qoi.bohm_flux_proxy.{setting} did not match prediction fields: "
+                    f"requested={explicit!r}, available={sorted(fields_phys)}"
+                )
+            resolved[setting] = explicit
+        else:
+            try:
+                resolved[setting] = resolve_target_by_role(
+                    symbol_name=role, available=list(fields_phys), target_role_schema=target_role_schema,
+                )
+            except ValueError:
+                resolved[setting] = None
+                unavailable.append(f"ambiguous_{role}_role")
+            else:
+                if resolved[setting] is None:
+                    unavailable.append(f"missing_{role}_role")
+    if not bool(bohm_qoi_cfg.get("enabled", True)):
+        qoi["bohm_flux_proxy_unavailable_reason"] = "disabled"
+    elif unavailable:
+        qoi["bohm_flux_proxy_unavailable_reason"] = "|".join(unavailable)
+    else:
+        density_key, temperature_key = resolved["density_target"], resolved["temperature_target"]
+        qoi["bohm_flux_proxy_is_physical_flux"] = False
+        qoi["bohm_flux_proxy_definition"] = "max(ion_density,0)*sqrt(max(electron_temperature,0)+1e-6); charge/mass coefficient omitted"
+        declared_units = {str(item["id"]): str(item.get("units", "")) for item in dict(target_role_schema or {}).get("targets", [])}
+        density_units, temperature_units = declared_units.get(density_key), declared_units.get(temperature_key)
+        if density_units and temperature_units:
+            qoi["bohm_flux_proxy_units"] = f"{density_units} * sqrt({temperature_units})"
+        else:
+            qoi["bohm_flux_proxy_units_unavailable_reason"] = "missing_input_units"
         density_field = np.asarray(fields_phys[density_key], dtype=np.float32)
         temperature_field = np.asarray(fields_phys[temperature_key], dtype=np.float32)
         if density_field.ndim == 3:
             density_field = density_field[0]
         if temperature_field.ndim == 3:
             temperature_field = temperature_field[0]
-        bohm_flux = np.maximum(density_field, 0.0) * np.sqrt(np.maximum(temperature_field, 0.0) + 1.0e-6)
-        bohm_vals, _ = uniformity_values_for_region(
-            bohm_flux,
-            mask_plasma=geom_ctx.mask_plasma,
-            wafer_mask=wafer,
-            region=str(region_raw),
-            mid_height_band_px=int(band_px_raw or 0),
-            row_index=None if row_index_raw is None else int(row_index_raw),
-            col_start=None if col_start_raw is None else int(col_start_raw),
-            col_end=None if col_end_raw is None else int(col_end_raw),
-        )
-        qoi["bohm_flux_mean"] = float(np.mean(bohm_vals)) if bohm_vals.size > 0 else 0.0
-        qoi["bohm_flux_uniformity"] = uniformity(bohm_vals)
-        coord = np.asarray(geom_ctx.coord_grid, dtype=np.float32)
-        if coord.shape != (2, *bohm_flux.shape):
-            raise ValueError(
-                "Bohm flux axisymmetric weighting requires coord_grid [2,H,W], "
-                f"got={coord.shape}"
-            )
-        radial_vals, _ = uniformity_values_for_region(
-            coord[0],
-            mask_plasma=geom_ctx.mask_plasma,
-            wafer_mask=wafer,
-            region=str(region_raw),
-            mid_height_band_px=int(band_px_raw or 0),
-            row_index=None if row_index_raw is None else int(row_index_raw),
-            col_start=None if col_start_raw is None else int(col_start_raw),
-            col_end=None if col_end_raw is None else int(col_end_raw),
-        )
-        area_mean, area_cv = axisymmetric_weighted_cv(bohm_vals, radial_vals)
-        qoi["bohm_flux_area_mean"] = float(area_mean)
-        qoi["bohm_flux_area_cv"] = float(area_cv)
-        qoi["bohm_flux_density_target"] = density_key
-        qoi["bohm_flux_temperature_target"] = temperature_key
+        bohm_flux_proxy = np.maximum(density_field, 0.0) * np.sqrt(np.maximum(temperature_field, 0.0) + 1.0e-6)
+        qoi["bohm_flux_proxy_density_target"] = density_key
+        qoi["bohm_flux_proxy_temperature_target"] = temperature_key
+        bohm_vals, _ = uniformity_values_for_region(bohm_flux_proxy, **region_kwargs)
+        qoi["bohm_flux_proxy_sample_count"] = int(bohm_vals.size)
+        if bohm_vals.size and np.all(np.isfinite(bohm_vals)):
+            qoi["bohm_flux_proxy_mean"] = float(np.mean(bohm_vals, dtype=np.float64))
+            qoi["bohm_flux_proxy_uniformity"] = uniformity(bohm_vals)
+            if not np.isfinite(qoi["bohm_flux_proxy_uniformity"]):
+                qoi["bohm_flux_proxy_uniformity_unavailable_reason"] = "zero_mean"
+            coord = np.asarray(geom_ctx.coord_grid, dtype=np.float32)
+            if coord.shape != (2, *bohm_flux_proxy.shape):
+                raise ValueError(
+                    "Bohm proxy coordinate weighting requires coord_grid [2,H,W], "
+                    f"got={coord.shape}"
+                )
+            radial_vals, _ = uniformity_values_for_region(coord[0], **region_kwargs)
+            area_mean, area_cv = axisymmetric_weighted_cv(bohm_vals, radial_vals)
+            if np.isfinite(area_mean):
+                qoi["bohm_flux_proxy_area_mean"] = area_mean
+                qoi["bohm_flux_proxy_area_cv"] = area_cv
+                qoi["bohm_flux_proxy_area_coord_source"] = geom_ctx.coord_source
+                qoi["bohm_flux_proxy_area_definition"] = "coordinate_channel_0_weighted_mean_and_cv"
+                if not np.isfinite(area_cv):
+                    qoi["bohm_flux_proxy_area_unavailable_reason"] = "zero_mean"
+            else:
+                qoi["bohm_flux_proxy_area_unavailable_reason"] = "invalid_radial_weights"
+        else:
+            qoi["bohm_flux_proxy_unavailable_reason"] = "empty_or_nonfinite_region"
 
-    bo_cfg = _dict_or_empty(ood_cfg.get("boundary_operator"))
-    band_mask = boundary_band_mask(
-        mask_plasma=geom_ctx.mask_plasma,
-        distance_any=geom_ctx.distance_any,
-        delta_edge=float(bo_cfg.get("delta_edge", 1.5)),
-        wafer_mask=wafer,
-        wafer_only=bool(bo_cfg.get("wafer_only", False)),
-    )
-    try:
-        op_inputs = resolve_boundary_operator_inputs(fields_phys)
-    except ValueError:
-        if potential_field is not None:
-            raise
-        op_inputs = None
     if op_inputs is not None:
         gamma_vals = boundary_gamma_proxy(
             density=op_inputs["density"][0],
@@ -349,12 +393,14 @@ def compute_inference_qoi(
             phi=op_inputs["potential"][0],
             mask_band=band_mask,
         )
-        if gamma_vals.size > 0:
-            qoi["boundary_gamma_mean"] = float(np.mean(gamma_vals))
+        qoi["boundary_gamma_sample_count"] = int(gamma_vals.size)
+        if gamma_vals.size and np.all(np.isfinite(gamma_vals)):
+            qoi["boundary_gamma_mean"] = float(np.mean(gamma_vals, dtype=np.float64))
             qoi["boundary_gamma_uniformity"] = uniformity(gamma_vals)
+            if not np.isfinite(qoi["boundary_gamma_uniformity"]):
+                qoi["boundary_gamma_uniformity_unavailable_reason"] = "zero_mean"
         else:
-            qoi["boundary_gamma_mean"] = 0.0
-            qoi["boundary_gamma_uniformity"] = 0.0
+            qoi["boundary_gamma_unavailable_reason"] = "empty_or_nonfinite_boundary_band"
     return qoi, band_mask, op_inputs, bo_cfg
 
 

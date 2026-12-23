@@ -1,65 +1,54 @@
-from __future__ import annotations
-
 import pytest
 
-from plasma_surrogate.benchmark.planning import BenchmarkPlanBuilder, build_leaderboard_header
+from plasma_surrogate.benchmark.planning import evaluation_plan, protocol_axes
+from plasma_surrogate.pipeline.runtime_context import model_names, read_data
+from tests._config_presets import runtime_table_only
 
 
-def test_benchmark_plan_builder_resolves_eval_protocol_and_diagnostics_cfg():
-    builder = BenchmarkPlanBuilder(
-        {
-            "eval_protocol": {"mode": "dual_axis", "scope": "common", "primary_split": "interp"},
-            "eval": {
-                "target_vars_for_score": ["ne", "phi"],
-                "region_bands": {"mode": "fixed_px", "boundary_in_px": 3.0},
-            },
-            "inference": {"diagnostics": {"maps": {"enabled": True}}},
-        }
-    )
-
-    plan = builder.eval_protocol_plan(y_vars=["ne", "ni", "phi"], scopes=("common",))
-
-    assert plan.mode == "dual_axis"
-    assert plan.target_vars_for_score == ["ne", "phi"]
+def test_dual_axes_and_explicit_targets():
+    plan = evaluation_plan({
+        "eval_protocol": {"mode": "dual_axis"},
+        "eval": {"primary_metric": "surrogate_quality_score", "target_vars_for_score": ["ne", "phi"],
+                 "region_bands": {"boundary_in_px": 3.0}},
+    }, ["ne", "ni", "phi"])
+    assert plan.split_names == ("interp", "extrap")
+    assert plan.target_vars == ("ne", "phi")
     assert plan.region_bands["boundary_in_px"] == 3.0
-    assert builder.inference_ood_cfg()["diagnostics"] == {"maps": {"enabled": True}}
 
 
-def test_benchmark_plan_builder_preserves_derived_field_list_config():
-    builder = BenchmarkPlanBuilder(
-        {
-            "inference": {
-                "derived_fields": [
-                    {
-                        "id": "electric_field",
-                        "operator": "negative_gradient",
-                        "source": "plasma_potential",
-                    }
-                ],
-                "derived_fields_strict": True,
-            }
-        }
-    )
-
-    ood_cfg = builder.inference_ood_cfg()
-
-    assert ood_cfg["derived_fields"][0]["operator"] == "negative_gradient"
-    assert ood_cfg["derived_fields_strict"] is True
-
-
-def test_benchmark_plan_builder_rejects_unknown_eval_target():
+def test_unknown_target_and_mixed_units_require_explicit_selection():
     with pytest.raises(ValueError, match="target_vars_for_score"):
-        BenchmarkPlanBuilder({"eval": {"target_vars_for_score": ["missing"]}}).eval_protocol_plan(
-            y_vars=["ne"],
-            scopes=("common",),
-        )
+        evaluation_plan({"eval": {"target_vars_for_score": ["missing"]}}, ["ne"])
+    with pytest.raises(ValueError, match="primary_metric.*multiple targets"):
+        evaluation_plan({}, ["ne", "phi"])
 
 
-def test_build_leaderboard_header_keeps_extra_columns_after_core_contract():
-    header = build_leaderboard_header(
-        target_vars=["ne"],
-        leaderboard=[{"model_id": "m", "custom": 1.0}],
-    )
+def test_check_all_model_inputs_and_allow_distinct_runs_of_same_model():
+    cfg = {"runtime": runtime_table_only(), "models": {"a": {"kind": "global_mlp"}, "b": {"kind": "global_mlp"}}}
+    assert model_names(cfg) == ["a", "b"]
+    with pytest.raises(ValueError, match="model/input_mode mismatch.*fno"):
+        model_names({**cfg, "models": {**cfg["models"], "fno": {}}})
+    for models in ({}, {"../bad": {}}, ["global_mlp"]):
+        with pytest.raises(ValueError, match="models"):
+            model_names({**cfg, "models": models})
 
-    assert header[:5] == ["model_id", "test_rmse_ne", "test_rmse_ne_plasma", "test_r2_ne", "test_r2_ne_plasma"]
-    assert header[-1] == "custom"
+
+def test_comparison_requires_explicit_data_and_supported_split(tmp_path):
+    request = {"run_dir": str(tmp_path), "runtime": runtime_table_only()}
+    with pytest.raises(ValueError, match="dataset"):
+        read_data(request)
+    with pytest.raises(ValueError, match="cv.enabled"):
+        read_data({**request, "cv": {"enabled": True}})
+
+
+def test_single_target_defaults_to_requested_region_rmse():
+    for settings, expected in [({}, "test_rmse_field"), ({"mask_metrics": "plasma_only"}, "test_rmse_field_plasma")]:
+        plan = evaluation_plan({"eval": settings}, ["field"])
+        assert plan.primary_metric == expected
+        assert plan.objective_mode == "min"
+
+
+@pytest.mark.parametrize("a,b", [(0, 0), (1, -0.1), (float("nan"), 1), (1, float("inf"))])
+def test_invalid_dual_weights(a, b):
+    with pytest.raises(ValueError, match="interp_weight and extrap_weight"):
+        protocol_axes({"eval_protocol": {"mode": "dual_axis", "interp_weight": a, "extrap_weight": b}})

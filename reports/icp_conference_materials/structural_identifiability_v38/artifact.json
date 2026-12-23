@@ -1,0 +1,470 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "未知コイル高さ変化を既存データだけで扱う最小構成",
+    "description": "既存359ケースの識別可能性を診断し、単純で汎用的な構造差分モデルを選定する技術報告。",
+    "generatedAt": "2026-08-28T12:00:00+09:00",
+    "cards": [],
+    "charts": [
+      {
+        "id": "coverage",
+        "title": "未知高さ変化の磁場部分空間被覆率",
+        "subtitle": "学習構造から得た基底への振幅投影率。高いほど入力変化方向が学習データで表現されている。",
+        "type": "bar",
+        "dataset": "coverage",
+        "source": {
+          "id": "coverage_rows",
+          "label": "未知高さ変化の被覆率行",
+          "path": "reports/icp_conference_materials/structural_identifiability_v38/diagnostics.json",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "診断JSONから検証済み被覆率を図用の有界行へ固定。",
+            "sql": "SELECT '配置全体・同じ3コイル' AS representation, 'mild' AS \"case\", 11.414 AS coverage_pct, 8 AS training_units, 7 AS basis_rank, 'layout-total field' AS input_unit\nUNION ALL SELECT '配置全体・同じ3コイル', 'strong', 13.053, 8, 7, 'layout-total field'\nUNION ALL SELECT 'per-coil配置・同じ3コイル', 'mild', 15.818, 8, 7, 'layout per-coil field'\nUNION ALL SELECT 'per-coil配置・同じ3コイル', 'strong', 16.942, 8, 7, 'layout per-coil field'\nUNION ALL SELECT '共有single-coil・全構造', 'mild', 85.757, 191, 190, 'single active coil'\nUNION ALL SELECT '共有single-coil・全構造', 'strong', 92.601, 191, 190, 'single active coil'",
+            "executed_at": "2026-08-28T12:00:00+09:00",
+            "tables_used": []
+          }
+        },
+        "valueFormat": "number",
+        "encodings": {
+          "x": {
+            "field": "representation",
+            "type": "nominal",
+            "label": "入力の分解単位"
+          },
+          "y": {
+            "field": "coverage_pct",
+            "type": "quantitative",
+            "label": "被覆率 (%)"
+          },
+          "color": {
+            "field": "case",
+            "type": "nominal",
+            "label": "未知高さケース"
+          },
+          "tooltip": [
+            {
+              "field": "training_units",
+              "type": "quantitative",
+              "label": "学習単位数"
+            },
+            {
+              "field": "basis_rank",
+              "type": "quantitative",
+              "label": "基底rank"
+            },
+            {
+              "field": "coverage_pct",
+              "type": "quantitative",
+              "label": "被覆率 (%)"
+            }
+          ]
+        },
+        "yAxisTitle": "被覆率 (%)"
+      },
+      {
+        "id": "response_modes",
+        "title": "構造応答の低ランク性",
+        "subtitle": "運転条件回帰を除いた構造別平均Bohm対数残差。累積説明率。",
+        "type": "bar",
+        "dataset": "response_modes",
+        "source": {
+          "id": "response_mode_rows",
+          "label": "構造応答POD行",
+          "path": "reports/icp_conference_materials/structural_identifiability_v38/diagnostics.json",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "診断JSONから検証済みPOD累積説明率を図用の有界行へ固定。",
+            "sql": "SELECT '1' AS modes, 81.794 AS cumulative_variance_pct, 48 AS training_structures, 77.489 AS structure_icc_pct\nUNION ALL SELECT '2', 99.398, 48, 77.489\nUNION ALL SELECT '3', 99.988, 48, 77.489\nUNION ALL SELECT '5', 100.0, 48, 77.489",
+            "executed_at": "2026-08-28T12:00:00+09:00",
+            "tables_used": []
+          }
+        },
+        "valueFormat": "number",
+        "encodings": {
+          "x": {
+            "field": "modes",
+            "type": "nominal",
+            "label": "保持する出力モード数"
+          },
+          "y": {
+            "field": "cumulative_variance_pct",
+            "type": "quantitative",
+            "label": "累積説明率 (%)"
+          },
+          "tooltip": [
+            {
+              "field": "training_structures",
+              "type": "quantitative",
+              "label": "学習構造数"
+            },
+            {
+              "field": "structure_icc_pct",
+              "type": "quantitative",
+              "label": "構造ICC (%)"
+            }
+          ]
+        },
+        "yAxisTitle": "累積説明率 (%)"
+      }
+    ],
+    "tables": [
+      {
+        "id": "implementation",
+        "title": "推奨する最小実装",
+        "subtitle": "外部COMSOLを学習・選択に使わず、構造差だけを強く学習する二段階構成。",
+        "dataset": "implementation",
+        "source": {
+          "id": "implementation_rows",
+          "label": "推奨最小実装の構成表",
+          "path": "experiments/conference/analysis/diagnose_structural_identifiability_v38.py",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "診断結果から導いた実装段階を固定行として提示。",
+            "sql": "SELECT 1 AS step, '運転条件baseline' AS component, 'pp・pp0・coil数からBohm基準分布を推定' AS operation, '大きい運転条件差を先に除去' AS purpose, '既存ridgeまたは小型MLP' AS complexity\nUNION ALL SELECT 2, '構造残差集約', '同一構造5–6ケースの残差を平均', '構造信号を運転条件ノイズから分離', '学習なし'\nUNION ALL SELECT 3, '出力POD', 'Bohm構造残差を2係数へ圧縮', '振幅を直接学習し過自由度を除く', '固定SVD'\nUNION ALL SELECT 4, '共有single-coil写像', '各coilの解析磁場＋SDFを同じ写像へ通して和を取る', 'コイル個数・順序・個別高さへ共通化', 'ridgeまたは2層MLP'\nUNION ALL SELECT 5, '条件ゲート', '必要な場合だけ2係数をFiLM変調', '構造効果の運転条件依存を保持', '小型・省略可能'\nUNION ALL SELECT 6, '被覆ゲート', 'single-coil磁場差の学習基底被覆率を算出', '未支持外挿を精度主張から分離', '学習なし'",
+            "executed_at": "2026-08-28T12:00:00+09:00",
+            "tables_used": []
+          }
+        },
+        "defaultSort": {
+          "field": "step",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "step",
+            "label": "段階",
+            "format": "number"
+          },
+          {
+            "field": "component",
+            "label": "構成",
+            "type": "text"
+          },
+          {
+            "field": "operation",
+            "label": "処理",
+            "type": "text"
+          },
+          {
+            "field": "purpose",
+            "label": "狙い",
+            "type": "text"
+          },
+          {
+            "field": "complexity",
+            "label": "複雑さ",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "diagnostics",
+        "label": "既存ICPデータの構造識別可能性診断",
+        "path": "reports/icp_conference_materials/structural_identifiability_v38/diagnostics.json",
+        "query": {
+          "language": "python",
+          "description": "既存359ケースをstructure splitのまま用い、運転条件残差、出力POD、全体場・per-coil場の部分空間被覆率を再計算。",
+          "executed_at": "2026-08-28T12:00:00+09:00",
+          "filters": [
+            "学習基底と正規化はsource_split=trainのみ",
+            "未知高さCOMSOL出力は学習・基底作成・モデル選択に不使用"
+          ],
+          "metric_definitions": [
+            "被覆率 = ||P_train ΔF_target|| / ||ΔF_target||",
+            "構造ICC = 運転条件回帰後残差の一元配置ICC",
+            "出力説明率 = 構造別平均Bohm対数残差のPOD累積特異値二乗比"
+          ]
+        }
+      },
+      {
+        "id": "analysis_code",
+        "label": "再現用診断コード",
+        "path": "experiments/conference/analysis/diagnose_structural_identifiability_v38.py",
+        "query": {
+          "language": "python",
+          "description": "本体学習コードから分離した読み取り専用診断スクリプト。",
+          "executed_at": "2026-08-28T12:00:00+09:00"
+        }
+      },
+      {
+        "id": "v37_external",
+        "label": "v36/v37未知高さ応答評価",
+        "path": "reports/icp_conference_materials/uno_interaction_query_operators_v37/external_response_metrics.csv",
+        "query": {
+          "language": "python",
+          "description": "固定外部COMSOLに対する既存モデルの応答量比と方向cos。",
+          "executed_at": "2026-08-27",
+          "metric_definitions": [
+            "応答量比 = ||prediction_shift - prediction_anchor|| / ||COMSOL_shift - COMSOL_anchor||"
+          ]
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# 未知コイル高さ変化を既存データだけで扱う最小構成"
+      },
+      {
+        "id": "summary",
+        "type": "markdown",
+        "sourceId": "diagnostics",
+        "body": "## 技術要約\n\n**次に行うべき抜本改良は、UNOをさらに複雑にすることではなく、`運転条件`と`構造差分`を分離し、構造差分だけを共有single-coil表現から2つの出力モードへ学習することです。** 運転条件を除いた構造応答は2モードで99.4%を表せます。一方、未知高さ変化は配置全体を一単位にすると同じ3コイル学習構造で11–13%しか被覆されませんが、全学習構造の各コイルを共通部品として扱うと86–93%まで上がります。したがって、正しい単位は`未知レイアウト`ではなく`既知のsingle-coil変化の組合せ`です。"
+      },
+      {
+        "id": "finding",
+        "type": "markdown",
+        "sourceId": "diagnostics",
+        "body": "## 配置全体では未知でも、各コイルに分解すると大部分が既知になる\n\n同じ3コイル配置だけから作った全体場基底では、mild/strong高さ変化の被覆率は11.4%/13.1%です。per-coilを一つの配置ベクトルとしても15.8%/16.9%に留まります。しかし全48学習構造に含まれる191本のactive coilを共通部品として学ぶ基底では85.8%/92.6%です。**SDFの優位性を出す鍵は、レイアウト外挿を強引に学ぶことではなく、部品レベルで学習済みの局所変化を並べ替えて再利用すること**です。被覆率は必要条件であり、出力精度の保証ではありません。"
+      },
+      {
+        "id": "coverage_chart",
+        "type": "chart",
+        "chartId": "coverage"
+      },
+      {
+        "id": "output",
+        "type": "markdown",
+        "sourceId": "diagnostics",
+        "body": "## 出力側は2モードなので、大規模な出力ヘッドは不要\n\n運転条件回帰後のBohm対数残差は構造ICC 77.5%で、構造に一貫して結び付く成分が十分あります。構造別平均の第1モードが81.8%、第2モードまでで99.4%を説明します。20点Bohm分布やni/Te 40点を直接自由に予測するより、2係数だけを構造から予測する方が構造応答の振幅を損失内で薄めません。"
+      },
+      {
+        "id": "response_chart",
+        "type": "chart",
+        "chartId": "response_modes"
+      },
+      {
+        "id": "scope",
+        "type": "markdown",
+        "sourceId": "diagnostics",
+        "body": "## 対象データと指標\n\n対象は既存359ケース・60構造です。structure splitはtrain 48、validation 6、test 6構造で、各構造は原則6運転条件です。`pp, pp0, coil count`の完全一致は359ケース中0組なので、単純な同一条件差分は作れません。そこでtrain内だけで運転条件回帰を行い、Bohm対数分布から条件成分を除去した後、構造内5–6ケースを平均しました。入力被覆率はモデルが実際に受けるasinh正規化解析磁場で測っています。"
+      },
+      {
+        "id": "why_previous",
+        "type": "markdown",
+        "sourceId": "v37_external",
+        "body": "## v36/v37が約40%応答で止まった理由\n\n共有per-coil枝を追加したv36でもstrong高さ応答量比は0.396、interaction-aware v37でも0.405でした。方向cosは約0.99なので、変化方向ではなく振幅が縮んでいます。既存構成では構造枝が大きな絶対値予測と40次元ni/Te出力の補助枝であり、完全一致する運転条件ペアもありません。結果として小さい構造差分が運転条件差と絶対分布損失に埋もれました。次案はネットワーク容量ではなく、学習対象そのものを構造別残差2係数へ変更します。"
+      },
+      {
+        "id": "model",
+        "type": "markdown",
+        "body": "## 推奨モデルは二段階の共有single-coil低ランク差分モデル\n\n`Bohm(p,g,r) = condition baseline(p,r) + Σ_k a_k(p,g) φ_k(r)` とし、`φ_k`はtrain構造残差の固定POD基底2本です。各active coilの解析磁場とSDFを同じ小型エンコーダへ通し、和を取って順序不変な構造表現を作ります。2層MLPまたはridgeで2係数を予測し、必要なら運転条件は小さなFiLMゲートだけで係数を変調します。大規模UNO本体は不要で、既存モデルをbaselineとして凍結する構成も可能です。"
+      },
+      {
+        "id": "implementation_note",
+        "type": "markdown",
+        "body": "## 実装は六段階だが、学習する自由度は小さい\n\n下表のうちPODと被覆判定は学習不要です。学習対象は共有single-coil写像と2係数ヘッドだけであり、高さ専用特徴やケース別補正係数は入れません。"
+      },
+      {
+        "id": "implementation_table",
+        "type": "table",
+        "tableId": "implementation"
+      },
+      {
+        "id": "validation",
+        "type": "markdown",
+        "body": "## 検証は内部で選び、外部COMSOLは最後に一度だけ開く\n\n同じstructure split・3 seedで、選択指標を内部test Bohm L2、構造差分2係数誤差、pair差分の方向cos、応答量比にします。外部mild/strong高さケースは学習・early stopping・係数校正に使いません。合格目安は外部を開く前に、内部の未見構造差分で方向cos > 0.95、応答量比0.8–1.2、通常Bohm誤差が現行v37を悪化させないことです。"
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "sourceId": "diagnostics",
+        "body": "## 限界と不確実性\n\nsingle-coil被覆率86–93%は有望ですが、磁場入力の表現可能性であって、プラズマ応答振幅の識別を保証しません。構造ICCと2モード性も運転条件回帰の仕様に依存します。またsingle-coil和は非線形なコイル間相互作用を完全には表しません。内部差分で残差が系統的なら、共有和の後に小さな全体場interaction headを1個だけ追加します。最初から大規模attentionや新しいUNO段を足すべきではありません。"
+      },
+      {
+        "id": "next",
+        "type": "markdown",
+        "body": "## 次の一手\n\n**isolated v38として最小モデルを先に実装し、ridge → 2層MLP → 必要時のみ小型interaction headの順に段階試験するのが最短です。** main学習コードと既存checkpointは変更しません。外部ケースを見ずに内部ゲートを通過した構成だけを、最後に00レイアウトのCOMSOL比較へ適用します。"
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## 追加で確かめる一点\n\n構造残差2係数が運転条件でどの程度変調されるかだけは、構造内5–6ケースを使って確認します。変調が小さければcondition gateを省き、完全な`共有coil和 → 2係数`にします。大きい場合でも2係数に対する小型FiLMだけで十分です。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "status": "ready",
+    "generatedAt": "2026-08-28T12:00:00+09:00",
+    "datasets": {
+      "coverage": [
+        {
+          "representation": "配置全体・同じ3コイル",
+          "case": "mild",
+          "coverage_pct": 11.414,
+          "training_units": 8,
+          "basis_rank": 7,
+          "input_unit": "layout-total field"
+        },
+        {
+          "representation": "配置全体・同じ3コイル",
+          "case": "strong",
+          "coverage_pct": 13.053,
+          "training_units": 8,
+          "basis_rank": 7,
+          "input_unit": "layout-total field"
+        },
+        {
+          "representation": "per-coil配置・同じ3コイル",
+          "case": "mild",
+          "coverage_pct": 15.818,
+          "training_units": 8,
+          "basis_rank": 7,
+          "input_unit": "layout per-coil field"
+        },
+        {
+          "representation": "per-coil配置・同じ3コイル",
+          "case": "strong",
+          "coverage_pct": 16.942,
+          "training_units": 8,
+          "basis_rank": 7,
+          "input_unit": "layout per-coil field"
+        },
+        {
+          "representation": "共有single-coil・全構造",
+          "case": "mild",
+          "coverage_pct": 85.757,
+          "training_units": 191,
+          "basis_rank": 190,
+          "input_unit": "single active coil"
+        },
+        {
+          "representation": "共有single-coil・全構造",
+          "case": "strong",
+          "coverage_pct": 92.601,
+          "training_units": 191,
+          "basis_rank": 190,
+          "input_unit": "single active coil"
+        }
+      ],
+      "response_modes": [
+        {
+          "modes": "1",
+          "cumulative_variance_pct": 81.794,
+          "training_structures": 48,
+          "structure_icc_pct": 77.489
+        },
+        {
+          "modes": "2",
+          "cumulative_variance_pct": 99.398,
+          "training_structures": 48,
+          "structure_icc_pct": 77.489
+        },
+        {
+          "modes": "3",
+          "cumulative_variance_pct": 99.988,
+          "training_structures": 48,
+          "structure_icc_pct": 77.489
+        },
+        {
+          "modes": "5",
+          "cumulative_variance_pct": 100.0,
+          "training_structures": 48,
+          "structure_icc_pct": 77.489
+        }
+      ],
+      "implementation": [
+        {
+          "step": 1,
+          "component": "運転条件baseline",
+          "operation": "pp・pp0・coil数からBohm基準分布を推定",
+          "purpose": "大きい運転条件差を先に除去",
+          "complexity": "既存ridgeまたは小型MLP"
+        },
+        {
+          "step": 2,
+          "component": "構造残差集約",
+          "operation": "同一構造5–6ケースの残差を平均",
+          "purpose": "構造信号を運転条件ノイズから分離",
+          "complexity": "学習なし"
+        },
+        {
+          "step": 3,
+          "component": "出力POD",
+          "operation": "Bohm構造残差を2係数へ圧縮",
+          "purpose": "振幅を直接学習し過自由度を除く",
+          "complexity": "固定SVD"
+        },
+        {
+          "step": 4,
+          "component": "共有single-coil写像",
+          "operation": "各coilの解析磁場＋SDFを同じ写像へ通して和を取る",
+          "purpose": "コイル個数・順序・個別高さへ共通化",
+          "complexity": "ridgeまたは2層MLP"
+        },
+        {
+          "step": 5,
+          "component": "条件ゲート",
+          "operation": "必要な場合だけ2係数をFiLM変調",
+          "purpose": "構造効果の運転条件依存を保持",
+          "complexity": "小型・省略可能"
+        },
+        {
+          "step": 6,
+          "component": "被覆ゲート",
+          "operation": "single-coil磁場差の学習基底被覆率を算出",
+          "purpose": "未支持外挿を精度主張から分離",
+          "complexity": "学習なし"
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "diagnostics",
+      "label": "既存ICPデータの構造識別可能性診断",
+      "path": "reports/icp_conference_materials/structural_identifiability_v38/diagnostics.json",
+      "query": {
+        "language": "python",
+        "description": "既存359ケースをstructure splitのまま用い、運転条件残差、出力POD、全体場・per-coil場の部分空間被覆率を再計算。",
+        "executed_at": "2026-08-28T12:00:00+09:00",
+        "filters": [
+          "学習基底と正規化はsource_split=trainのみ",
+          "未知高さCOMSOL出力は学習・基底作成・モデル選択に不使用"
+        ],
+        "metric_definitions": [
+          "被覆率 = ||P_train ΔF_target|| / ||ΔF_target||",
+          "構造ICC = 運転条件回帰後残差の一元配置ICC",
+          "出力説明率 = 構造別平均Bohm対数残差のPOD累積特異値二乗比"
+        ]
+      }
+    },
+    {
+      "id": "analysis_code",
+      "label": "再現用診断コード",
+      "path": "experiments/conference/analysis/diagnose_structural_identifiability_v38.py",
+      "query": {
+        "language": "python",
+        "description": "本体学習コードから分離した読み取り専用診断スクリプト。",
+        "executed_at": "2026-08-28T12:00:00+09:00"
+      }
+    },
+    {
+      "id": "v37_external",
+      "label": "v36/v37未知高さ応答評価",
+      "path": "reports/icp_conference_materials/uno_interaction_query_operators_v37/external_response_metrics.csv",
+      "query": {
+        "language": "python",
+        "description": "固定外部COMSOLに対する既存モデルの応答量比と方向cos。",
+        "executed_at": "2026-08-27",
+        "metric_definitions": [
+          "応答量比 = ||prediction_shift - prediction_anchor|| / ||COMSOL_shift - COMSOL_anchor||"
+        ]
+      }
+    }
+  ],
+  "package_info": {
+    "kind": "technical_report",
+    "audience": "technical",
+    "generated_at": "2026-08-28T12:00:00+09:00"
+  }
+}

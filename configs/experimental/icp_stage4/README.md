@@ -1,9 +1,23 @@
 # ICP Stage4 Core4 Structure Evaluation
 
-This directory contains the runnable ICP_stage4 evaluation route. The important
-constraint is that coil dimensions and positions are not used as scalar training
-conditions. For structure runs, scalar conditions are only `pp` and `pp0`; coil
-structure is learned through structure feature maps.
+Use [the current operator workflow](../../../README_ICP.md) for the
+359 ignited cases, dimension and union-SDF inputs, and Bohm-flux optimization.
+The separate Core4 comparison here uses the full 360 cases. Its structure
+runs learn geometry through spatial features with only `pp` and `pp0` as
+scalar conditions.
+
+For a one-epoch fixed-geometry example using all seven scalar conditions and
+the linear dataset, run from the repository root with an installed Torch build.
+
+```powershell
+$py = ".venv-torch/Scripts/python.exe"
+$example = "configs/experimental/icp_stage4/icp_stage4_core4_cno_smoke.yaml"
+& $py -m plasma_surrogate run --config $example
+& $py -m plasma_surrogate plot --config $example
+```
+
+The example evaluates CNO and restores it for one case and a two-case batch.
+Find results under `runs/examples/icp_core4_cno`.
 
 For the product-boundary policy, see
 `docs/icp_stage4_external_vs_core.md`. In short, ICP-specific objectives,
@@ -13,17 +27,10 @@ and optimization features.
 
 ## Config Policy
 
-Use this README and one curated YAML as the stable entry points. Directories
-named `generated*` are reproducible artifacts from
-`experiments/icp_stage4/scripts/generate_icp_stage4_core4_benchmark_configs.py`;
-do not edit them by hand or treat every generated file as a maintained product
-config.
-
-Recommended maintained inputs:
-
-- `conference_structure_feature_study.yaml`
-- this README
-- the generator scripts used to recreate `generated*` directories
+The Core4 generator shares the recipes in `configs/benchmarkrun_ext0520/gec.yaml`
+and sets the ICP data, centimetre axes, profiles and loss weights.
+`conference_structure_feature_study.yaml` and prior `generated*` directories
+document past studies. Generate a fresh root for a different comparison.
 
 ## Dataset
 
@@ -101,40 +108,20 @@ exports. Field NPZ files are hard-linked when the filesystem permits it:
 
 ## Generate Configs
 
-Recommended primary run:
+Run the following commands in one PowerShell session. Use a fresh output
+root for each profile or budget.
 
 ```powershell
-$env:PYTHONPATH='src;.'
-py -3 experiments\icp_stage4\scripts\generate_icp_stage4_core4_benchmark_configs.py `
-  --part-lite-v1 `
-  --dataset-root data\outputs_icp_stage4_enriched_360_csv_npz_core4_part_lite_v2 `
-  --primary-split structure_holdout `
-  --models global_mlp deeponet_pod unet unetpp unetpp_attn fno ffno cno cno_operator_unet `
-  --sizes smoke full `
-  --full-epochs 80 `
-  --out-root configs\experimental\icp_stage4\generated_major_fixes_part_lite_v2_e80 `
-  --run-root runs\icp_stage4_major_fixes_part_lite_v2_e80
+$py = ".venv-torch/Scripts/python.exe"
+$scripts = "experiments/icp_stage4/scripts"
+$r = "runs/icp_stage4_core4_frozen"
+$models = @("global_mlp", "deeponet_pod", "unet", "unetpp", "unetpp_attn", "fno", "ffno", "cno", "cno_operator_unet")
+& $py "$scripts/generate_icp_stage4_core4_benchmark_configs.py" --part-lite-v1 --primary-split structure_holdout --sizes smoke full --models @models --full-epochs 80 --out-root "$r/configs" --run-root $r
 ```
 
-Compatibility baselines:
-
-```powershell
-py -3 experiments\icp_stage4\scripts\generate_icp_stage4_core4_benchmark_configs.py `
-  --part-sdf-lite-v1 `
-  --models ffno unet `
-  --sizes smoke full `
-  --full-epochs 80 `
-  --out-root configs\experimental\icp_stage4\generated_part_sdf_lite_v1_e80_primary `
-  --run-root runs\icp_stage4_part_sdf_lite_v1_e80_primary
-
-py -3 experiments\icp_stage4\scripts\generate_icp_stage4_core4_benchmark_configs.py `
-  --structure-spatial-v1 `
-  --models ffno unet cno_operator_unet `
-  --sizes smoke full `
-  --full-epochs 80 `
-  --out-root configs\experimental\icp_stage4\generated_struct_spatial_v1_e80_primary `
-  --run-root runs\icp_stage4_struct_spatial_v1_e80_primary
-```
+Use `--part-sdf-lite-v1` for fixed slots or `--structure-spatial-v1`
+for the spatial profile. Each flag supplies its own default data directory.
+Use `--dataset-root` to override the location.
 
 For structure configs, the generator writes:
 
@@ -155,90 +142,38 @@ Use `--linear-target-preprocessing` only for legacy comparison.
 
 ## Run Training And Evaluation
 
-Smoke first:
-
 ```powershell
-$env:PYTHONPATH='src;.'
-$env:PLASMA_SURROGATE_ENABLE_TORCH='1'
-.venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\run_icp_stage4_core4_benchmarks.py `
-  --sizes smoke `
-  --models ffno deeponet_pod `
-  --config-root configs\experimental\icp_stage4\generated_major_fixes_part_lite_v2_e80 `
-  --run-root runs\icp_stage4_major_fixes_part_lite_v2_e80 `
-  --status-csv runs\icp_stage4_major_fixes_part_lite_v2_e80\smoke_status.csv
+$roots = @("--config-root", "$r/configs", "--run-root", $r)
+& $py "$scripts/run_icp_stage4_core4_benchmarks.py" @roots --sizes smoke --models ffno deeponet_pod
+& $py "$scripts/run_icp_stage4_core4_benchmarks.py" @roots --sizes full --models @models
+& $py "$scripts/summarize_icp_stage4_core4_benchmarks.py" @roots --sizes full --models @models --out-dir "$r/summary"
 ```
 
-The 6-group smoke dataset is an integration check, not a selectable scientific
-result. Its reliability assessment intentionally fails the minimum 3 held-out
-structure-group rule. The full 60-group run resolves to 48/6/6 structure groups
-(288/36/36 cases) with no group overlap.
+Each fit stores the command, effective configuration, package and execution
+log under `$r/<size>/.records/<model>/`. Reusing a result requires matching
+completion evidence. Six groups in the smoke data suffice for an integration
+check. Use the full 60 groups for a structure comparison with disjoint
+training, validation and test groups (48/6/6, 288/36/36 cases).
 
-Full comparison:
-
-```powershell
-.venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\run_icp_stage4_core4_benchmarks.py `
-  --sizes full `
-  --models ffno deeponet_pod unet cno_operator_unet `
-  --config-root configs\experimental\icp_stage4\generated_major_fixes_part_lite_v2_e80 `
-  --run-root runs\icp_stage4_major_fixes_part_lite_v2_e80 `
-  --status-csv runs\icp_stage4_major_fixes_part_lite_v2_e80\run_status.csv
-
-.venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\summarize_icp_stage4_core4_benchmarks.py `
-  --sizes full `
-  --models ffno deeponet_pod unet cno_operator_unet `
-  --config-root configs\experimental\icp_stage4\generated_major_fixes_part_lite_v2_e80 `
-  --run-root runs\icp_stage4_major_fixes_part_lite_v2_e80 `
-  --out-dir runs\icp_stage4_major_fixes_part_lite_v2_e80\summary
-```
-
-For the latest selected UNO recipe, run independent seeds and rank only by the
-validation mean/standard deviation. Test metrics remain reporting-only:
-
-```powershell
-.venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\run_icp_stage4_uno_tuning_plan.py `
-  --config-root configs\experimental\icp_stage4\generated_major_fixes_part_lite_v2_e80 `
-  --uno-config-root configs\experimental\icp_stage4\generated_major_fixes_part_lite_v2_e80_uno3 `
-  --run-root runs\icp_stage4_major_fixes_part_lite_v2_e80_uno3 `
-  --epochs 70 `
-  --seeds 411 412 413 `
-  --only-recipe u_no_m10_w48_l4_lr3e4 `
-  --stop-on-failure
-```
-
-Choose optimization surrogates by both field metrics and QoI metrics. FFNO,
-UNet, and CNO/operator runs should all be treated as production candidates; the
-best choice depends on the target field group and distribution-quality metrics.
-
-## Validate Spatial Learning Before Optimization
-
-Generate the three controlled U-Net conditions, or run them sequentially:
-
-```powershell
-.venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\run_icp_stage4_spatial_learning_plan.py
-
-.venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\run_icp_stage4_spatial_learning_plan.py `
-  --run `
-  --variants transform_case_balance smooth_structure smooth_spatial_loss
-```
-
-The study fixes seed 411, the structure-holdout split, U-Net compact, and 70
-epochs. It changes only target clipping/case aggregation, smooth structure
-features, and spatial loss in successive conditions. Runs and generated configs
-are isolated under `icp_stage4_spatial_learning_v1`. Do not resume shape
-optimization until the case-level physical, gradient, multiscale, and bound
-saturation diagnostics pass.
+Before optimizing, inspect case-level errors in physical units, gradients,
+multiscale errors and clipping at fitted bounds. The earlier UNO tuning
+and spatial learning studies used archived settings. The current comparison
+and validation-only seed selection are described in
+[the operator workflow](../../../README_ICP.md).
 
 ## Optimize Coil Structure And Process
 
-Use the trained structure surrogate and parametric parts provider. Do not
-optimize raw masks or feed raw coil parameter vectors to the model.
+Set $ffnoRun to a current trained FFNO run with the parametric parts provider.
+The resolved configuration supplies the dataset, index and reference conditions.
+The saved part masks define the coil slot order. Search results are saved in
+optimize/summary.json, optimize/best.json and optimize/trials.csv.
+The best fields and geometry are referenced in cases_summary.json.
 
 Process + layout smoke:
 
 ```powershell
 .venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\run_icp_part_sdf_shape_optimize.py `
-  --config configs\experimental\icp_stage4\generated_part_lite_v1_e80_primary\full\benchmark_icp_stage4_core4_full_ffno.yaml `
-  --run-dir runs\icp_stage4_part_lite_v1_e80_primary\full\ffno `
+  --run-dir $ffnoRun `
   --model ffno `
   --out-dir reports\icp_stage4_part_lite_v1_optimize_smoke\ffno `
   --reference-case-id case_g002_op01 `
@@ -254,8 +189,7 @@ Final candidate search:
 
 ```powershell
 .venv-torch\Scripts\python.exe experiments\icp_stage4\scripts\run_icp_part_sdf_shape_optimize.py `
-  --config configs\experimental\icp_stage4\generated_part_lite_v1_e80_primary\full\benchmark_icp_stage4_core4_full_ffno.yaml `
-  --run-dir runs\icp_stage4_part_lite_v1_e80_primary\full\ffno `
+  --run-dir $ffnoRun `
   --model ffno `
   --out-dir reports\icp_stage4_part_lite_v1_optimize_final\ffno `
   --reference-case-id case_g002_op01 `
@@ -264,8 +198,11 @@ Final candidate search:
   --n-trials 512
 ```
 
-The optimizer uses `two_stage` by default with a normalized `weighted_sum`
-objective. Feasible trials are selected first, and physics / boundary terms are
+The layout and transform searches default to `two_stage` with a normalized
+`weighted_sum` objective. Use `--space-mode coil_series` for scrambled Sobol
+sampling with geometry diversity selection (`structure_diversity`), or replay
+explicit layout candidates with `--backend csv --candidate-csv <path>`.
+Feasible trials are selected first, and physics / boundary terms are
 configured as ordinary objective terms or constraints. Re-score the top FFNO
 candidates with UNet/CNO before selecting 3-5 designs for high-fidelity COMSOL
 validation.

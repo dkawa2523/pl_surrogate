@@ -1,0 +1,102 @@
+run_dir: ../../runs/examples/material_field
+runtime:
+  input_mode: table_plus_structure
+  structure:
+    adapter_mode: grid_pack
+    provider_mode: fixed
+    feature_profile: none
+    descriptor_profile: none
+dataset:
+  type: csv_npz
+  root: ../../data/foundation_example_material
+  index_csv: index.csv
+  cond_columns:
+  - drive
+  structure_npz_column: structure_npz
+  targets:
+  - id: temperature_kelvin
+    units: K
+  - id: pressure_pa
+    units: Pa
+task_spec:
+  grid_spec:
+    coord_units:
+      x: '1'
+      y: '1'
+preprocessing:
+  coord_grid_source: normalized
+  coord_features:
+    enabled: true
+    channels:
+    - x
+    - y
+    - conductivity
+    case_input_fields:
+      conductivity: S/m
+    scaling:
+      enabled: true
+      mode: zscore
+      fit_scope: train_split
+      mask_scope: all
+  split:
+    seed: 41
+    ratios:
+    - 0.7
+    - 0.15
+    - 0.15
+  scalers:
+    target_transforms:
+      temperature_kelvin:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: all
+        clip:
+          mode: none
+      pressure_pa:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: all
+        clip:
+          mode: none
+inference:
+  single:
+    cond:
+      drive: 1.1
+    geom:
+      structure_npz: ../../data/foundation_example_material/new_material.npz
+  qoi:
+    enabled: false
+seed: 41
+models:
+  unet_operator_v2:
+    epochs: 80
+    lr: 0.003
+    optimizer:
+      type: adamw
+      weight_decay: 0.0
+    selection:
+      mode: best_val_loss
+    input_features:
+      mode: geom_feature_pack
+      features:
+      - x
+      - y
+      - conductivity
+    model_cfg:
+      unet_operator_v2_cfg:
+        width: 8
+        depth: 3
+        blocks_per_level: 1
+        max_width: 32
+        use_film: true
+        final_normalization: none
+train:
+  loss:
+    supervised:
+      type: mse
+      mask: none
+      normalization: sample_mean
+  physics:
+    enabled: false
+  unet_like:
+    batch_size_cases: 4

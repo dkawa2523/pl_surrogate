@@ -1,0 +1,5 @@
+model,model_label,scheme,scheme_label,initial_density_group_loss,initial_temperature_group_loss,initial_electrostatic_group_loss,initial_density_loss_share,selected_epoch,selected_density_group_loss,selected_density_loss_ratio_to_epoch0,training_epoch_count
+ffno,FFNO,zscore_plasma,mean/std fitted on plasma cells (reference),0.1340392085435808,0.1251167238562225,0.1327400923932954,0.34202747683992646,202,5.3661371208801456e-05,0.00040034085393270786,220
+ffno,FFNO,robust_plasma,median/IQR fitted on plasma cells,0.1753235687915851,0.1250791347530105,0.1327289281357985,0.4047812627108139,200,8.06250133555969e-05,0.00045986408964466966,220
+ffno,FFNO,minmax_plasma,"min/max fitted on plasma cells; maps to [0,1]",0.0043217339496784,0.1250567487983735,0.1327033396651839,0.016490017926020572,192,9.14251749645911e-06,0.002115474391277475,220
+ffno,FFNO,zscore_all,mean/std fitted on all cells incl. exterior zeros,0.1513706763268971,0.1250732870454494,0.1327302601526888,0.36994186736114254,200,6.852517650865291e-05,0.00045269782874370794,220

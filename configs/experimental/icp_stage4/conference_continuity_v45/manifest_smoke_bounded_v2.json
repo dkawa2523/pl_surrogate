@@ -1,0 +1,32 @@
+[
+  {
+    "variant": "conference_dimension",
+    "config": "configs\\experimental\\icp_stage4\\conference_continuity_v45\\smoke_bounded_v2\\conference_dimension\\seed_1237.yaml",
+    "run": "runs\\icp_conference_continuity_v45\\smoke_bounded_v2\\conference_dimension\\seed_1237",
+    "epochs": "2"
+  },
+  {
+    "variant": "explicit_dimension",
+    "config": "configs\\experimental\\icp_stage4\\conference_continuity_v45\\smoke_bounded_v2\\explicit_dimension\\seed_1237.yaml",
+    "run": "runs\\icp_conference_continuity_v45\\smoke_bounded_v2\\explicit_dimension\\seed_1237",
+    "epochs": "2"
+  },
+  {
+    "variant": "conference_sdf",
+    "config": "configs\\experimental\\icp_stage4\\conference_continuity_v45\\smoke_bounded_v2\\conference_sdf\\seed_1237.yaml",
+    "run": "runs\\icp_conference_continuity_v45\\smoke_bounded_v2\\conference_sdf\\seed_1237",
+    "epochs": "2"
+  },
+  {
+    "variant": "sdf_vacuum",
+    "config": "configs\\experimental\\icp_stage4\\conference_continuity_v45\\smoke_bounded_v2\\sdf_vacuum\\seed_1237.yaml",
+    "run": "runs\\icp_conference_continuity_v45\\smoke_bounded_v2\\sdf_vacuum\\seed_1237",
+    "epochs": "2"
+  },
+  {
+    "variant": "sdf_vacuum_structure",
+    "config": "configs\\experimental\\icp_stage4\\conference_continuity_v45\\smoke_bounded_v2\\sdf_vacuum_structure\\seed_1237.yaml",
+    "run": "runs\\icp_conference_continuity_v45\\smoke_bounded_v2\\sdf_vacuum_structure\\seed_1237",
+    "epochs": "2"
+  }
+]

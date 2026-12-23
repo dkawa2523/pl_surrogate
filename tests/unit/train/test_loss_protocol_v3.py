@@ -168,12 +168,6 @@ def test_v3_rejects_invalid_or_unknown_spatial_contract(spatial: dict, match: st
         )
 
 
-def test_v2_defaults_remain_spatially_inert() -> None:
-    resolved = resolve_loss_protocol({"protocol": "plasma_surrogate_v2"}, target_role_schema=_schema())
-
-    assert resolved["supervised"] == {"type": "mse", "mask": "plasma_only"}
-    assert resolved["group_weighting"] == {"mode": "none"}
-    assert "spatial" not in resolved["supervised"]
 
 
 def test_v3_rejects_unknown_supervised_mask() -> None:

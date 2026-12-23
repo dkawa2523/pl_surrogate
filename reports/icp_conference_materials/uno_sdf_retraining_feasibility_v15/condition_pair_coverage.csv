@@ -1,0 +1,11 @@
+pair_scope,max_condition_gap_pct,unordered_pair_count,train_case_coverage_pct
+all_cross_geometry,1.0,4,2.7874564459930316
+same_coil_count,1.0,1,0.6968641114982579
+all_cross_geometry,2.0,13,9.059233449477352
+same_coil_count,2.0,4,2.7874564459930316
+all_cross_geometry,5.0,80,42.1602787456446
+same_coil_count,5.0,15,10.452961672473867
+all_cross_geometry,10.0,268,81.18466898954703
+same_coil_count,10.0,45,29.268292682926827
+all_cross_geometry,20.0,940,99.30313588850174
+same_coil_count,20.0,180,70.73170731707317

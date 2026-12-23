@@ -1,0 +1,9 @@
+{
+  "requested_work": "SDF-UNO accuracy-improvement diagnosis and retraining plan",
+  "selected_audience": "technical",
+  "preferred_report_surface": "portable_html",
+  "portable_html_status": "blocked",
+  "blocker": "Node.js is not installed or callable, so the required canonical portable artifact validator and packager cannot run.",
+  "fallback_supporting_artifact": "SDF_UNO_RETRAINING_PLAN.md",
+  "note": "The Markdown plan is a supporting technical artifact, not a validated portable HTML report."
+}

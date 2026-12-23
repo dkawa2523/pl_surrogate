@@ -1,0 +1,10 @@
+case,model,relative_l2_error_pct
+anchor,Dimension-UNO,1.4398500518149557
+anchor,SDF v29,1.226204461882111
+anchor,SDF v36,1.1292181187793535
+height_gradient_mild,Dimension-UNO,1.9068671238046357
+height_gradient_mild,SDF v29,1.758317454940643
+height_gradient_mild,SDF v36,1.741474698933838
+height_gradient,Dimension-UNO,4.689369927726587
+height_gradient,SDF v29,3.353331292370504
+height_gradient,SDF v36,3.3652528047482355

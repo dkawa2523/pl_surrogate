@@ -1,0 +1,37 @@
+{
+  "source": "FFNO seeds 411, 412, 413; fixed 13 held-out interpolation test cases",
+  "uncertainty_message": "Raw three-seed standard deviation is too small for a nominal 95% interval.",
+  "physics_message": "Quasi-neutrality pattern and total particle inventory are preserved; net charge and negative electron-density pixels remain limitations.",
+  "uncertainty_fields": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "physics_summary": [
+    {
+      "metric": "Quasi-neutrality mismatch",
+      "group": "well_preserved",
+      "median_percent": 0.09607765163305512,
+      "worst_percent": 0.25646979815403814
+    },
+    {
+      "metric": "Particle inventory error",
+      "group": "well_preserved",
+      "median_percent": 0.3402378563020647,
+      "worst_percent": 0.7027127567858238
+    },
+    {
+      "metric": "Net-charge inventory error",
+      "group": "remaining_issue",
+      "median_percent": 1.9953612153353606,
+      "worst_percent": 7.145158473099735
+    },
+    {
+      "metric": "Negative electron-density pixels",
+      "group": "remaining_issue",
+      "median_percent": 3.537581699346405,
+      "worst_percent": 9.620098039215687
+    }
+  ]
+}

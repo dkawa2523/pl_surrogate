@@ -2,95 +2,72 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
-
-@dataclass(frozen=True)
-class EvalResult:
-    """Structured evaluation output with diagnostics separated from core metrics."""
-
-    core_metrics: dict[str, Any] = field(default_factory=dict)
-    diagnostics: dict[str, Any] = field(default_factory=dict)
-    spatial_tables: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+from plasma_surrogate.eval.metrics import finite_pair_stats, r2, rmse, selected_pairs
 
 
-def _invalid_target_reasons(
-    *,
-    name: str,
-    metrics_plasma: dict[str, float],
-    r2_plasma: dict[str, float],
-    finite_stats_plasma: dict[str, dict[str, float]],
-    mask_plasma: np.ndarray | None,
-) -> list[str]:
-    if mask_plasma is None:
-        return []
-    reasons: list[str] = []
-    stats = finite_stats_plasma.get(name)
-    if not stats:
-        reasons.append("missing_plasma_stats")
-    else:
-        if float(stats.get("n_active", 0.0)) <= 0.0:
-            reasons.append("empty_plasma_mask")
-        if float(stats.get("n_nonfinite", 0.0)) > 0.0:
-            reasons.append("nonfinite_values")
-    for metric_name, src in (("rmse", metrics_plasma), ("r2", r2_plasma)):
-        if name not in src:
-            reasons.append(f"missing_{metric_name}")
-        elif not np.isfinite(float(src[name])):
-            reasons.append(f"nonfinite_{metric_name}")
-    return reasons
-
-
-def build_metric_validity_flags(
+def evaluate_target_metrics(
     *,
     target_vars: list[str],
-    metrics_plasma: dict[str, float],
-    r2_plasma: dict[str, float],
-    finite_stats_plasma: dict[str, dict[str, float]],
-    mask_plasma: np.ndarray | None,
-    quality_components: dict[str, float],
-) -> dict[str, Any]:
-    invalid_vars: list[str] = []
+    true_eval: dict[str, np.ndarray],
+    pred_eval: dict[str, np.ndarray],
+    mask_plasma: np.ndarray | None = None,
+) -> tuple[dict[str, float], dict[str, float], dict[str, dict[str, float]], dict[str, Any]]:
+    """Evaluate the declared targets and report invalid pairs in the selected region."""
+    rmse_scores: dict[str, float] = {}
+    r2_scores: dict[str, float] = {}
+    finite_stats: dict[str, dict[str, float]] = {}
     reasons: dict[str, list[str]] = {}
+    undefined_r2: list[str] = []
 
-    for name in [str(v) for v in target_vars]:
-        target_reasons = _invalid_target_reasons(
-            name=name,
-            metrics_plasma=metrics_plasma,
-            r2_plasma=r2_plasma,
-            finite_stats_plasma=finite_stats_plasma,
-            mask_plasma=mask_plasma,
-        )
+    for name in target_vars:
+        target_reasons = []
+        if name not in true_eval:
+            target_reasons.append("missing_truth")
+        if name not in pred_eval:
+            target_reasons.append("missing_prediction")
         if target_reasons:
-            invalid_vars.append(name)
+            reasons[name] = target_reasons
+            continue
+
+        truth, prediction = selected_pairs(true_eval[name], pred_eval[name], mask_plasma)
+        stats = finite_pair_stats(truth, prediction)
+        finite_stats[name] = stats
+        if stats["n_active"] == 0:
+            target_reasons.append("empty_plasma_mask" if mask_plasma is not None else "empty_evaluation")
+        if stats["n_nonfinite"] > 0:
+            target_reasons.append("nonfinite_values")
+        if target_reasons:
+            rmse_scores[name] = r2_scores[name] = float("nan")
+        else:
+            rmse_scores[name], r2_scores[name] = rmse(truth, prediction), r2(truth, prediction)
+        if not np.isfinite(rmse_scores[name]):
+            target_reasons.append("nonfinite_rmse")
+        if not np.isfinite(r2_scores[name]):
+            if target_reasons:
+                target_reasons.append("nonfinite_r2")
+            else:
+                undefined_r2.append(name)
+        if target_reasons:
             reasons[name] = target_reasons
 
-    quality_score = float(quality_components.get("surrogate_quality_score", float("nan")))
-    finite_ratios = [
-        float(stats.get("finite_ratio", 0.0))
-        for stats in finite_stats_plasma.values()
-        if stats is not None
-    ]
-    active_counts = [
-        float(stats.get("n_active", 0.0))
-        for stats in finite_stats_plasma.values()
-        if stats is not None
-    ]
-    return {
-        "target_metrics_valid": len(invalid_vars) == 0,
-        "invalid_target_vars": invalid_vars,
+    masked_stats = finite_stats if mask_plasma is not None else {}
+    flags = {
+        "target_metrics_valid": bool(target_vars) and not reasons,
+        "invalid_target_vars": list(reasons),
         "invalid_reasons": reasons,
-        "quality_score_valid": bool(np.isfinite(quality_score)),
+        "undefined_r2_target_vars": undefined_r2,
+        "evaluation_region": "plasma_only" if mask_plasma is not None else "all_domain",
         "plasma_mask_available": mask_plasma is not None,
-        "min_active_count_plasma": min(active_counts) if active_counts else None,
-        "min_finite_ratio_plasma": min(finite_ratios) if finite_ratios else None,
+        "min_active_count_plasma": min((stats["n_active"] for stats in masked_stats.values()), default=None),
+        "min_finite_ratio_plasma": min((stats["finite_ratio"] for stats in masked_stats.values()), default=None),
     }
+    if not target_vars:
+        flags["evaluation_unavailable_reason"] = "no_expected_targets"
+    return rmse_scores, r2_scores, finite_stats, flags
 
 
-__all__ = [
-    "EvalResult",
-    "build_metric_validity_flags",
-]
+__all__ = ["evaluate_target_metrics"]

@@ -1,0 +1,11 @@
+{
+  "completed": [
+    "zscore_plasma/ffno",
+    "zscore_plasma/deeponet_pod",
+    "zscore_plasma/global_densemlp"
+  ],
+  "missing": [],
+  "reference_root": "runs\\gec_ccp_target_preprocessing_ablation_v1\\seed_412\\temperature_log",
+  "evaluation_truth": "original unclipped physical test fields",
+  "test_case_count_per_run": 13
+}

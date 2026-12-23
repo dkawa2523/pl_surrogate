@@ -1,0 +1,11 @@
+{
+  "source": "runs\\gec_ccp_multi_sensor_input_optimization_cpu\\M1",
+  "measurement": "M1",
+  "method": "tpe",
+  "case_id": "case_td003_pa050_pp0_3_gamma_010__steady",
+  "model_run": "runs\\gec_ccp_spatial_v3\\seed_413\\n78\\fno",
+  "frames": 100,
+  "fps": 10,
+  "objective": "linear ne sensor-profile relative L2; fixed observation denominator; no log",
+  "gif": "reports\\gec_conference_materials\\optimization_assets\\field_loss_animation\\M1_tpe_ne_field_loss_history.gif"
+}

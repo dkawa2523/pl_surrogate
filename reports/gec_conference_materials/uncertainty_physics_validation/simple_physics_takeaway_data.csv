@@ -1,0 +1,5 @@
+metric,group,median_percent,worst_percent
+Quasi-neutrality mismatch,well_preserved,0.09607765163305512,0.25646979815403814
+Particle inventory error,well_preserved,0.3402378563020647,0.7027127567858238
+Net-charge inventory error,remaining_issue,1.9953612153353606,7.145158473099735
+Negative electron-density pixels,remaining_issue,3.537581699346405,9.620098039215687

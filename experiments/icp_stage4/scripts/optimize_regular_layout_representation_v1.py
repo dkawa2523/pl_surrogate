@@ -24,14 +24,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
-from plasma_surrogate.core.run_bundle import RunBundleLoader as _RunBundleLoader  # noqa: F401
-from plasma_surrogate.models.checkpoint import load_checkpoint
-from plasma_surrogate.preprocessing.spatial_features import (
-    apply_coord_feature_scaling,
-    apply_distance_transform,
-)
+from plasma_surrogate.infer import Predictor
+from plasma_surrogate.preprocessing.scalers import Scaler
 
 from experiments.icp_stage4.scripts.optimize_response_inventory_sdf_density import (
     Bounds,
@@ -44,7 +39,6 @@ from experiments.icp_stage4.scripts.optimize_response_inventory_sdf_density impo
     _plot_profiles,
     _plot_spatial,
     _plot_structure,
-    _read_json,
     _write_csv,
 )
 
@@ -90,65 +84,65 @@ class RepresentationSurrogate:
         dataset_root: Path,
         protocol: str,
         wafer_layers: int,
+        model_id: str | None = None,
     ) -> None:
         self.representation = representation
-        checkpoint = run_dir / "models/unet/eval_protocol" / protocol / "checkpoints"
-        self.model = load_checkpoint(checkpoint)
-        self.model._ensure_net_device()
+        if model_id is None:
+            candidates = [p.name for p in (run_dir / "models").iterdir()
+                          if (p / "eval_protocol" / protocol / "checkpoints").is_dir()]
+            if len(candidates) != 1:
+                raise ValueError(f"Expected one {protocol} checkpoint in {run_dir}, found {candidates}")
+            model_id = candidates[0]
+        self.model_id = model_id
+        predictor = Predictor.load(
+            run_dir, checkpoint_dir=Path("models") / model_id / "eval_protocol" / protocol / "checkpoints",
+            geometry_provider=dataset_root / "geometry",
+        )
+        self.checkpoint = predictor.checkpoint_meta
+        if self.checkpoint["model_id"] != model_id or self.checkpoint["scaler_fit_split"] != protocol:
+            raise ValueError(f"Expected fitted model {model_id} for {protocol} in {run_dir}")
+        self.model = predictor.model
         self.device = torch.device(self.model.device)
         if self.device.type != "cuda":
             raise RuntimeError(f"GPU inference is required, got device={self.device}")
-        self.model.net.eval()
-        for parameter in self.model.net.parameters():
-            parameter.requires_grad_(False)
+        self.model.net.eval().requires_grad_(False)
+        self.cond_columns = predictor.cond_schema.order
+        self.channels = predictor.spatial_channels
+        self.output_keys = self.model.output_keys
+        transforms = predictor.transforms
+        if any(spec["value_transform"] != "identity" or spec["clip"]["mode"] != "none"
+               for spec in transforms.target_transforms.values()):
+            raise ValueError("ICP differentiable optimization requires affine, unclipped target transforms")
+        self.cond_offset = torch.as_tensor(transforms.cond_scaler.offset, dtype=torch.float32, device=self.device)
+        self.cond_scale = torch.as_tensor(transforms.cond_scaler.scale, dtype=torch.float32, device=self.device)
+        self.y_scalers = transforms.y_scalers
 
-        resolved = yaml.safe_load((run_dir / "resolved_config.yaml").read_text(encoding="utf-8"))
-        self.cond_columns = [str(value) for value in resolved["dataset"]["cond_columns"]]
-        self.channels = [str(value) for value in self.model.input_feature_channels]
-        self.output_keys = [str(value) for value in self.model.output_keys]
-        expected = "part_sdf_union" in self.channels
-        if expected != (representation == "union_sdf"):
-            raise ValueError(f"checkpoint channels do not match representation={representation}: {self.channels}")
-
-        scaler_dir = run_dir / "preprocessing/scalers/by_split" / protocol
-        self.cond_scaler = _read_json(scaler_dir / "cond_scaler.json")
-        self.coord_scaler = _read_json(scaler_dir / "coord_feature_scaler.json")
-        self.y_scalers = _read_json(scaler_dir / "y_scalers.json")
-
-        feature_dir = run_dir / "preprocessing/features"
-        pack_path = feature_dir / "static_spatial_feature_pack.npz"
-        if not pack_path.exists():
-            pack_path = feature_dir / "coord_feature_pack.npz"
-        pack = np.load(pack_path, allow_pickle=True)
-        names = [str(value) for value in pack["channels"].tolist()]
-        static = {name: np.asarray(pack["data"][i], dtype=np.float32) for i, name in enumerate(names)}
-        self.r_np = static["x"]
-        self.z_np = static["y"]
-        self.h, self.w = self.r_np.shape
+        # Fixed inputs use the fitted predictor pipeline. Only coil fields vary during optimization.
+        geom = predictor.geometry_provider.get()
+        self.plasma_np = geom.mask_plasma > 0.5
+        self.h, self.w = self.plasma_np.shape
+        builder = predictor.feature_builder
+        self.r_np, self.z_np = builder.coord_xy_from_geom(geom).T.reshape(2, self.h, self.w)
         self.dr = float(np.median(np.diff(self.r_np[0])))
         self.dz = float(np.median(np.diff(self.z_np[:, 0])))
-
-        raw = np.zeros((self.h, self.w, len(self.channels)), dtype=np.float32)
-        for index, name in enumerate(self.channels):
-            if name in static:
-                raw[..., index] = static[name]
-        distance_cfg = dict(self.coord_scaler.get("distance_transform_effective", {}))
-        flat, _ = apply_distance_transform(raw.reshape(-1, len(self.channels)), channels=self.channels, cfg=distance_cfg)
-        flat, _, _ = apply_coord_feature_scaling(
-            flat,
-            channels=self.channels,
-            coord_feature_scaler_artifact=self.coord_scaler,
-            distance_transform_cfg=distance_cfg,
-        )
-        scaled = np.moveaxis(flat.reshape(self.h, self.w, -1), -1, 0).astype(np.float32)
-        self.static_scaled = torch.from_numpy(scaled).to(self.device)
-        self.sdf_index = self.channels.index("part_sdf_union") if expected else None
-
         self.r = torch.from_numpy(self.r_np).to(self.device)
         self.z = torch.from_numpy(self.z_np).to(self.device)
-        plasma_path = dataset_root / "geometry/mask_plasma.npy"
-        self.plasma_np = np.load(plasma_path).astype(np.float32) > 0.5
         self.plasma = torch.from_numpy(self.plasma_np).to(self.device)
+        dynamic = set(self.channels).intersection(("part_sdf_union", "part_source_sum", "part_source_mean"))
+        if ("part_sdf_union" in dynamic) != (representation == "union_sdf") or len(dynamic) > 2:
+            raise ValueError(f"checkpoint channels do not match {representation}: {self.channels}")
+        self.sdf_index = self.channels.index("part_sdf_union") if "part_sdf_union" in dynamic else None
+        self.source_name = next(iter(dynamic - {"part_sdf_union"}), None)
+        self.source_index = self.channels.index(self.source_name) if self.source_name else None
+        self.source_mean_index = self.source_index if self.source_name == "part_source_mean" else None
+        self.dynamic_scalers = {
+            name: Scaler.from_dict(builder.coord_feature_scaler["channels"][name]) for name in dynamic
+        }
+        fixed = [name for name in self.channels if name not in dynamic]
+        rows = builder.build_grid_feature_rows(geom, fixed)
+        scaled = np.zeros((len(self.channels), self.h, self.w), dtype=np.float32)
+        scaled[[self.channels.index(name) for name in fixed]] = rows.T.reshape(-1, self.h, self.w)
+        self.static_scaled = torch.from_numpy(scaled).to(self.device)
         self.selector_np, self.selector_meta = self._wafer_surface_band(self.plasma_np, layers=wafer_layers)
         self.selector = torch.from_numpy(self.selector_np).to(self.device)
         columns = np.any(self.selector_np, axis=0)
@@ -179,14 +173,6 @@ class RepresentationSurrogate:
             "radial_column_count": float(np.count_nonzero(raised)),
         }
 
-    def _inverse(self, value: torch.Tensor, name: str) -> torch.Tensor:
-        scaler = dict(self.y_scalers[name])
-        if str(scaler.get("type")) == "zscore":
-            return value * float(scaler["std"][0]) + float(scaler["mean"][0])
-        if str(scaler.get("type")) == "robust":
-            return value * float(scaler["iqr"][0]) + float(scaler["median"][0])
-        return value
-
     def _scaled_conditions(self, decoded: dict[str, torch.Tensor], count: int) -> torch.Tensor:
         values = []
         for name in self.cond_columns:
@@ -195,9 +181,17 @@ class RepresentationSurrogate:
             else:
                 values.append(decoded[name])
         raw = torch.stack(values, dim=1)
-        median = torch.as_tensor(self.cond_scaler["median"], dtype=raw.dtype, device=raw.device)
-        iqr = torch.as_tensor(self.cond_scaler["iqr"], dtype=raw.dtype, device=raw.device)
-        return (raw - median[None]) / iqr[None]
+        return (raw - self.cond_offset) / self.cond_scale
+
+    def _fields(self, decoded, count, spatial):
+        """Keep the design on the autograd graph through the frozen grid network."""
+        cond = self._scaled_conditions(decoded, count)[:, :, None, None].expand(-1, -1, self.h, self.w)
+        raw = self.model._torch_forward(torch.cat([cond, spatial], dim=1))
+        fields = {}
+        for index, name in enumerate(self.output_keys):
+            scaler = self.y_scalers[name]
+            fields[name] = raw[:, index] * scaler.scale.item() + scaler.offset.item()
+        return fields
 
     def sdf_mask(self, decoded: dict[str, torch.Tensor], *, count: int) -> tuple[torch.Tensor, torch.Tensor]:
         """Return hard raster mask and differentiable training-compatible SDF.
@@ -234,13 +228,20 @@ class RepresentationSurrogate:
         del tau_px
         mask, sdf = self.sdf_mask(decoded, count=count)
         if self.sdf_index is not None:
-            return self.predict_from_sdf(decoded, count=count, mask=mask, sdf=sdf)
+            source = None
+            if self.source_index is not None:
+                ll = decoded["llcoil"]
+                pitch = (decoded["rrce"] - decoded["rrc"]) / float(count)
+                centers = torch.stack(
+                    [decoded["rrc"] + float(index) * pitch + 0.5 * ll for index in range(count)],
+                    dim=1,
+                )
+                heights = (14.0 + decoded["zzc"] + 0.5 * ll)[:, None].expand(-1, count)
+                source = self.source_from_centers(decoded, centers=centers, heights=heights)
+            return self.predict_from_sdf(decoded, count=count, mask=mask, sdf=sdf, source=source)
         batch = int(mask.shape[0])
         spatial = self.static_scaled[None].expand(batch, -1, -1, -1)
-        cond = self._scaled_conditions(decoded, count)[:, :, None, None].expand(-1, -1, self.h, self.w)
-        raw = self.model._torch_forward(torch.cat([cond, spatial], dim=1))
-        fields = {name: self._inverse(raw[:, index], name) for index, name in enumerate(self.output_keys)}
-        return fields, mask, sdf
+        return self._fields(decoded, count, spatial), mask, sdf
 
     def predict_from_sdf(
         self,
@@ -249,6 +250,7 @@ class RepresentationSurrogate:
         count: int,
         mask: torch.Tensor,
         sdf: torch.Tensor,
+        source: torch.Tensor | None = None,
     ) -> tuple[dict[str, torch.Tensor], torch.Tensor, torch.Tensor]:
         """Infer from a caller-supplied differentiable union SDF."""
 
@@ -256,12 +258,44 @@ class RepresentationSurrogate:
             raise ValueError("predict_from_sdf is available only for a union-SDF checkpoint")
         batch = int(mask.shape[0])
         spatial = self.static_scaled[None].expand(batch, -1, -1, -1).clone()
-        rule = dict(self.coord_scaler["channels"]["part_sdf_union"])
-        spatial[:, self.sdf_index] = (sdf - float(rule["mean"][0])) / float(rule["std"][0])
-        cond = self._scaled_conditions(decoded, count)[:, :, None, None].expand(-1, -1, self.h, self.w)
-        raw = self.model._torch_forward(torch.cat([cond, spatial], dim=1))
-        fields = {name: self._inverse(raw[:, index], name) for index, name in enumerate(self.output_keys)}
-        return fields, mask, sdf
+        for name, scaler in self.dynamic_scalers.items():
+            field = sdf if name == "part_sdf_union" else source
+            if field is None:
+                raise ValueError(f"checkpoint requires a caller-supplied {name} field")
+            spatial[:, self.channels.index(name)] = (field - scaler.offset.item()) / scaler.scale.item()
+        return self._fields(decoded, count, spatial), mask, sdf
+
+    def source_from_centers(
+        self,
+        decoded: dict[str, torch.Tensor],
+        *,
+        centers: torch.Tensor,
+        heights: torch.Tensor,
+        sizes: torch.Tensor | None = None,
+        tau_px: float = 4.0,
+    ) -> torch.Tensor:
+        """Differentiable equal-strength source field matching training preprocessing."""
+
+        if sizes is None:
+            sizes = decoded["llcoil"][:, None].expand_as(centers)
+        if sizes.shape != centers.shape:
+            raise ValueError(
+                f"sizes must match centers shape {tuple(centers.shape)}, got {tuple(sizes.shape)}"
+            )
+        source = torch.zeros(
+            (centers.shape[0], self.h, self.w), dtype=sizes.dtype, device=self.device
+        )
+        for index in range(centers.shape[1]):
+            ll = sizes[:, index, None, None]
+            center_r = centers[:, index, None, None]
+            center_z = heights[:, index, None, None]
+            q_r = torch.abs(self.r[None] - center_r) / self.dr - 0.5 * ll / self.dr
+            q_z = torch.abs(self.z[None] - center_z) / self.dz - 0.5 * ll / self.dz
+            outside = torch.sqrt(torch.relu(q_r).square() + torch.relu(q_z).square() + 1.0e-12)
+            source = source + torch.exp(-outside / float(tau_px))
+        if self.source_mean_index is not None:
+            source = source / float(centers.shape[1])
+        return source
 
     def density_metrics(self, fields: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         density = 0.5 * (fields["ne"] + fields["ni"])

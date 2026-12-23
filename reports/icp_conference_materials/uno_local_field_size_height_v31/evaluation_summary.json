@@ -1,0 +1,134 @@
+{
+  "schema": "icp_local_field_size_height_v31",
+  "evaluation_only": true,
+  "retraining": false,
+  "new_comsol_teacher_cases": 0,
+  "model_selection_uses_these_cases": false,
+  "model": {
+    "name": "Local-field SDF v29",
+    "seeds": [
+      411,
+      823,
+      1237
+    ]
+  },
+  "comsol": {
+    "version": "6.4",
+    "study": {
+      "tag": "std2",
+      "name": "Study 2: Optimization"
+    },
+    "completed_local": "2026-08-23 10:09:41 +0900",
+    "source_manifest": "artifacts\\comsol_validation\\uno_three_geometry_v1\\run_manifest.json"
+  },
+  "cases": {
+    "anchor": "unchanged",
+    "individual_size": {
+      "middle_coil_side_length_factor": 1.6
+    },
+    "individual_height": {
+      "middle_coil_axial_shift_cm": 1.5
+    }
+  },
+  "v29_anchor_reproduction_relative_l2_pct": 0.0,
+  "absolute_profile_accuracy": [
+    {
+      "case": "anchor",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.4398496936102914
+    },
+    {
+      "case": "anchor",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 1.2262040427322787
+    },
+    {
+      "case": "individual_size",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.140562123214098
+    },
+    {
+      "case": "individual_size",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 1.1702685636415209
+    },
+    {
+      "case": "individual_height",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 4.420279720280175
+    },
+    {
+      "case": "individual_height",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 1.7202443716131173
+    }
+  ],
+  "response_fidelity": [
+    {
+      "case": "individual_size",
+      "comsol_change_rel_anchor_pct": 0.8197643806887955,
+      "sdf_change_rel_anchor_pct": 0.5530121767113003,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "response_norm_ratio_pred_over_comsol": 0.6825415847150561,
+      "response_direction_cosine": 0.933916213153158,
+      "delta_relative_l2_error_pct": 43.7023695732919
+    },
+    {
+      "case": "individual_height",
+      "comsol_change_rel_anchor_pct": 3.291404316585606,
+      "sdf_change_rel_anchor_pct": 2.705050864323821,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "response_norm_ratio_pred_over_comsol": 0.831529512567935,
+      "response_direction_cosine": 0.9877583274567909,
+      "delta_relative_l2_error_pct": 22.07734792526934
+    }
+  ],
+  "input_geometry_qa": [
+    {
+      "case": "anchor",
+      "mask_r_center_cm": 12.799999237060547,
+      "mask_z_center_cm": 17.799999237060547,
+      "mask_width_cm": 1.0000014305114746,
+      "mask_height_cm": 1.0000038146972656,
+      "mask_active_pixels": 400,
+      "layout_r_center_cm": 12.77616667,
+      "layout_z_center_cm": 17.7927,
+      "layout_width_cm": 0.9982,
+      "layout_height_cm": 0.9982,
+      "sdf_input_l2_change_vs_anchor": 0.0,
+      "vacuum_input_relative_l2_change_vs_anchor_pct": 0.0
+    },
+    {
+      "case": "individual_size",
+      "mask_r_center_cm": 12.799999237060547,
+      "mask_z_center_cm": 17.799999237060547,
+      "mask_width_cm": 1.6000022888183594,
+      "mask_height_cm": 1.600006103515625,
+      "mask_active_pixels": 1024,
+      "layout_r_center_cm": 12.77616667,
+      "layout_z_center_cm": 17.7927,
+      "layout_width_cm": 1.59712,
+      "layout_height_cm": 1.59712,
+      "sdf_input_l2_change_vs_anchor": 2.3466732501983643,
+      "vacuum_input_relative_l2_change_vs_anchor_pct": 4.5143969961229145
+    },
+    {
+      "case": "individual_height",
+      "mask_r_center_cm": 12.799999237060547,
+      "mask_z_center_cm": 19.299999237060547,
+      "mask_width_cm": 1.0000014305114746,
+      "mask_height_cm": 1.0000038146972656,
+      "mask_active_pixels": 400,
+      "layout_r_center_cm": 12.77616667,
+      "layout_z_center_cm": 19.2927,
+      "layout_width_cm": 0.9982,
+      "layout_height_cm": 0.9982,
+      "sdf_input_l2_change_vs_anchor": 4.1659369468688965,
+      "vacuum_input_relative_l2_change_vs_anchor_pct": 28.40143287451357
+    }
+  ],
+  "generated_files": [
+    "reports\\icp_conference_materials\\uno_local_field_size_height_v31\\00_bohm_flux_local_field_size_height_comsol_comparison.svg",
+    "reports\\icp_conference_materials\\uno_local_field_size_height_v31\\00_bohm_flux_local_field_size_height_comsol_comparison.png"
+  ]
+}

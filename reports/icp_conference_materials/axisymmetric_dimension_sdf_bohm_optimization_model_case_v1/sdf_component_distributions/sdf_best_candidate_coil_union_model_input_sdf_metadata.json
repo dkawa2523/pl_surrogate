@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "artifact_id": "icp_axisymmetric_dimension_sdf_bohm_optimization_model_case_v1",
+  "model_case_name": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+  "formal_runs": {
+    "dimension_model": "icp_stage4_axisymmetric_dimension_v4",
+    "sdf_model": "icp_stage4_axisymmetric_neumann_v4",
+    "dimension_optimization_aggregate": "icp_stage4_axisymmetric_dimension_r0_20_multiseed_v2",
+    "sdf_optimization_aggregate": "icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1",
+    "optimization_comparison": "icp_stage4_axisymmetric_dimension_vs_sdf_r0_20_v2"
+  },
+  "candidate_source": {
+    "summary": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1/summary.json",
+    "summary_sha256": "824f2edb2e8c08e1849815e9c52a6eee63dea8f30ce4b8108327fca147304fd6",
+    "aggregation": "best_feasible_candidate_per_exact_coil_count_across_seeds",
+    "representation": "union_sdf",
+    "source_seed": 823,
+    "candidate_id": 1,
+    "coil_count": 5,
+    "high_fidelity_icp_validation": "pending_external_solver",
+    "best": {
+      "loss": 0.026838241145014763,
+      "rank": 0.0528104305267334,
+      "bohm_max_deviation": 0.0528104305267334,
+      "mean_bohm_flux": 3.2970585470751526e+20,
+      "mean_density": 1.9115892694161818e+17,
+      "density_feasible": true,
+      "spacing_std": 2.8372902870178223,
+      "coil_line_slope": 0.2232488989830017,
+      "height_span": 2.995687484741211,
+      "size_slope": -0.44541382789611816,
+      "size_span": 0.8908276557922363,
+      "llcoil": 0.9991806745529175,
+      "rrc": 2.518202304840088,
+      "rrce": 22.19403076171875,
+      "zzc": 4.690184593200684,
+      "pp": 1681.001708984375,
+      "pp0": 0.08670329302549362,
+      "r_center_01": 3.2455646991729736,
+      "z_center_01": 17.692434310913086,
+      "coil_size_01": 1.4445945024490356,
+      "r_center_02": 6.330167293548584,
+      "z_center_02": 18.381067276000977,
+      "coil_size_02": 1.2218875885009766,
+      "r_center_03": 7.731166839599609,
+      "z_center_03": 18.69384002685547,
+      "coil_size_03": 0.9991806745529175,
+      "r_center_04": 15.792020797729492,
+      "z_center_04": 20.49341583251953,
+      "coil_size_04": 0.7764737606048584,
+      "r_center_05": 16.664165496826172,
+      "z_center_05": 20.688121795654297,
+      "coil_size_05": 0.5537668466567993,
+      "r_center_06": "",
+      "z_center_06": "",
+      "coil_size_06": "",
+      "representation": "union_sdf",
+      "nncoil": 5,
+      "candidate_id": 1,
+      "cma_rank_before_polish": 0.06644725799560547,
+      "cma_deviation_before_polish": 0.06644725799560547,
+      "source_seed": 823.0,
+      "source_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_seed823_v1\\union_sdf"
+    }
+  },
+  "grid": {
+    "source_npz": "data/outputs_icp_stage4_enriched_360_csv_npz_causal_em_pabs_v1/structure_features/case_g005_op06.npz",
+    "source_npz_sha256": "f20ac7183e5ffda9baaac13b9022f4dc430b79844933ab56296ca54bd3744203",
+    "source_usage": "r_coords and z_coords only; not the candidate geometry",
+    "shape_zr": [
+      440,
+      600
+    ],
+    "spacing_cm": 0.05,
+    "coordinate_system": "axisymmetric r-z cell centers"
+  },
+  "fixed_geometry_cm": {
+    "chamber_width": 30.0,
+    "chamber_height": 22.0,
+    "substrate_width": 15.0,
+    "substrate_height": 2.0,
+    "dielectric_block_right": 20.0,
+    "plasma_top": 12.0,
+    "dielectric_window_top": 14.0
+  },
+  "partition_validation": {
+    "components": [
+      "substrate",
+      "dielectric_block",
+      "plasma_domain",
+      "dielectric_window",
+      "upper_em_domain",
+      "coil_union"
+    ],
+    "cell_counts": {
+      "substrate": 12000,
+      "dielectric_block": 4000,
+      "plasma_domain": 128000,
+      "dielectric_window": 24000,
+      "upper_em_domain": 93757,
+      "coil_union": 2243,
+      "uncovered": 0,
+      "multiply_covered": 0
+    },
+    "exactly_one_component_per_grid_cell": true
+  },
+  "excluded_one_dimensional_entities": {
+    "entities": [
+      "walls",
+      "axis",
+      "top_dielectric_boundary"
+    ],
+    "reason": "one-dimensional boundaries have no signed solid interior; they require unsigned boundary-distance plots"
+  },
+  "figure_role": "coil_union_model_input_sdf",
+  "plotted_components": [
+    "coil_union"
+  ],
+  "component_statistics": {
+    "coil_union": {
+      "mask_cells": 2243,
+      "sdf_range_grid_cells": [
+        -13.034649133682251,
+        669.4037966653705
+      ],
+      "sdf_range_cm": [
+        -0.6517324566841126,
+        33.47018983326853
+      ]
+    }
+  },
+  "display": {
+    "unit": "cm",
+    "vmin_cm": -0.6517324566841126,
+    "vmax_cm": 5.0,
+    "positive_values_above_vmax_saturated": true,
+    "colorbar_label": "Optimizer continuous coil-union SDF (cm; includes +1-cell offset)"
+  },
+  "source_note": "exact continuous optimizer part_sdf_union equation",
+  "distance_contract": {
+    "metric": "continuous axis-aligned rectangle L1 SDF in grid-cell units",
+    "equation_source": "experiments/icp_stage4/scripts/optimize_bohm_flux_sdf_500trials_v4.py::_sdf_variable_height",
+    "post_offset_grid_cells": 1.0,
+    "actual_model_channel": "part_sdf_union",
+    "companion_non_sdf_channel_not_plotted": "part_source_mean"
+  },
+  "outputs": [
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_coil_union_model_input_sdf.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_coil_union_model_input_sdf.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_coil_union_model_input_sdf.svg"
+  ],
+  "output_sha256": {
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_coil_union_model_input_sdf.png": "2a4e9eebfe3b017e71e591d04d8d90ea7d2712e952609977e423a1f3e688f370",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_coil_union_model_input_sdf.pdf": "2309bcea6f30ac0c9d06f49fcff1f37c99e87f612378af15c10ce8745f17ad66",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_coil_union_model_input_sdf.svg": "71f9e7a8a5345ae53f3cb78df8ec823140d770d71e41558c07578428cd96ebbe"
+  }
+}

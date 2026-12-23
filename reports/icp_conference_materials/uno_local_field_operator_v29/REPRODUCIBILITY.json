@@ -1,0 +1,15 @@
+{
+  "as_of": "2026-08-26T01:00:00+09:00",
+  "script": "experiments/conference/scripts/run_icp_local_field_operator_v29.py",
+  "data_cache": "runs/icp_two_route_accuracy_v25/feature_cache_v1.npz",
+  "labelled_cases": 359,
+  "split_cases": {"train": 287, "val": 36, "test": 36},
+  "new_comsol_teacher_cases": 0,
+  "seeds": [411, 823, 1237],
+  "epochs": 180,
+  "patience": 32,
+  "batch_size": 48,
+  "learning_rate": 0.0008,
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "external_used_for_model_selection": false
+}

@@ -1,0 +1,29 @@
+{
+  "accepted_case_count": 600,
+  "branch_audit_available_count": 60,
+  "branch_audit_failure_case_ids": [],
+  "coordinate_signature_count": 1,
+  "created_utc": "2026-08-29T15:52:51.627182+00:00",
+  "critical_failure_count": 0,
+  "critical_failures": [],
+  "expected_grid": [
+    440,
+    600
+  ],
+  "expected_rows": 264000,
+  "family_split_leaks": {},
+  "gate0_detected": false,
+  "gate0_pass": false,
+  "operation_counts": {
+    "center": 120,
+    "high_high": 120,
+    "high_low": 120,
+    "low_high": 120,
+    "low_low": 120
+  },
+  "raw_size_bytes": 86523937445,
+  "requested_case_count": 600,
+  "requested_complete": true,
+  "schema": "icp_v43_dataset_quality_v1",
+  "trust_status": "accepted"
+}

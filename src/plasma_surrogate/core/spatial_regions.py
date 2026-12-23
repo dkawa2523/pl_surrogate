@@ -1,4 +1,4 @@
-"""Shared spatial region/boundary-type mask builders."""
+"""Scalar grid alignment and spatial region masks."""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ def normalize_region_by_var(
         raise ValueError(f"{key_name} contains unknown vars: {sorted(unknown)}")
     return out
 
+
 def target_region_for_var(
     region_by_var: dict[str, str] | None,
     var_name: str,
@@ -54,11 +55,13 @@ def to_bhw(arr: Any, *, key: str) -> np.ndarray:
     out = np.asarray(arr, dtype=np.float32)
     if out.ndim == 2:
         out = out[None, ...]
-    if out.ndim == 4 and int(out.shape[1]) == 1:
+    if out.ndim == 4:
+        if out.shape[1] != 1:
+            raise ValueError(f"{key} must contain one scalar field channel; got={out.shape[1]}")
         out = out[:, 0]
     if out.ndim != 3:
         raise ValueError(f"{key} must be [H,W], [B,H,W], or [B,1,H,W], got {tuple(out.shape)}")
-    return out.astype(np.float32)
+    return out
 
 
 def align_bhw_batch(arr: np.ndarray, *, batch_size: int, key: str) -> np.ndarray:
@@ -66,7 +69,7 @@ def align_bhw_batch(arr: np.ndarray, *, batch_size: int, key: str) -> np.ndarray
     if int(out.shape[0]) == int(batch_size):
         return out
     if int(out.shape[0]) == 1 and int(batch_size) > 1:
-        return np.repeat(out, int(batch_size), axis=0).astype(np.float32)
+        return np.broadcast_to(out, (batch_size, *out.shape[1:]))
     raise ValueError(f"{key} batch mismatch: expected {batch_size}, got {int(out.shape[0])}")
 
 
@@ -143,37 +146,4 @@ def build_region_masks(
         "all_plasma": plasma,
         "boundary_threshold": boundary_thr.astype(np.float32),
         "deep_threshold": deep_thr.astype(np.float32),
-    }
-
-
-def build_boundary_type_masks(
-    *,
-    mask_plasma: Any,
-    distance_any: Any,
-    band_px: float = 2.0,
-    bc_dir_mask: Any | None = None,
-    wafer_mask: Any | None = None,
-) -> dict[str, np.ndarray]:
-    m = to_bhw(mask_plasma, key="mask_plasma")
-    d_any = align_bhw_batch(distance_any, batch_size=int(m.shape[0]), key="distance_any")
-    boundary_in = np.logical_and(m > 0.5, d_any <= float(band_px))
-
-    if bc_dir_mask is None:
-        bc = np.zeros_like(boundary_in, dtype=bool)
-    else:
-        bc_arr = align_bhw_batch(bc_dir_mask, batch_size=int(m.shape[0]), key="bc_dir_mask")
-        bc = np.logical_and(boundary_in, bc_arr > 0.5)
-
-    if wafer_mask is None:
-        wafer = np.zeros_like(boundary_in, dtype=bool)
-    else:
-        wafer_arr = align_bhw_batch(wafer_mask, batch_size=int(m.shape[0]), key="wafer_mask")
-        wafer = np.logical_and(boundary_in, wafer_arr > 0.5)
-
-    interface = np.logical_and(boundary_in, np.logical_not(np.logical_or(bc, wafer)))
-    return {
-        "boundary_in": boundary_in,
-        "interface": interface,
-        "bc_dir": bc,
-        "wafer": wafer,
     }

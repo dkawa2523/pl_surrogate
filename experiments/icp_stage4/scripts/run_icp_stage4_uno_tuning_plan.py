@@ -11,7 +11,6 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 from icp_stage4_protocol_reliability import (
     assess_protocol_reliability,
@@ -27,6 +26,10 @@ from run_icp_stage4_struct_suite_plan import (
     _set_lr,
     _wait_until_idle,
 )
+
+from plasma_surrogate.core.config import read_config, write_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 RUN_ROOT_DEFAULT = Path("runs/icp_stage4_struct_model_suite_part_sdf_lite_v1_e80")
@@ -139,7 +142,7 @@ def _apply_density_objective(cfg: dict[str, Any], recipe: dict[str, Any]) -> Non
     train_cfg = cfg.setdefault("benchmark", {}).setdefault("train", {})
     family_cfg = train_cfg.setdefault("u_no", {})
     selection = family_cfg.setdefault("selection", {})
-    selection["mode"] = "best_val_allvars_balance"
+    selection["mode"] = "best_val_spatial_objective"
     selection["weights"] = dict(recipe.get("selection_weights") or DENSITY_SELECTION)
 
     weights = dict(recipe.get("loss_weights") or DENSITY_LOSS)
@@ -201,7 +204,6 @@ def _make_uno_cfg(
     family_cfg["model_cfg"] = {
         "backend": "torch",
         "n_modes": int(recipe["n_modes"]),
-        "fno_n_modes": int(recipe["n_modes"]),
         "uno_cfg": {
             "width": int(recipe["width"]),
             "n_layers": int(recipe["n_layers"]),
@@ -224,8 +226,7 @@ def _make_uno_configs(args: argparse.Namespace) -> list[dict[str, Any]]:
     base_path = config_root / "full" / "benchmark_icp_stage4_core4_full_fno.yaml"
     if not base_path.exists():
         raise FileNotFoundError(f"Missing base FNO config: {base_path}")
-    with base_path.open("r", encoding="utf-8") as f:
-        base_cfg = yaml.safe_load(f) or {}
+    base_cfg = read_config(base_path) or {}
 
     out_root = Path(args.uno_config_root) / "uno_tuning"
     out_root.mkdir(parents=True, exist_ok=True)
@@ -250,8 +251,7 @@ def _make_uno_configs(args: argparse.Namespace) -> list[dict[str, Any]]:
                 seed=seed,
             )
             out_path = out_root / f"benchmark_icp_stage4_uno_tuning__{run_id}.yaml"
-            with out_path.open("w", encoding="utf-8", newline="\n") as f:
-                yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=False)
+            write_config(out_path, cfg, base_dir=ROOT)
             generated.append(
                 {
                     "order": order,
@@ -378,7 +378,7 @@ def _collect_uno_summary(items: list[dict[str, Any]], *, out_csv: Path, report_m
     validation_ranked = sorted(
         ok_rows,
         key=lambda row: _as_float(row.get("validation_selection_score")),
-        reverse=True,
+        reverse=False,
     )
     expected_by_recipe: dict[str, int] = {}
     for item in items:
@@ -400,7 +400,7 @@ def _collect_uno_summary(items: list[dict[str, Any]], *, out_csv: Path, report_m
                 "validation_std": statistics.pstdev(values) if len(values) > 1 else 0.0,
             }
         )
-    aggregate_rows.sort(key=lambda row: float(row["validation_mean"]), reverse=True)
+    aggregate_rows.sort(key=lambda row: float(row["validation_mean"]), reverse=False)
     adopted_recipe = str(aggregate_rows[0]["recipe"]) if aggregate_rows else ""
     lines = [
         "# ICP Stage4 UNO Tuning Report",

@@ -1,0 +1,131 @@
+{
+  "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+  "source_optimization_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_stage4_axisymmetric_representation_v4_bohm_optimization_v1",
+  "assets": {
+    "dimension_animation": "dimension/dimension_optimization_animation.gif",
+    "sdf_animation": "union_sdf/union_sdf_optimization_animation.gif",
+    "best_profile": "best_bohm_profile_dimension_vs_sdf.png",
+    "coil_count": "coil_count_optimization_comparison.png",
+    "layouts": "best_coil_layout_dimension_vs_sdf.png",
+    "convergence": "optimization_convergence_dimension_vs_sdf.png"
+  },
+  "best": {
+    "dimension": {
+      "loss": 0.09296225756406784,
+      "rank": 0.13172626495361328,
+      "bohm_max_deviation": 0.13172626495361328,
+      "mean_bohm_flux": 7.630826025122624e+20,
+      "mean_density": 4.829240611779379e+17,
+      "density_feasible": true,
+      "spacing_std": 0.0,
+      "coil_line_slope": 0.0,
+      "height_span": 0.0,
+      "llcoil": 0.5541370511054993,
+      "rrc": 9.524468421936035,
+      "rrce": 20.776254653930664,
+      "zzc": 0.3052045404911041,
+      "pp": 2839.685546875,
+      "pp0": 0.08670907467603683,
+      "r_center_01": 9.801536560058594,
+      "z_center_01": 14.58227252960205,
+      "r_center_02": 15.427430152893066,
+      "z_center_02": 14.58227252960205,
+      "r_center_03": "",
+      "z_center_03": "",
+      "r_center_04": "",
+      "z_center_04": "",
+      "r_center_05": "",
+      "z_center_05": "",
+      "r_center_06": "",
+      "z_center_06": "",
+      "representation": "dimension",
+      "nncoil": 2,
+      "candidate_id": 3,
+      "cma_rank_before_polish": 0.13182157278060913,
+      "cma_deviation_before_polish": 0.13182157278060913
+    },
+    "union_sdf": {
+      "loss": 0.026607753708958626,
+      "rank": 0.05530858039855957,
+      "bohm_max_deviation": 0.05530858039855957,
+      "mean_bohm_flux": 1.9102666971156998e+20,
+      "mean_density": 1.001474618378158e+17,
+      "density_feasible": true,
+      "spacing_std": 0.0,
+      "coil_line_slope": 0.2249070256948471,
+      "height_span": 2.9958877563476562,
+      "llcoil": 0.5566262602806091,
+      "rrc": 2.497328042984009,
+      "rrce": 25.201234817504883,
+      "zzc": 4.675036430358887,
+      "pp": 587.4619140625,
+      "pp0": 0.0630110502243042,
+      "r_center_01": 2.7930257320404053,
+      "z_center_01": 17.455406188964844,
+      "r_center_02": 16.113588333129883,
+      "z_center_02": 20.4512939453125,
+      "r_center_03": "",
+      "z_center_03": "",
+      "r_center_04": "",
+      "z_center_04": "",
+      "r_center_05": "",
+      "z_center_05": "",
+      "r_center_06": "",
+      "z_center_06": "",
+      "representation": "union_sdf",
+      "nncoil": 2,
+      "candidate_id": 1,
+      "cma_rank_before_polish": 0.056052327156066895,
+      "cma_deviation_before_polish": 0.056052327156066895
+    }
+  },
+  "animation": {
+    "dimension": {
+      "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+      "representation": "dimension",
+      "source_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_stage4_axisymmetric_dimension_v4",
+      "optimization_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\axisymmetric_dimension_sdf_bohm_optimization_v1",
+      "total_cma_candidates": 33600,
+      "sampled_cma_frames": 299,
+      "final_frame": "L-BFGS best candidate",
+      "frame_count": 300,
+      "fps": 12.0,
+      "fixed_shared_profile_ylim_scaled_1e20": [
+        0.0,
+        12.172571816876893
+      ],
+      "radial_range": [
+        0.0,
+        20.0
+      ],
+      "radial_bins": 200,
+      "wafer_layers": 10,
+      "density_threshold": 1e+17,
+      "interpretation_limit": "boundary-active candidates require ICP validation"
+    },
+    "union_sdf": {
+      "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+      "representation": "union_sdf",
+      "source_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_stage4_axisymmetric_neumann_v4",
+      "optimization_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\axisymmetric_dimension_sdf_bohm_optimization_v1",
+      "total_cma_candidates": 33600,
+      "sampled_cma_frames": 299,
+      "final_frame": "L-BFGS best candidate",
+      "frame_count": 300,
+      "fps": 12.0,
+      "fixed_shared_profile_ylim_scaled_1e20": [
+        0.0,
+        12.172571816876893
+      ],
+      "radial_range": [
+        0.0,
+        20.0
+      ],
+      "radial_bins": 200,
+      "wafer_layers": 10,
+      "density_threshold": 1e+17,
+      "interpretation_limit": "variable-height SDF candidates are outside the common-height training manifold"
+    }
+  },
+  "validation_status": "surrogate_only_pending_high_fidelity_icp"
+}

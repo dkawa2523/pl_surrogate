@@ -1,0 +1,81 @@
+{
+  "schema": "icp-v48-simple-geometry-validation-v1",
+  "seed": 1237,
+  "case_count_including_anchor": 5,
+  "intervention_count": 4,
+  "models": [
+    "Formal Dimension",
+    "Formal SDF",
+    "E1 causal EM"
+  ],
+  "expected_geometry": {
+    "spacing_left": {
+      "middle_radial_shift_cm": -2.5
+    },
+    "spacing_right": {
+      "middle_radial_shift_cm": 2.5
+    },
+    "size_gradient": {
+      "coil_side_lengths_cm": [
+        0.6,
+        1.0,
+        1.4
+      ]
+    },
+    "height_gradient_mild": {
+      "coil_axial_offsets_cm": [
+        -0.25,
+        0.0,
+        0.25
+      ]
+    }
+  },
+  "comsol_manifests_complete": {
+    "spacing_existing": true,
+    "spacing_left": true,
+    "gradient": true
+  },
+  "comsol_anchor_cross_source_checks": {
+    "spacing_vs_gradient_anchor_rel_l2_pct": 0.0
+  },
+  "anchor_input_reconstruction_checks": {
+    "vacuum_q3_relative_l2_pct": {
+      "vacuum_aphi_unit": 0.0,
+      "vacuum_br_unit": 0.0,
+      "vacuum_bz_unit": 0.0,
+      "vacuum_bmag_unit": 0.0
+    },
+    "active_per_coil_sdf_relative_l2_pct": {
+      "sdf_coil_01": 0.28447593252301356,
+      "sdf_coil_02": 0.3137289549112033,
+      "sdf_coil_03": 0.3141128583307782
+    }
+  },
+  "dimension_profiles_bitwise_identical_across_interventions": true,
+  "all_profile_values_finite": true,
+  "profile_rows": 100,
+  "metric_rows": 15,
+  "field_metric_rows": 60,
+  "response_rows": 12,
+  "median_intervention_bohm_profile_relative_l2_pct": {
+    "Formal Dimension": 16.02014846515001,
+    "Formal SDF": 7.556249938770277,
+    "E1 causal EM": 4.292912713647471
+  },
+  "e1_bohm_error_lower_than_formal_sdf_case_count": 4,
+  "e1_ni_error_lower_than_formal_sdf_case_count": 3,
+  "checkpoint_meta_sha256": {
+    "Formal Dimension": "1de9d859f57981e725a773e0872688e3a0c5e89f072537bc9e64ebc5609f64e3",
+    "Formal SDF": "703d9109bdd29a9de1717f1b869cf5feb1d5512f07a799bb0373f256de7998c8",
+    "E1 causal EM": "c0b5aca937faad445d9ab1d75f00bd273be457712bcdbec8021fbcc7e7923f3c"
+  },
+  "generated_files": [
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/simple_geometry_seed1237/00_simple_geometry_bohm_comparison.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/simple_geometry_seed1237/00_simple_geometry_bohm_comparison.svg",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/simple_geometry_seed1237/01_simple_geometry_response_from_anchor.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/simple_geometry_seed1237/01_simple_geometry_response_from_anchor.svg",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/simple_geometry_seed1237/02_simple_geometry_e1_ion_density_fields.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/simple_geometry_seed1237/02_simple_geometry_e1_ion_density_fields.svg"
+  ],
+  "validation_passed": true
+}

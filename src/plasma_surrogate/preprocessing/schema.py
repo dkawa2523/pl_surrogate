@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -22,7 +22,12 @@ class CondSchema:
         return float(cur)
 
     def encode(self, cond_dict: dict[str, Any]) -> np.ndarray:
-        return np.array([self._lookup(cond_dict, key) for key in self.order], dtype=np.float32)
+        values = np.array([self._lookup(cond_dict, key) for key in self.order], dtype=np.float64)
+        invalid = [key for key, value in zip(self.order, values)
+                   if not np.isfinite(value) or abs(value) > np.finfo(np.float32).max]
+        if invalid:
+            raise ValueError(f"Conditions require finite model inputs: {invalid}")
+        return values.astype(np.float32)
 
     def to_dict(self) -> dict[str, Any]:
         return {"order": self.order}
@@ -36,11 +41,21 @@ class CondSchema:
 class AxisSchema:
     mode: str = "steady"
     harmonics: int = 1
+    unit: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.unit is None:
+            return
+        if self.mode != "time" or not isinstance(self.unit, str) or not self.unit.strip():
+            raise ValueError("preprocessing.axis_schema.unit must be a nonempty unit label for time mode")
+        self.unit = self.unit.strip()
 
     def encode(self, value: float = 0.0) -> np.ndarray:
         if self.mode == "steady":
             return np.zeros((0,), dtype=np.float32)
         if self.mode == "time":
+            if not np.isfinite(value) or abs(value) > float(np.finfo(np.float32).max):
+                raise ValueError("axis.value must encode to finite model inputs")
             return np.array([float(value)], dtype=np.float32)
         if self.mode == "phase_sincos":
             out: list[float] = []
@@ -51,42 +66,11 @@ class AxisSchema:
         raise ValueError(f"Unknown axis mode: {self.mode}")
 
     def to_dict(self) -> dict[str, Any]:
-        return {"mode": self.mode, "harmonics": self.harmonics}
+        payload = {"mode": self.mode, "harmonics": self.harmonics}
+        if self.unit is not None:
+            payload["unit"] = self.unit
+        return payload
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "AxisSchema":
-        return cls(mode=raw.get("mode", "steady"), harmonics=int(raw.get("harmonics", 1)))
-
-
-@dataclass
-class ChannelSpec:
-    name: str
-    source: str
-    normalize: str = "none"
-    role: str = "feature"
-
-
-@dataclass
-class ChannelMap:
-    channels: list[ChannelSpec] = field(default_factory=list)
-
-    def names(self) -> list[str]:
-        return [c.name for c in self.channels]
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "channels": [
-                {
-                    "name": c.name,
-                    "source": c.source,
-                    "normalize": c.normalize,
-                    "role": c.role,
-                }
-                for c in self.channels
-            ]
-        }
-
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "ChannelMap":
-        channels = [ChannelSpec(**item) for item in raw.get("channels", [])]
-        return cls(channels=channels)
+        return cls(mode=raw.get("mode", "steady"), harmonics=int(raw.get("harmonics", 1)), unit=raw.get("unit"))

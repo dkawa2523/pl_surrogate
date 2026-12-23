@@ -1,0 +1,14 @@
+{
+  "selection_data": "validation only",
+  "selection_metric": "validation_selection_value",
+  "selection_direction": "minimize",
+  "test_metrics_allowed_during_selection": false,
+  "base_split": "configs/experimental/gec_ccp_global_mlp_regularized_v1/splits/interp_train_54_val11_test13.json",
+  "source_config": "configs/experimental/gec_ccp_nn_operator_comparison_v1/seed_412/n78/global_mlp.yaml",
+  "candidate_count": 5,
+  "fixed_items": {
+    "dropout": 0.05,
+    "epochs": 200,
+    "seed": 412
+  }
+}

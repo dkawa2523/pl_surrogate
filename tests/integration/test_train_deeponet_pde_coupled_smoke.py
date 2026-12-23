@@ -4,6 +4,7 @@ import pytest
 import json
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 from plasma_surrogate.cli.main import main
@@ -17,7 +18,7 @@ pytestmark = pytest.mark.torch_runtime
 
 
 def test_train_deeponet_pde_coupled_smoke(tmp_path: Path):
-    require_torch_runtime(enable_backend=False, refresh=False)
+    require_torch_runtime()
     run_dir = tmp_path / "deeponet_pde_train"
     cfg = {
         "run_dir": str(run_dir),
@@ -36,19 +37,30 @@ def test_train_deeponet_pde_coupled_smoke(tmp_path: Path):
                 "deeponet": {
                     "tasks": {
                         "poisson_head": {"n_sensors": 8, "n_queries": 64, "seed": 5},
-                        "boundary_operator": {"n_sensors": 12, "n_queries": 16, "seed": 6, "primary_qoi_key": "Gamma_i"},
+                        "boundary_operator": {
+                            "n_sensors": 12,
+                            "n_queries": 16,
+                            "seed": 6,
+                            "primary_qoi_key": "Gamma_i",
+                        },
                     }
                 }
             },
         },
-        "model": {"name": "deeponet_plasma", "phi_mode": "deeponet_poisson"},
+        "inference": {
+            "single": {"enabled": True, "cond": {"c0": 0.3, "c1": 0.4, "c2": 0.5}},
+            "qoi": {"uniformity": {"target": "ne"}},
+        },
+        "models": {
+            "deeponet_plasma": {
+                "phi_mode": "deeponet_poisson",
+                "stage1": {"epochs": 2, "lr": 0.01, "freeze_poisson_head": True, "freeze_boundary_operator": True},
+                "stage2": {"epochs": 2, "lr": 0.005, "freeze_poisson_head": False, "freeze_boundary_operator": False},
+            }
+        },
         "train": {
             "epochs": 4,
             "lr": 0.01,
-            "deeponet": {
-                "stage1": {"epochs": 2, "lr": 0.01, "freeze_poisson_head": True, "freeze_boundary_operator": True},
-                "stage2": {"epochs": 2, "lr": 0.005, "freeze_poisson_head": False, "freeze_boundary_operator": False},
-            },
             "physics": {
                 "enabled": True,
                 "terms": {
@@ -59,7 +71,7 @@ def test_train_deeponet_pde_coupled_smoke(tmp_path: Path):
                     "enabled": True,
                     "mode": "operator_prior",
                     "primary_qoi_key": "Gamma_i",
-                    "sample_idx_source": "deeponet_task:boundary_operator.sensor_indices",
+                    "sample_idx_source": "boundary_operator.sensor_indices",
                 },
             },
         },
@@ -68,13 +80,29 @@ def test_train_deeponet_pde_coupled_smoke(tmp_path: Path):
     with cfg_path.open("w", encoding="utf-8") as f:
         yaml.safe_dump(cfg, f)
 
-    assert main(["preprocess", "--config", str(cfg_path)]) == 0
-    assert main(["train", "--config", str(cfg_path)]) == 0
+    assert main(["prepare", "--config", str(cfg_path)]) == 0
+    assert main(["fit", "--config", str(cfg_path)]) == 0
+    assert main(["predict", "--config", str(cfg_path)]) == 0
+    assert main(["evaluate", "--config", str(cfg_path)]) == 0
 
     with (run_dir / "checkpoints" / "meta.json").open("r", encoding="utf-8") as f:
         meta = json.load(f)
     assert meta["model_type"] == "deeponet_plasma"
-    assert (run_dir / "train" / "trainable_params_stage1.json").exists()
-    assert (run_dir / "train" / "trainable_params_stage2.json").exists()
+    for stage, trainable in [("stage1", False), ("stage2", True)]:
+        audit = json.loads((run_dir / "train" / f"trainable_params_{stage}.json").read_text(encoding="utf-8"))
+        names = {item["name"] for item in audit["trainable_params"]}
+        assert ("boundary_operator.bias" in names) == trainable
+        assert any(name.startswith("poisson_head.net.") for name in names) == trainable
+    # The unfrozen boundary operator must have been included in AdamW.
+    with np.load(run_dir / "checkpoints" / "weights.npz") as state:
+        bias = state["torch::boundary_operator.bias"].item()
+    assert bias != 0.0
+    assert bias == meta["boundary_operator"]["bias"]
     assert (run_dir / "train" / "scalars" / "physics_terms.csv").exists()
     assert (run_dir / "train" / "scalars" / "optimization_diagnostics.csv").exists()
+    fields_path = next((run_dir / "inference" / "single").glob("*/fields_phys.npz"))
+    with np.load(fields_path) as fields:
+        assert fields["phi"].shape == (1, 8, 8)
+        assert np.all(np.isfinite(fields["phi"]))
+        assert "rho_grid_proxy" in fields
+        assert "rho_eff" not in fields

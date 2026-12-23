@@ -6,8 +6,10 @@ from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.models._config import checked_config
+
 from plasma_surrogate.models.fno._spectral_cfg import normalize_common_spectral_cfg
-from plasma_surrogate.models.fno._torch_grid_base import _TorchGridFieldBaseline
+from plasma_surrogate.models._torch_grid_base import _TorchGridFieldBaseline
 from plasma_surrogate.models.heads.role_grouped import (
     build_role_grouped_conv2d_head,
     is_grouped_output_head_mode,
@@ -18,6 +20,8 @@ from plasma_surrogate.models.operator_response import apply_operator_response_ad
 class FFNOBaseline(_TorchGridFieldBaseline):
     """Lightweight factorized FNO-style model (torch-only)."""
 
+    model_type = "ffno"
+
     def __init__(
         self,
         input_dim: int,
@@ -27,7 +31,6 @@ class FFNOBaseline(_TorchGridFieldBaseline):
         seed: int = 0,
         with_rho_eff_head: bool = False,
         n_modes: int = 12,
-        head_mlp: dict[str, object] | None = None,
         input_feature_channels: list[str] | None = None,
         spectral_cfg: dict[str, Any] | None = None,
         backend: str = "torch",
@@ -37,27 +40,35 @@ class FFNOBaseline(_TorchGridFieldBaseline):
     ):
         normalized_spectral_cfg, spectral_common = normalize_common_spectral_cfg(
             spectral_cfg,
-            cfg_prefix="train.ffno",
+            cfg_prefix="models.ffno",
+            extra_keys=("factorized_cfg", "local_skip_cfg", "axis_mix_cfg"),
         )
-        factorized_cfg = dict(normalized_spectral_cfg.get("factorized_cfg", {}))
+        factorized_cfg = checked_config(normalized_spectral_cfg.get("factorized_cfg"),
+            path="models.ffno.model_cfg.spectral_cfg.factorized_cfg", allowed={"enabled", "mode", "share_weights"})
         factorized_enabled = bool(factorized_cfg.get("enabled", True))
         if not factorized_enabled:
-            raise ValueError("train.ffno.model_cfg.spectral_cfg.factorized_cfg.enabled must be true for ffno v1")
+            raise ValueError("models.ffno.model_cfg.spectral_cfg.factorized_cfg.enabled must be true for ffno v1")
         factorized_mode = str(factorized_cfg.get("mode", "separable_1d")).strip().lower()
         if factorized_mode != "separable_1d":
-            raise ValueError("train.ffno.model_cfg.spectral_cfg.factorized_cfg.mode must be separable_1d")
+            raise ValueError("models.ffno.model_cfg.spectral_cfg.factorized_cfg.mode must be separable_1d")
         share_weights = bool(factorized_cfg.get("share_weights", False))
         if share_weights:
-            raise ValueError("train.ffno.model_cfg.spectral_cfg.factorized_cfg.share_weights must be false for ffno v1")
-        local_skip_cfg = dict(normalized_spectral_cfg.get("local_skip_cfg", {}))
+            raise ValueError("models.ffno.model_cfg.spectral_cfg.factorized_cfg.share_weights must be false for ffno v1")
+        local_skip_cfg = checked_config(normalized_spectral_cfg.get("local_skip_cfg"),
+            path="models.ffno.model_cfg.spectral_cfg.local_skip_cfg", allowed={"enabled", "init_scale", "kernel_size"})
         if "kernel_size" in local_skip_cfg and int(local_skip_cfg.get("kernel_size", 3)) != 3:
-            raise ValueError("train.ffno.model_cfg.spectral_cfg.local_skip_cfg.kernel_size must be 3")
+            raise ValueError("models.ffno.model_cfg.spectral_cfg.local_skip_cfg.kernel_size must be 3")
         local_skip_enabled = bool(local_skip_cfg.get("enabled", False))
         local_skip_init_scale = float(local_skip_cfg.get("init_scale", 0.0))
-        axis_mix_cfg = dict(normalized_spectral_cfg.get("axis_mix_cfg", {}))
+        axis_mix_cfg = checked_config(normalized_spectral_cfg.get("axis_mix_cfg"),
+            path="models.ffno.model_cfg.spectral_cfg.axis_mix_cfg", allowed={"enabled", "init_h", "init_w"})
         axis_mix_enabled = bool(axis_mix_cfg.get("enabled", False))
         axis_mix_init_h = float(axis_mix_cfg.get("init_h", 1.0))
         axis_mix_init_w = float(axis_mix_cfg.get("init_w", 1.0))
+        for path, value in (("local_skip_cfg.init_scale", local_skip_init_scale),
+                            ("axis_mix_cfg.init_h", axis_mix_init_h), ("axis_mix_cfg.init_w", axis_mix_init_w)):
+            if not np.isfinite(value):
+                raise ValueError(f"models.ffno.model_cfg.spectral_cfg.{path} must be finite")
         normalized_spectral_cfg["factorized_cfg"] = {
             "enabled": True,
             "mode": "separable_1d",
@@ -79,15 +90,13 @@ class FFNOBaseline(_TorchGridFieldBaseline):
             output_keys=output_keys,
             seed=seed,
             with_rho_eff_head=with_rho_eff_head,
-            head_mlp=head_mlp,
             input_feature_channels=input_feature_channels,
             backend=backend,
-            cfg_prefix="train.ffno",
+            cfg_prefix="models.ffno",
             default_output_keys=[],
             impl_version=(
                 "factorized_separable_1d_v2_local_skip" if local_skip_enabled else "factorized_separable_1d_v1"
             ),
-            head_arch_version="linear_v1",
             output_heads=output_heads,
             target_role_schema=target_role_schema,
         )
@@ -372,24 +381,5 @@ class FFNOBaseline(_TorchGridFieldBaseline):
             output_keys=list(self.output_keys),
             target_groups=dict(self.target_groups),
             with_rho_eff_head=bool(self.with_rho_eff_head),
-        )
-        self._torch_width = int(width)
-        self._torch_layers = int(n_layers)
+        ).to(self.device)
         apply_operator_response_adapter(self, operator_response_cfg)
-
-    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        torch = self.torch
-        state_t = {
-            k.split("torch::", 1)[1]: torch.from_numpy(np.asarray(v, dtype=np.float32))
-            for k, v in state.items()
-            if str(k).startswith("torch::")
-        }
-        if not state_t:
-            raise ValueError("legacy numpy FFNO checkpoints are no longer supported; expected torch::* weights")
-        missing, unexpected = self.net.load_state_dict(state_t, strict=False)
-        if unexpected:
-            raise ValueError(f"unexpected FFNO checkpoint keys: {unexpected}")
-        allowed_missing = {k for k in missing if str(k).endswith(".beta_h") or str(k).endswith(".beta_w")}
-        disallowed_missing = [k for k in missing if k not in allowed_missing]
-        if disallowed_missing:
-            raise ValueError(f"missing required FFNO checkpoint keys: {disallowed_missing}")

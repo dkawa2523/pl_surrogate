@@ -11,8 +11,7 @@ from plasma_surrogate.eval.metrics import (
     rmse_masked,
     uniformity,
 )
-from plasma_surrogate.eval.payloads import build_eval_metrics_payload, build_viz_tables_payload
-from plasma_surrogate.eval.physics_metrics import build_single_case_physics_metrics
+from plasma_surrogate.eval.payloads import build_eval_metrics_payload
 
 __all__ = [
     "rmse",
@@ -23,9 +22,7 @@ __all__ = [
     "rmse_by_var",
     "rmse_masked",
     "uniformity",
-    "build_single_case_physics_metrics",
     "build_region_metrics",
     "build_benchmark_eval_row",
     "build_eval_metrics_payload",
-    "build_viz_tables_payload",
 ]

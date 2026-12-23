@@ -15,15 +15,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import yaml
 
 os.environ.setdefault("MPLBACKEND", "Agg")
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+
+from plasma_surrogate.core.config import read_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 FULL_MODELS = ("deeponet_pod", "unet", "unetpp", "unetpp_attn", "fno", "ffno", "cno")
@@ -97,8 +99,7 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+    return read_config(path) or {}
 
 
 def _full_specs(run_root: Path, config_root: Path, models: list[str]) -> list[RunSpec]:
@@ -286,6 +287,7 @@ def _spatial_features_for_indices(
     bench: dict[str, Any],
     model_id: str,
     bundle: Any,
+    spatial_transforms: dict[str, Any],
     h: int,
     w: int,
     indices: np.ndarray,
@@ -309,7 +311,7 @@ def _spatial_features_for_indices(
     distance_cfg = resolve_distance_transform_cfg(dict(input_cfg.get("distance_transform") or {}))
     distance_cfg, _ = resolve_distance_transform_effective(
         distance_cfg,
-        stats=dict(bundle.transforms.get("distance_transform_stats", {})),
+        stats=spatial_transforms["distance_transform_stats"],
     )
     source, _ = build_case_spatial_features(
         channels=channels,
@@ -318,7 +320,7 @@ def _spatial_features_for_indices(
         static_pack=bundle.schemas.get("static_spatial_feature_pack"),
         case_pack=bundle.schemas.get("case_structure_feature_pack"),
         distance_transform_cfg=distance_cfg,
-        coord_feature_scaler_artifact=dict(bundle.transforms.get("coord_feature_scaler", {})),
+        coord_feature_scaler_artifact=spatial_transforms["coord_feature_scaler"],
     )
     if source is not None:
         return materialize_case_spatial_batch(source, np.asarray(indices, dtype=np.int64))
@@ -334,7 +336,7 @@ def _spatial_features_for_indices(
     rows, _, _ = apply_coord_feature_scaling(
         rows.astype(np.float32),
         channels=channels,
-        coord_feature_scaler_artifact=dict(bundle.transforms.get("coord_feature_scaler", {})),
+        coord_feature_scaler_artifact=spatial_transforms["coord_feature_scaler"],
     )
     return np.repeat(rows.reshape(1, h, w, len(channels)).astype(np.float32), len(indices), axis=0)
 
@@ -348,10 +350,10 @@ def _augment_condition_for_model(
     if str(model_id).strip().lower() != "deeponet_pod":
         return np.asarray(cond_scaled, dtype=np.float32)
 
-    from plasma_surrogate.train.deeponet_contracts import resolve_pod_descriptor_and_latent_contract
+    from plasma_surrogate.train.deeponet_contracts import resolve_pod_descriptor_contract
 
     report = dict(bundle.schemas.get("preprocess_report", {}) or {})
-    descriptor_vec, _ = resolve_pod_descriptor_and_latent_contract(
+    descriptor_vec, _ = resolve_pod_descriptor_contract(
         input_mode=str(report.get("input_mode_effective", "table_plus_structure")),
         adapter_mode=str(report.get("structure_adapter_mode_effective", "descriptor_branch")),
         descriptor_profile=str(
@@ -360,14 +362,7 @@ def _augment_condition_for_model(
                 report.get("descriptor_profile", "none"),
             )
         ),
-        latent_profile=str(
-            report.get(
-                "structure_latent_profile_effective",
-                report.get("latent_profile", "none"),
-            )
-        ),
         descriptor_pack=bundle.schemas.get("structure_descriptor_pack"),
-        latent_pack=bundle.schemas.get("latent_feature_pack"),
     )
     out = np.asarray(cond_scaled, dtype=np.float32)
     if descriptor_vec is None:
@@ -400,7 +395,8 @@ def _plot_run(spec: RunSpec, *, split: str, case_indices: list[int] | None, targ
     bench = dict(cfg.get("benchmark", {}))
     dataset = load_dataset({"dataset": bench["dataset"]}, spec.run_dir)
     bundle = RunBundleLoader.load(spec.run_dir)
-    transforms = bundle.transform_bundle()
+    transforms = bundle.transform_bundle(split)
+    spatial_transforms = bundle.spatial_transform_artifacts_for_checkpoint({"scaler_fit_split": split})
     y_order = [str(v) for v in bundle.schemas.get("output_layout", {}).get("vars", TARGETS)]
     y_target_indices = _target_indices(y_order, targets)
     cond = build_cond_matrix_with_axis(dataset.cases, bundle.cond_schema_obj(), bundle.axis_schema_obj())
@@ -412,8 +408,6 @@ def _plot_run(spec: RunSpec, *, split: str, case_indices: list[int] | None, targ
     )
     case_id_to_idx = _case_lookup(dataset)
     split_path = spec.run_dir / "preprocessing" / "split" / f"split_{split}_v1.json"
-    if not split_path.exists() and split == "interp":
-        split_path = spec.run_dir / "preprocessing" / "split" / "split_interp_marginal_v1.json"
     split_payload = _read_json(split_path)
     test_ids = [str(v) for v in split_payload.get("test", [])]
     selected_case_positions = list(range(len(test_ids))) if case_indices is None else [int(v) for v in case_indices]
@@ -423,14 +417,13 @@ def _plot_run(spec: RunSpec, *, split: str, case_indices: list[int] | None, targ
         return []
 
     ckpt = spec.run_dir / "models" / spec.model_id / "eval_protocol" / split / "checkpoints"
-    if not ckpt.exists() and split == "interp":
-        ckpt = spec.run_dir / "models" / spec.model_id / "eval_protocol" / "interp" / "checkpoints"
     model_obj = load_checkpoint(ckpt)
     h, w = int(dataset.shape[0]), int(dataset.shape[1])
     spatial = _spatial_features_for_indices(
         bench=bench,
         model_id=spec.model_id,
         bundle=bundle,
+        spatial_transforms=spatial_transforms,
         h=h,
         w=w,
         indices=dataset_indices,

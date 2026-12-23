@@ -1,0 +1,42 @@
+{
+  "seeds": [
+    412,
+    823,
+    1237
+  ],
+  "models": {
+    "ffno": {
+      "candidate": "temperature_log",
+      "macro_ratio_mean_pct": 94.5419818174396,
+      "macro_ratio_sd_pct": 3.717517146581112,
+      "seed_ratios_pct": [
+        92.25076640177,
+        92.54391608893073,
+        98.83126296161812
+      ],
+      "verdict": "mean below linear"
+    },
+    "deeponet_pod": {
+      "candidate": "temperature_log",
+      "macro_ratio_mean_pct": 96.02113609076589,
+      "macro_ratio_sd_pct": 12.377632746367798,
+      "seed_ratios_pct": [
+        85.2696855345284,
+        109.55225992484387,
+        93.24146281292539
+      ],
+      "verdict": "mean below linear"
+    },
+    "global_densemlp": {
+      "candidate": "physics_hybrid",
+      "macro_ratio_mean_pct": 185.96060078022083,
+      "macro_ratio_sd_pct": 70.01455057647041,
+      "seed_ratios_pct": [
+        107.48016294072275,
+        208.38853401908634,
+        242.0131053808534
+      ],
+      "verdict": "mean above linear"
+    }
+  }
+}

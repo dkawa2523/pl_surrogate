@@ -1,0 +1,26 @@
+{
+  "joint_parameters": 2411824,
+  "joint_elapsed_seconds": 899.4179881000018,
+  "joint_selected_epoch": 202,
+  "independent_parameters": {
+    "ne": 2411533,
+    "ni": 2411533,
+    "Te": 2411533,
+    "phi": 2411533
+  },
+  "independent_total_parameters": 9646132,
+  "parameter_ratio": 3.999517377719104,
+  "independent_elapsed_seconds": {
+    "ne": 627.5506305000745,
+    "ni": 661.3906681998633,
+    "Te": 637.4130023999605,
+    "phi": 653.0143697999883
+  },
+  "independent_total_elapsed_seconds": 2579.3686708998866,
+  "independent_selected_epochs": {
+    "ne": 162,
+    "ni": 172,
+    "Te": 166,
+    "phi": 170
+  }
+}

@@ -17,3 +17,21 @@ reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimizatio
 
 # Frozen formal-model representative fields used by the v52 conference plots.
 reports/icp_conference_materials/icp_uno_epoch500_four_model_v47/formal_200epoch/unknown_structure_eval/representative_predictions.npz filter=lfs diff=lfs merge=lfs -text
+
+# Keep frozen inputs, source snapshots and measured results byte-identical.
+data/** -text
+runs/rebuild_20261221/** -text
+runs/foundation_teacher_preparation_20261123/** -text
+runs/foundation_icp_production_preflight_20261123/controls50/** -text
+runs/gec_ccp_training_size_ablation_v1/summary*/** -text
+reports/gec_conference_materials/training_size_ablation/*.csv -text
+
+# Dataset arrays, experiment weights and large saved predictions.
+data/**/*.npz filter=lfs diff=lfs merge=lfs -text
+data/**/*.npy filter=lfs diff=lfs merge=lfs -text
+experiments/icp_stage4/uno_causal_response_v48/configs/initial_weights/*.npz filter=lfs diff=lfs merge=lfs -text
+reports/**/*.npz filter=lfs diff=lfs merge=lfs -text
+runs/rebuild_20261221/**/weights.npz filter=lfs diff=lfs merge=lfs -text
+runs/rebuild_20261221/**/test_predictions.npz filter=lfs diff=lfs merge=lfs -text
+runs/rebuild_20261221/**/case_structure_feature_pack.npz filter=lfs diff=lfs merge=lfs -text
+runs/rebuild_20261221/**/x_grid.npy filter=lfs diff=lfs merge=lfs -text

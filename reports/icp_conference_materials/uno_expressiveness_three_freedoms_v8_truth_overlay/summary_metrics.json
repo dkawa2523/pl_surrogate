@@ -1,0 +1,29 @@
+{
+  "schema": "icp_uno_three_geometry_truth_overlay_v8",
+  "anchor_case": "case_g023_op03",
+  "comparison_source": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_three_geometry_comsol_validation_v1\\comparison_arrays.npz",
+  "radial_bins": 20,
+  "displayed_quantity": "absolute Bohm ion flux in 1e20 m^-2 s^-1",
+  "profile_relative_l2_error_pct": {
+    "unequal_spacing": {
+      "sdf_profile_relative_l2_pct": 6.944660920329043,
+      "dimension_profile_relative_l2_pct": 13.973395625786782
+    },
+    "individual_size": {
+      "sdf_profile_relative_l2_pct": 11.377844881423373,
+      "dimension_profile_relative_l2_pct": 1.1405621232140999
+    },
+    "individual_height": {
+      "sdf_profile_relative_l2_pct": 11.875982867343513,
+      "dimension_profile_relative_l2_pct": 4.420279720280176
+    }
+  },
+  "generated_files": [
+    "00_three_geometry_actual_profiles_with_comsol.png",
+    "00_three_geometry_actual_profiles_with_comsol.pdf",
+    "00_three_geometry_actual_profiles_with_comsol.svg",
+    "01_actual_wafer_profiles_only.png",
+    "01_actual_wafer_profiles_only.pdf",
+    "01_actual_wafer_profiles_only.svg"
+  ]
+}

@@ -3,18 +3,15 @@ from __future__ import annotations
 import pytest
 
 from plasma_surrogate.core.input_modes import TABLE_ONLY, TABLE_PLUS_STRUCTURE
+from plasma_surrogate.core.model_specs import get_model_spec
 from plasma_surrogate.core.model_input_policy import (
     ADAPTER_AUTO,
     ADAPTER_COORD_PACK,
     ADAPTER_GRID_PACK,
     ADAPTER_HYBRID_PACK_DESCRIPTOR,
     ADAPTER_NONE,
-    resolve_allowed_adapter_modes,
     resolve_effective_adapter_mode,
-    resolve_supported_input_modes,
-    validate_adapter_mode,
     validate_model_input_mode,
-    validate_model_mode_adapter_policy,
 )
 
 
@@ -22,12 +19,11 @@ from plasma_surrogate.core.model_input_policy import (
     ("model_name", "expected_modes"),
     [
         ("global_mlp", (TABLE_ONLY,)),
+        ("global_resmlp", (TABLE_ONLY,)),
+        ("global_densemlp", (TABLE_ONLY,)),
         ("deeponet_pod", (TABLE_ONLY, TABLE_PLUS_STRUCTURE)),
-        ("deeponet_plasma_pod", (TABLE_ONLY,)),
-        ("geom_deeponet_pod", (TABLE_PLUS_STRUCTURE,)),
         ("unet", (TABLE_PLUS_STRUCTURE,)),
         ("unetpp", (TABLE_PLUS_STRUCTURE,)),
-        ("unetpp_attn", (TABLE_PLUS_STRUCTURE,)),
         ("unet_operator_v2", (TABLE_PLUS_STRUCTURE,)),
         ("fno", (TABLE_PLUS_STRUCTURE,)),
         ("ffno", (TABLE_PLUS_STRUCTURE,)),
@@ -42,7 +38,7 @@ from plasma_surrogate.core.model_input_policy import (
     ],
 )
 def test_resolve_supported_input_modes_by_model(model_name: str, expected_modes: tuple[str, ...]) -> None:
-    assert resolve_supported_input_modes(model_name) == expected_modes
+    assert get_model_spec(model_name).supported_input_modes == expected_modes
 
 
 def test_validate_model_input_mode_rejects_unsupported_pair() -> None:
@@ -51,15 +47,15 @@ def test_validate_model_input_mode_rejects_unsupported_pair() -> None:
 
 
 def test_resolve_supported_input_modes_rejects_unknown_model() -> None:
-    with pytest.raises(ValueError, match="Unsupported model"):
-        resolve_supported_input_modes("missing_model")
+    with pytest.raises(ValueError, match="Unknown model spec"):
+        validate_model_input_mode("missing_model", TABLE_ONLY)
 
 
 def test_validate_adapter_mode_success_and_failure() -> None:
-    assert ADAPTER_GRID_PACK in set(resolve_allowed_adapter_modes("ffno"))
-    validate_adapter_mode("ffno", TABLE_PLUS_STRUCTURE, ADAPTER_GRID_PACK)
+    assert ADAPTER_GRID_PACK in set(get_model_spec("ffno").allowed_adapter_modes)
+    resolve_effective_adapter_mode("ffno", TABLE_PLUS_STRUCTURE, ADAPTER_GRID_PACK)
     with pytest.raises(ValueError, match="model/adapter mismatch"):
-        validate_adapter_mode("ffno", TABLE_PLUS_STRUCTURE, "descriptor_branch")
+        resolve_effective_adapter_mode("ffno", TABLE_PLUS_STRUCTURE, "descriptor_branch")
 
 
 @pytest.mark.parametrize(
@@ -72,9 +68,9 @@ def test_validate_adapter_mode_success_and_failure() -> None:
     ],
 )
 def test_coord_pack_models_reject_unimplemented_descriptor_adapters(model_name: str) -> None:
-    assert set(resolve_allowed_adapter_modes(model_name)) == {ADAPTER_COORD_PACK, ADAPTER_AUTO}
+    assert set(get_model_spec(model_name).allowed_adapter_modes) == {ADAPTER_COORD_PACK, ADAPTER_AUTO}
     with pytest.raises(ValueError, match="model/adapter mismatch"):
-        validate_adapter_mode(
+        resolve_effective_adapter_mode(
             model_name,
             TABLE_PLUS_STRUCTURE,
             ADAPTER_HYBRID_PACK_DESCRIPTOR,
@@ -83,9 +79,9 @@ def test_coord_pack_models_reject_unimplemented_descriptor_adapters(model_name: 
 
 def test_resolve_effective_adapter_mode_auto_mapping() -> None:
     assert resolve_effective_adapter_mode("global_mlp", TABLE_ONLY, "auto") == ADAPTER_NONE
+    assert resolve_effective_adapter_mode("global_resmlp", TABLE_ONLY, "auto") == ADAPTER_NONE
+    assert resolve_effective_adapter_mode("global_densemlp", TABLE_ONLY, "auto") == ADAPTER_NONE
     assert resolve_effective_adapter_mode("deeponet_pod", TABLE_PLUS_STRUCTURE, "auto") == ADAPTER_NONE
-    assert resolve_effective_adapter_mode("deeponet_plasma_pod", TABLE_ONLY, "auto") == ADAPTER_NONE
-    assert resolve_effective_adapter_mode("geom_deeponet_pod", TABLE_PLUS_STRUCTURE, "auto") == ADAPTER_HYBRID_PACK_DESCRIPTOR
     assert resolve_effective_adapter_mode("fno", TABLE_PLUS_STRUCTURE, "auto") == ADAPTER_GRID_PACK
     assert resolve_effective_adapter_mode("unet_operator_v2", TABLE_PLUS_STRUCTURE, "auto") == ADAPTER_GRID_PACK
     assert resolve_effective_adapter_mode("u_no", TABLE_PLUS_STRUCTURE, "auto") == ADAPTER_GRID_PACK
@@ -97,18 +93,18 @@ def test_resolve_effective_adapter_mode_auto_mapping() -> None:
     assert resolve_effective_adapter_mode("deeponet_plasma", TABLE_PLUS_STRUCTURE, "auto") == ADAPTER_COORD_PACK
 
 
-def test_validate_model_mode_adapter_policy_rejects_table_only_non_none_adapter() -> None:
+def test_resolve_effective_adapter_mode_rejects_table_only_non_none_adapter() -> None:
     with pytest.raises(ValueError, match="table_only"):
-        validate_model_mode_adapter_policy(
+        resolve_effective_adapter_mode(
             model_name="global_mlp",
             input_mode=TABLE_ONLY,
             adapter_mode=ADAPTER_GRID_PACK,
         )
 
 
-def test_validate_model_mode_adapter_policy_rejects_pack_required_model_with_none() -> None:
+def test_resolve_effective_adapter_mode_rejects_pack_required_model_with_none() -> None:
     with pytest.raises(ValueError, match="structure-aware adapter_mode"):
-        validate_model_mode_adapter_policy(
+        resolve_effective_adapter_mode(
             model_name="fno",
             input_mode=TABLE_PLUS_STRUCTURE,
             adapter_mode=ADAPTER_NONE,

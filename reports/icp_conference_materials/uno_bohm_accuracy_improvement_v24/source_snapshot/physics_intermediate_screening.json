@@ -1,0 +1,93 @@
+{
+  "schema": "icp_bohm_physics_bottleneck_v24",
+  "purpose": "diagnostic informativeness screening, not a deployable surrogate",
+  "dataset_cases": 359,
+  "structure_groups": 60,
+  "split_counts": {
+    "train": 287,
+    "val": 36,
+    "test": 36
+  },
+  "new_comsol_cases": 0,
+  "radial_bins": 20,
+  "wafer_layers": 10,
+  "spatial_pool_block": 20,
+  "pca_components_per_field": 24,
+  "target": "Gamma_B = ni * sqrt(e * Te / m_Ar+)",
+  "selection": "ridge penalty selected on validation; final coefficients fit on train+validation; test untouched",
+  "important_limit": "True intermediate fields are used only to measure potential explanatory value. They must be predicted or physics-computed at inference.",
+  "results": [
+    {
+      "model": "Condition + true Aphi + P_abs",
+      "additional_information": "Aphi_real+Aphi_imag+P_abs",
+      "feature_count": 82,
+      "selected_ridge_penalty": 0.0001,
+      "validation_mean_profile_rel_l2_pct": 0.6298093163486925,
+      "test_mean_profile_rel_l2_pct": 0.35206192950474496,
+      "test_median_profile_rel_l2_pct": 0.3098563685892531,
+      "test_p90_profile_rel_l2_pct": 0.5819982476897838,
+      "test_case_count": 36,
+      "test_rank": 1
+    },
+    {
+      "model": "Condition + true P_abs",
+      "additional_information": "P_abs",
+      "feature_count": 34,
+      "selected_ridge_penalty": 1e-05,
+      "validation_mean_profile_rel_l2_pct": 1.0350507381561211,
+      "test_mean_profile_rel_l2_pct": 0.8004912917516214,
+      "test_median_profile_rel_l2_pct": 0.7767912188045141,
+      "test_p90_profile_rel_l2_pct": 1.29402095729652,
+      "test_case_count": 36,
+      "test_rank": 2
+    },
+    {
+      "model": "Condition + true complex Aphi",
+      "additional_information": "Aphi_real+Aphi_imag",
+      "feature_count": 58,
+      "selected_ridge_penalty": 1e-05,
+      "validation_mean_profile_rel_l2_pct": 2.972256643456728,
+      "test_mean_profile_rel_l2_pct": 1.9125926773135846,
+      "test_median_profile_rel_l2_pct": 1.5197624444208904,
+      "test_p90_profile_rel_l2_pct": 4.089174871812061,
+      "test_case_count": 36,
+      "test_rank": 3
+    },
+    {
+      "model": "Condition + true |B|",
+      "additional_information": "B_magnitude",
+      "feature_count": 34,
+      "selected_ridge_penalty": 0.002154434690031882,
+      "validation_mean_profile_rel_l2_pct": 5.223193812265324,
+      "test_mean_profile_rel_l2_pct": 3.437067468757917,
+      "test_median_profile_rel_l2_pct": 1.8435550998704566,
+      "test_p90_profile_rel_l2_pct": 9.818590267612066,
+      "test_case_count": 36,
+      "test_rank": 4
+    },
+    {
+      "model": "Condition + union SDF",
+      "additional_information": "union_sdf",
+      "feature_count": 34,
+      "selected_ridge_penalty": 1e-05,
+      "validation_mean_profile_rel_l2_pct": 6.124683597551959,
+      "test_mean_profile_rel_l2_pct": 4.188857816487161,
+      "test_median_profile_rel_l2_pct": 3.3965942157766422,
+      "test_p90_profile_rel_l2_pct": 7.19752316338413,
+      "test_case_count": 36,
+      "test_rank": 5
+    },
+    {
+      "model": "Condition only",
+      "additional_information": "none",
+      "feature_count": 10,
+      "selected_ridge_penalty": 0.004641588833612777,
+      "validation_mean_profile_rel_l2_pct": 12.822179477106763,
+      "test_mean_profile_rel_l2_pct": 9.97349855331004,
+      "test_median_profile_rel_l2_pct": 9.69100733701143,
+      "test_p90_profile_rel_l2_pct": 16.4781578972334,
+      "test_case_count": 36,
+      "test_rank": 6
+    }
+  ]
+}

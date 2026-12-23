@@ -17,17 +17,13 @@ import numpy as np
 import yaml
 
 from plasma_surrogate.core.dataset_io import load_dataset
-from plasma_surrogate.core.input_modes import load_checkpoint_metadata_with_input_mode
-from plasma_surrogate.core.run_bundle import RunBundleLoader
-from plasma_surrogate.data.geometry_provider import build_geometry_provider
-from plasma_surrogate.infer.engine import InferenceEngine
-from plasma_surrogate.models.checkpoint import load_checkpoint
+from plasma_surrogate.infer import Predictor
+from plasma_surrogate.infer.loading import INFERENCE_OPTIONS
 
 
 OUT_ROOT = Path("runs/gec_ccp_all_models_best_spatial_truth_pred_error")
 PUB_DIR = "publication_by_field"
-DEFAULT_SELECTION_MANIFEST = Path("runs/gec_ccp_trustworthy_v2/validation_selected/best_by_model.csv")
-SPLIT_FILES = {"interp": "split_interp_marginal_v1.json", "extrap": "split_extrap_v1.json"}
+SPLIT_FILES = {"interp": "split_interp_v1.json", "extrap": "split_extrap_v1.json"}
 SELECTED_CASES = (("best", 0.0), ("p25", 0.25), ("median", 0.5), ("p75", 0.75), ("worst", 1.0))
 ERR_VMIN = -30.0
 ERR_VMAX = 30.0
@@ -106,22 +102,15 @@ def _read_case_ids(path: Path) -> list[str]:
     return [str(v) for v in _read_json(path).get("test", [])]
 
 
-def _output_vars(run_root: Path) -> list[str]:
-    raw = _read_json(run_root / "preprocessing" / "schema" / "output_layout.json").get("vars", [])
-    if not isinstance(raw, list) or not raw:
-        raise ValueError(f"missing output_layout.vars under {run_root}")
-    return [str(v) for v in raw]
-
-
 def _target_metadata(run_root: Path) -> dict[str, dict[str, Any]]:
-    path = run_root / "preprocessing" / "schema" / "target_role_schema.json"
-    if not path.exists():
-        return {}
-    out: dict[str, dict[str, Any]] = {}
-    for item in list(_read_json(path).get("targets", []) or []):
-        if isinstance(item, dict) and item.get("id"):
-            out[str(item["id"])] = dict(item)
-    return out
+    targets = _read_json(run_root / "preprocessing/schema.json")["targets"]
+    if not targets:
+        raise ValueError(f"missing prediction targets under {run_root}")
+    return {item["id"]: item for item in targets}
+
+
+def _output_vars(run_root: Path) -> list[str]:
+    return list(_target_metadata(run_root))
 
 
 def _field_label(name: str, metadata: dict[str, dict[str, Any]]) -> str:
@@ -273,13 +262,13 @@ def _manifest_bool(value: Any, *, field: str) -> bool:
     raise ValueError(f"selection manifest field {field!r} must be boolean-compatible")
 
 
-def _read_best_runs(selection_manifest: Path = DEFAULT_SELECTION_MANIFEST) -> dict[str, dict[str, Any]]:
+def _read_best_runs(selection_manifest: Path) -> dict[str, dict[str, Any]]:
     if not selection_manifest.exists():
         raise FileNotFoundError(
             "validation-selected v2 manifest not found; legacy v1/test-selected results are not an "
             f"implicit fallback: {selection_manifest}"
         )
-    runs: dict[str, dict[str, Any]] = {}
+    runs = {}
     with selection_manifest.open("r", encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         fieldnames = set(reader.fieldnames or [])
@@ -290,15 +279,11 @@ def _read_best_runs(selection_manifest: Path = DEFAULT_SELECTION_MANIFEST) -> di
             "validation_selection_reliable",
             "leaderboard",
             "run_root",
-            "scaler_fit_split",
+            "scaler_fit_split", "seed", "selection_split", "protocol_variant",
         }
         missing = sorted(required - fieldnames)
         if missing:
             raise ValueError(f"validation-selected manifest missing required columns: {missing}")
-        if not ({"selection_split", "split"} & fieldnames):
-            raise ValueError("validation-selected manifest requires selection_split or split provenance")
-        if not ({"protocol_variant", "protocol"} & fieldnames):
-            raise ValueError("validation-selected manifest requires protocol_variant or protocol provenance")
         for row in reader:
             model = str(row["model_id"]).strip()
             run_root_raw = str(row["run_root"]).strip()
@@ -312,19 +297,20 @@ def _read_best_runs(selection_manifest: Path = DEFAULT_SELECTION_MANIFEST) -> di
             value = float(row["validation_selection_value"])
             if not np.isfinite(value):
                 raise ValueError(f"validation selection value must be finite for model={model!r}")
-            if model in runs:
-                raise ValueError(f"validation-selected manifest contains duplicated model_id={model!r}")
-            selection_split = str(row.get("selection_split", row.get("split", ""))).strip()
-            protocol = str(row.get("protocol_variant", row.get("protocol", ""))).strip()
-            scaler_fit_split = str(row["scaler_fit_split"]).strip()
-            if not selection_split or not protocol or not scaler_fit_split:
-                raise ValueError(
-                    f"validation-selected manifest has empty split/protocol/scaler provenance for model={model!r}"
-                )
-            runs[model] = {
+            selection_split = row["selection_split"].strip()
+            protocol = row["protocol_variant"].strip()
+            scaler_fit_split = row["scaler_fit_split"].strip()
+            if not protocol or selection_split not in SPLIT_FILES or scaler_fit_split != selection_split:
+                raise ValueError(f"Expected a matching selection and scaler split for {model}/{selection_split}")
+            if row["validation_selection_mode"] != "min":
+                raise ValueError(f"Invalid validation objective for {model}/{selection_split}")
+            axes = runs.setdefault(model, {})
+            if selection_split in axes:
+                raise ValueError(f"Duplicate validation winner for {model}/{selection_split}")
+            axes[selection_split] = {
                 "model": model,
                 "family": str(row.get("family", "")).strip() or "validation_selected_v2",
-                "seed": str(row.get("seed", "")).strip(),
+                "seed": int(row["seed"]),
                 "run_root": run_root,
                 "validation_selection_value": value,
                 "recipe": str(row["validation_selection_mode"]).strip(),
@@ -339,80 +325,41 @@ def _read_best_runs(selection_manifest: Path = DEFAULT_SELECTION_MANIFEST) -> di
     return runs
 
 
-def _make_engine(run_root: Path, split: str, model_name: str, run_cfg: dict[str, Any], geometry_root: Path) -> InferenceEngine:
-    ckpt = run_root / "models" / model_name / "eval_protocol" / split / "checkpoints"
-    model = load_checkpoint(ckpt)
-    checkpoint_meta, checkpoint_input_meta = load_checkpoint_metadata_with_input_mode(ckpt / "meta.json")
-    bundle = RunBundleLoader.load(run_root, model=model)
-    spatial_transform_artifacts = bundle.spatial_transform_artifacts_for_checkpoint(checkpoint_meta)
-    benchmark_cfg = dict(run_cfg.get("benchmark", run_cfg) or {})
-    train_cfg = dict(benchmark_cfg.get("train", run_cfg.get("train", {})))
-    input_features_cfg = dict(dict(train_cfg.get(model_name, {})).get("input_features", {}))
-    input_scaling_cfg = dict(input_features_cfg.get("scale_using_train_stats", {})) or dict(
-        input_features_cfg.get("input_scaling", {})
+def load_gec_predictor(
+    run_root: Path, split: str, model_name: str, run_cfg: dict[str, Any], geometry_root: Path,
+) -> Predictor:
+    """Select a benchmark lane and restore its own fitted transforms."""
+    inference = {key: value for key, value in run_cfg.get("inference", {}).items() if key in INFERENCE_OPTIONS}
+    predictor = Predictor.load(
+        run_root, checkpoint_dir=Path("models") / model_name / "eval_protocol" / split / "checkpoints",
+        geometry_provider=geometry_root, inference=inference,
     )
-    inference_cfg = dict(benchmark_cfg.get("inference", run_cfg.get("inference", {})) or {})
-    ood_cfg = dict(inference_cfg.get("ood", {}) or {})
-    for key in ("qoi", "postprocess", "diagnostics", "derived_fields", "derived_fields_strict"):
-        if key in inference_cfg:
-            value = inference_cfg[key]
-            ood_cfg[key] = dict(value or {}) if isinstance(value, dict) else value
-    return InferenceEngine(
-        model=model,
-        cond_schema=bundle.cond_schema_obj(),
-        axis_schema=bundle.axis_schema_obj(),
-        geometry_provider=build_geometry_provider(
-            geometry_root,
-            provider_mode=str(checkpoint_input_meta.get("geometry_provider_mode_effective", "fixed")),
-        ),
-        output_dir=OUT_ROOT / "_inference_disabled",
-        transform_bundle=bundle.transform_bundle_for_checkpoint(checkpoint_meta),
-        cond_stats=dict(bundle.schemas.get("cond_stats", {})),
-        phi_mode=str(run_cfg.get("benchmark", run_cfg).get("phi_mode", "direct")),
-        phi_hybrid_steps=int(run_cfg.get("benchmark", run_cfg).get("phi_hybrid_steps", 1) or 1),
-        poisson_refine_iters=int(inference_cfg.get("poisson_refine", {}).get("iters", 0) or 0),
-        ood_cfg=ood_cfg,
-        feature_store=bundle.geometry_store,
-        coord_scaler=dict(bundle.transforms.get("coord_scaler", {})),
-        coord_feature_scaler=spatial_transform_artifacts["coord_feature_scaler"],
-        coord_feature_pack=bundle.schemas.get("coord_feature_pack"),
-        coord_distance_transform_stats=spatial_transform_artifacts["distance_transform_stats"],
-        coord_input_scaling_cfg=input_scaling_cfg,
-        coord_input_features_cfg=input_features_cfg,
-        grid_input_features_cfg=input_features_cfg,
-        input_mode=str(checkpoint_input_meta.get("input_mode_effective", "table_plus_structure")),
-        input_mode_meta=dict(checkpoint_input_meta),
-        checkpoint_input_mode_meta=dict(checkpoint_input_meta),
-        checkpoint_meta=dict(checkpoint_meta),
-        target_role_schema=dict(bundle.schemas.get("target_role_schema", {}) or {}),
-        deeponet_head=(getattr(model, "poisson_head", None) if model_name == "deeponet_plasma" else None)
-        or (model if model_name == "deeponet_plasma" else None),
-        structure_descriptor_pack=bundle.schemas.get("structure_descriptor_pack"),
-        latent_feature_pack=bundle.schemas.get("latent_feature_pack"),
-    )
+    meta = predictor.checkpoint_meta
+    if meta["model_id"] != model_name or meta["scaler_fit_split"] != split:
+        raise ValueError(f"Checkpoint differs from the selected model or split: {model_name}/{split}")
+    return predictor
 
 
-def _predict_case(engine: InferenceEngine, case: dict[str, Any], output_vars: list[str]) -> dict[str, np.ndarray]:
+def _predict_case(engine: Predictor, case: dict[str, Any], output_vars: list[str]) -> dict[str, np.ndarray]:
     cond = {str(k): float(v) for k, v in dict(case["cond"]).items()}
-    result = engine.single_run(
+    geom = {"geom_id": str(case.get("geom_id", "default"))}
+    if engine.requires_case_structure:
+        if not case.get("structure_npz"):
+            raise ValueError(f"Case {case.get('case_id')!r} is missing the checkpoint's required structure_npz")
+        geom["structure_npz"] = str(case["structure_npz"])
+    result = engine.predict(
         cond=cond,
-        geom={"geom_id": str(case.get("geom_id", "default"))},
+        geom=geom,
         axis={"mode": "steady", "value": float(case.get("axis", 0.0))},
-        save_outputs=False,
     )
-    out: dict[str, np.ndarray] = {}
-    for name in output_vars:
-        arr = np.asarray(result.fields_phys[name], dtype=np.float64)
-        while arr.ndim > 2 and 1 in arr.shape:
-            arr = np.squeeze(arr)
-        out[name] = arr
-    return out
+    return {name: np.asarray(result.fields_phys[name][0], dtype=np.float64) for name in output_vars}
 
 
 def _rmse(a: np.ndarray, b: np.ndarray) -> float:
     d = np.asarray(b, dtype=np.float64) - np.asarray(a, dtype=np.float64)
-    finite = d[np.isfinite(d)]
-    return float(np.sqrt(np.mean(finite * finite))) if finite.size else float("nan")
+    if not d.size or not np.isfinite(d).all():
+        raise ValueError("Expected a nonempty domain with finite truth and prediction")
+    return float(np.sqrt(np.mean(d * d)))
 
 
 def _rel_rmse(truth: np.ndarray, pred: np.ndarray) -> float:
@@ -421,9 +368,63 @@ def _rel_rmse(truth: np.ndarray, pred: np.ndarray) -> float:
     return float(rmse / scale) if np.isfinite(rmse) and scale > 0.0 else float("nan")
 
 
+def _rel_gradient_error(
+    truth: np.ndarray,
+    pred: np.ndarray,
+    mask: np.ndarray,
+    *,
+    r_coords: np.ndarray | None = None,
+    z_coords: np.ndarray | None = None,
+) -> float:
+    """Relative L2 error of the in-plasma spatial gradient.
+
+    Central-difference samples are retained only when both neighboring pixels are
+    active plasma pixels.  This prevents the artificial jump to the masked fill
+    region from dominating the physical gradient error.
+    """
+
+    truth_arr = np.asarray(truth, dtype=np.float64)
+    pred_arr = np.asarray(pred, dtype=np.float64)
+    active = np.asarray(mask, dtype=bool)
+    if truth_arr.shape != pred_arr.shape or truth_arr.shape != active.shape or truth_arr.ndim != 2:
+        raise ValueError(
+            "relative gradient error expects aligned 2D truth/pred/mask arrays: "
+            f"truth={truth_arr.shape}, pred={pred_arr.shape}, mask={active.shape}"
+        )
+    z_axis = (
+        np.asarray(z_coords, dtype=np.float64)
+        if z_coords is not None
+        else np.arange(truth_arr.shape[0], dtype=np.float64)
+    )
+    r_axis = (
+        np.asarray(r_coords, dtype=np.float64)
+        if r_coords is not None
+        else np.arange(truth_arr.shape[1], dtype=np.float64)
+    )
+    if z_axis.shape != (truth_arr.shape[0],) or r_axis.shape != (truth_arr.shape[1],):
+        raise ValueError("gradient coordinate axes do not match the field shape")
+    truth_dz, truth_dr = np.gradient(truth_arr, z_axis, r_axis, edge_order=1)
+    pred_dz, pred_dr = np.gradient(pred_arr, z_axis, r_axis, edge_order=1)
+    valid_r = np.zeros_like(active)
+    valid_z = np.zeros_like(active)
+    valid_r[:, 1:-1] = active[:, 1:-1] & active[:, :-2] & active[:, 2:]
+    valid_z[1:-1, :] = active[1:-1, :] & active[:-2, :] & active[2:, :]
+    numerator = float(
+        np.sum((pred_dr[valid_r] - truth_dr[valid_r]) ** 2)
+        + np.sum((pred_dz[valid_z] - truth_dz[valid_z]) ** 2)
+    )
+    denominator = float(
+        np.sum(truth_dr[valid_r] ** 2)
+        + np.sum(truth_dz[valid_z] ** 2)
+    )
+    if not np.isfinite(numerator) or not np.isfinite(denominator) or denominator <= 0.0:
+        return float("nan")
+    return float(np.sqrt(numerator / denominator))
+
+
 def _percent_error(truth: np.ndarray, pred: np.ndarray, mask: np.ndarray) -> np.ndarray:
     truth_arr = np.asarray(truth, dtype=np.float64)
-    peak = np.max(np.abs(truth_arr[mask][np.isfinite(truth_arr[mask])]))
+    peak = np.max(np.abs(truth_arr[mask]))
     if not np.isfinite(peak) or peak <= 0.0:
         return np.full_like(truth_arr, np.nan, dtype=np.float64)
     return 100.0 * (np.asarray(pred, dtype=np.float64) - truth_arr) / float(peak)
@@ -524,6 +525,19 @@ def _format_field_cbar(cbar: Any, units: str) -> None:
     cbar.update_ticks()
 
 
+def _adaptive_error_limit(error: np.ndarray, mask: np.ndarray, *, percentile: float = 99.0) -> float:
+    """Return a readable symmetric limit while clipping only sparse outliers."""
+    values = np.abs(np.asarray(error, dtype=np.float64)[np.asarray(mask, dtype=bool)])
+    values = values[np.isfinite(values)]
+    if values.size == 0:
+        return 1.0
+    raw = max(float(np.percentile(values, percentile)), 0.1)
+    exponent = 10.0 ** np.floor(np.log10(raw))
+    scaled = raw / exponent
+    nice = next(step for step in (1.0, 2.0, 5.0, 10.0) if scaled <= step)
+    return float(nice * exponent)
+
+
 def _plot_field(
     *,
     model: str,
@@ -538,9 +552,14 @@ def _plot_field(
     rel_rmse: float,
     png_path: Path,
     pdf_path: Path,
+    adaptive_error_scale: bool = False,
 ) -> None:
     err = _percent_error(truth, pred, masks.target)
-    error_abs_limit = float(ERROR_ABS_LIMIT_BY_SPLIT.get(split, ERR_VMAX))
+    error_abs_limit = (
+        _adaptive_error_limit(err, masks.target)
+        if adaptive_error_scale
+        else float(ERROR_ABS_LIMIT_BY_SPLIT.get(split, ERR_VMAX))
+    )
     field_lo, field_hi = _limits([np.where(masks.target, truth, np.nan), np.where(masks.target, pred, np.nan)])
     field_cmap = plt.get_cmap("jet").copy()
     field_cmap.set_bad((0, 0, 0, 0))
@@ -568,7 +587,14 @@ def _plot_field(
         _format_axis(ax, y_label=(i == 0))
     field_cbar = fig.colorbar(pred_im, ax=axes[1:3], fraction=0.045, pad=0.025, shrink=0.75)
     _format_field_cbar(field_cbar, _field_units(field, metadata))
-    err_cbar = fig.colorbar(err_im, ax=axes[3], fraction=0.045, pad=0.025, shrink=0.75)
+    err_cbar = fig.colorbar(
+        err_im,
+        ax=axes[3],
+        fraction=0.045,
+        pad=0.025,
+        shrink=0.75,
+        extend="both" if adaptive_error_scale else "neither",
+    )
     err_cbar.set_label(r"$(\hat{y}-y)/\max(|y|)$ [%]")
     err_cbar.set_ticks([-error_abs_limit, -0.5 * error_abs_limit, 0, 0.5 * error_abs_limit, error_abs_limit])
     legend = fig.legend(
@@ -586,6 +612,7 @@ def _plot_field(
     png_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(png_path, bbox_inches="tight", bbox_extra_artists=(legend, title), pad_inches=0.12)
     fig.savefig(pdf_path, bbox_inches="tight", bbox_extra_artists=(legend, title), pad_inches=0.12)
+    fig.savefig(png_path.with_suffix(".svg"), bbox_inches="tight", bbox_extra_artists=(legend, title), pad_inches=0.12)
     plt.close(fig)
 
 
@@ -629,6 +656,7 @@ def _field_summary_rows(
             case_rows = [row for row in summary_rows if row["model"] == model and row["split"] == split]
             for field in field_order:
                 rel = _finite_metric_values(case_rows, f"rel_rmse_{field}")
+                gradient = _finite_metric_values(case_rows, f"rel_gradient_error_{field}")
                 signed = _finite_metric_values(case_rows, f"mean_signed_peak_percent_error_{field}")
                 absolute = _finite_metric_values(case_rows, f"mean_abs_peak_percent_error_{field}")
                 if not rel:
@@ -647,6 +675,13 @@ def _field_summary_rows(
                         "median_rel_rmse": float(np.median(rel)),
                         "min_rel_rmse": float(np.min(rel)),
                         "max_rel_rmse": float(np.max(rel)),
+                        "mean_rel_gradient_error": float(np.mean(gradient)) if gradient else float("nan"),
+                        "std_rel_gradient_error": (
+                            float(np.std(gradient, ddof=1)) if len(gradient) > 1 else 0.0
+                        ),
+                        "median_rel_gradient_error": (
+                            float(np.median(gradient)) if gradient else float("nan")
+                        ),
                         "mean_signed_peak_percent_error": float(np.mean(signed)) if signed else float("nan"),
                         "mean_abs_peak_percent_error": float(np.mean(absolute)) if absolute else float("nan"),
                     }
@@ -675,7 +710,7 @@ def _write_model_summary_pages(
     out_dir.mkdir(parents=True, exist_ok=True)
     label_order = {label: i for i, (label, _quantile) in enumerate(SELECTED_CASES)}
     pages: dict[str, Path] = {}
-    for model, spec in runs.items():
+    for model, axes in runs.items():
         page_path = out_dir / f"{model}.md"
         pages[model] = page_path
         lines = [
@@ -683,8 +718,10 @@ def _write_model_summary_pages(
             "",
             "[← 全モデルの集約へ](../index.md)",
             "",
-            f"- validation-only representative seed: `{spec.get('seed', '') or 'not recorded'}`",
-            f"- run: `{str(spec['run_root']).replace(chr(92), '/')}`",
+            *[
+                f"- {split} validation winner, seed {axes[split]['seed']} at `{Path(axes[split]['run_root']).as_posix()}`"
+                for split in requested_splits
+            ],
             *(
                 [f"- Common held-out representative case: `{fixed_case_id}`"]
                 if fixed_case_id is not None
@@ -767,18 +804,10 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--selection-manifest",
         type=Path,
-        default=DEFAULT_SELECTION_MANIFEST,
-        help=(
-            "Validation-selected run manifest. The v2 validation manifest is the only default; "
-            "a legacy source must be passed explicitly and satisfy the provenance schema."
-        ),
+        required=True,
+        help="Path to validation_selected/best_by_model.csv from the current summary.",
     )
-    parser.add_argument(
-        "--out-root",
-        type=Path,
-        default=None,
-        help="Output directory. Defaults to the module-level OUT_ROOT for backward compatibility.",
-    )
+    parser.add_argument("--out-root", type=Path, required=True, help="Publication output directory")
     parser.add_argument(
         "--splits",
         nargs="+",
@@ -794,6 +823,17 @@ def _parse_args() -> argparse.Namespace:
             "Plot one explicit held-out case for every model instead of selecting model-specific "
             "best/quantile/worst cases. The case must occur in every requested test split."
         ),
+    )
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=None,
+        help="Only render the listed model IDs (for example: --models ffno).",
+    )
+    parser.add_argument(
+        "--adaptive-error-scale",
+        action="store_true",
+        help="Set each field's symmetric signed-error range from its in-plasma 99th percentile.",
     )
     return parser.parse_args()
 
@@ -828,45 +868,113 @@ def main() -> None:
     global OUT_ROOT
     args = _parse_args()
     split_files = _requested_split_files(args.splits)
-    if args.out_root is not None:
-        OUT_ROOT = Path(args.out_root)
+    OUT_ROOT = args.out_root
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
     runs = _read_best_runs(Path(args.selection_manifest))
-    first_cfg = _read_yaml(Path(next(iter(runs.values()))["run_root"]) / "resolved_config.yaml")
+    if args.models:
+        requested_models = set(args.models)
+        unknown_models = requested_models.difference(runs)
+        if unknown_models:
+            raise ValueError(f"requested models are absent from selection manifest: {sorted(unknown_models)}")
+        runs = {model: spec for model, spec in runs.items() if model in requested_models}
+    for model, axes in runs.items():
+        missing = set(split_files) - axes.keys()
+        if missing:
+            raise ValueError(f"Missing validation winners for {model}: {sorted(missing)}")
+    first = next(iter(runs.values()))[next(iter(split_files))]
+    first_cfg = _read_yaml(first["run_root"] / "resolved_config.yaml")
     dataset = load_dataset(first_cfg, run_dir=Path("."))
     cases = {str(case["case_id"]): case for case in dataset.cases}
     mask_cache: dict[str, PlotMasks] = {}
     summary_rows: list[dict[str, Any]] = []
     selected_rows: list[dict[str, str]] = []
     plot_rows: list[dict[str, str]] = []
-    skipped: list[dict[str, str]] = []
 
-    for model, spec in runs.items():
-        run_root = Path(spec["run_root"])
-        try:
+    for model, axes in runs.items():
+        for split, split_file in split_files.items():
+            spec = axes[split]
+            run_root = spec["run_root"]
             cfg = _read_yaml(run_root / "resolved_config.yaml")
-            output_vars = _output_vars(run_root)
+            if int(cfg["seed"]) != spec["seed"]:
+                raise ValueError(f"Selected seed differs from run for {model}/{split}")
             metadata = _target_metadata(run_root)
-            for split, split_file in split_files.items():
-                engine = _make_engine(run_root, split, model, cfg, Path(dataset.geometry_root))
-                preds: dict[str, dict[str, np.ndarray]] = {}
-                records: list[dict[str, Any]] = []
-                for case_id in _read_case_ids(run_root / "preprocessing" / "split" / split_file):
-                    case = cases[case_id]
-                    masks = mask_cache.setdefault(
-                        case_id,
-                        _load_masks(Path(dataset.geometry_root), case=case),
+            output_vars = list(metadata)
+            engine = load_gec_predictor(run_root, split, model, cfg, Path(dataset.geometry_root))
+            preds: dict[str, dict[str, np.ndarray]] = {}
+            records: list[dict[str, Any]] = []
+            for case_id in _read_case_ids(run_root / "preprocessing" / "split" / split_file):
+                case = cases[case_id]
+                if case_id not in mask_cache:
+                    mask_cache[case_id] = _load_masks(Path(dataset.geometry_root), case=case)
+                masks = mask_cache[case_id]
+                pred = _predict_case(engine, case, output_vars)
+                preds[case_id] = pred
+                rels: list[float] = []
+                row: dict[str, Any] = {
+                    "model": model,
+                    "family": str(spec["family"]),
+                    "seed": spec["seed"],
+                    "split": split,
+                    "case_id": case_id,
+                    "selected_label": "",
+                    "validation_selection_value": float(spec["validation_selection_value"]),
+                    "recipe": str(spec["recipe"]),
+                    "run_root": str(run_root).replace("\\", "/"),
+                    "validation_selection_split": str(spec["selection_split"]),
+                    "validation_protocol": str(spec["protocol"]),
+                    "validation_scaler_fit_split": str(spec["scaler_fit_split"]),
+                    "selection_manifest": str(spec["selection_manifest"]).replace("\\", "/"),
+                    "leaderboard": str(spec["leaderboard"]).replace("\\", "/"),
+                }
+                for field in output_vars:
+                    truth = np.asarray(case["y"][field], dtype=np.float64)
+                    rel = _rel_rmse(truth[masks.target], pred[field][masks.target])
+                    row[f"rel_rmse_{field}"] = rel
+                    row[f"rel_gradient_error_{field}"] = _rel_gradient_error(
+                        truth,
+                        pred[field],
+                        masks.target,
+                        r_coords=masks.r_mm,
+                        z_coords=masks.z_mm,
                     )
-                    pred = _predict_case(engine, case, output_vars)
-                    preds[case_id] = pred
-                    rels: list[float] = []
-                    row: dict[str, Any] = {
+                    row[f"rmse_{field}"] = _rmse(truth[masks.target], pred[field][masks.target])
+                    error = _percent_error(truth, pred[field], masks.target)[masks.target]
+                    row[f"mean_signed_peak_percent_error_{field}"] = float(np.mean(error))
+                    row[f"mean_abs_peak_percent_error_{field}"] = float(np.mean(np.abs(error)))
+                    if not np.isfinite(rel):
+                        raise ValueError(f"Undefined relative error for {model}/{split}/{case_id}/{field}")
+                    rels.append(rel)
+                row["score_mean_rel_rmse"] = float(np.mean(rels))
+                records.append(row)
+            if args.fixed_case_id is None:
+                selected = _select(records)
+            else:
+                matching = [
+                    idx for idx, row in enumerate(records)
+                    if str(row["case_id"]) == str(args.fixed_case_id)
+                ]
+                if len(matching) != 1:
+                    raise ValueError(
+                        f"fixed case {args.fixed_case_id!r} must occur exactly once for "
+                        f"model={model!r}, split={split!r}; found {len(matching)}"
+                    )
+                selected = {matching[0]: "representative"}
+            for idx, label in selected.items():
+                row = records[idx]
+                row["selected_label"] = label
+                case_id = str(row["case_id"])
+                case = cases[case_id]
+                masks = mask_cache[case_id]
+                selected_rows.append(
+                    {
                         "model": model,
                         "family": str(spec["family"]),
+                        "seed": spec["seed"],
                         "split": split,
+                        "case_label": label,
                         "case_id": case_id,
-                        "selected_label": "",
-                        "validation_selection_value": float(spec["validation_selection_value"]),
+                        "score_mean_rel_rmse": f"{float(row['score_mean_rel_rmse']):.8g}",
+                        "validation_selection_value": f"{float(spec['validation_selection_value']):.8g}",
                         "recipe": str(spec["recipe"]),
                         "run_root": str(run_root).replace("\\", "/"),
                         "validation_selection_split": str(spec["selection_split"]),
@@ -875,46 +983,41 @@ def main() -> None:
                         "selection_manifest": str(spec["selection_manifest"]).replace("\\", "/"),
                         "leaderboard": str(spec["leaderboard"]).replace("\\", "/"),
                     }
-                    for field in output_vars:
-                        truth = np.asarray(case["y"][field], dtype=np.float64)
-                        rel = _rel_rmse(truth[masks.target], pred[field][masks.target])
-                        row[f"rel_rmse_{field}"] = rel
-                        row[f"rmse_{field}"] = _rmse(truth[masks.target], pred[field][masks.target])
-                        row[f"mean_signed_peak_percent_error_{field}"] = float(np.nanmean(_percent_error(truth, pred[field], masks.target)[masks.target]))
-                        row[f"mean_abs_peak_percent_error_{field}"] = float(np.nanmean(np.abs(_percent_error(truth, pred[field], masks.target)[masks.target])))
-                        if np.isfinite(rel):
-                            rels.append(rel)
-                    row["score_mean_rel_rmse"] = float(np.mean(rels)) if rels else float("nan")
-                    records.append(row)
-                if args.fixed_case_id is None:
-                    selected = _select(records)
-                else:
-                    matching = [
-                        idx for idx, row in enumerate(records)
-                        if str(row["case_id"]) == str(args.fixed_case_id)
-                    ]
-                    if len(matching) != 1:
-                        raise ValueError(
-                            f"fixed case {args.fixed_case_id!r} must occur exactly once for "
-                            f"model={model!r}, split={split!r}; found {len(matching)}"
-                        )
-                    selected = {matching[0]: "representative"}
-                for idx, label in selected.items():
-                    row = records[idx]
-                    row["selected_label"] = label
-                    case_id = str(row["case_id"])
-                    case = cases[case_id]
-                    masks = mask_cache[case_id]
-                    selected_rows.append(
+                )
+                for field in output_vars:
+                    rel = float(row[f"rel_rmse_{field}"])
+                    safe_field = str(field).replace("/", "_").replace("\\", "_")
+                    png_rel = Path(PUB_DIR) / model / safe_field / split / f"{label}_{case_id}_{safe_field}.png"
+                    pdf_rel = png_rel.with_suffix(".pdf")
+                    _plot_field(
+                        model=model,
+                        split=split,
+                        label=label,
+                        case_id=case_id,
+                        field=field,
+                        metadata=metadata,
+                        truth=np.asarray(case["y"][field], dtype=np.float64),
+                        pred=preds[case_id][field],
+                        masks=masks,
+                        rel_rmse=rel,
+                        png_path=OUT_ROOT / png_rel,
+                        pdf_path=OUT_ROOT / pdf_rel,
+                        adaptive_error_scale=bool(args.adaptive_error_scale),
+                    )
+                    plot_rows.append(
                         {
                             "model": model,
                             "family": str(spec["family"]),
+                            "seed": spec["seed"],
                             "split": split,
                             "case_label": label,
                             "case_id": case_id,
-                            "score_mean_rel_rmse": f"{float(row['score_mean_rel_rmse']):.8g}",
-                            "validation_selection_value": f"{float(spec['validation_selection_value']):.8g}",
-                            "recipe": str(spec["recipe"]),
+                            "field": field,
+                            "field_label": _field_label(field, metadata),
+                            "units": _field_units(field, metadata),
+                            "rel_rmse": f"{rel:.8g}" if np.isfinite(rel) else "",
+                            "png_path": str(png_rel).replace("\\", "/"),
+                            "pdf_path": str(pdf_rel).replace("\\", "/"),
                             "run_root": str(run_root).replace("\\", "/"),
                             "validation_selection_split": str(spec["selection_split"]),
                             "validation_protocol": str(spec["protocol"]),
@@ -923,54 +1026,19 @@ def main() -> None:
                             "leaderboard": str(spec["leaderboard"]).replace("\\", "/"),
                         }
                     )
-                    for field in output_vars:
-                        rel = float(row[f"rel_rmse_{field}"])
-                        safe_field = str(field).replace("/", "_").replace("\\", "_")
-                        png_rel = Path(PUB_DIR) / model / safe_field / split / f"{label}_{case_id}_{safe_field}.png"
-                        pdf_rel = png_rel.with_suffix(".pdf")
-                        _plot_field(
-                            model=model,
-                            split=split,
-                            label=label,
-                            case_id=case_id,
-                            field=field,
-                            metadata=metadata,
-                            truth=np.asarray(case["y"][field], dtype=np.float64),
-                            pred=preds[case_id][field],
-                            masks=masks,
-                            rel_rmse=rel,
-                            png_path=OUT_ROOT / png_rel,
-                            pdf_path=OUT_ROOT / pdf_rel,
-                        )
-                        plot_rows.append(
-                            {
-                                "model": model,
-                                "family": str(spec["family"]),
-                                "split": split,
-                                "case_label": label,
-                                "case_id": case_id,
-                                "field": field,
-                                "field_label": _field_label(field, metadata),
-                                "units": _field_units(field, metadata),
-                                "rel_rmse": f"{rel:.8g}" if np.isfinite(rel) else "",
-                                "png_path": str(png_rel).replace("\\", "/"),
-                                "pdf_path": str(pdf_rel).replace("\\", "/"),
-                                "run_root": str(run_root).replace("\\", "/"),
-                                "validation_selection_split": str(spec["selection_split"]),
-                                "validation_protocol": str(spec["protocol"]),
-                                "validation_scaler_fit_split": str(spec["scaler_fit_split"]),
-                                "selection_manifest": str(spec["selection_manifest"]).replace("\\", "/"),
-                                "leaderboard": str(spec["leaderboard"]).replace("\\", "/"),
-                            }
-                        )
-                summary_rows.extend(records)
-        except Exception as exc:
-            skipped.append({"model": model, "family": str(spec.get("family", "")), "run_root": str(run_root), "reason": str(exc)})
+            summary_rows.extend(records)
 
-    metric_cols = sorted({k for row in summary_rows for k in row if k.startswith(("rmse_", "rel_rmse_", "mean_"))})
+    metric_cols = sorted(
+        {
+            k
+            for row in summary_rows
+            for k in row
+            if k.startswith(("rmse_", "rel_rmse_", "rel_gradient_error_", "mean_"))
+        }
+    )
     with (OUT_ROOT / "spatial_plot_summary.csv").open("w", encoding="utf-8", newline="") as f:
         fields = [
-            "model", "family", "split", "case_id", "selected_label", "score_mean_rel_rmse",
+            "model", "family", "seed", "split", "case_id", "selected_label", "score_mean_rel_rmse",
             "validation_selection_value", "recipe", "run_root", "validation_selection_split", "validation_protocol",
             "validation_scaler_fit_split",
             "selection_manifest", "leaderboard", *metric_cols,
@@ -980,7 +1048,7 @@ def main() -> None:
         writer.writerows(summary_rows)
     with (OUT_ROOT / "selected_spatial_plots.csv").open("w", encoding="utf-8", newline="") as f:
         fields = [
-            "model", "family", "split", "case_label", "case_id", "score_mean_rel_rmse",
+            "model", "family", "seed", "split", "case_label", "case_id", "score_mean_rel_rmse",
             "validation_selection_value", "recipe", "run_root", "validation_selection_split", "validation_protocol",
             "validation_scaler_fit_split",
             "selection_manifest", "leaderboard",
@@ -990,18 +1058,13 @@ def main() -> None:
         writer.writerows(selected_rows)
     with (OUT_ROOT / "publication_field_plots.csv").open("w", encoding="utf-8", newline="") as f:
         fields = [
-            "model", "family", "split", "case_label", "case_id", "field", "field_label", "units",
+            "model", "family", "seed", "split", "case_label", "case_id", "field", "field_label", "units",
             "rel_rmse", "png_path", "pdf_path", "run_root", "validation_selection_split",
             "validation_protocol", "validation_scaler_fit_split", "selection_manifest", "leaderboard",
         ]
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
         writer.writerows(plot_rows)
-    with (OUT_ROOT / "skipped_models.csv").open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["model", "family", "run_root", "reason"])
-        writer.writeheader()
-        writer.writerows(skipped)
-
     field_summaries = _field_summary_rows(
         summary_rows,
         plot_rows,
@@ -1019,6 +1082,9 @@ def main() -> None:
         "median_rel_rmse",
         "min_rel_rmse",
         "max_rel_rmse",
+        "mean_rel_gradient_error",
+        "std_rel_gradient_error",
+        "median_rel_gradient_error",
         "mean_signed_peak_percent_error",
         "mean_abs_peak_percent_error",
     ]
@@ -1039,7 +1105,7 @@ def main() -> None:
         (str(row["model"]), str(row["split"]), str(row["field"])): row for row in field_summaries
     }
     lines = [
-        "# GEC-CCP n78: Truth / Prediction / Spatial error",
+        f"# GEC-CCP n{len(cases)} Truth / Prediction / Spatial error",
         "",
         "Validation-onlyで選んだ各モデルについて、物性ごとの真値・予測値・空間誤差をまとめたページです。",
         "",
@@ -1081,10 +1147,10 @@ def main() -> None:
             "",
         ]
     )
-    for model, spec in runs.items():
+    for model, axes in runs.items():
         page_rel = model_pages[model].relative_to(OUT_ROOT).as_posix()
         lines.append(
-            f"- [{model}]({page_rel}) — representative seed `{spec.get('seed', '') or 'not recorded'}`; "
+            f"- [{model}]({page_rel}) "
             f"{' / '.join(split_files)} × 4物性 × 5代表ケース"
         )
     lines.extend(
@@ -1096,7 +1162,6 @@ def main() -> None:
             f"- all-case metric rows: `{len(summary_rows)}`",
             f"- selected model/split/case rows: `{len(selected_rows)}`",
             f"- PNG/PDF pairs: `{len(plot_rows)}`",
-            f"- skipped models: `{len(skipped)}`",
             "",
             "## CSV",
             "",
@@ -1104,13 +1169,8 @@ def main() -> None:
             f"- [publication_field_plots.csv](publication_field_plots.csv): 全{len(plot_rows)}代表図のパスとrel.RMSE",
             "- [selected_spatial_plots.csv](selected_spatial_plots.csv): 代表ケース選択",
             f"- [spatial_plot_summary.csv](spatial_plot_summary.csv): 全{len(summary_rows)}ケースの物性別誤差",
-            "- [skipped_models.csv](skipped_models.csv)",
         ]
     )
-    if skipped:
-        lines.extend(["", "## Skipped", ""])
-        for row in skipped:
-            lines.append(f"- `{row['model']}`: {row['reason']}")
     lines.extend(
         [
             "",
@@ -1123,7 +1183,7 @@ def main() -> None:
     )
     (OUT_ROOT / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(OUT_ROOT / "index.md")
-    print(f"models={len(runs)} plotted={len({row['model'] for row in plot_rows})} skipped={len(skipped)} publication_pairs={len(plot_rows)}")
+    print(f"models={len(runs)} plotted={len({row['model'] for row in plot_rows})} publication_pairs={len(plot_rows)}")
 
 
 if __name__ == "__main__":

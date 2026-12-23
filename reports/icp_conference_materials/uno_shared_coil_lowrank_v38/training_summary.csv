@@ -1,0 +1,4 @@
+seed,best_epoch,best_val_loss,elapsed_seconds,external_height_used_for_training,external_height_used_for_checkpoint_selection
+411,749,20.366348266601562,2.7369091510772705,False,False
+823,352,20.970199584960938,1.5629653930664062,False,False
+1237,54,18.898502349853516,0.7539324760437012,False,False

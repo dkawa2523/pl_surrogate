@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
+
+from plasma_surrogate.core.torch_backend import require_torch, torch_runtime_available
+
+
+# NumPy-only installations can import the product without a torch runtime.
+TorchModule = require_torch().nn.Module if torch_runtime_available() else object
 
 
 def _build_unit_coord_grid(grid_shape: tuple[int, int]) -> np.ndarray:
@@ -82,7 +88,7 @@ def _resolve_batched_spatial_features(
 
 def _state_dict_numpy_torch(net: Any) -> dict[str, np.ndarray]:
     return {
-        f"torch::{name}": tensor.detach().cpu().numpy().astype(np.float32)
+        f"torch::{name}": tensor.detach().cpu().numpy().copy()
         for name, tensor in net.state_dict().items()
     }
 
@@ -91,79 +97,24 @@ def _resolve_torch_device(torch: Any) -> Any:
     return torch.device("cuda" if bool(torch.cuda.is_available()) else "cpu")
 
 
-def _load_state_dict_numpy_torch(
-    state: dict[str, np.ndarray],
-    *,
-    torch: Any,
-    net: Any,
-    empty_message: str,
-    device: Any | None = None,
-) -> None:
-    state_t = {}
-    for k, v in state.items():
-        if not str(k).startswith("torch::"):
-            continue
-        tensor = torch.from_numpy(np.asarray(v, dtype=np.float32))
-        if device is not None:
-            tensor = tensor.to(device)
-        state_t[k.split("torch::", 1)[1]] = tensor
-    if not state_t:
-        raise ValueError(empty_message)
-    net.load_state_dict(state_t, strict=True)
+def _load_state_dict_numpy_torch(net: Any, state: dict[str, np.ndarray]) -> None:
+    torch = require_torch()
+    tensors = {}
+    for key, value in state.items():
+        if not key.startswith("torch::"):
+            raise ValueError(f"Unexpected torch state key {key!r}")
+        tensors[key.removeprefix("torch::")] = torch.from_numpy(np.asarray(value))
+    try:
+        net.load_state_dict(tensors, strict=True)
+    except RuntimeError as exc:
+        raise ValueError(f"Invalid torch state: {exc}") from exc
 
 
-def _backward_raw_torch_step(
-    *,
-    torch: Any,
-    net: Any,
-    grad_raw: np.ndarray,
-    last_out: Any,
-    lr: float,
-    step_reference: Callable[[], tuple[Any, Any]],
-    apply_step: bool = True,
-) -> dict[str, float]:
-    if last_out is None:
-        raise RuntimeError("torch backward called without forward cache")
-    grad_np = np.asarray(grad_raw, dtype=np.float32)
-    grad_t = torch.as_tensor(
-        grad_np,
-        dtype=getattr(last_out, "dtype", None) or torch.float32,
-        device=getattr(last_out, "device", None),
-    )
-    params = [p for p in net.parameters() if p.requires_grad]
-    if not params:
-        return {"step_rel_hidden_mean": 0.0, "step_rel_output": 0.0}
-    hidden_w, out_w = step_reference()
-    with torch.no_grad():
-        w_hidden_prev = hidden_w.detach().clone() if hidden_w is not None else None
-        w_out_prev = out_w.detach().clone() if out_w is not None else None
-    for p in params:
-        if p.grad is not None:
-            p.grad.zero_()
-    last_out.backward(grad_t)
-    step_hidden = 0.0
-    step_out = 0.0
-    if bool(apply_step):
-        with torch.no_grad():
-            for p in params:
-                if p.grad is not None:
-                    p -= float(lr) * p.grad
-            hidden_cur, out_cur = step_reference()
-            if hidden_cur is not None and w_hidden_prev is not None:
-                dh = hidden_cur.detach() - w_hidden_prev
-                step_hidden = float(torch.linalg.norm(dh) / max(float(torch.linalg.norm(w_hidden_prev)), 1.0e-12))
-            if out_cur is not None and w_out_prev is not None:
-                do = out_cur.detach() - w_out_prev
-                step_out = float(torch.linalg.norm(do) / max(float(torch.linalg.norm(w_out_prev)), 1.0e-12))
-    return {"step_rel_hidden_mean": float(step_hidden), "step_rel_output": float(step_out)}
+class TorchNetwork:
+    """NumPy archive boundary for models whose torch module is net."""
 
+    def state_dict_numpy(self) -> dict[str, np.ndarray]:
+        return _state_dict_numpy_torch(self.net)
 
-__all__ = [
-    "_backward_raw_torch_step",
-    "_build_unit_coord_grid",
-    "_load_state_dict_numpy_torch",
-    "_resolve_batched_spatial_features",
-    "_resolve_torch_device",
-    "_state_dict_numpy_torch",
-    "_validate_static_spatial_features",
-]
+    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
+        _load_state_dict_numpy_torch(self.net, state)

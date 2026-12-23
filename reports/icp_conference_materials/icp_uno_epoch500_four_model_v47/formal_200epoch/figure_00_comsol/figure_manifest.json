@@ -1,0 +1,42 @@
+{
+  "purpose": "Direct visual comparison of Formal Dimension and Formal SDF predictions against frozen COMSOL fields.",
+  "models": {
+    "formal_dimension": {
+      "training_epochs": 200,
+      "selected_epoch": 36
+    },
+    "formal_sdf": {
+      "training_epochs": 200,
+      "selected_epoch": 152
+    }
+  },
+  "representative_cases": [
+    "v43_te_n4_variant_1__center",
+    "v43_te_n4_variant_2__center",
+    "v43_te_n4_variant_3__center"
+  ],
+  "source_prediction_pack": "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\unknown_structure_eval\\representative_predictions.npz",
+  "source_case_metrics": "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\unknown_structure_eval\\case_metrics_unknown75.csv",
+  "field_metric": "plasma-domain relative L2 of physical ion density",
+  "figure_00_color_scale": "one physical scale across all COMSOL and prediction panels; vmax is the 99.5th percentile of the three COMSOL fields",
+  "figure_00b_color_scale": "one symmetric physical signed-error scale across both models and all three cases; limit is the 99.5th percentile of absolute error",
+  "figure_01_profile": "Bohm flux calculated from ni and Te, averaged over the 10 plasma-grid layers nearest the wafer and 20 equal-area radial bins; one shared y-axis",
+  "scope_caveat": "The three columns are representative examples. Population-level claims use all 75 frozen unknown-structure cases.",
+  "outputs": {
+    "00_direct_comparison": [
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\00_formal_200epoch_comsol_comparison.png",
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\00_formal_200epoch_comsol_comparison.svg",
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\00_formal_200epoch_comsol_comparison.pdf"
+    ],
+    "00b_signed_error_maps": [
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\00b_formal_200epoch_comsol_error_maps.png",
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\00b_formal_200epoch_comsol_error_maps.svg",
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\00b_formal_200epoch_comsol_error_maps.pdf"
+    ],
+    "01_wafer_bohm_profiles": [
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\01_formal_200epoch_wafer_bohm_profiles.png",
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\01_formal_200epoch_wafer_bohm_profiles.svg",
+      "reports\\icp_conference_materials\\icp_uno_epoch500_four_model_v47\\formal_200epoch\\figure_00_comsol\\01_formal_200epoch_wafer_bohm_profiles.pdf"
+    ]
+  }
+}

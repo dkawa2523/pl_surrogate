@@ -1,0 +1,75 @@
+{
+  "schema": "icp_uno_height_gradient_levels_evaluation_v34",
+  "height_offsets_cm": {
+    "height_gradient_mild": [
+      -0.25,
+      0.0,
+      0.25
+    ],
+    "height_gradient": [
+      -0.5,
+      0.0,
+      0.5
+    ]
+  },
+  "cases": [
+    "anchor",
+    "height_gradient_mild",
+    "height_gradient"
+  ],
+  "profile_accuracy": [
+    {
+      "case": "anchor",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.4398500518149557
+    },
+    {
+      "case": "anchor",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 1.226204461882111
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.9068671238046357
+    },
+    {
+      "case": "height_gradient_mild",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 1.758317454940643
+    },
+    {
+      "case": "height_gradient",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 4.689369927726587
+    },
+    {
+      "case": "height_gradient",
+      "model": "Local-field SDF v29",
+      "relative_l2_error_pct": 3.353331292370504
+    }
+  ],
+  "response_fidelity": [
+    {
+      "case": "height_gradient_mild",
+      "comsol_change_rel_anchor_pct": 2.879920822494948,
+      "sdf_change_rel_anchor_pct": 1.182784722160141,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "response_norm_ratio_pred_over_comsol": 0.4155359716789882,
+      "response_direction_cosine": 0.9894552299616911
+    },
+    {
+      "case": "height_gradient",
+      "comsol_change_rel_anchor_pct": 5.882263661065029,
+      "sdf_change_rel_anchor_pct": 2.2883858930168732,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "response_norm_ratio_pred_over_comsol": 0.3936119198770379,
+      "response_direction_cosine": 0.9907728591793392
+    }
+  ],
+  "generated_files": [
+    "reports\\icp_conference_materials\\uno_local_field_height_gradient_levels_v34\\00_bohm_flux_height_gradient_levels_comsol_comparison.svg",
+    "reports\\icp_conference_materials\\uno_local_field_height_gradient_levels_v34\\00_bohm_flux_height_gradient_levels_comsol_comparison.png"
+  ],
+  "comsol_manifest": "artifacts\\comsol_validation\\uno_gradient_geometry_v32\\run_manifest.json"
+}

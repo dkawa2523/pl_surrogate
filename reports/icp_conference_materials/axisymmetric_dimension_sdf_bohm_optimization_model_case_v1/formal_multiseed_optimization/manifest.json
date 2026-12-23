@@ -1,0 +1,539 @@
+{
+  "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+  "variant": "formal count-scaled multiseed best-known search",
+  "role": "formal_best_known_multiseed",
+  "budget_comparability": "unequal_count_scaled_not_representation_only_fair",
+  "equal_budget_fair_reference": {
+    "entry": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/optimization_animation_v1/index.md",
+    "manifest": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/optimization_animation_v1/manifest.json",
+    "cma_evaluations_per_representation": 33600
+  },
+  "generator": "scripts/build_icp_axisymmetric_bohm_formal_multiseed_conference_v1.py",
+  "comparison_run": "runs/icp_stage4_axisymmetric_dimension_vs_sdf_r0_20_v2",
+  "formal_searches": {
+    "dimension": {
+      "aggregate_run": "runs/icp_stage4_axisymmetric_dimension_r0_20_multiseed_v2",
+      "model_run": "runs/icp_stage4_axisymmetric_dimension_v4",
+      "seeds": [
+        411,
+        823
+      ],
+      "total_cma_evaluations": 67200,
+      "source_order": [
+        {
+          "seed": 411,
+          "source_run": "runs/icp_stage4_axisymmetric_representation_v4_bohm_optimization_v1/dimension",
+          "global_start": 1,
+          "global_stop": 33600,
+          "cma_evaluations": 33600
+        },
+        {
+          "seed": 823,
+          "source_run": "runs/icp_stage4_axisymmetric_dimension_r0_20_seed823_v2/dimension",
+          "global_start": 33601,
+          "global_stop": 67200,
+          "cma_evaluations": 33600
+        }
+      ],
+      "history_ordering": "source seeds concatenated in aggregate summary order; rows remain in each source cma_trials.csv order",
+      "sampled_cma_frames": 299,
+      "running_best_transition_count": 24,
+      "polish_seed_global_evaluation": 40209,
+      "best": {
+        "loss": 0.09301464259624481,
+        "rank": 0.1317155957221985,
+        "bohm_max_deviation": 0.1317155957221985,
+        "mean_bohm_flux": 7.632597910101017e+20,
+        "mean_density": 4.830510891306844e+17,
+        "density_feasible": true,
+        "spacing_std": 0.0,
+        "coil_line_slope": 0.0,
+        "height_span": 0.0,
+        "size_slope": 0.0,
+        "size_span": 0.0,
+        "llcoil": 0.5543079972267151,
+        "rrc": 9.523245811462402,
+        "rrce": 20.77984619140625,
+        "zzc": 0.30091381072998047,
+        "pp": 2839.5478515625,
+        "pp0": 0.08672753721475601,
+        "r_center_01": 9.800399780273438,
+        "z_center_01": 14.578067779541016,
+        "coil_size_01": 0.5543079972267151,
+        "r_center_02": 15.42870044708252,
+        "z_center_02": 14.578067779541016,
+        "coil_size_02": 0.5543079972267151,
+        "r_center_03": "",
+        "z_center_03": "",
+        "coil_size_03": "",
+        "r_center_04": "",
+        "z_center_04": "",
+        "coil_size_04": "",
+        "r_center_05": "",
+        "z_center_05": "",
+        "coil_size_05": "",
+        "r_center_06": "",
+        "z_center_06": "",
+        "coil_size_06": "",
+        "representation": "dimension",
+        "nncoil": 2,
+        "candidate_id": 1,
+        "cma_rank_before_polish": 0.1317264437675476,
+        "cma_deviation_before_polish": 0.1317264437675476,
+        "source_seed": 823,
+        "source_dir": "runs/icp_stage4_axisymmetric_dimension_r0_20_seed823_v2/dimension"
+      }
+    },
+    "union_sdf": {
+      "aggregate_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1",
+      "model_run": "runs/icp_stage4_axisymmetric_neumann_v4",
+      "seeds": [
+        411,
+        823,
+        1237
+      ],
+      "total_cma_evaluations": 350160,
+      "source_order": [
+        {
+          "seed": 411,
+          "source_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_v1/union_sdf",
+          "global_start": 1,
+          "global_stop": 121200,
+          "cma_evaluations": 121200
+        },
+        {
+          "seed": 823,
+          "source_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_seed823_v1/union_sdf",
+          "global_start": 121201,
+          "global_stop": 235680,
+          "cma_evaluations": 114480
+        },
+        {
+          "seed": 1237,
+          "source_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_seed1237_v1/union_sdf",
+          "global_start": 235681,
+          "global_stop": 350160,
+          "cma_evaluations": 114480
+        }
+      ],
+      "history_ordering": "source seeds concatenated in aggregate summary order; rows remain in each source cma_trials.csv order",
+      "sampled_cma_frames": 299,
+      "running_best_transition_count": 16,
+      "polish_seed_global_evaluation": 182991,
+      "best": {
+        "loss": 0.026838241145014763,
+        "rank": 0.0528104305267334,
+        "bohm_max_deviation": 0.0528104305267334,
+        "mean_bohm_flux": 3.2970585470751526e+20,
+        "mean_density": 1.9115892694161818e+17,
+        "density_feasible": true,
+        "spacing_std": 2.8372902870178223,
+        "coil_line_slope": 0.2232488989830017,
+        "height_span": 2.995687484741211,
+        "size_slope": -0.44541382789611816,
+        "size_span": 0.8908276557922363,
+        "llcoil": 0.9991806745529175,
+        "rrc": 2.518202304840088,
+        "rrce": 22.19403076171875,
+        "zzc": 4.690184593200684,
+        "pp": 1681.001708984375,
+        "pp0": 0.08670329302549362,
+        "r_center_01": 3.2455646991729736,
+        "z_center_01": 17.692434310913086,
+        "coil_size_01": 1.4445945024490356,
+        "r_center_02": 6.330167293548584,
+        "z_center_02": 18.381067276000977,
+        "coil_size_02": 1.2218875885009766,
+        "r_center_03": 7.731166839599609,
+        "z_center_03": 18.69384002685547,
+        "coil_size_03": 0.9991806745529175,
+        "r_center_04": 15.792020797729492,
+        "z_center_04": 20.49341583251953,
+        "coil_size_04": 0.7764737606048584,
+        "r_center_05": 16.664165496826172,
+        "z_center_05": 20.688121795654297,
+        "coil_size_05": 0.5537668466567993,
+        "r_center_06": "",
+        "z_center_06": "",
+        "coil_size_06": "",
+        "representation": "union_sdf",
+        "nncoil": 5,
+        "candidate_id": 1,
+        "cma_rank_before_polish": 0.06644725799560547,
+        "cma_deviation_before_polish": 0.06644725799560547,
+        "source_seed": 823,
+        "source_dir": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_seed823_v1/union_sdf"
+      }
+    }
+  },
+  "objective_contract": {
+    "wafer_layers": 10,
+    "radial_bins": 200,
+    "radial_binning": "uniform_radius",
+    "radial_range_cm": [
+      0.0,
+      20.0
+    ],
+    "density_threshold_m3": 1e+17,
+    "feasible_rank": "exact maximum local deviation Dmax",
+    "bohm_flux": "Gamma_B = ni * sqrt(e * Te / m_Ar+)",
+    "optimizer": "CMA-ES multiseed followed by L-BFGS beta 30 then 60"
+  },
+  "flexible_sdf_size_handling": "coil_size_XX is passed independently to both variable-height SDF construction and mean-source construction, and each coil is drawn at that size",
+  "animation": {
+    "dimension": {
+      "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+      "variant": "formal count-scaled multiseed best-known search",
+      "representation": "dimension",
+      "aggregate_run": "runs/icp_stage4_axisymmetric_dimension_r0_20_multiseed_v2",
+      "model_run": "runs/icp_stage4_axisymmetric_dimension_v4",
+      "source_order": [
+        {
+          "seed": 411,
+          "source_run": "runs/icp_stage4_axisymmetric_representation_v4_bohm_optimization_v1/dimension",
+          "global_start": 1,
+          "global_stop": 33600,
+          "cma_evaluations": 33600
+        },
+        {
+          "seed": 823,
+          "source_run": "runs/icp_stage4_axisymmetric_dimension_r0_20_seed823_v2/dimension",
+          "global_start": 33601,
+          "global_stop": 67200,
+          "cma_evaluations": 33600
+        }
+      ],
+      "ordering": "source seeds concatenated in aggregate summary order; rows remain in source CSV order",
+      "unequal_budget_notice": "Dimension and Flexible SDF use different formal search budgets",
+      "total_cma_evaluations": 67200,
+      "sampled_cma_frames": 299,
+      "running_best_transition_count": 24,
+      "running_best_transition_evaluations": [
+        7,
+        34,
+        85,
+        142,
+        144,
+        165,
+        223,
+        336,
+        403,
+        429,
+        467,
+        528,
+        986,
+        1020,
+        1252,
+        1421,
+        1431,
+        1518,
+        1543,
+        1663,
+        3004,
+        3306,
+        4571,
+        38605
+      ],
+      "polish_seed_evaluation": 40209,
+      "polish_seed_match_abs_error": 0.0,
+      "final_frame": "aggregate L-BFGS best candidate",
+      "frame_count": 300,
+      "fps": 12.0,
+      "playback_duration_seconds": 26.71666666666667,
+      "shared_profile_ylim_scaled_1e20": [
+        0.0,
+        12.170989533442812
+      ],
+      "shared_dmax_ylim": [
+        0.03960782289505005,
+        2.4798068404197693
+      ],
+      "radial_range": [
+        0.0,
+        20.0
+      ],
+      "radial_bins": 200,
+      "radial_binning": "uniform_radius",
+      "wafer_layers": 10,
+      "density_threshold": 1e+17,
+      "reinference_validation": {
+        "max_abs_deviation_error": 0.00042247772216796875,
+        "max_relative_density_error": 0.00016843090985029326,
+        "max_relative_mean_flux_error": 0.00022609301582900173,
+        "final_abs_deviation_error": 0.0,
+        "final_relative_density_error": 0.0,
+        "final_relative_mean_flux_error": 0.0
+      },
+      "gif": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_optimization_animation.gif",
+      "static_outputs": [
+        "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_conference_layout.png",
+        "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_conference_layout.pdf",
+        "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_conference_layout.svg"
+      ],
+      "validation_status": "surrogate_only_pending_high_fidelity_icp"
+    },
+    "union_sdf": {
+      "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+      "variant": "formal count-scaled multiseed best-known search",
+      "representation": "union_sdf",
+      "aggregate_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1",
+      "model_run": "runs/icp_stage4_axisymmetric_neumann_v4",
+      "source_order": [
+        {
+          "seed": 411,
+          "source_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_v1/union_sdf",
+          "global_start": 1,
+          "global_stop": 121200,
+          "cma_evaluations": 121200
+        },
+        {
+          "seed": 823,
+          "source_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_seed823_v1/union_sdf",
+          "global_start": 121201,
+          "global_stop": 235680,
+          "cma_evaluations": 114480
+        },
+        {
+          "seed": 1237,
+          "source_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_seed1237_v1/union_sdf",
+          "global_start": 235681,
+          "global_stop": 350160,
+          "cma_evaluations": 114480
+        }
+      ],
+      "ordering": "source seeds concatenated in aggregate summary order; rows remain in source CSV order",
+      "unequal_budget_notice": "Dimension and Flexible SDF use different formal search budgets",
+      "total_cma_evaluations": 350160,
+      "sampled_cma_frames": 299,
+      "running_best_transition_count": 16,
+      "running_best_transition_evaluations": [
+        11,
+        15,
+        28,
+        45,
+        145,
+        322,
+        486,
+        543,
+        651,
+        680,
+        754,
+        767,
+        1033,
+        1073,
+        1309,
+        1407
+      ],
+      "polish_seed_evaluation": 182991,
+      "polish_seed_match_abs_error": 0.0,
+      "final_frame": "aggregate L-BFGS best candidate",
+      "frame_count": 300,
+      "fps": 12.0,
+      "playback_duration_seconds": 26.71666666666667,
+      "shared_profile_ylim_scaled_1e20": [
+        0.0,
+        12.170989533442812
+      ],
+      "shared_dmax_ylim": [
+        0.03960782289505005,
+        2.4798068404197693
+      ],
+      "radial_range": [
+        0.0,
+        20.0
+      ],
+      "radial_bins": 200,
+      "radial_binning": "uniform_radius",
+      "wafer_layers": 10,
+      "density_threshold": 1e+17,
+      "reinference_validation": {
+        "max_abs_deviation_error": 0.00046575069427490234,
+        "max_relative_density_error": 0.00012600574879596108,
+        "max_relative_mean_flux_error": 0.00033811804150965925,
+        "final_abs_deviation_error": 0.0,
+        "final_relative_density_error": 0.0,
+        "final_relative_mean_flux_error": 0.0
+      },
+      "gif": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_optimization_animation.gif",
+      "static_outputs": [
+        "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_conference_layout.png",
+        "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_conference_layout.pdf",
+        "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_conference_layout.svg"
+      ],
+      "validation_status": "surrogate_only_pending_high_fidelity_icp"
+    }
+  },
+  "assets": [
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/best_bohm_profile_dimension_vs_sdf.pdf",
+      "bytes": 20750,
+      "sha256": "415d66af0982fef4b48dd826885a03fe47da51405ead46358aec1f91819b48ad"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/best_bohm_profile_dimension_vs_sdf.png",
+      "bytes": 163468,
+      "sha256": "904021c54e2d6e29ea35ad640bc5ac9e2f70a02f3347a5d76cd4804b1c3e85f3"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/best_bohm_profile_dimension_vs_sdf.svg",
+      "bytes": 22648,
+      "sha256": "269413bea9d2dd19fc3cc2894ea676d509ba32c5227a83c165cef87f5fa0316a"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/best_coil_layout_dimension_vs_sdf.pdf",
+      "bytes": 23600,
+      "sha256": "bff2780b711915dcf4b5e8428ef6583ede1cbfd4d966bbb64f7a1a824e17d3f8"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/best_coil_layout_dimension_vs_sdf.png",
+      "bytes": 62686,
+      "sha256": "62db6b7ed6189b4bdeabf8fe662f9574f1d1a29779ef7d9be1122b56d9a7c6cc"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/best_coil_layout_dimension_vs_sdf.svg",
+      "bytes": 31070,
+      "sha256": "46c30ea011a8c40499f057c453ac669cff0cb934c66f405ace3af6b596f52643"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/coil_count_optimization_comparison.pdf",
+      "bytes": 17983,
+      "sha256": "b75a5985ef119a10b496042c72240377c1edb7c1f45925941ccb94da5ad9ebc8"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/coil_count_optimization_comparison.png",
+      "bytes": 139049,
+      "sha256": "c7889159e3afade0ef53bd4fb2e3c488e986a6b7795947d513f73b469a01c2c9"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/coil_count_optimization_comparison.svg",
+      "bytes": 31842,
+      "sha256": "f751985e719da7814481743bf545cafb661b0ae78c908505205469ee9870ef15"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/animation_metadata.json",
+      "bytes": 3068,
+      "sha256": "8d43eb011ad572ce616af7ad0a941faee41aeadb58a2ad60a030ce957e712ce9"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_conference_layout.pdf",
+      "bytes": 33459,
+      "sha256": "ef950cd7d47622093a8cf120cca5a7c017fbc608852541cb5dd5c93e94e240af"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_conference_layout.png",
+      "bytes": 237679,
+      "sha256": "2a4f9cf7d2a3f3b41435f3751ca26867eb542f0a23c806d22d48768b4b1ebc33"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_conference_layout.svg",
+      "bytes": 109509,
+      "sha256": "5c9ec8379996f51632849a52b12adf84ee6db992ddd4d2a9a4c9fc63f1a0579e"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension/dimension_optimization_animation.gif",
+      "bytes": 13647879,
+      "sha256": "27808f558b85464e8ed5ebb00186970cfe7ae5a84cf36786413176c201ed7f82"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension_animation_candidates.csv",
+      "bytes": 184846,
+      "sha256": "5f3636c41b40b5a2d8f8a5a81ed5d479bf3ac2782c30179ee4b37749530ef65b"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/dimension_animation_profiles.npz",
+      "bytes": 238196,
+      "sha256": "cce40eb21e97ff5e9b75a07ad3c130d44c202f4a40ae32f19a14dccdb5d50d12"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/index.md",
+      "bytes": 4420,
+      "sha256": "7efb89ae0123b14a5edc57c35d71dc6476d47a5328e33bb6716a94d69ee6ddc2"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/optimization_convergence_dimension_vs_sdf.pdf",
+      "bytes": 16323,
+      "sha256": "cbeb2395106b9ad0f1bf54a1fedb311a5d6181922b2ba1c6afedda2cb38cfe93"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/optimization_convergence_dimension_vs_sdf.png",
+      "bytes": 125538,
+      "sha256": "e07681a216c5c7a3b3af6b75aaeb27b3b05e25330a3fe446542b4a06736b3d08"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/optimization_convergence_dimension_vs_sdf.svg",
+      "bytes": 25986,
+      "sha256": "34d17a3f45a312f66d5693b0b32755912d3166d71925e8a858d4ff573614ea14"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_objective_definition.pdf",
+      "bytes": 37001,
+      "sha256": "415a66cd9f1fda61c0dd1ff01283c75dd6d8e4d584a6e68bb25e1c5fd3fb67f8"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_objective_definition.png",
+      "bytes": 140741,
+      "sha256": "6b6265a1f1666cd8e5ae26f0b6cf2608c7385e789daac2e5dc59cb1d2ea3ae08"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_objective_definition.svg",
+      "bytes": 15554,
+      "sha256": "15ed2670aeba898205aadd92256e17c61b2b0bea4a702178071610d3ad2ba35d"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_optimization_problem_setup.pdf",
+      "bytes": 38174,
+      "sha256": "94cb10268097110d0dc86dbb4fa683c71c2f8b0a214c3b7c449a6ca933893914"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_optimization_problem_setup.png",
+      "bytes": 274576,
+      "sha256": "c85c2fcc05d172e0852d363ee57beef0c98effee0e7bc0462c701d1412211e87"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_optimization_problem_setup.svg",
+      "bytes": 60007,
+      "sha256": "4ab76d550279c4dfce8ef08725d5cf5951e98c56bd2c2b6441896b33f6b0466c"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/problem_setup_metadata.json",
+      "bytes": 2007,
+      "sha256": "2578f64bf6947d5b23c83a8aa1db399ac80d91dc9738e4884a69d86747220eb4"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/animation_metadata.json",
+      "bytes": 3246,
+      "sha256": "5b0566ae5900ada65b30f7b0295be01e50ba502b38ad9c17b72e64e10311e7db"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_conference_layout.pdf",
+      "bytes": 33874,
+      "sha256": "c5d387c27756b99ace5f897c3a3bf2b2506abcb77d2f451c60319887ee798b5c"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_conference_layout.png",
+      "bytes": 242974,
+      "sha256": "2b2efa738ec1ec1fa793018cbd2446422c5ac5f64fd1dd5b2f7da525f8872f1a"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_conference_layout.svg",
+      "bytes": 110657,
+      "sha256": "11fcca9c45981f912c6efe93b05b34f58ab90eb9f0c07b04bf2c879c8e454f85"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf/union_sdf_optimization_animation.gif",
+      "bytes": 14019788,
+      "sha256": "0c8cbaa1334a0c1ff5f3b9893598580566f1dba52e14760d1e9951d84706bcad"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf_animation_candidates.csv",
+      "bytes": 230321,
+      "sha256": "7982dc28b80411c5d07b1eb694fbb5d42aae238fa3761d64697f0c747a813551"
+    },
+    {
+      "path": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/union_sdf_animation_profiles.npz",
+      "bytes": 233912,
+      "sha256": "192b67d03d8ed66c74c4f1a2402c3b99dab43015c16f4b27f79272a3670bcb36"
+    }
+  ],
+  "validation_status": "surrogate_only_pending_high_fidelity_icp"
+}

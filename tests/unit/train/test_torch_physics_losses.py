@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import numpy as np
 import pytest
+from plasma_surrogate.core.physics_contract import build_physics_cfg
 from plasma_surrogate.core.torch_backend import require_torch
 from tests._runtime_requirements import require_torch_runtime
 from plasma_surrogate.models.deeponet.boundary_operator_torch import BoundaryOperatorTorch
-from plasma_surrogate.train.loss_composer import compose_torch
+from plasma_surrogate.train.loss_composer import compose_numpy, compose_torch
 from plasma_surrogate.train.torch_losses import (
     masked_huber_loss_torch,
     masked_region_huber_loss_torch,
@@ -34,6 +38,30 @@ def test_poisson_residual_fd_torch_accepts_2d_eps_mask():
     assert tuple(res.shape) == (2, 1, 8, 8)
 
 
+def test_model_grid_poisson_uses_the_same_plasma_reduction_and_gradient_in_both_backends():
+    require_torch_runtime()
+    torch = require_torch()
+    y, x = np.indices((5, 6), dtype=np.float32)
+    phi = x**2 + 2.0 * y**2
+    fields = np.stack((phi, 2.0 * phi))
+    mask = np.zeros_like(phi)
+    mask[1, 2] = mask[3, 1] = 1.0
+    geometry = SimpleNamespace(mask_plasma=mask, eps=np.full_like(phi, 3.0))
+    cfg = build_physics_cfg({"terms": {"poisson": {"weight": 0.5}}, "symbols": {"potential": "voltage"}}, geometry)
+    numpy_loss, gradient, _ = compose_numpy({"voltage": fields}, cfg)
+    tensor = torch.tensor(fields, requires_grad=True)
+    torch_loss, _ = compose_torch({"voltage": tensor}, None, geometry, cfg)
+    torch_loss.backward()
+
+    # The two active interior stencils have Laplacians 6 and 12 in each case respectively.
+    assert numpy_loss == pytest.approx(0.5 * (6.0**2 + 12.0**2) / 2)
+    assert torch_loss.item() == pytest.approx(numpy_loss)
+    np.testing.assert_allclose(tensor.grad.numpy(), gradient, rtol=1e-6)
+    assert gradient[0, 1, 2] == pytest.approx(-6.0)
+    assert gradient[0, 1, 1] == pytest.approx(1.5)
+    assert gradient[0, 0, 0] == 0.0
+
+
 def test_physics_terms_torch_with_boundary_operator():
     require_torch_runtime()
     torch = require_torch()
@@ -55,13 +83,27 @@ def test_physics_terms_torch_with_boundary_operator():
                 "weight": 0.2,
                 "mode": "operator_prior",
                 "primary_qoi_key": "Gamma_i",
+                "target_coeffs": {"density": 2.0},
             },
         },
         boundary_operator_model=bo,
     )
     assert float(total.detach().cpu().item()) >= 0.0
     assert "poisson" in terms
-    assert "boundary_operator" in terms
+    assert terms["boundary_operator"] > 0.2
+
+
+def test_enabled_torch_boundary_operator_requires_an_implementation():
+    require_torch_runtime()
+    torch = require_torch()
+    phi = torch.ones((1, 1, 2, 2))
+    with pytest.raises(ValueError, match="requires an attached Torch boundary operator"):
+        physics_terms_torch(
+            pred_fields={"potential": phi},
+            cond_vec=torch.zeros((1, 2)),
+            geom_ctx=None,
+            cfg={"enabled": True, "boundary_operator": {"enabled": True, "weight": 1.0}},
+        )
 
 
 def test_physics_terms_torch_uses_pred_rho_eff_when_present():
@@ -102,22 +144,20 @@ def test_physics_terms_torch_uses_pred_rho_eff_when_present():
 def test_compose_torch_returns_common_component_keys():
     require_torch_runtime()
     torch = require_torch()
-    pred = {
-        "ne": torch.zeros((1, 1, 8, 8), dtype=torch.float32),
-        "Te": torch.zeros((1, 1, 8, 8), dtype=torch.float32),
-        "phi": torch.zeros((1, 1, 8, 8), dtype=torch.float32),
-    }
+    field = torch.arange(16, dtype=torch.float32).reshape((1, 1, 4, 4)).requires_grad_()
     total, components = compose_torch(
-        pred_fields=pred,
+        pred_fields={"voltage": field},
         cond_vec=torch.zeros((1, 2), dtype=torch.float32),
         geom_ctx=None,
         physics_cfg={
             "enabled": True,
             "terms": {"poisson": {"weight": 0.1}},
-            "symbols": {"density": "ne", "temperature": "Te", "potential": "phi"},
+            "symbols": {"potential": "voltage"},
         },
     )
-    assert float(total.detach().cpu().item()) >= 0.0
+    total.backward()
+    assert float(total.detach().cpu().item()) > 0.0
+    assert bool(torch.any(field.grad != 0.0))
     assert set(components.keys()) == {"data", "physics", "poisson", "boundary", "boundary_operator", "rho"}
 
 

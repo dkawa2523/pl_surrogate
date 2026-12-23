@@ -1,0 +1,13 @@
+variable,scope,training_range_or_levels,optimization_range_or_levels,sampling_or_encoding,hard_constraint,comparison_note
+coil_count,structure,"2;3;4;5;6","2;3;4;5;6",stratified_equal_quota,"integer active slots 2-6","same physical N for SDF and full-vector Dimension"
+active_i,per_coil,"0;1","0;1",explicit_six_slot_mask,"sum(active_i)=coil_count","not supplied to legacy five-dimension model"
+r_center_i_cm,per_coil,"geometry inside r=2-30","geometry inside r=2-30",paired_local_plus_maximin,"ordered and no overlap","full-vector receives value; SDF receives rasterized geometry"
+z_clearance_i_cm,per_coil,"0.5-4.5","0.5-4.5",paired_plus_coupled,"coil inside allowed upper region","individual values absent from legacy model"
+width_r_i_cm,per_coil,"0.65-1.35","1.0-1.35",paired_plus_coupled,"positive and gap feasible","training lower tail identifies sensitivity"
+height_z_i_cm,per_coil,"0.65-1.35","1.0-1.35",paired_plus_coupled,"positive and chamber feasible","separate from radial width in v43"
+edge_gap_cm,adjacent_coils,"derived","derived",constraint_filter,"gap >= 0.5*max(adjacent radial widths)","matches adopted optimization constraint"
+pp,operation,"1141.205;1758.995;2409.130","predeclared evaluation values",matched_factorial_grid,"same value across every layout","do not choose layout-specific pp"
+pp0,operation,"0.0073285;0.017931;0.0405195","predeclared evaluation values",matched_factorial_grid,"same value across every layout","do not choose layout-specific pp0"
+geometry_representation,model,"legacy vector; full vector; per-coil SDF/field","same",frozen_converter,"same geometry table is source of truth","separates representation range from predictive accuracy"
+excitation_normalization,solver,"audit before G0","fixed total excitation or existing total-power convention",solver_contract,"must not scale unintentionally with coil count","critical for fair N optimization"
+

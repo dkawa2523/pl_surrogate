@@ -7,7 +7,8 @@ import numpy as np
 
 from plasma_surrogate.models.deeponet.geom_deeponet_siren import GeomDeepONetSIREN
 from tests._runtime_requirements import require_torch_runtime
-from plasma_surrogate.models.checkpoint import build_model_from_name, load_checkpoint, save_checkpoint
+from plasma_surrogate.models.factory import build_model_from_name
+from plasma_surrogate.models.checkpoint import load_checkpoint, save_checkpoint
 
 pytestmark = pytest.mark.torch_runtime
 

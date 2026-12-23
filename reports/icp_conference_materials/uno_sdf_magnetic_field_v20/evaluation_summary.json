@@ -1,0 +1,83 @@
+{
+  "schema": "icp_uno_sdf_magnetic_field_evaluation_v18",
+  "run_dir": "C:/Users/user/Desktop/pl_surrogate/runs/icp_sdf_magnetic_field_v20/full",
+  "truth_dir": "C:/Users/user/Desktop/pl_surrogate/artifacts/comsol_validation/uno_sdf_magnetic_v18",
+  "anchor_case": "case_g023_op03",
+  "valid_em_cells": 248000,
+  "grid_cells": 264000,
+  "anchor_reexport_reproduction_relative_l2_pct": 2.3664080684793444e-06,
+  "anchor_structure_feature_reproduction_max_abs": {
+    "part_sdf_union": 0.0,
+    "part_source_mean": 0.0
+  },
+  "target": "B_mT_clip5",
+  "target_definition": "physical |B| in mT; v19 training values winsorized above 5 mT",
+  "prediction_definition": "direct physical-mT target clipped at 0 mT",
+  "metrics": [
+    {
+      "case": "left_shift",
+      "label": "Middle coil −2.5 cm",
+      "valid_cells": 248000,
+      "high_field_cells": 24802,
+      "log_rmse_decades": 1.0773049080582187,
+      "physical_relative_l2_pct": 76.12484804125339,
+      "high_field_relative_l2_pct": 82.3649900711661,
+      "same_input_no_response_relative_l2_pct": 34.440226575335394,
+      "truth_change_relative_anchor_pct": 39.232308917948025,
+      "sdf_delta_error_relative_truth_pct": 99.80297576781032,
+      "sdf_delta_cosine": 0.2121256185470442,
+      "sdf_to_truth_response_norm_ratio": 0.00949127976168517
+    },
+    {
+      "case": "anchor",
+      "label": "Original layout",
+      "valid_cells": 248000,
+      "high_field_cells": 24801,
+      "log_rmse_decades": 1.0741663589970043,
+      "physical_relative_l2_pct": 71.84793393443674,
+      "high_field_relative_l2_pct": 80.10838849502544,
+      "same_input_no_response_relative_l2_pct": 0.0,
+      "truth_change_relative_anchor_pct": 0.0,
+      "sdf_delta_error_relative_truth_pct": 0.0,
+      "sdf_delta_cosine": 1.0,
+      "sdf_to_truth_response_norm_ratio": 1.0
+    },
+    {
+      "case": "right_shift",
+      "label": "Middle coil +2.5 cm",
+      "valid_cells": 248000,
+      "high_field_cells": 24804,
+      "log_rmse_decades": 1.0920556667035126,
+      "physical_relative_l2_pct": 71.47177335213699,
+      "high_field_relative_l2_pct": 79.0539488558035,
+      "same_input_no_response_relative_l2_pct": 39.6160633837254,
+      "truth_change_relative_anchor_pct": 38.27212637406912,
+      "sdf_delta_error_relative_truth_pct": 99.7060461939308,
+      "sdf_delta_cosine": 0.2953668199215938,
+      "sdf_to_truth_response_norm_ratio": 0.010110578844871048
+    }
+  ],
+  "sdf_inputs_distinct": 3,
+  "same_input_baseline_definition": "anchor COMSOL field reused for shifted cases; optimistic no-response representation limit, not a trained magnetic Dimension-UNO",
+  "model_output_keys": [
+    "B_mT_clip5"
+  ],
+  "new_comsol_training_cases": 0,
+  "generated_files": [
+    "00_magnetic_truth_prediction_error.png",
+    "00_magnetic_truth_prediction_error.pdf",
+    "00_magnetic_truth_prediction_error.svg",
+    "01_absolute_field_error.png",
+    "01_absolute_field_error.pdf",
+    "01_absolute_field_error.svg",
+    "02_structure_response_magnitude.png",
+    "02_structure_response_magnitude.pdf",
+    "02_structure_response_magnitude.svg",
+    "03_structure_response_maps.png",
+    "03_structure_response_maps.pdf",
+    "03_structure_response_maps.svg",
+    "04_training_history.png",
+    "04_training_history.pdf",
+    "04_training_history.svg"
+  ]
+}

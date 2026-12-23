@@ -6,9 +6,21 @@ from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.models._config import checked_config
+
+
+def check_density_target_affine(raw: dict[str, Any] | None, *, path: str) -> dict[str, Any]:
+    affine = checked_config(raw, path=path, allowed={"ne", "ni"})
+    for target, item in affine.items():
+        checked_config(item, path=f"{path}.{target}", allowed={"mean", "scale"})
+    return affine
+
 
 def normalize_operator_response_cfg(raw: dict[str, Any] | None, *, cfg_prefix: str) -> dict[str, Any]:
-    cfg = dict(raw or {})
+    cfg_prefix = f"{cfg_prefix}.model_cfg"
+    cfg = checked_config(raw, path=f"{cfg_prefix}.operator_response_cfg", allowed={
+        "enabled", "density_imbalance_fraction", "radial_padding_mode", "native_scale", "padding_cells", "target_affine",
+    })
     enabled = bool(cfg.get("enabled", False))
     imbalance = float(cfg.get("density_imbalance_fraction", 0.05))
     radial_padding = str(cfg.get("radial_padding_mode", "axisymmetric_neumann")).strip().lower()
@@ -22,7 +34,7 @@ def normalize_operator_response_cfg(raw: dict[str, Any] | None, *, cfg_prefix: s
         raise ValueError(f"{cfg_prefix}.operator_response_cfg.native_scale must be one of 1, 2, 4")
     if pad_cells < 0:
         raise ValueError(f"{cfg_prefix}.operator_response_cfg.padding_cells must be >= 0")
-    affine = dict(cfg.get("target_affine", {}) or {})
+    affine = check_density_target_affine(cfg.get("target_affine"), path=f"{cfg_prefix}.operator_response_cfg.target_affine")
     if enabled:
         for name in ("ne", "ni"):
             item = dict(affine.get(name, {}) or {})
@@ -120,5 +132,4 @@ def apply_operator_response_adapter(model: Any, cfg: dict[str, Any] | None) -> N
         def step_reference(self):
             return self.backbone.in_proj.weight, self.backbone.post[-1].weight
 
-    model.net = _OperatorResponseAdapter()
-    model.head_arch_version = "operator_response_scale_quasineutral_v1"
+    model.net = _OperatorResponseAdapter().to(model.device)

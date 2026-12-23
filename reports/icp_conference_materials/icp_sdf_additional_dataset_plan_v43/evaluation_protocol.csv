@@ -1,0 +1,12 @@
+priority,metric,definition,aggregation,provisional_acceptance,decision_use
+primary,structural_delta_relative_L2,"norm((pred_variant-pred_anchor)-(truth_variant-truth_anchor))/norm(truth_variant-truth_anchor)","case macro; median and p90 by family/N/operation","test median <=0.25 and p90 <=0.50","does the model learn geometry response rather than only absolute fields"
+primary,wafer_Bohm_profile_relative_L2,"norm(pred_profile-truth_profile)/norm(truth_profile)","case macro; median and p90","median <=0.03 and p90 <=0.06","absolute prediction guardrail"
+primary,COMSOL_optimization_regret,"(selected COMSOL objective-best validated COMSOL objective)/best validated COMSOL objective","per model and condition","<=0.05 with zero infeasible selections","can the surrogate choose a useful optimum"
+diagnostic,response_gain,"norm(pred_variant-pred_anchor)/norm(truth_variant-truth_anchor)","median and p10/p90","median 0.8-1.2","detects flattened or amplified structure response"
+diagnostic,delta_direction_cosine,"cosine(pred_variant-pred_anchor,truth_variant-truth_anchor)","median and p10","median >=0.95","checks response direction independently of amplitude"
+diagnostic,Dmax_absolute_error_pp,"abs(predicted Dmax-COMSOL Dmax)","median and p90 in percentage points","median <=1.0 pp","links field accuracy to optimization objective"
+guardrail,mean_Bohm_flux_retention,"candidate mean flux / matched anchor mean flux","minimum over selected optima",">=0.90","prevents a uniformly weak plasma from winning"
+guardrail,feasibility_false_positive_rate,"predicted feasible but COMSOL nonignited/nonconverged/constraint violating","optimization validation candidates","<0.01 where estimable","protects optimization from excluded failures"
+comparison,SDF_minus_full_vector_delta_error,"paired per-case difference in structural delta error","family-stratified paired bootstrap 95% CI","CI upper bound <0 and no absolute-error regression","tests SDF inductive bias with equal geometry information"
+comparison,leave_one_count_out,"train without one N and evaluate that N","N=3;5;6 separately","reported without tuning","tests coil-count interpolation and edge extrapolation"
+comparison,optimization_rank_correlation,"Spearman correlation of surrogate and COMSOL candidate ranks","per model and condition",">=0.8","checks more than the single best candidate"

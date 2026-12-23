@@ -21,7 +21,7 @@ def test_fixed_geometry_provider_builds_coord_from_rz(tmp_path):
     np.save(g / "eps.npy", np.ones((4, 3), dtype=np.float32))
     np.save(g / "r_coords.npy", np.array([0.1, 0.2, 0.3], dtype=np.float32))
     np.save(g / "z_coords.npy", np.array([-1.0, -0.5, 0.0, 0.5], dtype=np.float32))
-    provider = FixedGeometryProvider(root, coord_grid_source="coord_grid")
+    provider = FixedGeometryProvider(root, coord_grid_source="rz_linear")
     ctx = provider.get()
     assert ctx.coord_grid.shape == (2, 4, 3)
     assert ctx.coord_source == "rz_linear"

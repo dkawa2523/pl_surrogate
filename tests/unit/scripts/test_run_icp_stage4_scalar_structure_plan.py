@@ -37,20 +37,20 @@ from run_icp_stage4_scalar_structure_plan import (  # noqa: E402
 )
 from summarize_icp_stage4_core4_benchmarks import CORE_MODELS  # noqa: E402
 
+from plasma_surrogate.core.config import read_config
+
 
 def _source_config(model: str) -> dict[str, Any]:
     model_cfg: dict[str, Any]
     if model == "unet":
         model_cfg = {
             "backend": "torch",
-            "base_channels": 64,
-            "conv_cfg": {"depth": 4},
+            "conv_cfg": {"base_channels": 64, "depth": 4},
             "output_heads": {"mode": "role_grouped"},
         }
     elif model in {"fno", "ffno"}:
         model_cfg = {
             "n_modes": 16,
-            "fno_n_modes": 16,
             "spectral_cfg": {"width": 64, "n_layers": 5},
         }
     else:
@@ -71,7 +71,7 @@ def _source_config(model: str) -> dict[str, Any]:
         "target_family": "allvars",
         "target_vars": ["ne", "ni", "Te", "phi"],
         "selection": {
-            "mode": "best_val_allvars_balance",
+            "mode": "best_val_spatial_objective",
             "weights": {"ne": 0.25, "ni": 0.25, "Te": 0.25, "phi": 0.25},
         },
         "model_cfg": model_cfg,
@@ -90,7 +90,6 @@ def _source_config(model: str) -> dict[str, Any]:
             "seed": 411,
             "eval": {
                 "primary_metric": "surrogate_quality_score",
-                "primary_mode": "min",
                 "objective_mode": "min",
             },
             "eval_protocol": {
@@ -123,7 +122,6 @@ def _source_config(model: str) -> dict[str, Any]:
             "preprocessing": {
                 "scalers": {"cond": "zscore", "fit_split": "interp"},
                 "coord_grid_source": "coord_grid",
-                "coord_grid_contract": {"require_requested_source": "off"},
                 "coord_features": {
                     "enabled": True,
                     "channels": ["x", "part_sdf_nearest"],
@@ -147,11 +145,9 @@ def _source_config(model: str) -> dict[str, Any]:
             },
             "runtime": {
                 "input_mode": "table_plus_structure",
-                "strict_input_mode": "off",
                 "structure": {
                     "feature_profile": "part_lite_v1",
                     "descriptor_profile": "struct_desc_v2",
-                    "latent_profile": "none",
                     "adapter_mode": "descriptor_branch",
                     "provider_mode": "parametric_parts",
                 },
@@ -179,8 +175,7 @@ def _generation_args(tmp_path: Path, source_root: Path) -> SimpleNamespace:
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as handle:
-        return dict(yaml.safe_load(handle) or {})
+    return dict(read_config(path) or {})
 
 
 def test_defaults_use_latest_isolated_roots_and_include_u_no(
@@ -208,7 +203,7 @@ def test_defaults_use_latest_isolated_roots_and_include_u_no(
     assert args.u_no_epochs == U_NO_EPOCHS_DEFAULT == 70
 
 
-def test_scalar_config_overrides_legacy_protocol_and_coordinate_contract(tmp_path: Path) -> None:
+def test_scalar_config_selects_structure_holdout_and_physical_coordinates(tmp_path: Path) -> None:
     dataset_root = tmp_path / "part_lite_v2"
     cfg = _make_scalar_structure_config(
         _source_config("unet"),
@@ -219,7 +214,6 @@ def test_scalar_config_overrides_legacy_protocol_and_coordinate_contract(tmp_pat
     benchmark = cfg["benchmark"]
 
     assert benchmark["eval"]["primary_metric"] == "test_r2_group_default_plasma"
-    assert benchmark["eval"]["primary_mode"] == "max"
     assert benchmark["eval"]["objective_mode"] == "max"
     assert benchmark["eval_protocol"]["mode"] == "primary_axis"
     assert benchmark["eval_protocol"]["primary_split"] == "structure_holdout"
@@ -239,7 +233,6 @@ def test_scalar_config_overrides_legacy_protocol_and_coordinate_contract(tmp_pat
     assert preprocessing["scalers"]["cond"] == "robust"
     assert preprocessing["scalers"]["fit_split"] == "structure_holdout"
     assert preprocessing["coord_grid_source"] == "rz_linear"
-    assert preprocessing["coord_grid_contract"]["require_requested_source"] == "error"
 
     dataset = benchmark["dataset"]
     assert Path(dataset["root"]) == dataset_root
@@ -268,13 +261,10 @@ def test_grid_scalar_config_uses_exact_static9_fixed_geometry(
     coord_features = benchmark["preprocessing"]["coord_features"]
     input_features = benchmark["train"][model]["input_features"]
 
-    assert runtime == cfg["runtime"]
     assert runtime["input_mode"] == "table_plus_structure"
-    assert runtime["strict_input_mode"] == "error"
     assert runtime["structure"] == {
         "feature_profile": SCALAR_SPATIAL_PROFILE,
         "descriptor_profile": "none",
-        "latent_profile": "none",
         "adapter_mode": "auto",
         "provider_mode": "fixed",
     }
@@ -322,13 +312,10 @@ def test_deeponet_pod_scalar_config_is_table_only(tmp_path: Path) -> None:
     benchmark = cfg["benchmark"]
     runtime = benchmark["runtime"]
 
-    assert runtime == cfg["runtime"]
     assert runtime["input_mode"] == "table_only"
-    assert runtime["strict_input_mode"] == "error"
     assert runtime["structure"] == {
         "feature_profile": "none",
         "descriptor_profile": "none",
-        "latent_profile": "none",
         "adapter_mode": "none",
         "provider_mode": "fixed",
     }
@@ -358,7 +345,6 @@ def test_generate_u_no_from_temp_fno_source_uses_adopted_recipe(tmp_path: Path) 
     assert family["optimizer"]["lr"] == pytest.approx(3.0e-4)
     assert family["batch_size_cases"] == 2
     assert model_cfg["n_modes"] == 10
-    assert model_cfg["fno_n_modes"] == 10
     assert model_cfg["uno_cfg"]["width"] == 48
     assert model_cfg["uno_cfg"]["n_layers"] == 4
     assert benchmark["train"]["unet_like"]["batch_size_cases"] == 2
@@ -389,7 +375,6 @@ def test_generated_unet_and_ffno_keep_adopted_best_settings(tmp_path: Path) -> N
     assert ffno["unet_like"]["batch_size_cases"] == 2
     assert ffno_family["batch_size_cases"] == 2
     assert ffno_model_cfg["n_modes"] == 12
-    assert ffno_model_cfg["fno_n_modes"] == 12
     assert ffno_model_cfg["spectral_cfg"]["width"] == 48
     assert ffno_model_cfg["spectral_cfg"]["n_layers"] == 4
 

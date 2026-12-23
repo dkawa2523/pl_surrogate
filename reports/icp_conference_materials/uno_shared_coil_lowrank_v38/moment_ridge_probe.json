@@ -1,0 +1,92 @@
+{
+  "correction_ridge": {
+    "selection": {
+      "alpha": 31.622776601683793,
+      "val_mse": 12.790596957385855
+    },
+    "external": {
+      "height_gradient_mild": {
+        "gain": 0.45227574616284005,
+        "cosine": 0.9856396892164379,
+        "error_pct": 1.9351807021304135
+      },
+      "height_gradient": {
+        "gain": 0.4339346945086782,
+        "cosine": 0.9918258027611407,
+        "error_pct": 3.3992658460918954
+      },
+      "anchor": {
+        "error_pct": 1.1749244100806675
+      }
+    }
+  },
+  "correction_kernel": {
+    "selection": {
+      "sigma": 7.559924602508545,
+      "alpha": 0.21544346900318823,
+      "val_mse": 13.219641422196217,
+      "landmarks": 191
+    },
+    "external": {
+      "height_gradient_mild": {
+        "gain": 0.41237718471223206,
+        "cosine": 0.9897024904407382,
+        "error_pct": 1.921482097914938
+      },
+      "height_gradient": {
+        "gain": 0.41034526487898426,
+        "cosine": 0.9937631694040435,
+        "error_pct": 3.4178668527591505
+      },
+      "anchor": {
+        "error_pct": 1.2167832454657272
+      }
+    }
+  },
+  "anchored_direct_ridge": {
+    "selection": {
+      "alpha": 100.0,
+      "val_mse": 0.4943391635158318
+    },
+    "output_two_mode_explained": 0.9939843827144054,
+    "external": {
+      "height_gradient_mild": {
+        "gain": 0.3777380210599818,
+        "cosine": -0.6931485647452861,
+        "error_pct": 3.359179506880301
+      },
+      "height_gradient": {
+        "gain": 0.21238183871694244,
+        "cosine": -0.44854314117386856,
+        "error_pct": 6.054767603428463
+      },
+      "anchor": {
+        "error_pct": 1.0770715277429195
+      }
+    }
+  },
+  "anchored_direct_kernel": {
+    "selection": {
+      "sigma": 15.11984920501709,
+      "alpha": 0.21544346900318823,
+      "val_mse": 0.7016431215402222,
+      "landmarks": 191
+    },
+    "output_two_mode_explained": 0.9939843827144054,
+    "external": {
+      "height_gradient_mild": {
+        "gain": 0.2346086962340342,
+        "cosine": 0.835634717605524,
+        "error_pct": 2.4709746296910526
+      },
+      "height_gradient": {
+        "gain": 0.12646845502337078,
+        "cosine": 0.7261014503146912,
+        "error_pct": 5.199258577072027
+      },
+      "anchor": {
+        "error_pct": 1.0770715277429195
+      }
+    }
+  }
+}

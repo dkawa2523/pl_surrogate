@@ -6,11 +6,16 @@ from typing import Any
 
 import numpy as np
 
-from plasma_surrogate.models.fno._torch_grid_base import _TorchGridFieldBaseline
+from plasma_surrogate.models._config import checked_config
+
+from plasma_surrogate.models._torch_grid_base import _TorchGridFieldBaseline
 
 
 def normalize_cno_operator_unet_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
-    cfg = dict(raw_cfg or {})
+    cfg = checked_config(raw_cfg, path="models.cno_operator_unet.model_cfg.cno_operator_unet_cfg", allowed={
+        "width", "depth", "blocks_per_level", "max_width", "kernel_size", "dropout",
+        "downsample", "upsample", "use_film",
+    })
     width = int(cfg.get("width", 48))
     depth = int(cfg.get("depth", 3))
     blocks_per_level = int(cfg.get("blocks_per_level", 2))
@@ -22,24 +27,24 @@ def normalize_cno_operator_unet_cfg(raw_cfg: dict[str, Any] | None) -> dict[str,
     use_film = bool(cfg.get("use_film", True))
 
     if width < 1:
-        raise ValueError("train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.width must be >= 1")
+        raise ValueError("models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.width must be >= 1")
     if depth < 2:
-        raise ValueError("train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.depth must be >= 2")
+        raise ValueError("models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.depth must be >= 2")
     if blocks_per_level < 1:
         raise ValueError(
-            "train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.blocks_per_level must be >= 1"
+            "models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.blocks_per_level must be >= 1"
         )
     if max_width < width:
-        raise ValueError("train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.max_width must be >= width")
+        raise ValueError("models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.max_width must be >= width")
     if kernel_size < 1 or kernel_size % 2 == 0:
-        raise ValueError("train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.kernel_size must be odd and >= 1")
+        raise ValueError("models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.kernel_size must be odd and >= 1")
     if not np.isfinite(dropout) or dropout < 0.0 or dropout >= 1.0:
-        raise ValueError("train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.dropout must be in [0, 1)")
+        raise ValueError("models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.dropout must be in [0, 1)")
     if downsample not in {"blur", "conv"}:
-        raise ValueError("train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.downsample must be one of: blur, conv")
+        raise ValueError("models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.downsample must be one of: blur, conv")
     if upsample not in {"bilinear", "nearest"}:
         raise ValueError(
-            "train.cno_operator_unet.model_cfg.cno_operator_unet_cfg.upsample must be one of: bilinear, nearest"
+            "models.cno_operator_unet.model_cfg.cno_operator_unet_cfg.upsample must be one of: bilinear, nearest"
         )
 
     return {
@@ -81,7 +86,6 @@ class CNOOperatorUNet(_TorchGridFieldBaseline):
         output_keys: list[str] | None = None,
         seed: int = 0,
         with_rho_eff_head: bool = False,
-        head_mlp: dict[str, object] | None = None,
         input_feature_channels: list[str] | None = None,
         cno_operator_unet_cfg: dict[str, Any] | None = None,
         backend: str = "torch",
@@ -93,13 +97,11 @@ class CNOOperatorUNet(_TorchGridFieldBaseline):
             output_keys=output_keys,
             seed=seed,
             with_rho_eff_head=with_rho_eff_head,
-            head_mlp=head_mlp,
             input_feature_channels=input_feature_channels,
             backend=backend,
-            cfg_prefix="train.cno_operator_unet",
+            cfg_prefix="models.cno_operator_unet",
             default_output_keys=[f"target_{i}" for i in range(int(out_channels))],
             impl_version="cno_operator_unet_v1",
-            head_arch_version="operator_unet_v1",
         )
         self.cno_operator_unet_cfg = normalize_cno_operator_unet_cfg(cno_operator_unet_cfg)
 
@@ -235,8 +237,6 @@ class CNOOperatorUNet(_TorchGridFieldBaseline):
         out_channels_raw = int(self.raw_out_channels)
         self.net = _OperatorUNet()
         self._ensure_net_device()
-        self._torch_widths = list(widths)
-        self._torch_depth = int(depth)
         self._torch_blocks_per_level = int(blocks_per_level)
         self._torch_kernel_size = int(kernel_size)
         self._torch_downsample = str(downsample_mode)

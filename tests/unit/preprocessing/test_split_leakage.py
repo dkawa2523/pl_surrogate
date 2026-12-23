@@ -4,9 +4,6 @@ from plasma_surrogate.preprocessing.split import (
     build_casewise_splits,
     build_condition_grouped_splits,
     build_extrapolation_split,
-    build_group_kfold_splits,
-    build_interpolation_overlap_split,
-    build_interpolation_overlap_split_with_status,
     build_interpolation_split,
     build_structure_holdout_split,
 )
@@ -47,28 +44,9 @@ def test_casewise_split_respects_group_boundaries():
     ]
     groups = [cid.split("_")[0] for cid in ids]
     split = build_casewise_splits(ids, split_groups=groups, seed=3, ratios=(0.6, 0.2, 0.2))
-    membership_by_group = {}
-    for key in ["train", "val", "test"]:
-        for cid in split[key]:
-            membership_by_group[cid.split("_")[0]] = key
-    for g in set(groups):
-        rows = [cid for cid in ids if cid.startswith(g + "_")]
-        row_splits = {membership_by_group[cid.split("_")[0]] for cid in rows}
-        assert len(row_splits) == 1
-
-
-def test_group_kfold_respects_group_boundaries():
-    ids = [f"{g}_t{i}" for g in ["a", "b", "c", "d", "e", "f"] for i in range(2)]
-    groups = [cid.split("_")[0] for cid in ids]
-    folds = build_group_kfold_splits(ids, groups, n_folds=3, seed=9)
-    assert len(folds) == 3
-    for split in folds:
-        membership = {}
-        for k in ["train", "val", "test"]:
-            for cid in split[k]:
-                membership.setdefault(cid.split("_")[0], set()).add(k)
-        assert all(len(v) == 1 for v in membership.values())
-        assert len(split["train"]) > 0 and len(split["val"]) > 0 and len(split["test"]) > 0
+    for group in set(groups):
+        rows = {cid for cid in ids if cid.startswith(group + "_")}
+        assert sum(rows.issubset(partition) for partition in split.values()) == 1
 
 
 def test_build_interpolation_split_keeps_train_value_coverage():
@@ -101,8 +79,8 @@ def test_build_interpolation_overlap_split_keeps_duplicate_tuples_in_one_partiti
     for i, cid in enumerate(ids):
         base = i % 6
         cond_values[cid] = {"c0": float(base // 3), "c1": float(base % 3)}
-    split = build_interpolation_overlap_split(
-        ids,
+    split = build_interpolation_split(
+        ids, mode="overlap",
         cond_values=cond_values,
         keys=["c0", "c1"],
         seed=4,
@@ -125,22 +103,21 @@ def test_build_interpolation_overlap_split_keeps_duplicate_tuples_in_one_partiti
     assert len(split["test"]) > 0
 
 
-def test_build_interpolation_overlap_split_with_status_allows_unique_tuples_with_marginal_coverage():
+def test_overlap_covers_all_held_out_marginals_with_unique_tuples():
     ids = [f"case_{i}" for i in range(9)]
     cond_values = {
         cid: {"c0": float(i // 3), "c1": float(i % 3)}
         for i, cid in enumerate(ids)
     }
-    out = build_interpolation_overlap_split_with_status(
-        ids,
+    split = build_interpolation_split(
+        ids, mode="overlap",
         cond_values=cond_values,
         keys=["c0", "c1"],
         seed=2,
         ratios=(0.6, 0.2, 0.2),
     )
-    assert bool(out["feasible"]) is True
-    assert str(out["reason"]) == ""
-    split = out["split"]
+    for axis in ("c0", "c1"):
+        assert {cond_values[cid][axis] for cid in split["train"]} == {0.0, 1.0, 2.0}
     assert len(split["train"]) > 0
     assert len(split["val"]) > 0
     assert len(split["test"]) > 0

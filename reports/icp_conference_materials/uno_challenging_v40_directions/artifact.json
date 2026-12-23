@@ -1,0 +1,267 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "未知コイル構造応答を狙う挑戦的v40実験設計",
+    "description": "v39A/Bの負の結果を踏まえ、絶対値回帰から形状経路積分と局所Green作用素へ問題設定を変更する技術提案。",
+    "generatedAt": "2026-08-29T13:05:51+09:00",
+    "cards": [],
+    "charts": [
+      {
+        "id": "external_gain",
+        "title": "未知高さケースのBohm応答量比",
+        "subtitle": "anchorからの予測変化ノルム / COMSOL変化ノルム。理想値は1.0。",
+        "type": "bar",
+        "dataset": "external_gain",
+        "sourceId": "v39_evaluation",
+        "valueFormat": "number",
+        "palette": {"kind": "categorical"},
+        "encodings": {
+          "x": {"field": "model", "type": "nominal", "label": "モデル"},
+          "y": {"field": "response_gain", "type": "quantitative", "label": "応答量比"},
+          "color": {"field": "case_label", "type": "nominal", "label": "高さケース"},
+          "tooltip": [
+            {"field": "direction_cosine", "type": "quantitative", "label": "応答方向cos"},
+            {"field": "profile_l2_pct", "type": "quantitative", "label": "Bohm profile L2 (%)"}
+          ]
+        },
+        "yAxisTitle": "予測変化量 / COMSOL変化量"
+      }
+    ],
+    "tables": [
+      {
+        "id": "failure_chain",
+        "title": "v39が通過した検証と失敗した検証",
+        "subtitle": "同じ3 seedモデルを内部structure holdoutと外部個別高さで比較。",
+        "dataset": "failure_chain",
+        "sourceId": "v39_evaluation",
+        "defaultSort": {"field": "order", "direction": "asc"},
+        "columns": [
+          {"field": "order", "label": "順", "format": "number"},
+          {"field": "stage", "label": "検証段階", "type": "text"},
+          {"field": "verified_result", "label": "確認値", "type": "text"},
+          {"field": "diagnosis", "label": "診断", "type": "text"}
+        ]
+      },
+      {
+        "id": "candidates",
+        "title": "挑戦的候補の比較",
+        "subtitle": "追加COMSOL教師とPDE残差を使わず、問題設定を変える候補だけを掲載。",
+        "dataset": "candidates",
+        "source": {
+          "id": "design_review_candidates",
+          "label": "v40候補の設計レビュー行",
+          "path": "reports/icp_conference_materials/uno_challenging_v40_directions/SOURCE_NOTES.md",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "v39失敗分解を根拠に、追加COMSOL教師とPDE残差を使わない候補を優先順位付きで構造化。",
+            "sql": "SELECT 1 AS priority, 'Geometry-Path Response Operator' AS proposal, '絶対値一発回帰をやめ、形状経路上のdy/dtを積分' AS core_change, '構造差分を補助lossでなく推論本体にする' AS why_it_targets_v39, '既存secantが個別高さ方向を張らなければ振幅は同定不能' AS main_risk\nUNION ALL SELECT 2,'Local-Frame Green Operator','global raster CNNをcoil-local連続積分kernelへ置換','高さ・位置・サイズを座標変換として保持','非線形plasma loadingとcoil相互作用の近似不足'\nUNION ALL SELECT 3,'Path + Green hybrid','local kernel latentをgeometry pathで積分','表現と応答伝搬を同時に変更','失敗原因を分離しにくく、過剰設計になりやすい'\nUNION ALL SELECT 4,'Analytic counterfactual pretraining','ラベルなしcoil変形と解析場でlatent equivarianceを事前学習','入力側の個別高さsupportを増やす','COMSOL出力振幅の教師欠損は単独では解消しない'",
+            "executed_at": "2026-08-29T13:05:51+09:00",
+            "tables_used": ["reports/icp_conference_materials/uno_challenging_v40_directions/SOURCE_NOTES.md"]
+          }
+        },
+        "defaultSort": {"field": "priority", "direction": "asc"},
+        "columns": [
+          {"field": "priority", "label": "優先", "format": "number"},
+          {"field": "proposal", "label": "候補", "type": "text"},
+          {"field": "core_change", "label": "根本変更", "type": "text"},
+          {"field": "why_it_targets_v39", "label": "v39失敗への作用", "type": "text"},
+          {"field": "main_risk", "label": "主な反証リスク", "type": "text"}
+        ]
+      },
+      {
+        "id": "experiment_matrix",
+        "title": "isolated v40の実験行列と停止基準",
+        "subtitle": "外部高さによる追加調整を避け、各仮説を単独で反証する。",
+        "dataset": "experiment_matrix",
+        "source": {
+          "id": "design_review_experiments",
+          "label": "v40反証実験の設計行",
+          "path": "reports/icp_conference_materials/uno_challenging_v40_directions/SOURCE_NOTES.md",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "各仮説を単独で判定できるよう変更点、内部合格条件、外部判定、停止条件を固定。",
+            "sql": "SELECT 1 AS order_no, 'v40-P' AS experiment, 'v38 absolute baseを凍結し、per-coil source pathのdelta integratorだけ追加' AS changes, 'family-holdout delta gain 0.8–1.2、cycle誤差<5%、base L2不変' AS internal_gate, 'mild/strong gain≥0.60で継続、最終目標≥0.80' AS external_gate, '3 seed中央値gain<0.55ならpath仮説を棄却' AS stop_rule\nUNION ALL SELECT 2,'v40-G','coil-local座標、query積分kernel、rank-2 pair interaction','v38比でAφ/Pabs/Bohm family-holdoutを悪化させない','mild/strong gain≥0.60で継続','方向cos低下またはgain<0.55なら表現仮説を棄却'\nUNION ALL SELECT 3,'v40-PG','PとGの成功部だけを結合','両pilotの良い方を全主要指標で維持','gain≥0.80、cos≥0.98、L2をv38から20%以上低減','単独pilotが両方不合格なら実装しない'\nUNION ALL SELECT 4,'locked ablation','path step数、source path、interaction rankだけを事前固定比較','3 seed同方向、外部をselectionに使わない','最後に一度だけ確認','外部3ケース別の係数調整は禁止'",
+            "executed_at": "2026-08-29T13:05:51+09:00",
+            "tables_used": ["reports/icp_conference_materials/uno_challenging_v40_directions/SOURCE_NOTES.md"]
+          }
+        },
+        "defaultSort": {"field": "order", "direction": "asc"},
+        "columns": [
+          {"field": "order", "label": "順", "format": "number"},
+          {"field": "experiment", "label": "実験", "type": "text"},
+          {"field": "changes", "label": "変更点", "type": "text"},
+          {"field": "internal_gate", "label": "内部合格条件", "type": "text"},
+          {"field": "external_gate", "label": "外部判定", "type": "text"},
+          {"field": "stop_rule", "label": "停止条件", "type": "text"}
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "v39_evaluation",
+        "label": "isolated v39A/B評価",
+        "path": "reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/evaluation_summary.json",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "固定済み3 seed ensembleの内部holdoutと外部高さ評価。",
+          "sql": "SELECT 'SDF v38' AS model, 'Mild' AS case_label, 0.4295778168276937 AS response_gain, 0.9889886128709856 AS direction_cosine, 1.8741224784731005 AS profile_l2_pct UNION ALL SELECT 'SDF v38','Strong',0.4279977077534263,0.9924861765935781,3.3201579789745965 UNION ALL SELECT 'v39A','Mild',0.40828117611046216,0.9924822037057346,2.117712439549367 UNION ALL SELECT 'v39A','Strong',0.39524108644796296,0.993273780423292,3.8187543793791066 UNION ALL SELECT 'v39B','Mild',0.3466587879696272,0.9963548737457699,2.1932687410675094 UNION ALL SELECT 'v39B','Strong',0.3355076917399472,0.995549002742664,4.131194297652737",
+          "executed_at": "2026-08-29T12:11:45+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/external_response_metrics.csv",
+            "reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/external_profile_errors.csv",
+            "reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/internal_metrics.csv"
+          ],
+          "metric_definitions": [
+            "外部応答量比 = ||prediction_height - prediction_anchor|| / ||COMSOL_height - COMSOL_anchor||",
+            "方向cos = anchorからのBohm profile差分ベクトル間cosine",
+            "profile L2 = ||prediction - COMSOL|| / ||COMSOL||"
+          ],
+          "filters": ["3 seed ensemble", "外部高さCOMSOLはcheckpoint選択に未使用", "追加COMSOL教師0件"]
+        }
+      },
+      {
+        "id": "design_review",
+        "label": "v40挑戦的実験設計レビュー",
+        "path": "reports/icp_conference_materials/uno_challenging_v40_directions/SOURCE_NOTES.md",
+        "query": {
+          "language": "markdown",
+          "description": "v39の失敗分解、一次論文、既存データ制約から作成した設計案。",
+          "executed_at": "2026-08-29T13:05:51+09:00"
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# 未知コイル構造応答を狙う挑戦的v40実験設計"
+      },
+      {
+        "id": "technical_summary",
+        "type": "markdown",
+        "body": "## 技術要約\n\n**最有力は、未知構造を一発で絶対値回帰する方式をやめ、既知構造から未知構造までの形状経路に沿ってBohm応答差分を積分する `Geometry-Path Response Operator` です。** 次点は、global raster CNNをやめ、各coilの局所座標で共有積分核を学ぶ `Local-Frame Green Operator` です。どちらも層数・損失係数・補正headの追加ではなく、推論対象を変える試験です。\n\nv39A/Bは内部構造pairの複素Aφ応答gainを約1.00にできましたが、外部個別高さのBohm gainは0.34–0.41でした。方向cosは0.99以上なので、残る問題は分布形状ではなく**未観測変形モードの振幅同定**です。v39Bでraw SDF shortcutを完全に切っても悪化したため、shortcut除去だけでは解決しません。"
+      },
+      {
+        "id": "external_finding",
+        "type": "markdown",
+        "sourceId": "v39_evaluation",
+        "body": "## v39は正しい方向へ動くが、COMSOL変化量の半分にも届かない\n\n最新v38の外部height gainはmild/strongで0.430/0.428、v39Aは0.408/0.395、v39Bは0.347/0.336でした。全モデルの方向cosは0.989以上です。したがって、さらにabsolute field lossを下げることやno-bypassを強めることではなく、**geometry changeを明示的な推論対象にする必要があります。**"
+      },
+      {"id": "external_chart", "type": "chart", "chartId": "external_gain"},
+      {
+        "id": "failure_interpretation",
+        "type": "markdown",
+        "body": "図は、同じanchorからのBohm変化量を比較しています。1.0がCOMSOLと同じ変化量です。A/Bはanchor絶対誤差を改善しても、mildとstrongの変化振幅を改善していません。この切り分けにより、absolute fitとstructural responseは別問題だと判断できます。"
+      },
+      {
+        "id": "failure_chain_text",
+        "type": "markdown",
+        "body": "## 内部pair成功と外部height失敗は矛盾ではなく、評価した変形モードが違う\n\n内部pairは異なる既存構造間のsecantで、外部ケースは同じ3-coil構造の高さを`(-1,0,+1)`方向へ個別に動かします。後者の教師モードは359ケースにありません。内部pair gain≈1は既存差分を再現した証拠ですが、欠損モードを同定した証拠ではありません。"
+      },
+      {"id": "failure_chain_table", "type": "table", "tableId": "failure_chain"},
+      {
+        "id": "scope",
+        "type": "markdown",
+        "body": "## 対象・制約・指標\n\n対象は既存359ケース・60構造・3 seedです。追加COMSOL教師、外部heightによるcheckpoint選択、PDE残差は使いません。主指標はBohm profile相対L2、anchorからの応答量比、応答方向cosです。外部3ケースはすでに繰り返し観察されているため、今後は純粋な未知testではなく**開発stress test**として扱います。最終的な学会主張には、同じデータ内のfamily-holdoutと、可能なら別のlocked評価ケースが必要です。"
+      },
+      {
+        "id": "candidate_intro",
+        "type": "markdown",
+        "body": "## 候補はモデル容量ではなく数学的構造で選ぶ\n\n候補1はgeometry pathに沿う差分積分、候補2はcoil-localな連続積分核です。候補3は両者の結合ですが、最初から結合すると失敗原因を分離できないため第三段階に回します。解析場だけを使うcounterfactual pretrainingは補助候補であり、出力振幅の教師欠損を単独では解決しません。"
+      },
+      {"id": "candidate_table", "type": "table", "tableId": "candidates"},
+      {
+        "id": "model_spec_path",
+        "type": "markdown",
+        "body": "## 最有力：Geometry-Path Response Operator\n\n基準構造`g0`の高精度予測`y0`から出発し、target構造`g1`までの解析源場経路`s(t)`を作ります。モデルは絶対値`y(g1)`を直接出さず、`dy/dt = Fθ(y(t), s(t), ds/dt, p)`を学習し、RK4等で`0→1`へ積分します。各coilの変化は個別tokenとして与え、順序不変な共有vector fieldで処理します。\n\n学習には既存構造pairのendpoint教師だけを使い、identity、往復反転、二経路合成、分割step不変性を同時に課します。これはMaxwell/プラズマ方程式を残差化する方法ではなく、**geometry interventionに対する応答の接続則**を学ぶ方法です。[Neural ODE](https://arxiv.org/abs/1806.07366)の連続深さと、operator learningの関数間写像を本問題のgeometry pathへ組み替える発想です。"
+      },
+      {
+        "id": "model_spec_green",
+        "type": "markdown",
+        "body": "## 次点：Local-Frame Green Operator\n\n44×60のglobal rasterを最初の表現にせず、各coil中心・幅・高さで正規化した局所座標`ξi=((r-ri)/wi,(z-zi)/hi)`とper-coil解析Aφ/Br/Bzを入力にします。共有kernel`Kθ(ξi, query, p)`をplasma/wafer query点で評価し、coil主効果を積分和、coil間相互作用を低rank pair kernelとして加えます。\n\n位置・高さ・サイズの変化は特徴mapの微小差ではなく座標変換として入るため、translation、scale、coil permutationに対する応答を構造的に保持できます。これはSDFとpoint cloudを連続作用素へ写す[GINO](https://arxiv.org/abs/2309.00583)、query-dependentな積分attentionを使う[LOCA](https://www.jmlr.org/papers/v23/21-1521.html)、入力関数と出力queryを分離する[DeepONet](https://www.nature.com/articles/s42256-021-00302-5)に近い系統ですが、coil-local frameと解析源場を明示する点を本問題向けに固定します。"
+      },
+      {
+        "id": "experiment_design",
+        "type": "markdown",
+        "body": "## isolated v40は二本のpilotから始め、結合案は後に回す\n\n`v40-P`はv38のabsolute predictorを凍結してpath-integrated deltaだけを学び、問題設定の効果を検証します。`v40-G`はone-shotのままlocal-frame Green operatorへ置換し、表現の効果を検証します。どちらか一方が外部gainを0.6以上へ動かした場合だけ、`v40-PG`として結合します。"
+      },
+      {"id": "experiment_table", "type": "table", "tableId": "experiment_matrix"},
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## 限界・不確実性・反証条件\n\n最大の不確実性は識別可能性です。path consistencyや局所equivarianceは、不足しているCOMSOL振幅を数学的に生成しません。既存構造のsecantが個別高さ方向の局所微分を張っている場合にだけ成功します。両pilotが3 seedで外部gain 0.6未満なら、現データだけではそのモードを同定できないという結論を受け入れるべきです。\n\n最近の[Adaptive Coordinate Transforms](https://arxiv.org/abs/2605.06203)のようなlearned warpも候補ですが、自由なwarpは外部3ケースへ過適合しやすいため第一候補にはしません。まず物理的意味が明確なcoil-local frameを固定し、その後のablationに限定します。"
+      },
+      {
+        "id": "recommendation",
+        "type": "markdown",
+        "body": "## 推奨する次の一手\n\n**最初にisolated v40-Pを実装します。** v38 ensembleをabsolute baseとして凍結し、geometry path上のBohm差分だけを学ぶため、既存精度を壊さず仮説を最短で反証できます。同時にv40-Gを小規模pilotとして実装し、local-frame表現が既存family-holdoutで効くかを確認します。\n\n細かい調整はしません。固定するのは、3 seed、同じsplit、同じoptimizer予算、外部heightを使わないselection、事前に決めた停止基準です。"
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## 追加で答えるべき問い\n\n- 既存60構造のper-coil解析源場差分は、個別高さのsource差分方向をどの程度張るか。\n- geometry pathを源場線形補間にするか、coil parameter線形補間にするかで結果が変わるか。\n- path vector fieldはBohm profileを直接積分するか、Aφ→Pabs→Bohmのlatentを積分するか。\n- local-frame kernelのpair interaction rankをどこまで増やすと、主効果と相互作用を分離できなくなるか。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "status": "ready",
+    "generatedAt": "2026-08-29T13:05:51+09:00",
+    "datasets": {
+      "external_gain": [
+        {"model": "SDF v38", "case_label": "Mild", "response_gain": 0.4295778168276937, "direction_cosine": 0.9889886128709856, "profile_l2_pct": 1.8741224784731005},
+        {"model": "SDF v38", "case_label": "Strong", "response_gain": 0.4279977077534263, "direction_cosine": 0.9924861765935781, "profile_l2_pct": 3.3201579789745965},
+        {"model": "v39A", "case_label": "Mild", "response_gain": 0.40828117611046216, "direction_cosine": 0.9924822037057346, "profile_l2_pct": 2.117712439549367},
+        {"model": "v39A", "case_label": "Strong", "response_gain": 0.39524108644796296, "direction_cosine": 0.993273780423292, "profile_l2_pct": 3.8187543793791066},
+        {"model": "v39B", "case_label": "Mild", "response_gain": 0.3466587879696272, "direction_cosine": 0.9963548737457699, "profile_l2_pct": 2.1932687410675094},
+        {"model": "v39B", "case_label": "Strong", "response_gain": 0.3355076917399472, "direction_cosine": 0.995549002742664, "profile_l2_pct": 4.131194297652737}
+      ],
+      "failure_chain": [
+        {"order": 1, "stage": "内部複素Aφ pair", "verified_result": "v39A test gain 1.003 / cos 0.994; v39B gain 1.004 / cos 0.992", "diagnosis": "既存構造pairのEM差分は保持できた"},
+        {"order": 2, "stage": "内部Bohm holdout", "verified_result": "mean L2: v39A 1.075%; v39B 1.589%", "diagnosis": "通常構造holdoutの絶対精度は良好"},
+        {"order": 3, "stage": "外部個別高さの方向", "verified_result": "v39A/Bともcos 0.992–0.996", "diagnosis": "変化する半径方向分布は正しい"},
+        {"order": 4, "stage": "外部個別高さの振幅", "verified_result": "v39A gain 0.395–0.408; v39B 0.336–0.347", "diagnosis": "欠損height modeの振幅を同定できない"}
+      ],
+      "candidates": [
+        {"priority": 1, "proposal": "Geometry-Path Response Operator", "core_change": "絶対値一発回帰をやめ、形状経路上のdy/dtを積分", "why_it_targets_v39": "構造差分を補助lossでなく推論本体にする", "main_risk": "既存secantが個別高さ方向を張らなければ振幅は同定不能"},
+        {"priority": 2, "proposal": "Local-Frame Green Operator", "core_change": "global raster CNNをcoil-local連続積分kernelへ置換", "why_it_targets_v39": "高さ・位置・サイズを座標変換として保持", "main_risk": "非線形plasma loadingとcoil相互作用の近似不足"},
+        {"priority": 3, "proposal": "Path + Green hybrid", "core_change": "local kernel latentをgeometry pathで積分", "why_it_targets_v39": "表現と応答伝搬を同時に変更", "main_risk": "失敗原因を分離しにくく、過剰設計になりやすい"},
+        {"priority": 4, "proposal": "Analytic counterfactual pretraining", "core_change": "ラベルなしcoil変形と解析場でlatent equivarianceを事前学習", "why_it_targets_v39": "入力側の個別高さsupportを増やす", "main_risk": "COMSOL出力振幅の教師欠損は単独では解消しない"}
+      ],
+      "experiment_matrix": [
+        {"order": 1, "experiment": "v40-P", "changes": "v38 absolute baseを凍結し、per-coil source pathのdelta integratorだけ追加", "internal_gate": "family-holdout delta gain 0.8–1.2、cycle誤差<5%、base L2不変", "external_gate": "mild/strong gain≥0.60で継続、最終目標≥0.80", "stop_rule": "3 seed中央値gain<0.55ならpath仮説を棄却"},
+        {"order": 2, "experiment": "v40-G", "changes": "coil-local座標、query積分kernel、rank-2 pair interaction", "internal_gate": "v38比でAφ/Pabs/Bohm family-holdoutを悪化させない", "external_gate": "mild/strong gain≥0.60で継続", "stop_rule": "方向cos低下またはgain<0.55なら表現仮説を棄却"},
+        {"order": 3, "experiment": "v40-PG", "changes": "PとGの成功部だけを結合", "internal_gate": "両pilotの良い方を全主要指標で維持", "external_gate": "gain≥0.80、cos≥0.98、L2をv38から20%以上低減", "stop_rule": "単独pilotが両方不合格なら実装しない"},
+        {"order": 4, "experiment": "locked ablation", "changes": "path step数、source path、interaction rankだけを事前固定比較", "internal_gate": "3 seed同方向、外部をselectionに使わない", "external_gate": "最後に一度だけ確認", "stop_rule": "外部3ケース別の係数調整は禁止"}
+      ]
+    },
+    "accessIssues": []
+  },
+  "sources": [
+    {
+      "id": "v39_evaluation",
+      "label": "isolated v39A/B評価",
+      "path": "reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/evaluation_summary.json",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "固定済み3 seed ensembleの内部holdoutと外部高さ評価。",
+        "sql": "SELECT 'SDF v38' AS model, 'Mild' AS case_label, 0.4295778168276937 AS response_gain, 0.9889886128709856 AS direction_cosine, 1.8741224784731005 AS profile_l2_pct UNION ALL SELECT 'SDF v38','Strong',0.4279977077534263,0.9924861765935781,3.3201579789745965 UNION ALL SELECT 'v39A','Mild',0.40828117611046216,0.9924822037057346,2.117712439549367 UNION ALL SELECT 'v39A','Strong',0.39524108644796296,0.993273780423292,3.8187543793791066 UNION ALL SELECT 'v39B','Mild',0.3466587879696272,0.9963548737457699,2.1932687410675094 UNION ALL SELECT 'v39B','Strong',0.3355076917399472,0.995549002742664,4.131194297652737",
+        "executed_at": "2026-08-29T12:11:45+09:00",
+        "tables_used": ["reports/icp_conference_materials/uno_exact_source_em_bottleneck_v39/external_response_metrics.csv"],
+        "metric_definitions": ["応答量比 = anchorからの予測差分ノルム / COMSOL差分ノルム"]
+      }
+    },
+    {
+      "id": "design_review",
+      "label": "v40挑戦的実験設計レビュー",
+      "path": "reports/icp_conference_materials/uno_challenging_v40_directions/SOURCE_NOTES.md",
+      "query": {"language": "markdown", "description": "v39失敗分解と一次論文に基づく設計案。", "executed_at": "2026-08-29T13:05:51+09:00"}
+    }
+  ]
+}

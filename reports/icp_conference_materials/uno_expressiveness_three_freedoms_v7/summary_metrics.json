@@ -1,0 +1,38 @@
+{
+  "anchor_case": "case_g023_op03",
+  "controlled_changes": {
+    "unequal_spacing_radial_shift_cm": 2.5,
+    "individual_middle_coil_size_factor": 1.6,
+    "individual_middle_coil_axial_shift_cm": 1.5
+  },
+  "dimension_distinct_inputs": 1,
+  "sdf_distinct_inputs_including_anchor": 4,
+  "dimension_predicted_change_pct": 0.0,
+  "sdf_predicted_wafer_response": {
+    "unequal_spacing": {
+      "largest_absolute_radial_bin_change_pct": 8.808011566365323,
+      "minimum_radial_bin_change_pct": -8.808011566365323,
+      "maximum_radial_bin_change_pct": 5.729731889353605
+    },
+    "individual_size": {
+      "largest_absolute_radial_bin_change_pct": 4.082718912094997,
+      "minimum_radial_bin_change_pct": -1.093095611918213,
+      "maximum_radial_bin_change_pct": 4.082718912094997
+    },
+    "individual_height": {
+      "largest_absolute_radial_bin_change_pct": 7.956036416753476,
+      "minimum_radial_bin_change_pct": -7.956036416753476,
+      "maximum_radial_bin_change_pct": 0.18240524419213294
+    }
+  },
+  "anchor_feature_reconstruction_max_abs_error": {
+    "part_sdf_union": 0.0,
+    "part_source_mean": 0.0
+  },
+  "required_caveat": "No simulation truth exists for the three deformed layouts; the figure demonstrates responsiveness, not accuracy.",
+  "generated_files": [
+    "uno_three_hidden_geometry_freedoms.png",
+    "uno_three_hidden_geometry_freedoms.pdf",
+    "uno_three_hidden_geometry_freedoms.svg"
+  ]
+}

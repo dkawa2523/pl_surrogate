@@ -42,7 +42,7 @@ def _from_resolved_terms(raw: Any) -> dict[str, PhysicsTermSpec]:
         name = str(row.get("name", "")).strip().lower()
         if not name:
             continue
-        terms_cfg[name] = dict(row)
+        terms_cfg[name] = {key: value for key, value in row.items() if key != "name"}
         source_keys[name] = str(row.get("source_key", "resolved_terms"))
     if not terms_cfg:
         return {}
@@ -71,8 +71,21 @@ def resolve_torch_terms(normalized_cfg: dict[str, Any]) -> list[PhysicsTermSpec]
     return _resolve_terms(normalized_cfg)
 
 
+def active_physics_weights(
+    physics_cfg: dict[str, Any] | None,
+    resolved_terms: list[dict[str, Any]] | None = None,
+) -> dict[str, float]:
+    cfg = dict(physics_cfg or {})
+    if not bool(cfg.get("enabled", bool(resolved_terms))):
+        return {}
+    if resolved_terms is not None:
+        cfg["resolved_terms"] = resolved_terms
+    return {term.name: term.weight for term in _resolve_terms(cfg) if term.enabled and term.weight > 0.0}
+
+
 __all__ = [
     "PhysicsTermSpec",
+    "active_physics_weights",
     "resolve_numpy_terms",
     "resolve_torch_terms",
 ]

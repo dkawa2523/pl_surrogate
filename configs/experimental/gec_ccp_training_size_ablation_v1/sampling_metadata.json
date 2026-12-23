@@ -1,0 +1,61 @@
+{
+  "method": "deterministic Kennard-Stone maximin on min-max normalized conditions",
+  "condition_columns": [
+    "PP0",
+    "Td",
+    "gamma",
+    "PA"
+  ],
+  "condition_ranges_in_original_train": {
+    "PP0": [
+      1.0,
+      5.0
+    ],
+    "Td": [
+      0.03,
+      0.3
+    ],
+    "gamma": [
+      0.04,
+      0.1
+    ],
+    "PA": [
+      0.05,
+      0.2
+    ]
+  },
+  "nested_contract": "train24 subset train36 subset train48 subset original train54",
+  "base_split": "configs/experimental/gec_ccp_global_mlp_regularized_v1/splits/interp_train_54_val11_test13.json",
+  "dataset_index": "data/outputs_merged_td_csv_periodic_ext0520_v2/index_78.csv",
+  "base_sizes": {
+    "train": 54,
+    "val": 11,
+    "test": 13
+  },
+  "requested_train_sizes": [
+    48,
+    36,
+    24
+  ],
+  "seed": 412,
+  "generated_models": [
+    "global_resmlp",
+    "global_densemlp",
+    "unet",
+    "unetpp",
+    "fno",
+    "u_no",
+    "cno",
+    "deeponet_plasma"
+  ],
+  "source_configs": {
+    "global_resmlp": "configs/experimental/gec_ccp_nn_operator_comparison_v1/seed_412/n78/global_resmlp.yaml",
+    "global_densemlp": "configs/experimental/gec_ccp_nn_operator_comparison_v1/seed_412/n78/global_densemlp.yaml",
+    "unet": "configs/experimental/gec_ccp_nn_operator_comparison_v1/seed_412/n78/unet.yaml",
+    "unetpp": "configs/experimental/gec_ccp_nn_operator_comparison_v2_single_run_additions/seed_412/n78/unetpp.yaml",
+    "fno": "configs/experimental/gec_ccp_nn_operator_comparison_v1/seed_412/n78/fno.yaml",
+    "u_no": "configs/experimental/gec_ccp_nn_operator_comparison_v1/seed_412/n78/u_no.yaml",
+    "cno": "configs/experimental/gec_ccp_nn_operator_comparison_v2_single_run_additions/seed_412/n78/cno.yaml",
+    "deeponet_plasma": "configs/experimental/gec_ccp_nn_operator_comparison_v2_single_run_additions/seed_412/n78/deeponet_plasma.yaml"
+  }
+}

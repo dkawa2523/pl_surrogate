@@ -1,0 +1,8 @@
+variable,label,train_min,train_p05,train_p95,train_max,candidate,candidate_normalized_to_train_range,inside_train_marginal_range,grain
+llcoil,Common side length,0.5085,0.563225,1.44998,1.4857,1.0790976285934448,0.583910794712899,True,base_structure
+rrc,Inner radial limit,2.018,2.457365,9.384504999999999,9.7999,4.457698822021484,0.3135094028478244,True,base_structure
+nncoil,Coil count,2.0,2.0,6.0,6.0,3.0,0.25,True,base_structure
+rrce,Outer radial limit,20.2625,20.78097,29.521355,29.8473,20.647281646728516,0.040144984426228644,True,base_structure
+zzc,Height parameter,0.0705,0.26421,4.665235,4.9224,4.550283432006836,0.9233049799061885,True,base_structure
+pp,Process condition pp,505.725,600.9779000000001,2878.0517999999997,2999.798,2529.5546875,0.8114556741121852,True,operation
+pp0,Process condition pp0,0.003005,0.0039023,0.0879754,0.099809,0.08219774812459946,0.8180730974401829,True,operation

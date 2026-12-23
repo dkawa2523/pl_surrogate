@@ -20,7 +20,10 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import yaml
+
+from plasma_surrogate.core.config import read_config, write_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 SOURCE_CONFIGS = {
@@ -111,7 +114,7 @@ def _use_simple_bohm_optimization(bench: dict[str, Any], *, model_name: str) -> 
             "region": "wafer_near",
             "mid_height_band_px": 2,
         },
-        "bohm_flux": {
+        "bohm_flux_proxy": {
             "density_target": "ni",
             "temperature_target": "Te",
         },
@@ -145,11 +148,11 @@ def _use_simple_bohm_optimization(bench: dict[str, Any], *, model_name: str) -> 
         "objective": {
             "mode": "weighted_sum",
             "terms": [
-                {"key": "bohm_flux_area_cv", "direction": "min", "weight": 1.0}
+                {"key": "bohm_flux_proxy_area_cv", "direction": "min", "weight": 1.0}
             ],
         },
         "constraints": [
-            {"key": "bohm_flux_area_mean", "lower": 6.0249874e16}
+            {"key": "bohm_flux_proxy_area_mean", "lower": 6.0249874e16}
         ],
         "output": {"save_fields": "top_k", "top_k": 5},
     }
@@ -157,10 +160,10 @@ def _use_simple_bohm_optimization(bench: dict[str, Any], *, model_name: str) -> 
         {
             "study": "icp_simple_bohm_wafer_opt_v1",
             "optimization_variables": "pp_pp0_and_six_coil_radial_shifts",
-            "optimization_objective": "wafer_near_axisymmetric_bohm_flux_cv",
+            "optimization_objective": "wafer_near_axisymmetric_bohm_flux_proxy_cv",
             "reference_case_id": "case_g002_op01",
-            "reference_bohm_flux_area_mean": 7.5312343e16,
-            "minimum_bohm_flux_area_mean_ratio": 0.80,
+            "reference_bohm_flux_proxy_area_mean": 7.5312343e16,
+            "minimum_bohm_flux_proxy_area_mean_ratio": 0.80,
         }
     )
 
@@ -249,7 +252,7 @@ def generate_configs(
     config_root.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
     for model_name, source_path in SOURCE_CONFIGS.items():
-        source = yaml.safe_load(source_path.read_text(encoding="utf-8")) or {}
+        source = read_config(source_path) or {}
         cfg = build_model_config(
             source,
             model_name=model_name,
@@ -267,10 +270,7 @@ def generate_configs(
             else ("linear_targets_v1" if linear_targets else "coil_structure_v1")
         )
         path = config_root / f"benchmark_icp_stage4_{recipe}_{MODEL_RUN_NAMES[model_name]}.yaml"
-        path.write_text(
-            yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True),
-            encoding="utf-8",
-        )
+        write_config(path, cfg, base_dir=ROOT)
         paths[model_name] = path
     return paths
 
@@ -284,7 +284,6 @@ def _write_status(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def run_configs(paths: dict[str, Path], *, run_root: Path, models: list[str]) -> None:
-    os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
     from plasma_surrogate.benchmark.runner import BenchmarkRunner
 
     rows: list[dict[str, Any]] = []

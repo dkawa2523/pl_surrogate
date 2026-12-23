@@ -1,0 +1,91 @@
+﻿seed,model,model_label,scheme,scheme_label,target,median_rel_l2,median_rel_l2_pct
+412,ffno,FFNO,linear,Linear,ne,0.017614239556943995,1.7614239556943994
+412,ffno,FFNO,linear,Linear,ni,0.017300844397788784,1.7300844397788784
+412,ffno,FFNO,linear,Linear,Te,0.02461594847610622,2.461594847610622
+412,ffno,FFNO,linear,Linear,phi,0.012138086606138807,1.2138086606138807
+412,ffno,FFNO,linear,Linear,macro,0.017370987236839244,1.7370987236839244
+412,ffno,FFNO,temperature_log,Te log,ne,0.01561054127459025,1.561054127459025
+412,ffno,FFNO,temperature_log,Te log,ni,0.017138939193853366,1.7138939193853366
+412,ffno,FFNO,temperature_log,Te log,Te,0.022086772663194507,2.2086772663194507
+412,ffno,FFNO,temperature_log,Te log,phi,0.011159475302535823,1.1159475302535824
+412,ffno,FFNO,temperature_log,Te log,macro,0.01602486885753785,1.602486885753785
+412,deeponet_pod,POD-DeepONet,linear,Linear,ne,0.021108390037401642,2.110839003740164
+412,deeponet_pod,POD-DeepONet,linear,Linear,ni,0.021099862244302353,2.1099862244302354
+412,deeponet_pod,POD-DeepONet,linear,Linear,Te,0.0363744758125264,3.6374475812526397
+412,deeponet_pod,POD-DeepONet,linear,Linear,phi,0.014259219931080687,1.4259219931080687
+412,deeponet_pod,POD-DeepONet,linear,Linear,macro,0.0219233446000713,2.19233446000713
+412,deeponet_pod,POD-DeepONet,temperature_log,Te log,ne,0.01743629680169881,1.7436296801698807
+412,deeponet_pod,POD-DeepONet,temperature_log,Te log,ni,0.015688945278087015,1.5688945278087014
+412,deeponet_pod,POD-DeepONet,temperature_log,Te log,Te,0.034469516271723566,3.4469516271723566
+412,deeponet_pod,POD-DeepONet,temperature_log,Te log,phi,0.012951578338402355,1.2951578338402354
+412,deeponet_pod,POD-DeepONet,temperature_log,Te log,macro,0.01869396699913181,1.8693966999131812
+412,global_densemlp,DenseMLP,linear,Linear,ne,0.04228927176948572,4.228927176948572
+412,global_densemlp,DenseMLP,linear,Linear,ni,0.04131840332869613,4.131840332869613
+412,global_densemlp,DenseMLP,linear,Linear,Te,0.0595626285025941,5.95626285025941
+412,global_densemlp,DenseMLP,linear,Linear,phi,0.03443022613484126,3.4430226134841257
+412,global_densemlp,DenseMLP,linear,Linear,macro,0.04350827519467352,4.350827519467352
+412,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,ne,0.030719947828201054,3.0719947828201053
+412,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,ni,0.03045420156298474,3.0454201562984737
+412,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,Te,0.0547464242522435,5.47464242522435
+412,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,phi,0.09336353387941468,9.336353387941468
+412,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,macro,0.04676276507193315,4.6762765071933154
+823,ffno,FFNO,linear,Linear,ne,0.019261356321634,1.9261356321634
+823,ffno,FFNO,linear,Linear,ni,0.01726410107111086,1.726410107111086
+823,ffno,FFNO,linear,Linear,Te,0.026094227647318852,2.6094227647318853
+823,ffno,FFNO,linear,Linear,phi,0.012076117511064417,1.2076117511064417
+823,ffno,FFNO,linear,Linear,macro,0.017991843018575728,1.7991843018575728
+823,ffno,FFNO,temperature_log,Te log,ne,0.016798287973063597,1.6798287973063597
+823,ffno,FFNO,temperature_log,Te log,ni,0.0163232957919595,1.63232957919595
+823,ffno,FFNO,temperature_log,Te log,Te,0.02596202204512338,2.5962022045123376
+823,ffno,FFNO,temperature_log,Te log,phi,0.010796493269511006,1.0796493269511007
+823,ffno,FFNO,temperature_log,Te log,macro,0.016650356105962865,1.6650356105962865
+823,deeponet_pod,POD-DeepONet,linear,Linear,ne,0.017817156955925662,1.7817156955925662
+823,deeponet_pod,POD-DeepONet,linear,Linear,ni,0.020537621643225715,2.0537621643225714
+823,deeponet_pod,POD-DeepONet,linear,Linear,Te,0.03945310199654136,3.945310199654136
+823,deeponet_pod,POD-DeepONet,linear,Linear,phi,0.011948420029450875,1.1948420029450875
+823,deeponet_pod,POD-DeepONet,linear,Linear,macro,0.020379571474073252,2.037957147407325
+823,deeponet_pod,POD-DeepONet,temperature_log,Te log,ne,0.023739253422404696,2.3739253422404696
+823,deeponet_pod,POD-DeepONet,temperature_log,Te log,ni,0.02723997901196961,2.723997901196961
+823,deeponet_pod,POD-DeepONet,temperature_log,Te log,Te,0.037337141540683766,3.7337141540683767
+823,deeponet_pod,POD-DeepONet,temperature_log,Te log,phi,0.010290836147309312,1.0290836147309312
+823,deeponet_pod,POD-DeepONet,temperature_log,Te log,macro,0.022326281112846066,2.2326281112846065
+823,global_densemlp,DenseMLP,linear,Linear,ne,0.031128546337253236,3.112854633725324
+823,global_densemlp,DenseMLP,linear,Linear,ni,0.030941059307812633,3.0941059307812635
+823,global_densemlp,DenseMLP,linear,Linear,Te,0.054690540489249526,5.469054048924953
+823,global_densemlp,DenseMLP,linear,Linear,phi,0.032299530097592025,3.2299530097592024
+823,global_densemlp,DenseMLP,linear,Linear,macro,0.036116080261173446,3.6116080261173447
+823,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,ne,0.06307523168405571,6.307523168405571
+823,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,ni,0.06200506592535746,6.2005065925357465
+823,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,Te,0.07058778799035252,7.058778799035252
+823,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,phi,0.11622033294063665,11.622033294063664
+823,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,macro,0.07526177020141596,7.526177020141596
+1237,ffno,FFNO,linear,Linear,ne,0.01784351756525874,1.784351756525874
+1237,ffno,FFNO,linear,Linear,ni,0.017401578791629638,1.7401578791629637
+1237,ffno,FFNO,linear,Linear,Te,0.02499357643903317,2.499357643903317
+1237,ffno,FFNO,linear,Linear,phi,0.011850236298712853,1.1850236298712853
+1237,ffno,FFNO,linear,Linear,macro,0.017414304546976317,1.7414304546976318
+1237,ffno,FFNO,temperature_log,Te log,ne,0.017959997262616687,1.7959997262616687
+1237,ffno,FFNO,temperature_log,Te log,ni,0.016774319756933033,1.6774319756933034
+1237,ffno,FFNO,temperature_log,Te log,Te,0.027421261574282964,2.7421261574282965
+1237,ffno,FFNO,temperature_log,Te log,phi,0.010620948596067768,1.0620948596067767
+1237,ffno,FFNO,temperature_log,Te log,macro,0.017210777119759185,1.7210777119759184
+1237,deeponet_pod,POD-DeepONet,linear,Linear,ne,0.021299292852139322,2.129929285213932
+1237,deeponet_pod,POD-DeepONet,linear,Linear,ni,0.02535479520081813,2.5354795200818128
+1237,deeponet_pod,POD-DeepONet,linear,Linear,Te,0.03678355846011907,3.678355846011907
+1237,deeponet_pod,POD-DeepONet,linear,Linear,phi,0.015184927085112845,1.5184927085112845
+1237,deeponet_pod,POD-DeepONet,linear,Linear,macro,0.023435430506420905,2.3435430506420905
+1237,deeponet_pod,POD-DeepONet,temperature_log,Te log,ne,0.024442441049399605,2.4442441049399606
+1237,deeponet_pod,POD-DeepONet,temperature_log,Te log,ni,0.019094800366476566,1.9094800366476568
+1237,deeponet_pod,POD-DeepONet,temperature_log,Te log,Te,0.03420509232366873,3.420509232366873
+1237,deeponet_pod,POD-DeepONet,temperature_log,Te log,phi,0.014281623871341555,1.4281623871341556
+1237,deeponet_pod,POD-DeepONet,temperature_log,Te log,macro,0.021851538220693422,2.185153822069342
+1237,global_densemlp,DenseMLP,linear,Linear,ne,0.0438737730425799,4.38737730425799
+1237,global_densemlp,DenseMLP,linear,Linear,ni,0.04351985838568266,4.351985838568266
+1237,global_densemlp,DenseMLP,linear,Linear,Te,0.05022467169631964,5.022467169631964
+1237,global_densemlp,DenseMLP,linear,Linear,phi,0.03264869596794291,3.2648695967942913
+1237,global_densemlp,DenseMLP,linear,Linear,macro,0.04206480219294774,4.206480219294774
+1237,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,ne,0.09456705805869677,9.456705805869676
+1237,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,ni,0.09376074289349882,9.376074289349882
+1237,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,Te,0.09718142837615973,9.718142837615973
+1237,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,phi,0.1246484105743826,12.46484105743826
+1237,global_densemlp,DenseMLP,physics_hybrid,Physics hybrid,macro,0.10180233405946615,10.180233405946614

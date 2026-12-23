@@ -1,18 +1,17 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
-import json
 
 import numpy as np
 import pytest
 
-from plasma_surrogate.infer.engine import InferenceEngine
+from plasma_surrogate.infer.predictor import predict_fields
 from tests._runtime_requirements import require_torch_runtime
 from plasma_surrogate.models.deeponet.pod_deeponet_torch import (
     PODDeepONetTorch,
     POD_DEEPONET_IMPL_VERSION,
     fit_pod_basis_from_targets,
+    fit_pod_descriptor_train_zscore,
     normalize_pod_deeponet_model_cfg,
 )
 from plasma_surrogate.models.checkpoint import load_checkpoint, save_checkpoint
@@ -112,11 +111,125 @@ def test_fit_pod_basis_fails_closed_for_empty_or_invalid_active_support() -> Non
 def test_normalize_pod_model_cfg_canonicalizes_hidden() -> None:
     cfg = normalize_pod_deeponet_model_cfg(
         {"hidden_dim": 16, "latent_dim": 12, "basis": {"rank": 4, "fit_scope": "train_only", "per_var": True}},
-        model_type="deeponet_pod",
     )
     assert cfg["hidden"] == [16, 12]
     assert "hidden_dim" not in cfg
     assert cfg["basis"]["fit_scope"] == "train_only"
+    assert cfg["branch"]["activate_last_hidden"] is True
+    assert cfg["branch"]["descriptor"]["mode"] == "raw"
+
+
+def test_normalize_pod_model_cfg_resolves_improved_branch() -> None:
+    cfg = normalize_pod_deeponet_model_cfg(
+        {
+            "hidden": [16, 12],
+            "branch": {
+                "activation": "silu",
+                "activate_last_hidden": True,
+                "descriptor": {
+                    "mode": "compact",
+                    "dim": 6,
+                    "condition_dim": 4,
+                    "compact_dim": 3,
+                },
+            },
+        }
+    )
+    assert cfg["branch"]["activation"] == "silu"
+    assert cfg["branch"]["activate_last_hidden"] is True
+    assert cfg["branch"]["descriptor"] == {
+        "mode": "compact",
+        "dim": 6,
+        "condition_dim": 4,
+        "normalization": "layer_norm",
+        "compact_dim": 3,
+        "compact_activation": "silu",
+    }
+
+
+def test_fit_pod_descriptor_train_zscore_uses_training_rows_and_zeros_constants() -> None:
+    descriptor_train = np.asarray(
+        [[1.0, 10.0, 2.0], [3.0, 10.0, 6.0], [5.0, 10.0, 10.0]],
+        dtype=np.float32,
+    )
+    stats = fit_pod_descriptor_train_zscore(descriptor_train)
+
+    np.testing.assert_allclose(stats["mean"], [3.0, 10.0, 6.0])
+    assert stats["std"][1] == pytest.approx(1.0)
+    normalized_train = (descriptor_train - stats["mean"]) / stats["std"]
+    np.testing.assert_allclose(normalized_train[:, 1], 0.0, atol=0.0, rtol=0.0)
+
+    # A held-out row would materially change the statistics if it leaked into
+    # fitting; the helper has no validation/test input and retains train values.
+    held_out = np.asarray([[1000.0, -500.0, 900.0]], dtype=np.float32)
+    leaked = fit_pod_descriptor_train_zscore(np.concatenate([descriptor_train, held_out], axis=0))
+    assert not np.allclose(stats["mean"], leaked["mean"])
+    np.testing.assert_allclose(stats["mean"], [3.0, 10.0, 6.0])
+
+
+@pytest.mark.parametrize(
+    "branch,match",
+    [
+        ({"activation": "invalid"}, "activation"),
+        ({"descriptor": {"mode": "drop", "dim": 0}}, "dim"),
+        ({"descriptor": {"mode": "compact", "dim": 4}}, "compact_dim"),
+        (
+            {"descriptor": {"mode": "drop", "dim": 4, "normalization": "layer_norm"}},
+            "normalization",
+        ),
+    ],
+)
+def test_normalize_pod_model_cfg_rejects_invalid_branch(
+    branch: dict[str, object], match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        normalize_pod_deeponet_model_cfg({"branch": branch})
+
+
+def test_fit_pod_basis_can_select_rank_by_retained_energy() -> None:
+    x = np.linspace(-1.0, 1.0, 8, dtype=np.float32)
+    spatial = np.arange(16, dtype=np.float32).reshape(4, 4)
+    y = (x[:, None, None] * spatial[None, :, :])[:, None, :, :]
+    bundle = fit_pod_basis_from_targets(
+        y,
+        output_keys=["density"],
+        requested_rank=6,
+        center=True,
+        per_var=True,
+        energy_threshold=0.999,
+        min_rank=1,
+    )
+    assert bundle.rank_by_var == {"density": 1}
+
+
+def test_fit_pod_basis_relative_coefficient_floor_limits_tail_weight() -> None:
+    rng = np.random.default_rng(3)
+    y = rng.normal(size=(8, 1, 4, 4)).astype(np.float32)
+    bundle = fit_pod_basis_from_targets(
+        y,
+        output_keys=["density"],
+        requested_rank=8,
+        center=True,
+        per_var=True,
+        coeff_std_floor_rel=0.1,
+    )
+    coeff_std = bundle.coeff_std_by_var["density"]
+    assert float(np.min(coeff_std)) >= 0.1 * float(np.max(coeff_std)) * (1.0 - 1.0e-5)
+
+
+@pytest.mark.parametrize(
+    "basis,match",
+    [
+        ({"rank": 4, "min_rank": 5}, "min_rank"),
+        ({"rank": 4, "energy_threshold": 0.0}, "energy_threshold"),
+        ({"rank": 4, "coeff_std_floor_rel": 1.1}, "coeff_std_floor_rel"),
+    ],
+)
+def test_normalize_pod_model_cfg_rejects_invalid_basis_controls(
+    basis: dict[str, float], match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        normalize_pod_deeponet_model_cfg({"basis": basis})
 
 
 def test_pod_deeponet_forward_and_checkpoint_roundtrip(tmp_path: Path) -> None:
@@ -147,13 +260,212 @@ def test_pod_deeponet_forward_and_checkpoint_roundtrip(tmp_path: Path) -> None:
     loaded = load_checkpoint(ckpt)
     pred_loaded = loaded.forward(cond)
     assert pred_loaded.shape == pred.shape
-    assert loaded.to_meta()["basis_rank_by_var"] == {"density": bundle.rank_by_var["density"], "temperature": bundle.rank_by_var["temperature"]}
+    assert loaded.basis_rank_by_var == {"density": bundle.rank_by_var["density"], "temperature": bundle.rank_by_var["temperature"]}
     assert np.allclose(loaded.basis_bundle_numpy().basis_by_var["density"], bundle.basis_by_var["density"])
-    assert loaded.to_meta()["impl_version"] == POD_DEEPONET_IMPL_VERSION
-    assert "coeff_std_by_var" in loaded.to_meta()
+    assert loaded.impl_version == POD_DEEPONET_IMPL_VERSION
+    for name, values in bundle.coeff_std_by_var.items():
+        np.testing.assert_array_equal(loaded.basis_bundle_numpy().coeff_std_by_var[name], values)
 
 
-def test_pod_deeponet_cached_aux_loss_diagnostics_are_side_effect_free() -> None:
+def test_pod_deeponet_can_activate_every_hidden_layer() -> None:
+    require_torch_runtime()
+
+    bundle = fit_pod_basis_from_targets(
+        _build_targets(n=4, h=4, w=4),
+        output_keys=["density", "temperature"],
+        requested_rank=3,
+        center=True,
+        per_var=True,
+    )
+    default_branch = PODDeepONetTorch(
+        input_dim=4,
+        grid_shape=(4, 4),
+        out_channels=2,
+        output_keys=["density", "temperature"],
+        pod_basis_bundle=bundle,
+        model_cfg={"hidden": [8, 6]},
+    )
+    improved = PODDeepONetTorch(
+        input_dim=4,
+        grid_shape=(4, 4),
+        out_channels=2,
+        output_keys=["density", "temperature"],
+        pod_basis_bundle=bundle,
+        model_cfg={
+            "hidden": [8, 6],
+            "branch": {"activation": "silu", "activate_last_hidden": True},
+        },
+    )
+
+    assert [type(module).__name__ for module in default_branch.net.trunk] == [
+        "Linear",
+        "GELU",
+        "Linear",
+        "GELU",
+    ]
+    assert [type(module).__name__ for module in improved.net.trunk] == [
+        "Linear",
+        "SiLU",
+        "Linear",
+        "SiLU",
+    ]
+
+
+def test_pod_deeponet_drop_descriptor_preserves_first_conditions() -> None:
+    require_torch_runtime()
+
+    bundle = fit_pod_basis_from_targets(
+        _build_targets(n=4, h=4, w=4),
+        output_keys=["density", "temperature"],
+        requested_rank=3,
+        center=True,
+        per_var=True,
+    )
+    model = PODDeepONetTorch(
+        input_dim=7,
+        grid_shape=(4, 4),
+        out_channels=2,
+        output_keys=["density", "temperature"],
+        pod_basis_bundle=bundle,
+        model_cfg={
+            "hidden": [8, 6],
+            "branch": {
+                "activate_last_hidden": True,
+                "descriptor": {
+                    "mode": "drop",
+                    "condition_dim": 4,
+                    "dim": 3,
+                },
+            },
+        },
+    )
+    first = np.asarray([[0.1, 0.2, 0.3, 0.4, 1.0, 2.0, 3.0]], dtype=np.float32)
+    second = first.copy()
+    second[:, 4:] = np.asarray([[100.0, -50.0, 9.0]], dtype=np.float32)
+
+    np.testing.assert_allclose(model.forward(first), model.forward(second), atol=0.0, rtol=0.0)
+    assert model.branch_input_dim == 4
+    assert model.net.trunk[0].in_features == 4
+
+
+def test_pod_deeponet_compact_descriptor_checkpoint_roundtrip(tmp_path: Path) -> None:
+    require_torch_runtime()
+
+    bundle = fit_pod_basis_from_targets(
+        _build_targets(n=4, h=4, w=4),
+        output_keys=["density", "temperature"],
+        requested_rank=3,
+        center=True,
+        per_var=True,
+    )
+    model = PODDeepONetTorch(
+        input_dim=7,
+        grid_shape=(4, 4),
+        out_channels=2,
+        output_keys=["density", "temperature"],
+        pod_basis_bundle=bundle,
+        model_cfg={
+            "hidden": [8, 6],
+            "branch": {
+                "activation": "gelu",
+                "activate_last_hidden": True,
+                "descriptor": {
+                    "mode": "compact",
+                    "condition_dim": 4,
+                    "dim": 3,
+                    "normalization": "layer_norm",
+                    "compact_dim": 2,
+                },
+            },
+        },
+    )
+    cond = np.random.default_rng(13).normal(size=(3, 7)).astype(np.float32)
+    cond_t = model.torch.as_tensor(cond, dtype=model.torch.float32, device=model.device)
+    adapted = model._adapt_branch_input_torch(cond_t).detach().cpu().numpy()
+    np.testing.assert_allclose(adapted[:, :4], cond[:, :4], atol=0.0, rtol=0.0)
+    assert adapted.shape == (3, 6)
+    assert model.net.trunk[0].in_features == 6
+
+    expected = model.forward(cond)
+    checkpoint = save_checkpoint(model, tmp_path / "compact_ckpt")
+    loaded = load_checkpoint(checkpoint)
+    np.testing.assert_allclose(loaded.forward(cond), expected, atol=1.0e-6, rtol=1.0e-6)
+    assert loaded.model_cfg["branch"]["descriptor"]["mode"] == "compact"
+    assert loaded.model_cfg["branch"]["descriptor"]["condition_dim"] == 4
+
+
+def test_pod_deeponet_train_zscore_is_persisted_and_reused_at_inference(tmp_path: Path) -> None:
+    require_torch_runtime()
+
+    bundle = fit_pod_basis_from_targets(
+        _build_targets(n=4, h=4, w=4),
+        output_keys=["density", "temperature"],
+        requested_rank=3,
+        center=True,
+        per_var=True,
+    )
+    descriptor_train = np.asarray(
+        [[1.0, 5.0, 2.0], [3.0, 5.0, 6.0], [5.0, 5.0, 10.0]],
+        dtype=np.float32,
+    )
+    stats = fit_pod_descriptor_train_zscore(descriptor_train)
+    model = PODDeepONetTorch(
+        input_dim=7,
+        grid_shape=(4, 4),
+        out_channels=2,
+        output_keys=["density", "temperature"],
+        pod_basis_bundle=bundle,
+        descriptor_normalization_stats=stats,
+        model_cfg={
+            "hidden": [8, 6],
+            "branch": {
+                "activate_last_hidden": True,
+                "descriptor": {
+                    "mode": "raw",
+                    "condition_dim": 4,
+                    "dim": 3,
+                    "normalization": "train_zscore",
+                },
+            },
+        },
+    )
+    held_out = np.asarray(
+        [[0.1, 0.2, 0.3, 0.4, 9.0, 5.0, 14.0]],
+        dtype=np.float32,
+    )
+    held_out_t = model.torch.as_tensor(
+        held_out,
+        dtype=model.torch.float32,
+        device=model.device,
+    )
+    adapted = model._adapt_branch_input_torch(held_out_t).detach().cpu().numpy()
+    np.testing.assert_allclose(adapted[:, :4], held_out[:, :4], atol=0.0, rtol=0.0)
+    np.testing.assert_allclose(
+        adapted[:, 4:],
+        (held_out[:, 4:] - stats["mean"]) / stats["std"],
+        atol=1.0e-6,
+        rtol=1.0e-6,
+    )
+    assert adapted[0, 5] == pytest.approx(0.0)
+
+    expected = model.forward(held_out)
+    checkpoint = save_checkpoint(model, tmp_path / "train_zscore_ckpt")
+    with np.load(Path(checkpoint) / "weights.npz") as weights:
+        assert "torch::_pod_descriptor_mean" in weights.files
+        assert "torch::_pod_descriptor_std" in weights.files
+    loaded = load_checkpoint(checkpoint)
+    np.testing.assert_allclose(loaded.forward(held_out), expected, atol=0.0, rtol=0.0)
+    np.testing.assert_allclose(
+        loaded.net._pod_descriptor_mean.detach().cpu().numpy(),
+        stats["mean"],
+    )
+    np.testing.assert_allclose(
+        loaded.net._pod_descriptor_std.detach().cpu().numpy(),
+        stats["std"],
+    )
+
+
+def test_pod_deeponet_coefficient_loss_is_differentiable() -> None:
     require_torch_runtime()
 
     y = _build_targets(n=5, h=4, w=4)
@@ -178,185 +490,25 @@ def test_pod_deeponet_cached_aux_loss_diagnostics_are_side_effect_free() -> None
     )
     cond = np.random.default_rng(4).normal(size=(2, 3)).astype(np.float32)
     target = y[:2]
-    pred = model.forward_raw(cond, training=True)
-    cached_out = model._torch_last_out
-    cached_coeff = model._torch_last_coeff_norm
-    training_state = bool(model.net.training)
-
-    diagnostics = model.auxiliary_loss_diagnostics(target)
-    diagnostics_repeat = model.auxiliary_loss_diagnostics(target)
-
-    assert diagnostics == diagnostics_repeat
-    assert diagnostics["coeff_loss"] == diagnostics["loss_aux_coeff"]
-    assert diagnostics["loss_aux_coeff_weighted"] == pytest.approx(0.25 * diagnostics["loss_aux_coeff"])
-    assert diagnostics["loss_aux_total"] == diagnostics["loss_aux_coeff_weighted"]
-    assert model._torch_last_out is cached_out
-    assert model._torch_last_coeff_norm is cached_coeff
-    assert bool(model.net.training) is training_state
-
-    backward_diagnostics = model.backward_raw(
-        np.zeros_like(pred, dtype=np.float32),
-        lr=1.0e-3,
-        apply_step=False,
-        target_raw=target,
-    )
-    for key in ("coeff_loss", "loss_aux_coeff", "loss_aux_coeff_weighted", "loss_aux_total"):
-        assert backward_diagnostics[key] == pytest.approx(diagnostics[key])
-
-
-def test_pod_deeponet_evaluates_auxiliary_loss_without_mutating_training_state() -> None:
-    require_torch_runtime()
-
-    y = _build_targets(n=5, h=4, w=4)
-    bundle = fit_pod_basis_from_targets(
-        y,
-        output_keys=["density", "temperature"],
-        requested_rank=4,
-        center=True,
-        per_var=True,
-    )
-    model = PODDeepONetTorch(
-        input_dim=3,
-        grid_shape=(4, 4),
-        out_channels=2,
-        output_keys=["density", "temperature"],
-        pod_basis_bundle=bundle,
-        model_cfg={
-            "hidden": [16, 12],
-            "coeff_loss_weight": 0.25,
-            "basis": {"rank": 4, "fit_scope": "train_only", "per_var": True, "center": True},
-        },
-    )
-    cond = np.random.default_rng(8).normal(size=(2, 3)).astype(np.float32)
-    target = y[:2]
-    model.forward_raw(cond, training=True)
-    expected = model.auxiliary_loss_diagnostics(target)
-    cached_out = model._torch_last_out
-    cached_coeff = model._torch_last_coeff_norm
-    module_modes = [bool(module.training) for module in model.net.modules()]
-    grad_refs = []
-    for parameter in model.net.parameters():
-        parameter.grad = model.torch.ones_like(parameter)
-        grad_refs.append((parameter, parameter.grad, parameter.grad.detach().clone()))
-
-    diagnostics = model.evaluate_auxiliary_losses(
-        cond,
-        target,
-        spatial_features=np.zeros((2, 4, 4, 1), dtype=np.float32),
-    )
-
-    assert diagnostics == pytest.approx(expected)
-    assert model._torch_last_out is cached_out
-    assert model._torch_last_coeff_norm is cached_coeff
-    assert [bool(module.training) for module in model.net.modules()] == module_modes
-    for parameter, grad_ref, grad_value in grad_refs:
-        assert parameter.grad is grad_ref
-        assert model.torch.equal(parameter.grad, grad_value)
-
-
-def test_pod_deeponet_auxiliary_evaluation_validates_inputs_and_weight() -> None:
-    require_torch_runtime()
-
-    target = _build_targets(n=4, h=4, w=4)
-    bundle = fit_pod_basis_from_targets(
-        target,
-        output_keys=["density", "temperature"],
-        requested_rank=3,
-        center=True,
-        per_var=True,
-    )
-    model = PODDeepONetTorch(
-        input_dim=3,
-        grid_shape=(4, 4),
-        out_channels=2,
-        output_keys=["density", "temperature"],
-        pod_basis_bundle=bundle,
-        model_cfg={
-            "hidden": [8, 6],
-            "basis": {"rank": 3, "fit_scope": "train_only", "per_var": True, "center": True},
-        },
-    )
-    cond = np.zeros((2, 3), dtype=np.float32)
-    diagnostics = model.evaluate_auxiliary_losses(
-        cond,
-        target[:2],
-        loss_cfg={"deeponet_pod": {"coeff_loss_weight": 0.5}},
-    )
-    assert diagnostics["loss_aux_total"] == pytest.approx(0.5 * diagnostics["loss_aux_coeff"])
-    assert model._torch_last_out is None
-    assert model._torch_last_coeff_norm is None
-
-    with pytest.raises(ValueError, match="feature mismatch"):
-        model.evaluate_auxiliary_losses(np.zeros((2, 2), dtype=np.float32), target[:2])
-    with pytest.raises(ValueError, match="batch mismatch"):
-        model.evaluate_auxiliary_losses(cond, target[:1])
-    with pytest.raises(ValueError, match="finite and >= 0"):
-        model.evaluate_auxiliary_losses(
-            cond,
-            target[:2],
-            loss_cfg={"deeponet_pod": {"coeff_loss_weight": float("nan")}},
-        )
+    _, coefficients = model.field_tensors(cond)
+    loss, diagnostics = model.coefficient_loss(coefficients, target)
+    expected = diagnostics["loss_aux_coeff"] * 0.25
+    assert diagnostics["loss_aux_total"] == pytest.approx(expected)
+    assert float(loss.detach()) == pytest.approx(expected)
+    with model.torch.no_grad():
+        _, other_coefficients = model.field_tensors(cond)
+        _, repeated = model.coefficient_loss(other_coefficients, target)
+    assert diagnostics == repeated
+    loss.backward()
+    for head in model.net.var_heads.values():
+        assert head.weight.grad.norm().item() > 0.0
 
 
 def test_pod_deeponet_declares_cond_only_inference_capability() -> None:
     assert PODDeepONetTorch.requires_spatial_features is False
 
 
-@pytest.mark.parametrize("model_type", ["deeponet_plasma_pod", "geom_deeponet_pod"])
-def test_pod_deeponet_checkpoint_preserves_family_model_type(tmp_path: Path, model_type: str) -> None:
-    require_torch_runtime()
-
-    bundle = fit_pod_basis_from_targets(
-        _build_targets(n=4, h=4, w=4),
-        output_keys=["density", "temperature"],
-        requested_rank=3,
-        center=True,
-        per_var=True,
-    )
-    model = PODDeepONetTorch(
-        input_dim=3,
-        grid_shape=(4, 4),
-        out_channels=2,
-        output_keys=["density", "temperature"],
-        pod_basis_bundle=bundle,
-        model_cfg={"hidden": [16, 12], "basis": {"rank": 3, "fit_scope": "train_only", "per_var": True, "center": True}},
-        model_type=model_type,
-    )
-    ckpt = save_checkpoint(model, tmp_path / f"ckpt_{model_type}")
-    loaded = load_checkpoint(ckpt)
-    assert loaded.to_meta()["model_type"] == model_type
-
-
-def test_pod_deeponet_rejects_legacy_checkpoint_format(tmp_path: Path) -> None:
-    require_torch_runtime()
-    y = _build_targets(n=4, h=4, w=4)
-    bundle = fit_pod_basis_from_targets(
-        y,
-        output_keys=["density", "temperature"],
-        requested_rank=3,
-        center=True,
-        per_var=True,
-    )
-    model = PODDeepONetTorch(
-        input_dim=3,
-        grid_shape=(4, 4),
-        out_channels=2,
-        output_keys=["density", "temperature"],
-        pod_basis_bundle=bundle,
-        model_cfg={"hidden": [16, 12], "basis": {"rank": 3, "fit_scope": "train_only", "per_var": True, "center": True}},
-    )
-    ckpt = save_checkpoint(model, tmp_path / "ckpt_legacy")
-    meta_path = Path(ckpt) / "meta.json"
-    with meta_path.open("r", encoding="utf-8") as f:
-        meta = json.load(f)
-    meta.pop("impl_version", None)
-    with meta_path.open("w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
-    with pytest.raises(ValueError, match="expected impl_version"):
-        load_checkpoint(ckpt)
-
-
-def test_pod_deeponet_inference_does_not_use_grid_spatial_builder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pod_deeponet_predicts_from_conditions_without_geometry() -> None:
     require_torch_runtime()
 
     bundle = fit_pod_basis_from_targets(
@@ -374,20 +526,8 @@ def test_pod_deeponet_inference_does_not_use_grid_spatial_builder(tmp_path: Path
         pod_basis_bundle=bundle,
         model_cfg={"hidden": [16, 12], "basis": {"rank": 3, "fit_scope": "train_only", "per_var": True, "center": True}},
     )
-    engine = InferenceEngine(
-        model=model,
-        cond_schema=SimpleNamespace(),
-        axis_schema=SimpleNamespace(mode="steady"),
-        geometry_provider=SimpleNamespace(),
-        output_dir=tmp_path / "infer",
-    )
-
-    def _fail(*args, **kwargs):
-        raise AssertionError("grid-spatial path should not be used for deeponet_pod")
-
-    monkeypatch.setattr(engine.predictor, "_predict_grid_spatial_fields", _fail)
-    out = engine.predictor.predict_fields(
-        np.zeros((3,), dtype=np.float32),
-        geom=SimpleNamespace(mask_plasma=np.ones((4, 4), dtype=np.float32)),
-    )
-    assert set(out.keys()) == {"density", "temperature"}
+    cond = np.asarray([0.5, -1.0, 0.25], dtype=np.float32)
+    out = predict_fields(model, cond, geom=None, feature_builder=None)
+    assert set(out) == {"density", "temperature"}
+    for name, values in model.predict_fields(cond[None, :]).items():
+        np.testing.assert_array_equal(out[name], values[0])

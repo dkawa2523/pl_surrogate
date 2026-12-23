@@ -1,0 +1,11 @@
+{
+  "schema": "icp-v48-single-run-unknown-evaluation-v1",
+  "variant": "E1_causal_em",
+  "seed": 1237,
+  "run": "runs/icp_uno_causal_response_v48/final/E1_causal_em/seed_1237",
+  "selected_case_count": 100,
+  "unknown_case_count": 75,
+  "response_leakage": false,
+  "field_metric": "plasma-masked physical relative L2",
+  "bohm_metric": "10-layer wafer band, 20 equal-area radial bins"
+}

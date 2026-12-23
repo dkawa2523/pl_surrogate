@@ -1,0 +1,94 @@
+{
+  "study": "icp_uno_structure_em_v46",
+  "experimental_only": true,
+  "formal_models_mutated": false,
+  "seed": 1237,
+  "dataset": "data\\outputs_icp_stage4_plus_v43_vacuum_q3_v45",
+  "models": {
+    "formal_dimension": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_conference_continuity_v45\\final",
+      "run_variant": "conference_dimension",
+      "role": "formal_reference",
+      "description": "Frozen conference dimension-parameter UNO"
+    },
+    "formal_sdf": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_conference_continuity_v45\\final",
+      "run_variant": "conference_sdf",
+      "role": "formal_reference",
+      "description": "Frozen conference union-SDF UNO"
+    },
+    "A_multires": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "A_multires",
+      "role": "isolated_candidate",
+      "description": "True U-shaped multiresolution UNO"
+    },
+    "AB_separate_fusion": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "AB_separate_fusion",
+      "role": "isolated_candidate",
+      "description": "Separate process/geometry/EM lifting and fusion"
+    },
+    "ABC_adaptive_mix": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "ABC_adaptive_mix",
+      "role": "isolated_candidate",
+      "description": "Adaptive local/global mixing"
+    },
+    "ABD_shared_coils": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "ABD_shared_coils",
+      "role": "isolated_candidate",
+      "description": "Permutation-invariant shared per-coil SDF encoder"
+    },
+    "ABE_em_shape_amplitude": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "ABE_em_shape_amplitude",
+      "role": "isolated_candidate",
+      "description": "Vector EM shape/amplitude encoding"
+    },
+    "ABF_structure_delta": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "ABF_structure_delta",
+      "role": "isolated_candidate",
+      "description": "Structural-delta plus Sobolev/multiscale supervision"
+    },
+    "ABG_sdf_em_aux": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "ABG_sdf_em_aux",
+      "role": "isolated_candidate",
+      "description": "Geometry-latent to EM auxiliary reconstruction"
+    },
+    "ABH_target_decoders": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "ABH_target_decoders",
+      "role": "isolated_candidate",
+      "description": "Target-specific output decoders"
+    },
+    "ALL_combined": {
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_uno_structure_em_v46\\final",
+      "run_variant": "ALL_combined",
+      "role": "isolated_candidate",
+      "description": "Combined experimental UNO"
+    }
+  },
+  "selected_case_count": 100,
+  "unknown_case_count": 75,
+  "unknown_family_counts": {
+    "unknown_gap_topology": 25,
+    "unseen_rank_height_size": 25,
+    "coupled_transform": 25
+  },
+  "metrics": {
+    "field_error": "plasma-masked physical relative L2",
+    "bohm_profile": "10-layer wafer band, 20 equal-area radial bins",
+    "response_anchor": "same coil count and operating condition regular_anchor",
+    "uncertainty": "case-bootstrap 95% CI of family median, 2000 resamples"
+  },
+  "response_leakage": false,
+  "representative_cases": [
+    "v43_te_n4_variant_1__center",
+    "v43_te_n4_variant_2__center",
+    "v43_te_n4_variant_3__center"
+  ]
+}

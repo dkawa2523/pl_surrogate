@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from plasma_surrogate.core.target_groups import TargetGroup, resolve_target_groups
+from plasma_surrogate.models._config import checked_config
 
 
 OUTPUT_HEAD_MODE_SHARED = "shared"
@@ -15,7 +16,6 @@ OUTPUT_HEAD_MODE_CAUSAL_EM = "causal_em"
 GROUPED_OUTPUT_HEAD_MODES = frozenset({OUTPUT_HEAD_MODE_ROLE_GROUPED, OUTPUT_HEAD_MODE_CUSTOM_GROUPS})
 OUTPUT_GROUP_HEAD_DEFAULT = "default"
 OUTPUT_GROUP_HEAD_SPATIAL_REFINE = "spatial_refine"
-OUTPUT_GROUP_HEAD_POISSON_HYBRID = "poisson_hybrid"
 OUTPUT_GROUP_HEAD_TYPES = frozenset({OUTPUT_GROUP_HEAD_DEFAULT, OUTPUT_GROUP_HEAD_SPATIAL_REFINE})
 ROLE_GROUPED_OUTPUT_HEAD_MODELS = frozenset(
     {
@@ -23,7 +23,6 @@ ROLE_GROUPED_OUTPUT_HEAD_MODELS = frozenset(
         "ffno",
         "unet",
         "unetpp",
-        "unetpp_attn",
         "u_no",
         "cno",
     }
@@ -128,16 +127,10 @@ def validate_output_head_group_options(
                 f"{cfg_prefix}.model_cfg.output_heads.group_options.{group_name} has unsupported keys: {unsupported}"
             )
         head = _clean_string(raw_spec.get("head", OUTPUT_GROUP_HEAD_DEFAULT)).lower() or OUTPUT_GROUP_HEAD_DEFAULT
-        if head == OUTPUT_GROUP_HEAD_POISSON_HYBRID:
-            raise ValueError(
-                f"{cfg_prefix}.model_cfg.output_heads.group_options.{group_name}.head={head!r} "
-                "is a planned optional experiment lane but is not implemented yet; use head='default'"
-            )
         if head not in OUTPUT_GROUP_HEAD_TYPES:
             raise ValueError(
                 f"{cfg_prefix}.model_cfg.output_heads.group_options.{group_name}.head must be "
-                f"one of {sorted(OUTPUT_GROUP_HEAD_TYPES)}; "
-                f"{OUTPUT_GROUP_HEAD_POISSON_HYBRID!r} is planned but unavailable"
+                f"one of {sorted(OUTPUT_GROUP_HEAD_TYPES)}, got {head!r}"
             )
         normalized[group_name] = {"head": head}
     return normalized
@@ -251,12 +244,25 @@ def configure_output_head_metadata(
     target_role_schema: dict[str, Any] | None,
     cfg_prefix: str,
 ) -> str:
-    head_cfg = dict(output_heads or {})
+    head_cfg = checked_config(output_heads, path=f"{cfg_prefix}.model_cfg.output_heads")
     mode = str(head_cfg.get("mode", OUTPUT_HEAD_MODE_SHARED)).strip().lower()
     allowed = {OUTPUT_HEAD_MODE_SHARED, OUTPUT_HEAD_MODE_CAUSAL_EM, *GROUPED_OUTPUT_HEAD_MODES}
     if mode not in allowed:
         allowed_text = ", ".join(sorted(allowed))
-        raise ValueError(f"{cfg_prefix}.model_cfg.output_heads.mode must be one of: {allowed_text}")
+        raise ValueError(f"{cfg_prefix}.model_cfg.output_heads.mode must be one of: {allowed_text}; got={mode!r}")
+    if mode == OUTPUT_HEAD_MODE_CAUSAL_EM and str(model.model_type) != "unet":
+        raise ValueError(f"{cfg_prefix}.model_cfg.output_heads.mode=causal_em is supported only by unet")
+    if mode == OUTPUT_HEAD_MODE_SHARED:
+        supported_keys = {"mode", "group_options"}  # The specific group-options error below explains the required mode.
+    elif mode == OUTPUT_HEAD_MODE_CAUSAL_EM:
+        supported_keys = {"mode", "driver_targets", "response_targets", "hidden_channels", "detach_driver", "group_options"}
+    elif mode == OUTPUT_HEAD_MODE_CUSTOM_GROUPS:
+        supported_keys = {"mode", "strict", "groups", "custom_groups", "target_groups", "group_options"}
+        if "groups" in head_cfg and "custom_groups" in head_cfg:
+            raise ValueError(f"{cfg_prefix}.model_cfg.output_heads must use either groups or custom_groups")
+    else:
+        supported_keys = {"mode", "group_mode", "custom_groups", "target_groups", "group_options"}
+    checked_config(head_cfg, path=f"{cfg_prefix}.model_cfg.output_heads", allowed=supported_keys)
     model.output_heads = head_cfg
     model.output_heads_mode = mode
     if is_grouped_output_head_mode(mode):
@@ -284,19 +290,7 @@ def configure_output_head_metadata(
     model.target_groups_metadata = metadata
     effective: dict[str, Any] = {"mode": mode}
     if mode == OUTPUT_HEAD_MODE_CAUSAL_EM:
-        allowed_keys = {
-            "mode",
-            "driver_targets",
-            "response_targets",
-            "hidden_channels",
-            "detach_driver",
-        }
-        unsupported = sorted(set(head_cfg) - allowed_keys)
-        if unsupported:
-            raise ValueError(
-                f"{cfg_prefix}.model_cfg.output_heads has unsupported causal_em keys: {unsupported}"
-            )
-        effective.update({key: value for key, value in head_cfg.items() if key != "mode"})
+        effective.update(head_cfg)
     if mode == OUTPUT_HEAD_MODE_CUSTOM_GROUPS:
         effective["strict"] = _bool_from_config(head_cfg.get("strict"), default=True)
         if "groups" in head_cfg or "custom_groups" in head_cfg:
@@ -393,7 +387,6 @@ __all__ = [
     "OUTPUT_HEAD_MODE_SHARED",
     "OUTPUT_GROUP_HEAD_DEFAULT",
     "OUTPUT_GROUP_HEAD_SPATIAL_REFINE",
-    "OUTPUT_GROUP_HEAD_POISSON_HYBRID",
     "OUTPUT_GROUP_HEAD_TYPES",
     "GROUPED_OUTPUT_HEAD_MODES",
     "ROLE_GROUPED_OUTPUT_HEAD_MODELS",

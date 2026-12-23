@@ -1,0 +1,4 @@
+train_size,train_count,val_count,test_count,nested_in_previous,val_identical_to_n54,test_identical_to_n54
+48,48,11,13,True,True,True
+36,36,11,13,True,True,True
+24,24,11,13,True,True,True

@@ -6,6 +6,8 @@ import numpy as np
 from plasma_surrogate.core.torch_backend import require_torch
 from plasma_surrogate.features.structure_feature_registry import FEATURE_PROFILE_CHANNELS
 from tests._runtime_requirements import require_torch_runtime
+from plasma_surrogate.models.checkpoint import load_checkpoint, save_checkpoint
+from plasma_surrogate.models.deeponet.boundary_operator_torch import BoundaryOperatorTorch
 from plasma_surrogate.models.deeponet.plasma_operator_torch import DeepONetPlasmaOperatorTorch
 
 pytestmark = pytest.mark.torch_runtime
@@ -132,7 +134,7 @@ def test_deeponet_plasma_torch_forward_fused_learned_per_var_dot_skip_shapes():
     assert torch.isfinite(vals).all()
 
 
-def test_deeponet_plasma_torch_learned_per_var_dot_skip_state_roundtrip():
+def test_deeponet_plasma_torch_learned_per_var_dot_skip_state_roundtrip(tmp_path):
     require_torch_runtime()
     torch = require_torch()
     kwargs = {
@@ -146,14 +148,26 @@ def test_deeponet_plasma_torch_learned_per_var_dot_skip_state_roundtrip():
         "output_path_dot_skip_mode": "learned_per_var",
         "output_path_fused_hidden_dim": 32,
     }
-    model_a = DeepONetPlasmaOperatorTorch(**kwargs, seed=3)
-    model_b = DeepONetPlasmaOperatorTorch(**kwargs, seed=19)
+    model_a = DeepONetPlasmaOperatorTorch(**kwargs, seed=3, latent_layer_norm=True)
+    model_a.boundary_operator = BoundaryOperatorTorch(freeze=False)
+    with torch.no_grad():
+        model_a.branch_latent_norm.weight.fill_(2.0)
+        model_a.trunk_latent_norm.bias.fill_(0.2)
+        model_a.boundary_operator.bias.fill_(0.8)
+        model_a.output_path_dot_skip_logits.add_(1.0)
     cond = torch.rand((2, 5), dtype=torch.float32)
     x = torch.rand((2, 16, 2), dtype=torch.float32)
     f = torch.rand((2, 16, 3), dtype=torch.float32)
     pred_a = model_a.forward(sensors={"x": None, "v": None}, query={"x": x, "f": f}, cond=cond)
     state = model_a.state_dict_numpy()
+    model_b = load_checkpoint(save_checkpoint(model_a, tmp_path / "coupled"))
+    assert model_b.boundary_operator.bias.item() == pytest.approx(0.8)
+    # Selection restores directly from state, without checkpoint metadata.
+    with torch.no_grad():
+        model_b.branch_latent_norm.weight.zero_()
+        model_b.boundary_operator.bias.zero_()
     model_b.load_state_dict_numpy(state)
+    assert model_b.boundary_operator.bias.item() == pytest.approx(0.8)
     pred_b = model_b.forward(sensors={"x": None, "v": None}, query={"x": x, "f": f}, cond=cond)
     for key in ("ne", "ni", "Te", "phi"):
         np.testing.assert_allclose(
@@ -162,6 +176,15 @@ def test_deeponet_plasma_torch_learned_per_var_dot_skip_state_roundtrip():
             atol=1e-6,
             rtol=1e-6,
         )
+
+
+def test_deeponet_plasma_rejects_missing_trainable_normalization():
+    require_torch_runtime()
+    model = DeepONetPlasmaOperatorTorch(cond_dim=2, grid_shape=(3, 3), latent_layer_norm=True)
+    state = model.state_dict_numpy()
+    del state["torch::branch_latent_norm.weight"]
+    with pytest.raises(ValueError, match="branch_latent_norm.weight"):
+        model.load_state_dict_numpy(state)
 
 
 def test_deeponet_plasma_cond_only_skips_sensor_value_build():

@@ -7,7 +7,7 @@ import pytest
 
 from plasma_surrogate.data.geometry_provider import FixedGeometryProvider
 from plasma_surrogate.infer.features import InferenceFeatureBuilder
-from plasma_surrogate.infer.predictor import InferencePredictor
+from plasma_surrogate.infer.predictor import predict_fields
 from plasma_surrogate.models.checkpoint import load_checkpoint, save_checkpoint
 from plasma_surrogate.models.deeponet.plasma_operator_torch import DeepONetPlasmaOperatorTorch
 from tests._runtime_requirements import require_torch_runtime
@@ -47,12 +47,9 @@ def _feature_builder(
     }
     builder = InferenceFeatureBuilder(
         geometry_provider=provider,
-        coord_scaler={},
         coord_feature_scaler={},
         coord_feature_pack=pack,
         coord_distance_transform_stats={},
-        coord_input_scaling_cfg={},
-        coord_input_features_cfg=input_features,
         grid_input_features_cfg=input_features,
     )
     return builder, channels
@@ -87,7 +84,7 @@ def test_deeponet_plasma_checkpoint_inference_rehydrates_training_spatial_rows(
     loaded = load_checkpoint(ckpt)
     assert loaded._static_feature_rows is None
 
-    actual = InferencePredictor(model=loaded, feature_builder=builder).predict_fields(cond, geom)
+    actual = predict_fields(loaded, cond, geom, feature_builder=builder)
 
     # Runtime rows are supplied per prediction instead of being persisted in
     # checkpoint state or mutating the loaded model's shared static cache.

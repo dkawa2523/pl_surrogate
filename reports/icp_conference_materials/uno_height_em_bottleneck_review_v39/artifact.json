@@ -1,0 +1,855 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "高さ違いでSDF精度を上げる抜本改良の技術レビュー",
+    "description": "既存コードとv21〜v38評価を再点検し、磁場学習と構造表現を一つの因果ボトルネックへ再設計する提案。",
+    "generatedAt": "2026-08-29T09:23:55+09:00",
+    "cards": [],
+    "charts": [
+      {
+        "id": "gain_plateau",
+        "title": "既存SDFモデルの高さ応答量比",
+        "subtitle": "v29〜v38で約0.39〜0.43に停滞。理想値は1.0。",
+        "type": "bar",
+        "dataset": "gain_plateau",
+        "source": {
+          "id": "gain_history",
+          "label": "v29〜v38高さ応答評価の統合行",
+          "path": "reports/icp_conference_materials/uno_height_em_bottleneck_review_v39/architecture_response_gain.csv",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "同じanchor/mild/strong COMSOLに対する保存済みv29、v36、v37、v38評価行を統合。",
+            "sql": "SELECT 'SDF v29' AS model, 'Mild' AS case_name, 0.4155359716789882 AS response_gain, 0.9894552299616911 AS direction_cosine, 1.758317454940643 AS profile_relative_l2_error_pct, 'v29' AS source_version\nUNION ALL SELECT 'SDF v29','Strong',0.3936119198770379,0.9907728591793392,3.353331292370504,'v29'\nUNION ALL SELECT 'Additive SDF v36','Mild',0.4166503337846689,0.9887854176208768,1.741,'v36'\nUNION ALL SELECT 'Additive SDF v36','Strong',0.39586221017041257,0.9902697435416526,3.365,'v36'\nUNION ALL SELECT 'Interaction SDF v37','Mild',0.41670002133554185,0.9913341947492663,1.790,'v37'\nUNION ALL SELECT 'Interaction SDF v37','Strong',0.4051624231265964,0.9924360146054425,3.388,'v37'\nUNION ALL SELECT 'Shared-coil SDF v38','Mild',0.4295778168276937,0.9889886128709856,1.874,'v38'\nUNION ALL SELECT 'Shared-coil SDF v38','Strong',0.4279977077534263,0.9924861765935781,3.320,'v38'",
+            "executed_at": "2026-08-29T09:23:55+09:00",
+            "tables_used": [
+              "reports/icp_conference_materials/uno_interaction_query_operators_v37/external_response_metrics.csv",
+              "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/external_response_metrics.csv"
+            ],
+            "metric_definitions": [
+              "応答量比 = ||prediction_height - prediction_anchor|| / ||COMSOL_height - COMSOL_anchor||"
+            ]
+          }
+        },
+        "valueFormat": "number",
+        "encodings": {
+          "x": {
+            "field": "model",
+            "type": "nominal",
+            "label": "モデル"
+          },
+          "y": {
+            "field": "response_gain",
+            "type": "quantitative",
+            "label": "推論変化量 / COMSOL変化量"
+          },
+          "color": {
+            "field": "case",
+            "type": "nominal",
+            "label": "高さケース"
+          },
+          "tooltip": [
+            {
+              "field": "direction_cosine",
+              "type": "quantitative",
+              "label": "方向cos"
+            },
+            {
+              "field": "profile_relative_l2_error_pct",
+              "type": "quantitative",
+              "label": "profile L2 (%)"
+            },
+            {
+              "field": "source_version",
+              "type": "nominal",
+              "label": "version"
+            }
+          ]
+        },
+        "yAxisTitle": "応答量比（理想 1.0）"
+      },
+      {
+        "id": "height_intervention",
+        "title": "凍結v29の高さ入力介入",
+        "subtitle": "解析真空場だけの方がfull入力より応答が大きく、SDFだけでは方向が逆。",
+        "type": "bar",
+        "dataset": "height_intervention",
+        "source": {
+          "id": "height_diag",
+          "label": "凍結v29の高さ入力介入診断",
+          "path": "reports/icp_conference_materials/uno_height_em_bottleneck_review_v39/diagnostics.json",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "既存v29三seedに対し、SDFと解析真空場を独立にanchor/heightへ差し替え、各段とBohm応答を再計算。",
+            "sql": "SELECT 'SDF + 解析真空場' AS mode_label, 'Mild' AS case_name, 0.4155359716789882 AS response_gain_vs_comsol, 0.9894552299616911 AS direction_cosine_vs_comsol, 1.758317454940643 AS profile_relative_l2_error_pct, 1.0 AS response_fraction_of_full_v29\nUNION ALL SELECT 'SDF + 解析真空場','Strong',0.3936119198770379,0.9907728591793392,3.353331292370504,1.0\nUNION ALL SELECT '解析真空場のみ','Mild',0.4786114844188308,0.9766853242536032,1.7735777049399843,1.151793146776159\nUNION ALL SELECT '解析真空場のみ','Strong',0.47073457945747793,0.9781942074496864,3.1463595100152775,1.1959357826473667\nUNION ALL SELECT 'SDFのみ','Mild',0.09529151536068932,-0.6163946114359469,2.7925446300098433,0.22932194047042542\nUNION ALL SELECT 'SDFのみ','Strong',0.10691624823306412,-0.6743270620736929,5.821074337295758,0.27162858346989116\nUNION ALL SELECT 'どちらも固定','Mild',0.0,0.0,2.7058826217894563,0.0\nUNION ALL SELECT 'どちらも固定','Strong',0.0,0.0,5.475893743273619,0.0",
+            "executed_at": "2026-08-29T09:23:55+09:00",
+            "filters": [
+              "学習・checkpoint選択なし",
+              "外部高さCOMSOLは凍結評価にのみ使用"
+            ],
+            "metric_definitions": [
+              "応答量比 = ||prediction_height - prediction_anchor|| / ||COMSOL_height - COMSOL_anchor||",
+              "方向cos = 構造差分ベクトル間cosine",
+              "相対L2 = ||prediction-truth|| / ||truth||"
+            ]
+          }
+        },
+        "valueFormat": "number",
+        "encodings": {
+          "x": {
+            "field": "mode_label",
+            "type": "nominal",
+            "label": "高さ変更を与えた入力"
+          },
+          "y": {
+            "field": "response_gain_vs_comsol",
+            "type": "quantitative",
+            "label": "推論変化量 / COMSOL変化量"
+          },
+          "color": {
+            "field": "case_label",
+            "type": "nominal",
+            "label": "高さケース"
+          },
+          "tooltip": [
+            {
+              "field": "direction_cosine_vs_comsol",
+              "type": "quantitative",
+              "label": "方向cos"
+            },
+            {
+              "field": "profile_relative_l2_error_pct",
+              "type": "quantitative",
+              "label": "profile L2 (%)"
+            },
+            {
+              "field": "response_fraction_of_full_v29",
+              "type": "quantitative",
+              "label": "full v29比"
+            }
+          ]
+        },
+        "yAxisTitle": "応答量比（理想 1.0）"
+      }
+    ],
+    "tables": [
+      {
+        "id": "evidence",
+        "title": "過去実験が示した設計上の制約",
+        "subtitle": "磁場ターゲット追加、geometry encoder追加、出力補正の各試行を因果経路で整理。",
+        "dataset": "evidence",
+        "source": {
+          "id": "analysis_code",
+          "label": "高さEMボトルネック再現コード",
+          "path": "experiments/conference/analysis/analyze_icp_height_em_bottleneck_v39.py",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "本体から分離した凍結モデル診断。",
+            "sql": "SELECT 1 AS ord, '磁場B²直接学習 v21' AS experiment, '構造応答量比 0.019–0.020、差分誤差 約99.7–99.8%' AS verified_result, '|B|²を追加するだけでは構造差を学ばない' AS what_it_proves, '複素Aφと解析源場を使う' AS design_consequence\nUNION ALL SELECT 2,'causal-EM v1','ne p90誤差はbaseline 0.214からAφ 1.942、Aφ+Pabs 1.559へ悪化','補助driver headだけでは因果ボトルネックにならない','response headから形状backboneの迂回路を除く'\nUNION ALL SELECT 3,'高さ入力介入（凍結v29）','strong応答量比: 全入力0.394、真空場のみ0.471、SDFのみ0.107','解析場が主経路で、現SDF枝は応答を一部相殺','SDFは源場生成に使い、直接shortcutにしない'\nUNION ALL SELECT 4,'v29→v38','strong応答量比は0.394→0.428に留まる','geometry encoderや最終出力補正ではボトルネックを解消できない','Aφ段のターゲットと因果分解を変更する'",
+            "executed_at": "2026-08-29T09:23:55+09:00"
+          }
+        },
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "順",
+            "format": "number"
+          },
+          {
+            "field": "experiment",
+            "label": "実験",
+            "type": "text"
+          },
+          {
+            "field": "verified_result",
+            "label": "確認結果",
+            "type": "text"
+          },
+          {
+            "field": "what_it_proves",
+            "label": "意味",
+            "type": "text"
+          },
+          {
+            "field": "design_consequence",
+            "label": "次設計への反映",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "design",
+        "title": "推奨する解析源場固定・複素EMボトルネック",
+        "subtitle": "PDE残差や新規教師を使わず、同じ359ケースで検証できる構成。",
+        "dataset": "design",
+        "source": {
+          "id": "analysis_code",
+          "label": "高さEMボトルネック再現コード",
+          "path": "experiments/conference/analysis/analyze_icp_height_em_bottleneck_v39.py",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "本体から分離した凍結モデル診断。",
+            "sql": "SELECT 1 AS step, 'SDF源場コンパイラ' AS component, '各coil SDF/maskを電流源分布へ変換し、per-coil unit-current Aφ/Br/Bzを決定論的に計算' AS implementation, '高さ・大きさ・間隔・個数の変化を正確な長距離場へ変換' AS purpose\nUNION ALL SELECT 2,'複素駆動振幅','運転条件から複素スカラー α(p) を推定し、αΣAφ,vac を主成分にする','unit-current場と実運転の振幅・位相を分離'\nUNION ALL SELECT 3,'共有EM残差演算子','各coil源場へ同じ残差/transfer演算子を適用し、Aφ段で和を取る。global plasma contextで相互作用を許す','permutation不変性と電磁場段の重ね合わせを両立'\nUNION ALL SELECT 4,'厳密なEMボトルネック','plasma/Pabs/Bohm headは予測複素Aφと運転条件だけを受け、coil SDFや共通backbone特徴を直接受けない','driverを無視する迂回路をなくす'\nUNION ALL SELECT 5,'場差分学習','絶対Aφ/Pabs/Bohm損失に加え、近傍運転条件・異構造pairの正規化ΔAφ/ΔPabs損失を使う','共通成分に埋もれる構造応答振幅を直接学習'\nUNION ALL SELECT 6,'二段階学習','EM段を先に検証し、その後downstreamを学習。最後のみ小さな学習率でjoint fine-tune','Aφ誤差とBohm誤差の責任範囲を分離'",
+            "executed_at": "2026-08-29T09:23:55+09:00"
+          }
+        },
+        "defaultSort": {
+          "field": "step",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "step",
+            "label": "段階",
+            "format": "number"
+          },
+          {
+            "field": "component",
+            "label": "構成",
+            "type": "text"
+          },
+          {
+            "field": "implementation",
+            "label": "実装",
+            "type": "text"
+          },
+          {
+            "field": "purpose",
+            "label": "狙い",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "validation_gates",
+        "title": "外部COMSOLを見る前に固定する成功基準",
+        "subtitle": "高さケースによる開発選択を避け、最後に明確なSDF優位性だけを判定。",
+        "dataset": "validation_gates",
+        "source": {
+          "id": "analysis_code",
+          "label": "高さEMボトルネック再現コード",
+          "path": "experiments/conference/analysis/analyze_icp_height_em_bottleneck_v39.py",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "本体から分離した凍結モデル診断。",
+            "sql": "SELECT 1 AS ord, 'EM応答量比' AS gate_name, '内部pair median 0.8–1.2' AS target, '高さCOMSOLを見る前に振幅保持を確認' AS why\nUNION ALL SELECT 2,'EM変化方向','複素Aφ Δcos ≥ 0.95','形状変化の空間方向を確認'\nUNION ALL SELECT 3,'通常holdout','v29のAφ/Pabs/Bohm誤差を悪化させない','外挿だけに特化したモデルを排除'\nUNION ALL SELECT 4,'外部height','mild/strong Bohm応答量比 ≥ 0.8、cos ≥ 0.98','COMSOL変化量を定量的に再現'\nUNION ALL SELECT 5,'明確な優位性','mild/strong双方でDimension-UNOよりL2を20%以上低減','学会で明確に高精度と言える差'\nUNION ALL SELECT 6,'再現性','3 seedすべてで同方向、ensembleだけの偶然でない','seed依存の開発結論を避ける'",
+            "executed_at": "2026-08-29T09:23:55+09:00"
+          }
+        },
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "順",
+            "format": "number"
+          },
+          {
+            "field": "gate",
+            "label": "評価",
+            "type": "text"
+          },
+          {
+            "field": "target",
+            "label": "合格基準",
+            "type": "text"
+          },
+          {
+            "field": "why",
+            "label": "目的",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "height_diag",
+        "label": "凍結v29の高さ入力介入診断",
+        "path": "reports/icp_conference_materials/uno_height_em_bottleneck_review_v39/diagnostics.json",
+        "query": {
+          "language": "python",
+          "description": "既存v29三seedに対し、SDFと解析真空場を独立にanchor/heightへ差し替え、各段とBohm応答を再計算。",
+          "executed_at": "2026-08-29T09:23:55+09:00",
+          "filters": [
+            "学習・checkpoint選択なし",
+            "外部高さCOMSOLは凍結評価にのみ使用"
+          ],
+          "metric_definitions": [
+            "応答量比 = ||prediction_height - prediction_anchor|| / ||COMSOL_height - COMSOL_anchor||",
+            "方向cos = 構造差分ベクトル間cosine",
+            "相対L2 = ||prediction-truth|| / ||truth||"
+          ]
+        }
+      },
+      {
+        "id": "gain_history",
+        "label": "v29〜v38高さ応答評価の統合行",
+        "path": "reports/icp_conference_materials/uno_height_em_bottleneck_review_v39/architecture_response_gain.csv",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "同じanchor/mild/strong COMSOLに対する保存済みv29、v36、v37、v38評価行を統合。",
+          "sql": "SELECT 'SDF v29' AS model, 'Mild' AS case_name, 0.4155359716789882 AS response_gain, 0.9894552299616911 AS direction_cosine, 1.758317454940643 AS profile_relative_l2_error_pct, 'v29' AS source_version\nUNION ALL SELECT 'SDF v29','Strong',0.3936119198770379,0.9907728591793392,3.353331292370504,'v29'\nUNION ALL SELECT 'Additive SDF v36','Mild',0.4166503337846689,0.9887854176208768,1.741,'v36'\nUNION ALL SELECT 'Additive SDF v36','Strong',0.39586221017041257,0.9902697435416526,3.365,'v36'\nUNION ALL SELECT 'Interaction SDF v37','Mild',0.41670002133554185,0.9913341947492663,1.790,'v37'\nUNION ALL SELECT 'Interaction SDF v37','Strong',0.4051624231265964,0.9924360146054425,3.388,'v37'\nUNION ALL SELECT 'Shared-coil SDF v38','Mild',0.4295778168276937,0.9889886128709856,1.874,'v38'\nUNION ALL SELECT 'Shared-coil SDF v38','Strong',0.4279977077534263,0.9924861765935781,3.320,'v38'",
+          "executed_at": "2026-08-29T09:23:55+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_interaction_query_operators_v37/external_response_metrics.csv",
+            "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/external_response_metrics.csv"
+          ],
+          "metric_definitions": [
+            "応答量比 = ||prediction_height - prediction_anchor|| / ||COMSOL_height - COMSOL_anchor||"
+          ]
+        }
+      },
+      {
+        "id": "magnetic_v21",
+        "label": "磁場B²学習 v21 検証",
+        "path": "reports/icp_conference_materials/uno_sdf_magnetic_field_v21/evaluation_summary.json",
+        "query": {
+          "language": "python",
+          "description": "独立COMSOLに対する磁場B²モデルの絶対・差分評価。",
+          "executed_at": "2026-08-26",
+          "metric_definitions": [
+            "構造応答量比 = ||ΔB_pred|| / ||ΔB_COMSOL||"
+          ]
+        }
+      },
+      {
+        "id": "causal_em_v1",
+        "label": "stage4 causal-EM v1 保存済み評価",
+        "path": "runs/icp_stage4_causal_em_v1/summary/spatial_metric_comparison.csv",
+        "query": {
+          "language": "python",
+          "description": "baseline、Aφ-only、Aφ+Pabs causal-headのstructure-holdout空間指標比較。",
+          "executed_at": "2026-07-17",
+          "metric_definitions": [
+            "physical_rel_l2_p90 = case-wise physical relative-L2の90 percentile"
+          ]
+        }
+      },
+      {
+        "id": "identifiability",
+        "label": "既存359ケースの構造識別可能性診断",
+        "path": "reports/icp_conference_materials/structural_identifiability_v38/diagnostics.json",
+        "query": {
+          "language": "python",
+          "description": "60構造の高さモード、運転条件交絡、解析場部分空間被覆率をtrain splitで診断。",
+          "executed_at": "2026-08-28",
+          "filters": [
+            "359 labelled cases",
+            "60 structures",
+            "external height fields are projection targets only"
+          ],
+          "metric_definitions": [
+            "single-coil field coverage = ||P_train ΔF_target|| / ||ΔF_target||"
+          ]
+        }
+      },
+      {
+        "id": "v29_code",
+        "label": "局所場SDF演算子 v29 実装",
+        "path": "experiments/conference/scripts/run_icp_local_field_operator_v29.py",
+        "query": {
+          "language": "python",
+          "description": "解析真空場、学習可能Aφ skip、Pabs、plasma profileの実装。",
+          "executed_at": "2026-08-26"
+        }
+      },
+      {
+        "id": "causal_head_code",
+        "label": "causal-EM head 実装",
+        "path": "src/plasma_surrogate/models/unet/simple_unet.py",
+        "query": {
+          "language": "python",
+          "description": "response headがbackbone featureと予測driverを同時に受ける実装。",
+          "executed_at": "2026-08-29"
+        }
+      },
+      {
+        "id": "analysis_code",
+        "label": "高さEMボトルネック再現コード",
+        "path": "experiments/conference/analysis/analyze_icp_height_em_bottleneck_v39.py",
+        "query": {
+          "language": "python",
+          "description": "本体から分離した凍結モデル診断。",
+          "executed_at": "2026-08-29T09:23:55+09:00"
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# 高さ違いでSDF精度を上げる抜本改良の技術レビュー"
+      },
+      {
+        "id": "summary",
+        "type": "markdown",
+        "body": "## 技術要約\n\n**最優先は、SDFエンコーダをさらに強くすることではなく、SDFを電磁源場へ変換した後の経路を厳密な因果ボトルネックに作り替えることです。** 現行v29では高さ変化のstrong応答量比が0.394ですが、SDF経路を固定して解析真空場だけを変更すると0.471へ上がります。反対にSDFだけを変更すると0.107で、COMSOL差分との方向cosは−0.674です。したがって現行SDF枝は形状を見ていないのではなく、解析磁場が持つ正しい高さ応答を一部相殺しています。\n\n推奨案は、`coil SDF → 決定論的per-coil源場 → 複素Aφの駆動＋残差 → Pabs/plasma → Bohm`という一方向構成です。coil SDFや共通backbone特徴が後段へ直接入る迂回路を禁止します。これはPDE残差を加える案ではなく、既存の解析真空場とAφ/Pabs教師を正しい役割へ再配置する設計変更です。"
+      },
+      {
+        "id": "plateau_text",
+        "type": "markdown",
+        "body": "## v29からv38まで、構造エンコーダを増やしても高さ応答は約40%で止まった\n\nper-coil集約、pair loss、加算枝、interaction、wafer query、低ランク補正まで追加しても、strong高さ応答量比は0.394から0.428へしか増えていません。方向cosは一貫して約0.99なので、問題は変化方向ではなく**応答振幅の縮小**です。geometry encoderや最終Bohm補正を追加する路線は、すでに十分に反証されています。"
+      },
+      {
+        "id": "gain_chart",
+        "type": "chart",
+        "chartId": "gain_plateau"
+      },
+      {
+        "id": "intervention_text",
+        "type": "markdown",
+        "sourceId": "height_diag",
+        "body": "## 高さ情報の主経路はSDF特徴ではなく解析磁場である\n\n凍結v29の入力介入では、strongケースの応答量比はfull入力0.394、解析真空場のみ0.471、SDFのみ0.107でした。SDFのみの方向cosは−0.674で、形状枝は高さ変化を逆向きに寄与させています。mildでも同じ傾向です。**次モデルではSDFをBohmへの直接shortcutとして使わず、電流源・解析場を作る幾何表現として使うべきです。**"
+      },
+      {
+        "id": "intervention_chart",
+        "type": "chart",
+        "chartId": "height_intervention"
+      },
+      {
+        "id": "evidence_text",
+        "type": "markdown",
+        "body": "## 磁場を目的変数へ追加するだけでは解決しない\n\nv21の`|B|²`直接学習は独立構造応答の約2%しか再現できませんでした。stage4 causal-EM v1は複素Aφを出力しましたが、response headが`backbone feature + predicted driver`を受けるため、driverを無視できる迂回路が残っています。実際、neのp90相対L2はbaseline 0.214からAφ-only 1.942、Aφ+Pabs 1.559へ悪化しました。必要なのは磁場ラベルの追加ではなく、**複素Aφを通らなければBohmを出せない計算グラフ**です。"
+      },
+      {
+        "id": "evidence_table",
+        "type": "table",
+        "tableId": "evidence"
+      },
+      {
+        "id": "scope",
+        "type": "markdown",
+        "body": "## 対象・比較・指標\n\n対象は既存359ケース・60構造、structure splitはtrain 48 / validation 6 / test 6構造です。全60構造でactive coilの高さは構造内共通で、`(-1,0,+1)`の個別高さモードは教師にありません。応答量比はanchorからのBohm差分ノルムをCOMSOL差分ノルムで割った値、方向cosは差分分布の向きです。既存モデルのcheckpoint・seed選択に外部height COMSOLは使っていません。\n\n同じ3-coil全体場としての未知高さ被覆率は11–13%ですが、全構造の各coilを共有部品として見た解析場被覆率は86–93%です。これは入力表現の可能性を示しますが、出力振幅の識別可能性を保証しません。"
+      },
+      {
+        "id": "architecture",
+        "type": "markdown",
+        "body": "## 推奨案：解析源場固定・複素EMボトルネック\n\nモデルの中心式は `Âφ = α(p) Σ_i Aφ,vac,i + Σ_i Rθ(Aφ,vac,i, hglobal)` です。`Aφ,vac,i`はSDF/maskから決定論的に作るunit-current源場、`α(p)`は運転条件に依存する複素駆動振幅、`Rθ`はplasma loadingを表す共有残差演算子です。各coilの和はAφ段で行い、その後のPabs/plasma headだけを非線形にします。\n\n重要なのは、現行v36のように最終Bohm補正をcoilごとに足すのではなく、**重ね合わせが妥当な電磁場段で共有・加算し、非線形なplasma応答は加算後に学習する**ことです。これなら位置・高さ・サイズ・間隔・個数を同じ原理で扱えます。"
+      },
+      {
+        "id": "design_table",
+        "type": "table",
+        "tableId": "design"
+      },
+      {
+        "id": "training",
+        "type": "markdown",
+        "body": "## 学習の焦点は絶対場ではなく複素場の構造差分\n\n現在のv29はAφ/Pabsをasinh変換した絶対場と勾配で学習し、pair lossは最終log-Bohmだけです。新案では、まず複素Aφの絶対精度を学習し、同時に近い運転条件・異構造pairの`ΔAφ`と`ΔPabs`を物理スケールで正規化して学習します。その後にBohm headを接続します。これにより、大きい共通場へ適合するだけで小さい構造応答を縮める解を排除します。\n\n純粋な`|B|`や`B²`は位相と符号を失うため主ターゲットにしません。必要なBr/Bz評価は複素Aφから導出し、ネットワークが互いに矛盾する磁場成分を別々に予測する自由度を減らします。"
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## 限界と反証条件\n\nこの設計は既存データにない個別高さ教師を新しく作り出すものではありません。教師の欠損モードは残るため、外部COMSOLで応答量比が0.8に届く保証はありません。狙いは、現行モデルが選んでいる過度に収縮した解の自由度を、解析場・共有源・厳密ボトルネックで減らすことです。\n\nまたunit-current場から実Aφへの複素振幅は運転条件依存なので、単純な係数1のidentity skipにはしません。`α(p)`を明示的に分離します。PDE残差・電力収支は今回の第一段には入れず、まず表現と因果経路だけの効果を分離します。"
+      },
+      {
+        "id": "gates",
+        "type": "markdown",
+        "body": "## 次に実装するなら、外部heightを見ずにこの順で判定する\n\n最初にEM段単体の内部pair応答量比と方向を確認します。ここで振幅が保てなければdownstreamを学習しても成功しません。通常structure-holdoutを維持した上で三seedを固定し、最後に00と同じanchor/mild/strong COMSOLへ一度だけ適用します。"
+      },
+      {
+        "id": "gates_table",
+        "type": "table",
+        "tableId": "validation_gates"
+      },
+      {
+        "id": "next",
+        "type": "markdown",
+        "body": "## 推奨する次の一手\n\n**isolated v39として、`解析源場固定 + 複素Aφ残差 + no-bypass plasma head`の最小版を実装するのが妥当です。** 最初のablationは二本だけで十分です。\n\n1. `v39-A`: v29のdownstreamを保ち、Aφ段だけを`αAφ,vac + residual`へ置換してEM差分損失を追加。\n2. `v39-B`: v39-Aに厳密no-bypass headを加え、Pabs/Bohmが予測Aφを必ず通るようにする。\n\nAでEM差分が改善し、BでBohmへ伝われば本仮説は支持されます。Aが失敗すれば磁場表現、Aは通るがBが失敗すればPabs/plasma変換が主ボトルネックです。"
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## 追加で確認すべき点\n\n- pp / pp0がcoil電流振幅・位相をどこまで代理できるか。必要なら学習ケースから複素投影係数αの分散を確認する。\n- Aφ残差のどの領域を学習対象にするか。coil近傍とplasma領域を分け、絶対場が大きい領域だけに支配されないようにする。\n- Pabs教師の符号・積分電力が全359ケースで一貫しているか。品質不良なら第一段はAφ-onlyにする。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "status": "ready",
+    "generatedAt": "2026-08-29T09:23:55+09:00",
+    "datasets": {
+      "gain_plateau": [
+        {
+          "model": "SDF v29",
+          "case": "Mild",
+          "response_gain": 0.4155359716789882,
+          "direction_cosine": 0.9894552299616911,
+          "profile_relative_l2_error_pct": 1.758317454940643,
+          "source_version": "v29"
+        },
+        {
+          "model": "SDF v29",
+          "case": "Strong",
+          "response_gain": 0.3936119198770379,
+          "direction_cosine": 0.9907728591793392,
+          "profile_relative_l2_error_pct": 3.353331292370504,
+          "source_version": "v29"
+        },
+        {
+          "model": "Additive SDF v36",
+          "case": "Mild",
+          "response_gain": 0.4166503337846689,
+          "direction_cosine": 0.9887854176208768,
+          "profile_relative_l2_error_pct": 1.741,
+          "source_version": "v36"
+        },
+        {
+          "model": "Additive SDF v36",
+          "case": "Strong",
+          "response_gain": 0.39586221017041257,
+          "direction_cosine": 0.9902697435416526,
+          "profile_relative_l2_error_pct": 3.365,
+          "source_version": "v36"
+        },
+        {
+          "model": "Interaction SDF v37",
+          "case": "Mild",
+          "response_gain": 0.41670002133554185,
+          "direction_cosine": 0.9913341947492663,
+          "profile_relative_l2_error_pct": 1.79,
+          "source_version": "v37"
+        },
+        {
+          "model": "Interaction SDF v37",
+          "case": "Strong",
+          "response_gain": 0.4051624231265964,
+          "direction_cosine": 0.9924360146054425,
+          "profile_relative_l2_error_pct": 3.388,
+          "source_version": "v37"
+        },
+        {
+          "model": "Shared-coil SDF v38",
+          "case": "Mild",
+          "response_gain": 0.4295778168276937,
+          "direction_cosine": 0.9889886128709856,
+          "profile_relative_l2_error_pct": 1.874,
+          "source_version": "v38"
+        },
+        {
+          "model": "Shared-coil SDF v38",
+          "case": "Strong",
+          "response_gain": 0.4279977077534263,
+          "direction_cosine": 0.9924861765935781,
+          "profile_relative_l2_error_pct": 3.32,
+          "source_version": "v38"
+        }
+      ],
+      "height_intervention": [
+        {
+          "mode": "both",
+          "mode_label": "SDF + 解析真空場",
+          "case": "height_gradient_mild",
+          "case_label": "Mild",
+          "response_gain_vs_comsol": 0.4155359716789882,
+          "direction_cosine_vs_comsol": 0.9894552299616911,
+          "profile_relative_l2_error_pct": 1.758317454940643,
+          "response_fraction_of_full_v29": 1
+        },
+        {
+          "mode": "both",
+          "mode_label": "SDF + 解析真空場",
+          "case": "height_gradient",
+          "case_label": "Strong",
+          "response_gain_vs_comsol": 0.3936119198770379,
+          "direction_cosine_vs_comsol": 0.9907728591793392,
+          "profile_relative_l2_error_pct": 3.353331292370504,
+          "response_fraction_of_full_v29": 1
+        },
+        {
+          "mode": "vacuum_only",
+          "mode_label": "解析真空場のみ",
+          "case": "height_gradient_mild",
+          "case_label": "Mild",
+          "response_gain_vs_comsol": 0.4786114844188308,
+          "direction_cosine_vs_comsol": 0.9766853242536032,
+          "profile_relative_l2_error_pct": 1.7735777049399843,
+          "response_fraction_of_full_v29": 1.151793146776159
+        },
+        {
+          "mode": "vacuum_only",
+          "mode_label": "解析真空場のみ",
+          "case": "height_gradient",
+          "case_label": "Strong",
+          "response_gain_vs_comsol": 0.47073457945747793,
+          "direction_cosine_vs_comsol": 0.9781942074496864,
+          "profile_relative_l2_error_pct": 3.1463595100152775,
+          "response_fraction_of_full_v29": 1.1959357826473667
+        },
+        {
+          "mode": "sdf_only",
+          "mode_label": "SDFのみ",
+          "case": "height_gradient_mild",
+          "case_label": "Mild",
+          "response_gain_vs_comsol": 0.09529151536068932,
+          "direction_cosine_vs_comsol": -0.6163946114359469,
+          "profile_relative_l2_error_pct": 2.7925446300098433,
+          "response_fraction_of_full_v29": 0.22932194047042542
+        },
+        {
+          "mode": "sdf_only",
+          "mode_label": "SDFのみ",
+          "case": "height_gradient",
+          "case_label": "Strong",
+          "response_gain_vs_comsol": 0.10691624823306412,
+          "direction_cosine_vs_comsol": -0.6743270620736929,
+          "profile_relative_l2_error_pct": 5.821074337295758,
+          "response_fraction_of_full_v29": 0.27162858346989116
+        },
+        {
+          "mode": "neither",
+          "mode_label": "どちらも固定",
+          "case": "height_gradient_mild",
+          "case_label": "Mild",
+          "response_gain_vs_comsol": 0,
+          "direction_cosine_vs_comsol": 0,
+          "profile_relative_l2_error_pct": 2.7058826217894563,
+          "response_fraction_of_full_v29": 0
+        },
+        {
+          "mode": "neither",
+          "mode_label": "どちらも固定",
+          "case": "height_gradient",
+          "case_label": "Strong",
+          "response_gain_vs_comsol": 0,
+          "direction_cosine_vs_comsol": 0,
+          "profile_relative_l2_error_pct": 5.475893743273619,
+          "response_fraction_of_full_v29": 0
+        }
+      ],
+      "evidence": [
+        {
+          "order": 1,
+          "experiment": "磁場B²直接学習 v21",
+          "verified_result": "構造応答量比 0.019–0.020、差分誤差 約99.7–99.8%",
+          "what_it_proves": "|B|²を追加するだけでは構造差を学ばない",
+          "design_consequence": "複素Aφと解析源場を使う"
+        },
+        {
+          "order": 2,
+          "experiment": "causal-EM v1",
+          "verified_result": "ne p90誤差はbaseline 0.214からAφ 1.942、Aφ+Pabs 1.559へ悪化",
+          "what_it_proves": "補助driver headだけでは因果ボトルネックにならない",
+          "design_consequence": "response headから形状backboneの迂回路を除く"
+        },
+        {
+          "order": 3,
+          "experiment": "高さ入力介入（凍結v29）",
+          "verified_result": "strong応答量比: 全入力0.394、真空場のみ0.471、SDFのみ0.107",
+          "what_it_proves": "解析場が主経路で、現SDF枝は応答を一部相殺",
+          "design_consequence": "SDFは源場生成に使い、直接shortcutにしない"
+        },
+        {
+          "order": 4,
+          "experiment": "v29→v38",
+          "verified_result": "strong応答量比は0.394→0.428に留まる",
+          "what_it_proves": "geometry encoderや最終出力補正ではボトルネックを解消できない",
+          "design_consequence": "Aφ段のターゲットと因果分解を変更する"
+        }
+      ],
+      "design": [
+        {
+          "step": 1,
+          "component": "SDF源場コンパイラ",
+          "implementation": "各coil SDF/maskを電流源分布へ変換し、per-coil unit-current Aφ/Br/Bzを決定論的に計算",
+          "purpose": "高さ・大きさ・間隔・個数の変化を正確な長距離場へ変換"
+        },
+        {
+          "step": 2,
+          "component": "複素駆動振幅",
+          "implementation": "運転条件から複素スカラー α(p) を推定し、αΣAφ,vac を主成分にする",
+          "purpose": "unit-current場と実運転の振幅・位相を分離"
+        },
+        {
+          "step": 3,
+          "component": "共有EM残差演算子",
+          "implementation": "各coil源場へ同じ残差/transfer演算子を適用し、Aφ段で和を取る。global plasma contextで相互作用を許す",
+          "purpose": "permutation不変性と電磁場段の重ね合わせを両立"
+        },
+        {
+          "step": 4,
+          "component": "厳密なEMボトルネック",
+          "implementation": "plasma/Pabs/Bohm headは予測複素Aφと運転条件だけを受け、coil SDFや共通backbone特徴を直接受けない",
+          "purpose": "driverを無視する迂回路をなくす"
+        },
+        {
+          "step": 5,
+          "component": "場差分学習",
+          "implementation": "絶対Aφ/Pabs/Bohm損失に加え、近傍運転条件・異構造pairの正規化ΔAφ/ΔPabs損失を使う",
+          "purpose": "共通成分に埋もれる構造応答振幅を直接学習"
+        },
+        {
+          "step": 6,
+          "component": "二段階学習",
+          "implementation": "EM段を先に検証し、その後downstreamを学習。最後のみ小さな学習率でjoint fine-tune",
+          "purpose": "Aφ誤差とBohm誤差の責任範囲を分離"
+        }
+      ],
+      "validation_gates": [
+        {
+          "order": 1,
+          "gate": "EM応答量比",
+          "target": "内部pair median 0.8–1.2",
+          "why": "高さCOMSOLを見る前に振幅保持を確認"
+        },
+        {
+          "order": 2,
+          "gate": "EM変化方向",
+          "target": "複素Aφ Δcos ≥ 0.95",
+          "why": "形状変化の空間方向を確認"
+        },
+        {
+          "order": 3,
+          "gate": "通常holdout",
+          "target": "v29のAφ/Pabs/Bohm誤差を悪化させない",
+          "why": "外挿だけに特化したモデルを排除"
+        },
+        {
+          "order": 4,
+          "gate": "外部height",
+          "target": "mild/strong Bohm応答量比 ≥ 0.8、cos ≥ 0.98",
+          "why": "COMSOL変化量を定量的に再現"
+        },
+        {
+          "order": 5,
+          "gate": "明確な優位性",
+          "target": "mild/strong双方でDimension-UNOよりL2を20%以上低減",
+          "why": "学会で『明確に高精度』と言える差"
+        },
+        {
+          "order": 6,
+          "gate": "再現性",
+          "target": "3 seedすべてで同方向、ensembleだけの偶然でない",
+          "why": "seed依存の開発結論を避ける"
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "height_diag",
+      "label": "凍結v29の高さ入力介入診断",
+      "path": "reports/icp_conference_materials/uno_height_em_bottleneck_review_v39/diagnostics.json",
+      "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "既存v29三seedに対し、SDFと解析真空場を独立にanchor/heightへ差し替え、各段とBohm応答を再計算。",
+          "sql": "SELECT 'SDF + 解析真空場' AS mode_label, 'Mild' AS case_name, 0.4155359716789882 AS response_gain_vs_comsol, 0.9894552299616911 AS direction_cosine_vs_comsol, 1.758317454940643 AS profile_relative_l2_error_pct, 1.0 AS response_fraction_of_full_v29\nUNION ALL SELECT 'SDF + 解析真空場','Strong',0.3936119198770379,0.9907728591793392,3.353331292370504,1.0\nUNION ALL SELECT '解析真空場のみ','Mild',0.4786114844188308,0.9766853242536032,1.7735777049399843,1.151793146776159\nUNION ALL SELECT '解析真空場のみ','Strong',0.47073457945747793,0.9781942074496864,3.1463595100152775,1.1959357826473667\nUNION ALL SELECT 'SDFのみ','Mild',0.09529151536068932,-0.6163946114359469,2.7925446300098433,0.22932194047042542\nUNION ALL SELECT 'SDFのみ','Strong',0.10691624823306412,-0.6743270620736929,5.821074337295758,0.27162858346989116\nUNION ALL SELECT 'どちらも固定','Mild',0.0,0.0,2.7058826217894563,0.0\nUNION ALL SELECT 'どちらも固定','Strong',0.0,0.0,5.475893743273619,0.0",
+        "executed_at": "2026-08-29T09:23:55+09:00",
+        "filters": [
+          "学習・checkpoint選択なし",
+          "外部高さCOMSOLは凍結評価にのみ使用"
+        ],
+        "metric_definitions": [
+          "応答量比 = ||prediction_height - prediction_anchor|| / ||COMSOL_height - COMSOL_anchor||",
+          "方向cos = 構造差分ベクトル間cosine",
+          "相対L2 = ||prediction-truth|| / ||truth||"
+        ]
+      }
+    },
+    {
+      "id": "gain_history",
+      "label": "v29〜v38高さ応答評価の統合行",
+      "path": "reports/icp_conference_materials/uno_height_em_bottleneck_review_v39/architecture_response_gain.csv",
+      "query": {
+        "language": "python",
+        "description": "同じanchor/mild/strong COMSOLに対する保存済みv29、v36、v37、v38評価行を統合。",
+        "executed_at": "2026-08-29T09:23:55+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_interaction_query_operators_v37/external_response_metrics.csv",
+          "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/external_response_metrics.csv"
+        ],
+        "metric_definitions": [
+          "応答量比 = ||prediction_height - prediction_anchor|| / ||COMSOL_height - COMSOL_anchor||"
+        ]
+      }
+    },
+    {
+      "id": "magnetic_v21",
+      "label": "磁場B²学習 v21 検証",
+      "path": "reports/icp_conference_materials/uno_sdf_magnetic_field_v21/evaluation_summary.json",
+      "query": {
+        "language": "python",
+        "description": "独立COMSOLに対する磁場B²モデルの絶対・差分評価。",
+        "executed_at": "2026-08-26",
+        "metric_definitions": [
+          "構造応答量比 = ||ΔB_pred|| / ||ΔB_COMSOL||"
+        ]
+      }
+    },
+    {
+      "id": "causal_em_v1",
+      "label": "stage4 causal-EM v1 保存済み評価",
+      "path": "runs/icp_stage4_causal_em_v1/summary/spatial_metric_comparison.csv",
+      "query": {
+        "language": "python",
+        "description": "baseline、Aφ-only、Aφ+Pabs causal-headのstructure-holdout空間指標比較。",
+        "executed_at": "2026-07-17",
+        "metric_definitions": [
+          "physical_rel_l2_p90 = case-wise physical relative-L2の90 percentile"
+        ]
+      }
+    },
+    {
+      "id": "identifiability",
+      "label": "既存359ケースの構造識別可能性診断",
+      "path": "reports/icp_conference_materials/structural_identifiability_v38/diagnostics.json",
+      "query": {
+        "language": "python",
+        "description": "60構造の高さモード、運転条件交絡、解析場部分空間被覆率をtrain splitで診断。",
+        "executed_at": "2026-08-28",
+        "filters": [
+          "359 labelled cases",
+          "60 structures",
+          "external height fields are projection targets only"
+        ],
+        "metric_definitions": [
+          "single-coil field coverage = ||P_train ΔF_target|| / ||ΔF_target||"
+        ]
+      }
+    },
+    {
+      "id": "v29_code",
+      "label": "局所場SDF演算子 v29 実装",
+      "path": "experiments/conference/scripts/run_icp_local_field_operator_v29.py",
+      "query": {
+        "language": "python",
+        "description": "解析真空場、学習可能Aφ skip、Pabs、plasma profileの実装。",
+        "executed_at": "2026-08-26"
+      }
+    },
+    {
+      "id": "causal_head_code",
+      "label": "causal-EM head 実装",
+      "path": "src/plasma_surrogate/models/unet/simple_unet.py",
+      "query": {
+        "language": "python",
+        "description": "response headがbackbone featureと予測driverを同時に受ける実装。",
+        "executed_at": "2026-08-29"
+      }
+    },
+    {
+      "id": "analysis_code",
+      "label": "高さEMボトルネック再現コード",
+      "path": "experiments/conference/analysis/analyze_icp_height_em_bottleneck_v39.py",
+      "query": {
+        "language": "python",
+        "description": "本体から分離した凍結モデル診断。",
+        "executed_at": "2026-08-29T09:23:55+09:00"
+      }
+    }
+  ]
+}

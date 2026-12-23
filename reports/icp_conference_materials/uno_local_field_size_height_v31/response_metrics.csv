@@ -1,0 +1,3 @@
+case,comsol_change_rel_anchor_pct,sdf_change_rel_anchor_pct,dimension_change_rel_anchor_pct,response_norm_ratio_pred_over_comsol,response_direction_cosine,delta_relative_l2_error_pct
+individual_size,0.8197643806887955,0.5530121767113003,0.0,0.6825415847150561,0.933916213153158,43.7023695732919
+individual_height,3.291404316585606,2.705050864323821,0.0,0.831529512567935,0.9877583274567909,22.07734792526934

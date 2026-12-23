@@ -1,0 +1,210 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "v38を基準とした個別コイル構造応答の抜本設計",
+    "description": "359ケース・60構造の変形mode rankを監査し、条件付きVolterra–Jacobian作用素とnull-space不確かさを次の試験として定義する技術報告。",
+    "generatedAt": "2026-08-29T15:35:00+09:00",
+    "cards": [],
+    "charts": [
+      {
+        "id": "bottleneck_chain",
+        "title": "個別高さ変化に対する入力・出力被覆率とv38応答量比",
+        "subtitle": "各値は独立した0–1診断値であり、段階間の伝達率として乗算しない。",
+        "type": "bar",
+        "dataset": "bottleneck_chain",
+        "source": {
+          "id": "v41_bottleneck_chart",
+          "label": "v41構造mode診断とv38外部評価の統合行",
+          "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "保存済み構造mode、field-subspace、output-POD、v38応答のmild/strong診断値を同一0–1軸へ整形。",
+            "sql": "SELECT '教師z-mode射影' AS stage, 'Mild' AS case_name, 0.0 AS diagnostic_ratio, 'supervised geometry mode projection' AS metric_kind\nUNION ALL SELECT '教師z-mode射影','Strong',0.0,'supervised geometry mode projection'\nUNION ALL SELECT 'aggregate磁場被覆','Mild',0.4000250090087021,'full aggregate field coverage'\nUNION ALL SELECT 'aggregate磁場被覆','Strong',0.4853445712902514,'full aggregate field coverage'\nUNION ALL SELECT 'shared単coil磁場被覆','Mild',0.8575725960799588,'shared single-coil field coverage'\nUNION ALL SELECT 'shared単coil磁場被覆','Strong',0.9260145741455195,'shared single-coil field coverage'\nUNION ALL SELECT '出力POD上位5被覆','Mild',0.9915508191989194,'truth log-response top-5 POD projection'\nUNION ALL SELECT '出力POD上位5被覆','Strong',0.9913380606109714,'truth log-response top-5 POD projection'\nUNION ALL SELECT 'v38応答量比','Mild',0.4295778168276937,'predicted over COMSOL response norm'\nUNION ALL SELECT 'v38応答量比','Strong',0.4279977077534263,'predicted over COMSOL response norm'",
+            "executed_at": "2026-08-29T15:20:00+09:00",
+            "tables_used": [
+              "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+              "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/external_response_metrics.csv"
+            ],
+            "metric_definitions": [
+              "被覆率 = 対象差分を指定学習部分空間へ直交射影したノルム / 対象差分ノルム",
+              "応答量比 = anchorからの予測差分ノルム / anchorからのCOMSOL差分ノルム"
+            ]
+          }
+        },
+        "encodings": {
+          "x": {"field": "stage", "type": "nominal", "label": "診断段階"},
+          "y": {"field": "diagnostic_ratio", "type": "quantitative", "label": "独立診断値（0–1）"},
+          "color": {"field": "case_name", "type": "nominal", "label": "高さケース"},
+          "tooltip": [{"field": "metric_kind", "type": "nominal", "label": "定義"}]
+        },
+        "yAxisTitle": "被覆率または応答量比"
+      }
+    ],
+    "tables": [
+      {
+        "id": "geometry_inventory",
+        "title": "教師データの構造自由度",
+        "subtitle": "60 labelled structures。within-structure自由度と全構造で変化する共通自由度を分離。",
+        "dataset": "geometry_inventory",
+        "sourceId": "v41_diagnostics",
+        "defaultSort": {"field": "order", "direction": "asc"},
+        "columns": [
+          {"field": "order", "label": "順", "format": "number"},
+          {"field": "quantity", "label": "監査項目", "type": "text"},
+          {"field": "verified_value", "label": "確認値", "type": "text"},
+          {"field": "meaning", "label": "意味", "type": "text"}
+        ]
+      },
+      {
+        "id": "candidates",
+        "title": "抜本候補の比較",
+        "subtitle": "追加COMSOL教師、PDE残差、外部ケース校正を使わない候補のみ。",
+        "dataset": "candidates",
+        "source": {
+          "id": "v41_candidates",
+          "label": "v41候補の設計比較",
+          "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/SOURCE_NOTES.md",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "v38、v40-P、v40-Gと構造mode rank診断を根拠に候補を比較。",
+            "sql": "SELECT 1 AS priority, 'Conditional Volterra–Jacobian + null-space posterior' AS proposal, 'full-volume単coil sourceの一次項と低rank二体項をhard factorizationし、condition依存Jacobianと未同定方向のposteriorを同時学習' AS structural_change, 'shared単coil磁場被覆0.86–0.93を直接response Jacobianへ結ぶ' AS target, '唯一の最優先pilot' AS decision\nUNION ALL SELECT 2,'Full-volume source graph operator','coil nodeからplasma meshへcross-attentionし中間fieldを生成','wafer-only v40-Gが捨てたvolume couplingを回復','v41-1のablationとしてのみ'\nUNION ALL SELECT 3,'Mode-gated experts','common/differential/spacing/size/countを直交expertへ分離','unsupported modeを明示し混線を防ぐ','点精度よりcoverage証明向け'\nUNION ALL SELECT 4,'More depth / loss tuning / gain scaling','既存モデルの容量・重み・外部係数を調整','missing Jacobianを生成しない','棄却'",
+            "executed_at": "2026-08-29T15:35:00+09:00",
+            "tables_used": ["reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json"]
+          }
+        },
+        "defaultSort": {"field": "priority", "direction": "asc"},
+        "columns": [
+          {"field": "priority", "label": "優先", "format": "number"},
+          {"field": "proposal", "label": "候補", "type": "text"},
+          {"field": "structural_change", "label": "根本変更", "type": "text"},
+          {"field": "target", "label": "狙う欠損", "type": "text"},
+          {"field": "decision", "label": "判断", "type": "text"}
+        ]
+      },
+      {
+        "id": "experiment_gates",
+        "title": "v41試験の合格・停止条件",
+        "subtitle": "v38を固定比較軸にし、外部高さstress testをcheckpoint選択に使わない。",
+        "dataset": "experiment_gates",
+        "source": {
+          "id": "v41_gates",
+          "label": "v41反証実験の固定条件",
+          "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/SOURCE_NOTES.md",
+          "query": {
+            "language": "sql",
+            "engine": "sqlite",
+            "description": "v38基準の内部、anchor、外部応答、不確かさ、停止条件を事前固定。",
+            "sql": "SELECT 1 AS order_no, 'Internal family holdout' AS gate_name, 'count/layout family holdout response gainをv38から25%以上改善、3 seed同方向' AS pass_condition, '改善<10%ならJacobian factorizationを棄却' AS stop_condition\nUNION ALL SELECT 2,'Anchor preservation','anchor L2をv38+0.10 percentage point以内','anchorを悪化させるabsolute correctionは禁止'\nUNION ALL SELECT 3,'External response','mild/strong response gainとも0.60以上で継続、最終0.80以上','3 seed中央値が一方でも0.55未満なら点予測案を停止'\nUNION ALL SELECT 4,'Direction and profile','direction cosine 0.98以上、mild/strong L2をv38から各20%以上低減','gainだけの外部校正は禁止'\nUNION ALL SELECT 5,'Null-space uncertainty','internal 90% interval coverage 85–95%、外部COMSOLを包含','幅だけ広いintervalは失格'",
+            "executed_at": "2026-08-29T15:35:00+09:00",
+            "tables_used": ["reports/icp_conference_materials/uno_v38_radical_design_v41/SOURCE_NOTES.md"]
+          }
+        },
+        "defaultSort": {"field": "order_no", "direction": "asc"},
+        "columns": [
+          {"field": "order_no", "label": "順", "format": "number"},
+          {"field": "gate_name", "label": "評価", "type": "text"},
+          {"field": "pass_condition", "label": "合格条件", "type": "text"},
+          {"field": "stop_condition", "label": "停止条件", "type": "text"}
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "v41_diagnostics",
+        "label": "v41構造mode・応答部分空間診断",
+        "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "60 layout CSVと保存済みv38評価を再計算した構造mode監査。",
+          "sql": "SELECT 1 AS order_no, '構造数とsplit' AS quantity, '60 = train 48 / val 6 / test 6' AS verified_value, 'structure-group split' AS meaning\nUNION ALL SELECT 2,'coil count','2–6 coilsを各12構造','count mixは均衡'\nUNION ALL SELECT 3,'within-structure z','60/60で全coil同一','個別高さ教師mode rank 0'\nUNION ALL SELECT 4,'within-structure size','60/60で全coil同一幅・高さ','個別size教師mode rank 0'\nUNION ALL SELECT 5,'radial pitch','60/60で等間隔','不等間隔教師mode rank 0'\nUNION ALL SELECT 6,'raw condition','359/359が一意','cross-structure exact condition matchなし'",
+          "executed_at": "2026-08-29T15:20:00+09:00",
+          "tables_used": [
+            "data/outputs_icp_stage4_enriched_360/structure/coil_layout/*.csv",
+            "runs/icp_two_route_accuracy_v25/feature_cache_v1.npz"
+          ]
+        }
+      }
+    ],
+    "blocks": [
+      {"id": "title", "type": "markdown", "body": "# v38を基準とした個別コイル構造応答の抜本設計"},
+      {"id": "summary", "type": "markdown", "body": "## 技術要約\n\n**結論：次に試す価値があるのは、v38の層やlossを直す案ではなく、full-volume単コイル源を一次・二次Volterra項へhard factorizationし、そのgeometry-to-response Jacobianと未同定方向の不確かさを同時に学ぶv41だけです。** 教師データでは個別高さmodeが完全に欠損していますが、単一コイル磁場差分と出力応答形状は既存部分空間で高く表現できます。したがって狙うべき欠損は入力encoderでも出力PODでもなく、対称な教師構造から対称性を破る個別介入へ移す結合則です。"},
+      {"id": "evidence_intro", "type": "markdown", "body": "## ボトルネックは入力・出力の間にある\n\n外部高さmodeの教師z射影は0ですが、全coil-countで共有した単一コイル磁場部分空間はmild 0.858、strong 0.926を被覆し、COMSOL log応答は学習出力POD上位5モードで約0.992を被覆します。それでもv38応答量比は約0.43です。下図の値は独立診断であり、段階間の効率として掛け合わせるものではありません。", "sourceId": "v41_diagnostics"},
+      {"id": "bottleneck_chart", "type": "chart", "chartId": "bottleneck_chain"},
+      {"id": "definitions", "type": "markdown", "body": "## 評価範囲と定義\n\n対象は359 labelled COMSOL cases、60構造、20点Bohm-flux profileです。v38を絶対精度と構造応答の固定比較軸にします。応答量比はanchorからの予測差分ノルムをCOMSOL差分ノルムで割った値で、理想は1.0です。被覆率は対象差分を学習部分空間へ直交射影したノルム比です。既存外部高さ3ケースは繰り返し観察済みのdevelopment stress testであり、最終未使用testではありません。"},
+      {"id": "geometry_intro", "type": "markdown", "body": "## 教師構造は5つの自由度を持つが、個別自由度を持たない\n\ncoil count、共通z、共通size、全体半径位置、等間隔pitchは変化します。しかし全60構造で各coilのz・幅・高さは構造内共通、radial pitchは等間隔です。外部offset [-0.25, 0, +0.25] と [-0.50, 0, +0.50] cmは共通成分0%、差分成分100%で、8つの3-coil train構造が張るz空間への射影は2.4e-16です。", "sourceId": "v41_diagnostics"},
+      {"id": "geometry_table", "type": "table", "tableId": "geometry_inventory"},
+      {"id": "model_spec", "type": "markdown", "body": "## 最優先仕様：Conditional Volterra–Jacobian Operator with null-space posterior\n\n各coilのfull-domain解析源場 φᵢ=(Aφ, Br, Bz) を共有作用素へ入力し、出力を一次項 ΣK₁[φᵢ] と低rank二体項 ΣK₂[φᵢ,φⱼ] にhard factorizationします。359 caseを60 group meanへ潰さず、process conditionをFiLM/gatingでJacobianへ入れます。condition baselineはgroup-aware cross-fittingで作り、structure leakageを防ぎます。\n\n推論はv38 anchorを保持し、Volterra作用素のsource差分だけを加えます。未label個別変形は解析場を生成してlatent/Jacobian equivarianceと経路分割整合性にのみ使用し、COMSOL振幅教師として扱いません。同じ学習lossを満たすJacobian ensembleのnull-space分散を保持し、点予測と構造OOD不確かさを同時に出します。"},
+      {"id": "candidate_intro", "type": "markdown", "body": "## 候補は一つの本命と二つのablationに絞る\n\nv40-Pは自由なfeature-space経路場がtrain secantへ過適合し、v40-Gはwafer-local表現で内部pairと絶対L2を改善したものの外部gainを改善しませんでした。本命は物理源に対して一次・二次応答をhard constraintする案です。full-volume graph operatorとmode expertは、本命のどの要素が効いたかを切り分けるablationとして扱います。"},
+      {"id": "candidate_table", "type": "table", "tableId": "candidates"},
+      {"id": "experiment_intro", "type": "markdown", "body": "## isolated v41は一度の外部確認で反証する\n\n3 seed、同じstructure split、同じv38 baselineを固定します。checkpoint選択は内部family holdoutのみで行い、外部高さに合わせたgain係数・seed選択・head補正は禁止します。まずlinear K₁、次にrank-2 K₂、最後にcondition gatingを加える順序で、各段が内部responseとanchorを壊さないことを確認します。"},
+      {"id": "gate_table", "type": "table", "tableId": "experiment_gates"},
+      {"id": "limitations", "type": "markdown", "body": "## 限界と反証条件\n\n個別高さ教師mode rankが0であるため、どのデータ駆動点予測も振幅を数学的に一意決定できません。v41はcoil count 2–6、位置、共通z、共通sizeの多様な和から共有single-coil kernelを間接同定する仮説です。成功は可能ですが保証されません。両外部gainが0.60未満なら、追加labelまたは明示的な物理priorなしに個別高さ点精度を主張する道は停止すべきです。"},
+      {"id": "recommendation", "type": "markdown", "body": "## 推奨判断\n\n**実装するならisolated v41-CVJ-Uを一つだけ実装します。** v38を置き換えず、v38のanchor/絶対値を守るresponse correctionとして試験します。同時にnull-space posteriorを出し、点精度が未達でもSDFが未知構造を区別できることと、その物理応答が未同定であることを一枚の図で分離します。これは表現力の主張を精度の誇張から切り離すためにも必要です。"},
+      {"id": "questions", "type": "markdown", "body": "## 残る確認事項\n\n- condition-dependent Jacobianを保持したとき、359 caseをgroup meanへ縮約するv38より内部family holdoutが改善するか。\n- full-volume K₁だけで外部gainが上がるか、K₂相互作用が必要か。\n- null-space posteriorが内部holdoutで校正され、外部COMSOLを過度に広くない区間で包含できるか。\n- v41が失敗した場合、学会主張を『SDFは記述可能』と『物理応答が同定済み』に分離できるか。"}
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "status": "ready",
+    "generatedAt": "2026-08-29T15:35:00+09:00",
+    "datasets": {
+      "bottleneck_chain": [
+        {"stage": "教師z-mode射影", "case_name": "Mild", "diagnostic_ratio": 0.0, "metric_kind": "supervised geometry mode projection"},
+        {"stage": "教師z-mode射影", "case_name": "Strong", "diagnostic_ratio": 0.0, "metric_kind": "supervised geometry mode projection"},
+        {"stage": "aggregate磁場被覆", "case_name": "Mild", "diagnostic_ratio": 0.4000250090087021, "metric_kind": "full aggregate field coverage"},
+        {"stage": "aggregate磁場被覆", "case_name": "Strong", "diagnostic_ratio": 0.4853445712902514, "metric_kind": "full aggregate field coverage"},
+        {"stage": "shared単coil磁場被覆", "case_name": "Mild", "diagnostic_ratio": 0.8575725960799588, "metric_kind": "shared single-coil field coverage"},
+        {"stage": "shared単coil磁場被覆", "case_name": "Strong", "diagnostic_ratio": 0.9260145741455195, "metric_kind": "shared single-coil field coverage"},
+        {"stage": "出力POD上位5被覆", "case_name": "Mild", "diagnostic_ratio": 0.9915508191989194, "metric_kind": "truth log-response top-5 POD projection"},
+        {"stage": "出力POD上位5被覆", "case_name": "Strong", "diagnostic_ratio": 0.9913380606109714, "metric_kind": "truth log-response top-5 POD projection"},
+        {"stage": "v38応答量比", "case_name": "Mild", "diagnostic_ratio": 0.4295778168276937, "metric_kind": "predicted over COMSOL response norm"},
+        {"stage": "v38応答量比", "case_name": "Strong", "diagnostic_ratio": 0.4279977077534263, "metric_kind": "predicted over COMSOL response norm"}
+      ],
+      "geometry_inventory": [
+        {"order": 1, "quantity": "構造数とsplit", "verified_value": "60 = train 48 / val 6 / test 6", "meaning": "structure-group split"},
+        {"order": 2, "quantity": "coil count", "verified_value": "2–6 coilsを各12構造", "meaning": "count mixは均衡"},
+        {"order": 3, "quantity": "within-structure z", "verified_value": "60/60で全coil同一", "meaning": "個別高さ教師mode rank 0"},
+        {"order": 4, "quantity": "within-structure size", "verified_value": "60/60で全coil同一幅・高さ", "meaning": "個別size教師mode rank 0"},
+        {"order": 5, "quantity": "radial pitch", "verified_value": "60/60で等間隔", "meaning": "不等間隔教師mode rank 0"},
+        {"order": 6, "quantity": "raw condition", "verified_value": "359/359が一意", "meaning": "cross-structure exact condition matchなし"}
+      ],
+      "candidates": [
+        {"priority": 1, "proposal": "Conditional Volterra–Jacobian + null-space posterior", "structural_change": "full-volume単coil sourceの一次項と低rank二体項をhard factorizationし、condition依存Jacobianと未同定方向のposteriorを同時学習", "target": "shared単coil磁場被覆0.86–0.93を直接response Jacobianへ結ぶ", "decision": "唯一の最優先pilot"},
+        {"priority": 2, "proposal": "Full-volume source graph operator", "structural_change": "coil nodeからplasma meshへcross-attentionし中間fieldを生成", "target": "wafer-only v40-Gが捨てたvolume couplingを回復", "decision": "v41-1のablationとしてのみ"},
+        {"priority": 3, "proposal": "Mode-gated experts", "structural_change": "common/differential/spacing/size/countを直交expertへ分離", "target": "unsupported modeを明示し混線を防ぐ", "decision": "点精度よりcoverage証明向け"},
+        {"priority": 4, "proposal": "More depth / loss tuning / gain scaling", "structural_change": "既存モデルの容量・重み・外部係数を調整", "target": "missing Jacobianを生成しない", "decision": "棄却"}
+      ],
+      "experiment_gates": [
+        {"order_no": 1, "gate_name": "Internal family holdout", "pass_condition": "count/layout family holdout response gainをv38から25%以上改善、3 seed同方向", "stop_condition": "改善<10%ならJacobian factorizationを棄却"},
+        {"order_no": 2, "gate_name": "Anchor preservation", "pass_condition": "anchor L2をv38+0.10 percentage point以内", "stop_condition": "anchorを悪化させるabsolute correctionは禁止"},
+        {"order_no": 3, "gate_name": "External response", "pass_condition": "mild/strong response gainとも0.60以上で継続、最終0.80以上", "stop_condition": "3 seed中央値が一方でも0.55未満なら点予測案を停止"},
+        {"order_no": 4, "gate_name": "Direction and profile", "pass_condition": "direction cosine 0.98以上、mild/strong L2をv38から各20%以上低減", "stop_condition": "gainだけの外部校正は禁止"},
+        {"order_no": 5, "gate_name": "Null-space uncertainty", "pass_condition": "internal 90% interval coverage 85–95%、外部COMSOLを包含", "stop_condition": "幅だけ広いintervalは失格"}
+      ]
+    },
+    "accessIssues": []
+  },
+  "sources": [
+    {
+      "id": "v41_diagnostics",
+      "label": "v41構造mode・応答部分空間診断",
+      "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+      "query": {
+        "language": "python",
+        "description": "60 layout CSV、v38 state、外部COMSOL/v37/v38配列を読み、mode rankと部分空間射影を再計算。",
+        "executed_at": "2026-08-29T15:20:00+09:00"
+      }
+    },
+    {
+      "id": "v38_evaluation",
+      "label": "v38三seed評価",
+      "path": "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/evaluation_summary.json",
+      "query": {"language": "python", "description": "固定split・三seedの内部評価と外部高さstress test。", "executed_at": "2026-08-29T12:00:00+09:00"}
+    }
+  ]
+}

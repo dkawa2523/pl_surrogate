@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Mapping
 
 import numpy as np
 
@@ -61,6 +62,7 @@ def extract_radial_profile(
     field: np.ndarray,
     geom_ctx: GeometryContext,
     *,
+    coord_units: Mapping[str, str],
     z_m: float,
     r_m: np.ndarray | list[float] | tuple[float, ...],
     require_plasma: bool = True,
@@ -72,6 +74,10 @@ def extract_radial_profile(
     are returned as NaN so callers cannot silently treat them as measurements.
     """
 
+    if coord_units.get("r") != "m" or coord_units.get("z") != "m":
+        raise ValueError("physical radial profile extraction requires declared coordinate units {r: m, z: m}")
+    if geom_ctx.coord_source not in {"coord_grid", "rz_linear"}:
+        raise ValueError("physical radial profile extraction requires measured r/z coordinates, not normalized coordinates")
     shape = tuple(np.asarray(geom_ctx.mask_plasma).shape)
     values_2d = _field_hw(field, shape)
     mask = np.asarray(geom_ctx.mask_plasma, dtype=np.float64) > 0.5

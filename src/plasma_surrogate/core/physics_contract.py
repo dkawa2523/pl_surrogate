@@ -10,24 +10,14 @@ import numpy as np
 from plasma_surrogate.data.geometry_context import GeometryContext
 
 
-REMOVED_PHYSICS_KEYS = ("lambda_poisson", "lambda_bc", "lambda_rho")
 REGISTERED_PHYSICS_TERMS = ("poisson", "boundary", "boundary_operator", "rho")
-
-
-def _reject_removed_physics_keys(cfg: dict[str, Any]) -> None:
-    removed = [key for key in REMOVED_PHYSICS_KEYS if key in cfg]
-    bo_cfg = dict(cfg.get("boundary_operator", {}) or {})
-    if "lambda" in bo_cfg:
-        removed.append("boundary_operator.lambda")
-    if removed:
-        raise ValueError(f"removed physics keys: {removed}; use physics.terms[].weight")
+BOUNDARY_OPERATOR_MODES = ("proxy", "operator_prior", "supervised")
 
 
 def normalize_physics_terms(raw_cfg: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     """Normalize physics-term weights from physics.terms only."""
 
     cfg = dict(raw_cfg or {})
-    _reject_removed_physics_keys(cfg)
     terms_raw = cfg.get("terms", {})
     if terms_raw is None:
         terms_cfg = {}
@@ -68,6 +58,9 @@ def normalize_physics_terms(raw_cfg: dict[str, Any] | None) -> dict[str, dict[st
 
     def _normalize(name: str) -> dict[str, Any]:
         term_cfg = dict(terms_cfg.get(name, {}))
+        unsupported = sorted(set(term_cfg) - {"enabled", "weight", "source_key"})
+        if unsupported:
+            raise ValueError(f"physics.terms.{name} has unsupported settings: {unsupported}")
         weight_raw = term_cfg.get("weight")
         weight = 0.0 if weight_raw is None else float(weight_raw)
         if not np.isfinite(weight) or weight < 0.0:
@@ -126,40 +119,76 @@ def build_physics_cfg(
     """Build normalized physics config contract from raw user config."""
 
     cfg = dict(raw_cfg or {})
-    if not bool(cfg.get("enabled", default_enabled)):
-        return {"enabled": False, "resolved_terms": []}
+    unsupported = sorted(set(cfg) - {"enabled", "symbols", "terms", "boundary_operator", "rhs"})
+    if unsupported:
+        raise ValueError(f"train.physics has unsupported settings: {unsupported}")
     terms = normalize_physics_terms(cfg)
+    symbols = dict(cfg.get("symbols", {}) or {})
+    active = {name for name, term in terms.items() if term["enabled"] and term["weight"] > 0.0}
+    if not bool(cfg.get("enabled", default_enabled or bool(active))):
+        return {"enabled": False, "symbols": symbols, "resolved_terms": []}
+    if "poisson" in active and cfg.get("rhs") is not None:
+        raise ValueError("train.physics.terms.poisson does not accept a physical RHS; it uses the model-grid residual")
+    poisson_inputs = {}
+    if "poisson" in active:
+        mask = np.asarray(geom_ctx.mask_plasma, dtype=np.float32)
+        if mask.ndim != 2 or not np.all(np.isfinite(mask)) or not np.any(mask > 0.5):
+            raise ValueError("train.physics.terms.poisson requires a finite, nonempty 2D plasma mask")
+        poisson_inputs["poisson_mask"] = mask > 0.5
 
-    bc_mask = geom_ctx.bc_dir_mask
-    if bc_mask is None or float(np.sum(bc_mask)) <= 0.0:
-        bc_mask = (geom_ctx.mask_plasma <= 0.5).astype(np.float32)
-    bc_value = geom_ctx.bc_dir_value if geom_ctx.bc_dir_value is not None else np.zeros_like(bc_mask, dtype=np.float32)
+    boundary_inputs = {}
+    if "boundary" in active:
+        if geom_ctx.bc_dir_mask is None or geom_ctx.bc_dir_value is None:
+            raise ValueError("train.physics.terms.boundary requires geometry bc_dir_mask and bc_dir_value")
+        mask = np.asarray(geom_ctx.bc_dir_mask, dtype=np.float32)
+        value = np.asarray(geom_ctx.bc_dir_value, dtype=np.float32)
+        if mask.shape != geom_ctx.mask_plasma.shape or value.shape != mask.shape:
+            raise ValueError("train.physics.terms.boundary requires bc_dir_mask and bc_dir_value on the prediction grid")
+        selected = mask > 0.5
+        if not np.all(np.isfinite(mask)) or not np.any(selected):
+            raise ValueError("train.physics.terms.boundary requires a finite, nonempty Dirichlet mask")
+        if not np.all(np.isfinite(value[selected])):
+            raise ValueError("train.physics.terms.boundary requires finite values on the Dirichlet mask")
+        boundary_inputs = {"bc_mask": selected.astype(np.float32), "bc_value": np.where(selected, value, 0.0)}
 
     bo_cfg = dict(cfg.get("boundary_operator", {}))
     boundary_operator_cfg: dict[str, Any] = {"enabled": False}
-    bo_enabled = bool(bo_cfg.get("enabled", False)) or bool(terms["boundary_operator"]["enabled"])
-    if bo_enabled:
+    if "boundary_operator" in active:
+        bo_mode = str(bo_cfg.get("mode", "proxy")).strip().lower()
+        if bo_mode not in BOUNDARY_OPERATOR_MODES:
+            raise ValueError(f"train.physics.boundary_operator.mode must be one of {BOUNDARY_OPERATOR_MODES}; got {bo_mode!r}")
+        unsupported = sorted(set(bo_cfg) - {
+            "enabled", "mode", "primary_qoi_key", "sample_idx_source", "supervised_targets_npz",
+            "delta_edge", "wafer_only", "target_coeffs", "prior_coeffs", "target_clamp",
+        })
+        if unsupported:
+            raise ValueError(f"train.physics.boundary_operator has unsupported settings: {unsupported}")
+        if bo_mode == "supervised" and not bo_cfg.get("supervised_targets_npz"):
+            raise ValueError("train.physics.boundary_operator.mode=supervised requires supervised_targets_npz")
         delta_edge = float(bo_cfg.get("delta_edge", 1.5))
+        if not np.isfinite(delta_edge) or delta_edge < 0.0:
+            raise ValueError("train.physics.boundary_operator.delta_edge must be finite and >= 0")
         mask_plasma = np.asarray(geom_ctx.mask_plasma, dtype=np.float32)
         distance_any = np.asarray(geom_ctx.distance_any, dtype=np.float32)
-        mask_band = ((mask_plasma > 0.5) & (distance_any <= delta_edge)).astype(np.float32)
+        if distance_any.shape != mask_plasma.shape or not (
+            np.all(np.isfinite(mask_plasma)) and np.all(np.isfinite(distance_any))
+        ):
+            raise ValueError("train.physics.terms.boundary_operator requires finite plasma mask and distance on the same grid")
+        mask_band = (mask_plasma > 0.5) & (distance_any <= delta_edge)
         if bool(bo_cfg.get("wafer_only", False)):
             wafer = geom_ctx.regions.get("wafer_mask")
-            if wafer is not None:
-                mask_band = mask_band * (np.asarray(wafer, dtype=np.float32) > 0.5).astype(np.float32)
-
-        bo_mode = str(bo_cfg.get("mode", "proxy"))
-        if bo_mode == "external_operator":
-            raise ValueError("physics.boundary_operator.mode=external_operator is removed from mainline")
+            if wafer is None or np.shape(wafer) != mask_band.shape or not np.all(np.isfinite(wafer)):
+                raise ValueError("train.physics.boundary_operator.wafer_only requires a wafer mask on the prediction grid")
+            mask_band &= np.asarray(wafer) > 0.5
+        if not np.any(mask_band):
+            raise ValueError("train.physics.terms.boundary_operator requires a nonempty boundary band")
         boundary_operator_cfg = {
             "enabled": True,
             "weight": float(terms["boundary_operator"]["weight"]),
             "mask_band": mask_band.astype(np.float32),
             "mode": bo_mode,
             "primary_qoi_key": str(bo_cfg.get("primary_qoi_key", default_primary_qoi_key)),
-            "sample_idx_source": str(
-                bo_cfg.get("sample_idx_source", "deeponet_task:boundary_operator.query_indices")
-            ),
+            "sample_idx_source": bo_cfg.get("sample_idx_source", "deeponet_task:boundary_operator.query_indices"),
             "supervised_targets_npz": bo_cfg.get("supervised_targets_npz"),
             "target_coeffs": bo_cfg.get("target_coeffs", {"density": 0.10, "temperature": 0.05, "bias": 0.0}),
             "prior_coeffs": bo_cfg.get("prior_coeffs"),
@@ -167,18 +196,11 @@ def build_physics_cfg(
             "target_clamp": bo_cfg.get("target_clamp"),
         }
 
-    poisson_weight = float(terms["poisson"]["weight"])
-    boundary_weight = float(terms["boundary"]["weight"])
-    terms["poisson"]["weight"] = float(poisson_weight)
-    terms["boundary"]["weight"] = float(boundary_weight)
-    terms["boundary_operator"]["weight"] = float(terms["boundary_operator"]["weight"])
-    terms["rho"]["weight"] = float(terms["rho"]["weight"])
-
     return {
         "enabled": True,
-        "rhs": None,
-        "bc_mask": np.asarray(bc_mask, dtype=np.float32),
-        "bc_value": np.asarray(bc_value, dtype=np.float32),
+        "symbols": symbols,
+        **poisson_inputs,
+        **boundary_inputs,
         "boundary_operator": boundary_operator_cfg,
         "terms": terms,
         "resolved_terms": _resolved_terms_payload(terms),

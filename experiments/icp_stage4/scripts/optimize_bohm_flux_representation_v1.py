@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -33,11 +32,10 @@ from experiments.icp_stage4.scripts.optimize_response_inventory_sdf_density impo
     _load_structure_cases,
     _write_csv,
 )
-
-
-E_CHARGE = 1.602176634e-19
-ATOMIC_MASS = 1.66053906660e-27
-ARGON_ION_MASS = 39.948 * ATOMIC_MASS
+from experiments.icp_stage4.scripts.bohm_flux_core import (
+    ARGON_ION_MASS,
+    BohmMetrics,
+)
 
 
 def _args() -> argparse.Namespace:
@@ -128,55 +126,6 @@ def _sdf_from_centers(
             & (surrogate.z[None] <= z0 + ll)
         )
     return mask.float(), sdf + 1.0
-
-
-class BohmMetrics:
-    def __init__(self, surrogate: RepresentationSurrogate, radial_bins: int):
-        radius = surrogate.radial_np.astype(np.float64)
-        edges = np.sqrt(np.linspace(radius.min() ** 2, radius.max() ** 2, int(radial_bins) + 1))
-        index = np.clip(np.digitize(radius, edges[1:-1]), 0, int(radial_bins) - 1)
-        self.bin_masks = [
-            torch.from_numpy(index == bin_index).to(surrogate.device) for bin_index in range(int(radial_bins))
-        ]
-        if any(not bool(torch.any(mask)) for mask in self.bin_masks):
-            raise ValueError("radial binning produced an empty bin")
-        self.s = surrogate
-
-    def __call__(self, fields: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
-        ni = torch.clamp(fields["ni"], min=1.0e8)
-        te = torch.clamp(fields["Te"], min=0.05)
-        bohm = ni * torch.sqrt(te * (E_CHARGE / ARGON_ION_MASS))
-        density = 0.5 * (torch.clamp(fields["ne"], min=1.0e8) + ni)
-        selector = self.s.selector[None]
-        bohm_columns = torch.sum(torch.where(selector, bohm, torch.zeros_like(bohm)), dim=1)[:, self.s.profile_columns]
-        density_columns = torch.sum(
-            torch.where(selector, density, torch.zeros_like(density)), dim=1
-        )[:, self.s.profile_columns]
-        bohm_columns = bohm_columns / self.s.profile_counts[None]
-        density_columns = density_columns / self.s.profile_counts[None]
-        weights = self.s.radial_weights[None]
-        mean_density = torch.sum(weights * density_columns, dim=1) / torch.sum(weights, dim=1)
-        bin_flux = []
-        bin_weights = []
-        for mask in self.bin_masks:
-            local_w = weights[:, mask]
-            bin_flux.append(torch.sum(local_w * bohm_columns[:, mask], dim=1) / torch.sum(local_w, dim=1))
-            bin_weights.append(torch.sum(local_w, dim=1))
-        flux = torch.stack(bin_flux, dim=1)
-        area = torch.stack(bin_weights, dim=1)
-        mean_flux = torch.sum(area * flux, dim=1) / torch.sum(area, dim=1)
-        deviation = torch.abs(flux / torch.clamp(mean_flux[:, None], min=1.0) - 1.0)
-        maximum = torch.max(deviation, dim=1).values
-        beta = 30.0
-        smooth = (torch.logsumexp(beta * deviation, dim=1) - math.log(deviation.shape[1])) / beta
-        return {
-            "mean_density": mean_density,
-            "mean_flux": mean_flux,
-            "bin_flux": flux,
-            "max_deviation": maximum,
-            "smooth_max_deviation": smooth,
-            "bohm_field": bohm,
-        }
 
 
 def _predict(

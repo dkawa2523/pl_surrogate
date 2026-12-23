@@ -6,22 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from plasma_surrogate.infer.optimize import OptimizeRunner, cond_space_from_stats
-from plasma_surrogate.cli.workflows import _resolve_optimize_backend
+from plasma_surrogate.infer.optimize import optimize, cond_space_from_stats
+from plasma_surrogate.infer.cases import run_optimization
 
 
-class _FakeResult:
-    def __init__(self, value: float):
-        self.qoi = {"uniformity": float(value)}
-        self.diagnostics = {"poisson_residual_norm": 1.5, "boundary_operator_proxy_loss": 2.0}
-
-
-class _FakeEngine:
-    def single_run(self, cond, geom, axis):  # noqa: ANN001
-        return _FakeResult(sum(float(v) for v in cond.values()))
-
-    def single_run_aggregated(self, cond, geom, axis):  # noqa: ANN001
-        return self.single_run(cond=cond, geom=geom, axis=axis)
+def _predict(cond, *, geom, axis, save_outputs):
+    return _StaticResult(
+        {"uniformity": sum(cond.values())},
+        {"potential_grid_laplacian_mae": 1.5, "boundary_operator_proxy_loss": 2.0},
+    )
 
 
 class _StaticResult:
@@ -30,21 +23,13 @@ class _StaticResult:
         self.diagnostics = dict(diagnostics or {})
 
 
-class _StaticEngine:
-    def __init__(self, qoi: dict[str, float], diagnostics: dict[str, float] | None = None):
-        self.result = _StaticResult(qoi, diagnostics)
-
-    def single_run_aggregated(self, cond, geom, axis):  # noqa: ANN001
-        return self.result
-
-
 class _SequenceEngine:
     def __init__(self, results: list[_StaticResult]):
         self.results = list(results)
         self.calls = 0
         self.save_outputs_flags: list[bool] = []
 
-    def single_run_aggregated(self, cond, geom, axis, save_outputs=True):  # noqa: ANN001
+    def predict(self, cond, geom, axis, save_outputs=True):  # noqa: ANN001
         self.save_outputs_flags.append(bool(save_outputs))
         result = self.results[self.calls % len(self.results)]
         self.calls += 1
@@ -52,7 +37,6 @@ class _SequenceEngine:
 
 
 def test_optimize_runner_random_backend_reproducible():
-    runner = OptimizeRunner(_FakeEngine())
     kwargs = {
         "space": {"c0": (0.0, 1.0), "c1": (0.0, 1.0)},
         "geom_space": {},
@@ -62,8 +46,8 @@ def test_optimize_runner_random_backend_reproducible():
         "seed": 7,
         "backend": "random",
     }
-    a = runner.run(**kwargs)
-    b = runner.run(**kwargs)
+    a = optimize(_predict, **kwargs)
+    b = optimize(_predict, **kwargs)
     assert a.best_cond == b.best_cond
     assert a.objective_value == b.objective_value
     assert len(a.trials) == 6
@@ -72,8 +56,7 @@ def test_optimize_runner_random_backend_reproducible():
 
 
 def test_optimize_runner_random_backend_evaluates_initial_cond_first():
-    runner = OptimizeRunner(_FakeEngine())
-    out = runner.run(
+    out = optimize(_predict,
         space={"c0": (0.0, 1.0), "c1": (0.0, 1.0)},
         geom_space={},
         n_trials=3,
@@ -89,9 +72,8 @@ def test_optimize_runner_random_backend_evaluates_initial_cond_first():
 
 def test_optimize_runner_rejects_unknown_optuna_sampler():
     pytest.importorskip("optuna")
-    runner = OptimizeRunner(_FakeEngine())
     with pytest.raises(ValueError, match="sampler must be one of"):
-        runner.run(
+        optimize(_predict,
             space={"c0": (0.0, 1.0), "c1": (0.0, 1.0)},
             geom_space={},
             n_trials=2,
@@ -104,9 +86,8 @@ def test_optimize_runner_rejects_unknown_optuna_sampler():
 def test_optimize_runner_cmaes_sampler_smoke():
     pytest.importorskip("optuna")
     pytest.importorskip("cmaes")
-    runner = OptimizeRunner(_FakeEngine())
     initial = {"c0": 0.5, "c1": 0.5}
-    out = runner.run(
+    out = optimize(_predict,
         space={"c0": (0.0, 1.0), "c1": (0.0, 1.0)},
         geom_space={},
         n_trials=10,
@@ -128,9 +109,8 @@ def test_optimize_runner_cmaes_sampler_smoke():
 
 
 def test_optimize_runner_unknown_backend_raises():
-    runner = OptimizeRunner(_FakeEngine())
     with pytest.raises(ValueError, match="Unsupported optimize backend"):
-        runner.run(
+        optimize(_predict,
             space={"c0": (0.0, 1.0)},
             geom_space={},
             n_trials=2,
@@ -139,22 +119,8 @@ def test_optimize_runner_unknown_backend_raises():
         )
 
 
-def test_optimize_runner_rejects_legacy_objective_keys():
-    runner = OptimizeRunner(_FakeEngine())
-    with pytest.raises(ValueError, match="legacy objective keys"):
-        runner.run(
-            space={"c0": (0.0, 1.0)},
-            geom_space={},
-            n_trials=1,
-            geom_ref={"geom_id": "default"},
-            backend="random",
-            objective_cfg={"main": "uniformity"},
-        )
-
-
 def test_optimize_runner_two_stage_backend_runs_global_then_local():
-    runner = OptimizeRunner(_FakeEngine())
-    out = runner.run(
+    out = optimize(_predict,
         space={"c0": (0.0, 1.0), "c1": (0.0, 1.0)},
         geom_space={},
         n_trials=6,
@@ -170,8 +136,7 @@ def test_optimize_runner_two_stage_backend_runs_global_then_local():
 
 
 def test_optimize_runner_two_stage_backend_records_geom_space_trials():
-    runner = OptimizeRunner(_FakeEngine())
-    out = runner.run(
+    out = optimize(_predict,
         space={"c0": (0.0, 1.0)},
         geom_space={"part.coil_01.tx": (-0.2, 0.2)},
         n_trials=5,
@@ -191,14 +156,13 @@ def test_optimize_runner_two_stage_backend_records_geom_space_trials():
 def test_optimize_runner_two_stage_uses_feasible_search_value_for_local_seed():
     engine = _SequenceEngine(
         [
-            _StaticResult({"uniformity": 0.1}, {"poisson_residual_norm": 1.0}),
-            _StaticResult({"uniformity": 0.5}, {"poisson_residual_norm": 0.0}),
-            _StaticResult({"uniformity": 0.4}, {"poisson_residual_norm": 0.0}),
+            _StaticResult({"uniformity": 0.1}, {"potential_grid_laplacian_mae": 1.0}),
+            _StaticResult({"uniformity": 0.5}, {"potential_grid_laplacian_mae": 0.0}),
+            _StaticResult({"uniformity": 0.4}, {"potential_grid_laplacian_mae": 0.0}),
         ]
     )
-    runner = OptimizeRunner(engine)
 
-    out = runner.run(
+    out = optimize(engine.predict,
         space={"c0": (0.0, 1.0)},
         geom_space={},
         n_trials=3,
@@ -206,7 +170,7 @@ def test_optimize_runner_two_stage_uses_feasible_search_value_for_local_seed():
         seed=9,
         backend="two_stage",
         backend_cfg={"n_initial": 2, "top_k": 1, "local_trials_per_seed": 1, "local_radius_frac": 0.0},
-        constraints_cfg=[{"key": "poisson_residual_norm", "upper": 0.05}],
+        constraints_cfg=[{"key": "potential_grid_laplacian_mae", "upper": 0.05}],
     )
 
     assert out.trials[0]["feasible"] is False
@@ -215,9 +179,8 @@ def test_optimize_runner_two_stage_uses_feasible_search_value_for_local_seed():
 
 
 def test_optimize_runner_two_stage_rejects_nonfinite_local_radius():
-    runner = OptimizeRunner(_FakeEngine())
     with pytest.raises(ValueError, match="local_radius_frac"):
-        runner.run(
+        optimize(_predict,
             space={"c0": (0.0, 1.0)},
             geom_space={},
             n_trials=2,
@@ -228,9 +191,8 @@ def test_optimize_runner_two_stage_rejects_nonfinite_local_radius():
 
 
 def test_optimize_runner_rejects_zero_trials():
-    runner = OptimizeRunner(_FakeEngine())
     with pytest.raises(ValueError, match="n_trials must be >= 1"):
-        runner.run(
+        optimize(_predict,
             space={"c0": (0.0, 1.0)},
             geom_space={},
             n_trials=0,
@@ -248,9 +210,8 @@ def test_optimize_runner_optuna_unavailable_raises(monkeypatch):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", _patched_import)
-    runner = OptimizeRunner(_FakeEngine())
     with pytest.raises(RuntimeError, match="optuna backend is not available"):
-        runner.run(
+        optimize(_predict,
             space={"c0": (0.0, 1.0)},
             geom_space={},
             n_trials=2,
@@ -259,13 +220,26 @@ def test_optimize_runner_optuna_unavailable_raises(monkeypatch):
         )
 
 
-def test_resolve_optimize_backend_uses_backend_key():
-    assert _resolve_optimize_backend({"backend": "two_stage"}) == "two_stage"
+def test_optimization_rejects_unknown_settings():
+    with pytest.raises(ValueError, match="inference.optimize has unsupported settings"):
+        run_optimization(None, {"back_end": "random"})
 
 
-def test_resolve_optimize_backend_rejects_legacy_sampler():
-    with pytest.raises(ValueError, match="sampler is removed"):
-        _resolve_optimize_backend({"sampler": "random"})
+def test_random_backend_rejects_inapplicable_settings():
+    with pytest.raises(ValueError, match="backend_cfg.*sampler"):
+        optimize(_predict, {"x": (0, 1)}, {}, 1, {}, backend_cfg={"sampler": "tpe"})
+
+
+def test_csv_validates_all_candidates_before_evaluation(tmp_path: Path):
+    csv_path = tmp_path / "candidates.csv"
+    csv_path.write_text("c0,part.p0.tx\n0.3,0.25\n0.7,3.0\n", encoding="utf-8")
+    engine = _SequenceEngine([])
+    with pytest.raises(ValueError, match="row 3.*part.p0.tx.*outside"):
+        optimize(engine.predict,
+            {"c0": (0, 1)}, {"part.p0.tx": (-1, 1)}, 1, {},
+            backend="csv", backend_cfg={"csv_path": csv_path},
+        )
+    assert not engine.save_outputs_flags
 
 
 def test_optimize_runner_csv_backend(tmp_path: Path):
@@ -277,8 +251,7 @@ def test_optimize_runner_csv_backend(tmp_path: Path):
         writer.writerow({"c0": "0.1", "c1": "0.1"})
         writer.writerow({"c0": "0.1", "c1": "0.1"})  # duplicate
 
-    runner = OptimizeRunner(_FakeEngine())
-    out = runner.run(
+    out = optimize(_predict,
         space={"c0": (0.0, 1.0), "c1": (0.0, 1.0)},
         geom_space={},
         n_trials=10,
@@ -290,25 +263,24 @@ def test_optimize_runner_csv_backend(tmp_path: Path):
     assert out.backend == "csv"
     assert out.best_cond == {"c0": 0.1, "c1": 0.1}
     assert len(out.trials) == 2
-    assert out.trials[0]["diagnostic_poisson_residual_norm"] == pytest.approx(1.5)
+    assert out.trials[0]["diagnostic_potential_grid_laplacian_mae"] == pytest.approx(1.5)
 
 
 def test_optimize_runner_prefers_feasible_trial_over_lower_infeasible_objective():
     engine = _SequenceEngine(
         [
-            _StaticResult({"uniformity": 0.1}, {"poisson_residual_norm": 1.0}),
-            _StaticResult({"uniformity": 0.5}, {"poisson_residual_norm": 0.0}),
+            _StaticResult({"uniformity": 0.1}, {"potential_grid_laplacian_mae": 1.0}),
+            _StaticResult({"uniformity": 0.5}, {"potential_grid_laplacian_mae": 0.0}),
         ]
     )
-    runner = OptimizeRunner(engine)
 
-    out = runner.run(
+    out = optimize(engine.predict,
         space={"c0": (0.0, 1.0)},
         geom_space={},
         n_trials=2,
         geom_ref={"geom_id": "default"},
         backend="random",
-        constraints_cfg=[{"key": "poisson_residual_norm", "upper": 0.05}],
+        constraints_cfg=[{"key": "potential_grid_laplacian_mae", "upper": 0.05}],
     )
 
     assert out.feasible is True
@@ -316,47 +288,44 @@ def test_optimize_runner_prefers_feasible_trial_over_lower_infeasible_objective(
     assert out.search_value == pytest.approx(0.5)
     assert out.constraint_violation_total == pytest.approx(0.0)
     assert out.trials[0]["feasible"] is False
-    assert out.trials[0]["violated_constraints"] == ["poisson_residual_norm"]
+    assert out.trials[0]["violated_constraints"] == ["potential_grid_laplacian_mae"]
     assert out.trials[0]["constraint_violation_total"] > 0.0
     assert out.trials[0]["search_value"] > out.trials[1]["search_value"]
     assert out.trials[1]["qoi_uniformity"] == pytest.approx(0.5)
-    assert out.trials[1]["diagnostic_poisson_residual_norm"] == pytest.approx(0.0)
+    assert out.trials[1]["diagnostic_potential_grid_laplacian_mae"] == pytest.approx(0.0)
 
 
-def test_optimize_runner_all_infeasible_uses_lowest_search_value():
+def test_optimize_runner_all_infeasible_keeps_trials_without_a_best_solution():
     engine = _SequenceEngine(
         [
-            _StaticResult({"uniformity": 0.1}, {"poisson_residual_norm": 1.0}),
-            _StaticResult({"uniformity": 0.5}, {"poisson_residual_norm": 0.2}),
+            _StaticResult({"uniformity": 0.1}, {"potential_grid_laplacian_mae": 1.0}),
+            _StaticResult({"uniformity": 0.5}, {"potential_grid_laplacian_mae": 0.2}),
         ]
     )
-    runner = OptimizeRunner(engine)
 
-    out = runner.run(
+    out = optimize(engine.predict,
         space={"c0": (0.0, 1.0)},
         geom_space={},
         n_trials=2,
         geom_ref={"geom_id": "default"},
         backend="random",
-        constraints_cfg=[{"key": "poisson_residual_norm", "upper": 0.05}],
+        constraints_cfg=[{"key": "potential_grid_laplacian_mae", "upper": 0.05}],
     )
 
     assert out.feasible is False
-    assert out.objective_value == pytest.approx(0.5)
-    assert out.constraint_violation_total == pytest.approx(3.0)
-    assert out.search_value == pytest.approx(3_000_000.5)
-    assert out.search_value < out.trials[0]["search_value"]
+    assert out.status == "no_feasible"
+    assert out.best_cond == {}
+    assert out.objective_value is None
+    assert out.search_value is None
+    candidate = min(out.trials, key=lambda trial: trial["search_value"])
+    assert candidate["objective_value"] == pytest.approx(0.5)
+    assert candidate["constraint_violation_total"] == pytest.approx(3.0)
 
 
 def test_optimize_runner_records_weighted_terms():
-    runner = OptimizeRunner(
-        _StaticEngine(
-            {"uniformity": 0.5, "boundary_gamma_uniformity": 0.2},
-            {"poisson_residual_norm": 0.1},
-        )
-    )
+    engine = _SequenceEngine([_StaticResult({"uniformity": 0.5}, {"potential_grid_laplacian_mae": 0.1})])
 
-    out = runner.run(
+    out = optimize(engine.predict,
         space={"c0": (0.0, 1.0)},
         geom_space={},
         n_trials=1,
@@ -366,7 +335,7 @@ def test_optimize_runner_records_weighted_terms():
             "mode": "weighted_sum",
             "terms": [
                 {"key": "uniformity", "direction": "min", "weight": 1.0},
-                {"key": "poisson_residual_norm", "direction": "min", "weight": 0.2},
+                {"key": "potential_grid_laplacian_mae", "direction": "min", "weight": 0.2},
             ],
         },
     )
@@ -374,9 +343,8 @@ def test_optimize_runner_records_weighted_terms():
     assert out.objective_mode == "weighted_sum"
     assert out.trials[0]["objective_value"] == pytest.approx(0.52)
     assert out.trials[0]["search_value"] == pytest.approx(0.52)
-    assert "objective_key" not in out.trials[0]
     assert out.trials[0]["objective_term_uniformity"] == pytest.approx(0.5)
-    assert out.trials[0]["objective_term_poisson_residual_norm"] == pytest.approx(0.02)
+    assert out.trials[0]["objective_term_potential_grid_laplacian_mae"] == pytest.approx(0.02)
 
 
 def test_optimize_runner_top_k_output_mode_suppresses_field_saves_during_search():
@@ -387,9 +355,8 @@ def test_optimize_runner_top_k_output_mode_suppresses_field_saves_during_search(
             _StaticResult({"uniformity": 0.1}),
         ]
     )
-    runner = OptimizeRunner(engine)
 
-    out = runner.run(
+    out = optimize(engine.predict,
         space={"c0": (0.0, 1.0)},
         geom_space={},
         n_trials=3,

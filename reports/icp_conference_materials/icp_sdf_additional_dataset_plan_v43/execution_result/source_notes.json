@@ -1,0 +1,24 @@
+{
+  "audience": "technical",
+  "delivery_mode": "portable_html",
+  "required_structure_mapping": {
+    "technical_summary": "技術要約",
+    "key_findings": "4段階の計算は計画件数と受入件数が一致した",
+    "scope_and_definitions": "範囲と単位",
+    "methodology": "収束とデータ化の方法",
+    "validation": "完全性・ロバスト性検査",
+    "limitations": "解釈上の限界",
+    "next_steps": "次に行う比較",
+    "further_questions": "未解決の問い"
+  },
+  "chart_contract": {
+    "analytical_question": "各dataset stageで計画ケースが欠測なく受け入れられたか",
+    "takeaway": "plannedとacceptedが全stageで一致する",
+    "family": "comparison",
+    "variant": "grouped bar",
+    "rows": 8,
+    "grain": "stage × count type",
+    "palette_policy": "hard two-root cap; planned and accepted also distinguished by labels",
+    "source": "sources/stage_completion.csv"
+  }
+}

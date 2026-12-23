@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-os.environ["PLASMA_SURROGATE_ENABLE_TORCH"] = "1"
 
 import matplotlib
 

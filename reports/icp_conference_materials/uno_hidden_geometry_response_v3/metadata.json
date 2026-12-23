@@ -1,0 +1,118 @@
+{
+  "claim_tested": "A geometry deformation absent from the Dimension input remains explicit in the SDF input and can produce a distinct UNO response while the SDF input stays in an empirical training neighborhood.",
+  "anchor_case": "case_g023_op03",
+  "anchor_base_case": "case_g023",
+  "anchor_is_train": true,
+  "middle_part_slot_zero_based": 1,
+  "fixed_dimension_columns": [
+    "llcoil",
+    "rrc",
+    "nncoil",
+    "rrce",
+    "zzc",
+    "pp",
+    "pp0"
+  ],
+  "fixed_dimension_values": {
+    "llcoil": 0.9982,
+    "rrc": 7.949,
+    "nncoil": 3.0,
+    "rrce": 20.9332,
+    "zzc": 3.2936,
+    "pp": 1467.423,
+    "pp0": 0.05646
+  },
+  "sample_count": 26,
+  "maximum_tested_shift_cm": 2.5000035762786865,
+  "maximum_contiguous_supported_shift_cm": 2.5000035762786865,
+  "sdf_support_definition": "nearest training structure RMS distance in scaled part_sdf_union + part_source_mean input, divided by train leave-one-out NN p95",
+  "support_stride": 4,
+  "support_z_min_cm": 13.0,
+  "train_structure_count": 48,
+  "train_loo_p95": 0.2654135154862253,
+  "intuitive_similarity_metrics": {
+    "unchanged_coils_count": 2,
+    "total_coils_count": 3,
+    "unchanged_coils_pct": 66.66666666666667,
+    "solid_area_dice_overlap_pct": 66.66666666666667,
+    "sdf_input_correlation_with_nearest_train_pct": 99.45498251451079,
+    "nearest_train_base_case": "case_g023",
+    "train_structures_with_farther_nearest_neighbor_count": 46,
+    "train_structure_count": 48,
+    "closeness_pct": 95.83333333333333
+  },
+  "distinguishable_input_states": {
+    "physical_layout_count": 26,
+    "dimension_input_count": 1,
+    "sdf_input_count": 26
+  },
+  "raw_sdf_structural_support": {
+    "definition": "mean absolute part_sdf_union difference to the nearest training structure; Manhattan grid distances are converted to cm using the isotropic grid spacing; support envelope is zero through the largest leave-one-out nearest-neighbor MAE among 48 training structures",
+    "analysis_region": "z >= 13 cm, radial stride 4",
+    "sdf_grid_spacing_cm": 0.050000131130218506,
+    "train_loo_min_mae_cm": 0.5498366271853447,
+    "train_loo_median_mae_cm": 0.9337950415611267,
+    "train_loo_max_mae_cm": 2.3312894473671912,
+    "maximum_contiguous_supported_shift_cm": 2.5000035762786865,
+    "endpoint_candidate_mae_cm": 0.24172285616397857,
+    "endpoint_nearest_train_base_case": "case_g023",
+    "endpoint_train_structures_farther_count": 48
+  },
+  "anchor_feature_reconstruction_max_abs": {
+    "part_sdf_union": 0.0,
+    "part_source_mean": 0.0
+  },
+  "supported_endpoint": {
+    "middle_coil_shift_cm": 2.5000035762786865,
+    "dimension_input_rms_change": 0.0,
+    "sdf_input_rms_change": 0.09642679023997089,
+    "sdf_nearest_train_base_case": "case_g023",
+    "sdf_nearest_train_distance": 0.09642679023995411,
+    "sdf_train_loo_p95": 0.2654135154862253,
+    "sdf_support_ratio": 0.36330776171403584,
+    "sdf_nn_percentile_vs_train_loo": 4.166666666666666,
+    "inside_empirical_sdf_support": true,
+    "sdf_union_mae_to_nearest_train_cm": 0.24172285616397857,
+    "sdf_union_train_loo_max_mae_cm": 2.3312894473671912,
+    "inside_sdf_union_train_neighbor_envelope": true,
+    "dimension_bohm_field_change_pct": 0.0,
+    "sdf_bohm_field_change_pct": 5.885542973539207,
+    "dimension_wafer_dmax_pct": 34.16092300415039,
+    "sdf_wafer_dmax_pct": 26.11934471130371
+  },
+  "important_limit": "No simulation truth exists for the deformed layouts. Distinct SDF-UNO responses demonstrate representation and inference sensitivity, not predictive accuracy.",
+  "files": {
+    "option_a": [
+      "option_a_same_dimension_different_structure.png",
+      "option_a_same_dimension_different_structure.pdf",
+      "option_a_same_dimension_different_structure.svg"
+    ],
+    "option_b": [
+      "option_b_actual_inference_response.png",
+      "option_b_actual_inference_response.pdf",
+      "option_b_actual_inference_response.svg"
+    ],
+    "option_c": [
+      "option_c_spatial_output_difference.png",
+      "option_c_spatial_output_difference.pdf",
+      "option_c_spatial_output_difference.svg"
+    ],
+    "option_d": [
+      "option_d_single_claim_graph.png",
+      "option_d_single_claim_graph.pdf",
+      "option_d_single_claim_graph.svg"
+    ],
+    "option_e": [
+      "option_e_dimension_extrapolation_sdf_interpolation.png",
+      "option_e_dimension_extrapolation_sdf_interpolation.pdf",
+      "option_e_dimension_extrapolation_sdf_interpolation.svg"
+    ],
+    "option_f": [
+      "option_f_reduced_deformation_range.png",
+      "option_f_reduced_deformation_range.pdf",
+      "option_f_reduced_deformation_range.svg"
+    ]
+  },
+  "source_script": "C:\\Users\\user\\Desktop\\pl_surrogate\\experiments\\conference\\scripts\\plot_icp_uno_hidden_geometry_response_v3.py",
+  "core_training_files_modified": false
+}

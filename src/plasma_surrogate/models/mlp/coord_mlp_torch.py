@@ -6,13 +6,11 @@ from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.models._config import checked_config
+
+from plasma_surrogate.models._torch_spatial_base import SpatialInput, TorchField
 from plasma_surrogate.models._torch_spatial_common import (
-    _backward_raw_torch_step,
     _build_unit_coord_grid,
-    _load_state_dict_numpy_torch,
-    _resolve_batched_spatial_features,
-    _state_dict_numpy_torch,
-    _validate_static_spatial_features,
 )
 
 try:  # pragma: no cover - exercised through runtime-backed tests.
@@ -24,7 +22,7 @@ except Exception:  # pragma: no cover - torch is optional at import time.
 
 
 def _cfg_prefix(model_type: str) -> str:
-    return f"train.{str(model_type).strip().lower()}"
+    return f"models.{str(model_type).strip().lower()}"
 
 
 def _activation_module(nn: Any, name: str, *, cfg_prefix: str):
@@ -94,7 +92,10 @@ def _normalize_coord_mlp_model_cfg(
     model_name: str | None,
     raw_cfg: dict[str, Any] | None,
 ) -> tuple[str, dict[str, Any]]:
-    cfg_local = dict(raw_cfg or {})
+    path = f"{_cfg_prefix(model_name) if model_name else 'models.coord_mlp'}.model_cfg"
+    cfg_local = checked_config(raw_cfg, path=path)
+    for key in ("embedding", "siren"):
+        checked_config(cfg_local.get(key), path=f"{path}.{key}")
     requested = str(model_name).strip().lower() if model_name is not None else ""
     inferred = _resolve_coord_mlp_model_type(cfg_local)
     if requested in {"coord_mlp_fourier", "coord_mlp_siren"}:
@@ -102,20 +103,31 @@ def _normalize_coord_mlp_model_cfg(
     else:
         model_type = inferred
     if model_type == "coord_mlp_fourier" and bool(dict(cfg_local.get("siren", {})).get("enabled", False)):
-        raise ValueError("train.coord_mlp_fourier.model_cfg.siren.enabled must be false")
+        raise ValueError("models.coord_mlp_fourier.model_cfg.siren.enabled must be false")
     return _resolve_coord_mlp_config(cfg_local, model_type=model_type)
 
 
 def _resolve_coord_mlp_config(cfg: dict[str, Any], *, model_type: str | None = None) -> tuple[str, dict[str, Any]]:
-    cfg_local = dict(cfg or {})
+    cfg_local = checked_config(cfg, path=f"{_cfg_prefix(model_type or _resolve_coord_mlp_model_type(cfg))}.model_cfg", allowed={
+        "backend", "cond_hidden", "latent_dim", "decoder_hidden", "decoder_activation", "embedding", "siren",
+        "decoder_input_norm", "residual_head",
+    })
     resolved_type = str(model_type).strip().lower() if model_type is not None else _resolve_coord_mlp_model_type(cfg_local)
     cfg_prefix = _cfg_prefix(resolved_type)
+    if str(cfg_local.get("backend", "torch")).strip().lower() != "torch":
+        raise ValueError(f"{cfg_prefix}.model_cfg.backend must be torch")
 
-    raw_embedding = dict(cfg_local.get("embedding", {}))
+    raw_embedding = checked_config(cfg_local.get("embedding"), path=f"{cfg_prefix}.model_cfg.embedding",
+                                   allowed={"type"} if resolved_type == "coord_mlp_siren" else
+                                   {"type", "n_frequencies", "include_raw", "frequency_scale"})
     default_embedding_type = "none" if resolved_type == "coord_mlp_siren" else "fourier"
     raw_embedding_type = str(raw_embedding.get("type", default_embedding_type)).strip().lower() or default_embedding_type
 
-    siren_cfg = dict(cfg_local.get("siren", {}))
+    siren_cfg = checked_config(cfg_local.get("siren"), path=f"{cfg_prefix}.model_cfg.siren",
+                               allowed={"enabled", "fusion", "w0_initial", "w0_hidden", "fusion_cfg"}
+                               if resolved_type == "coord_mlp_siren" else {"enabled"})
+    checked_config(cfg_local.get("decoder_input_norm"), path=f"{cfg_prefix}.model_cfg.decoder_input_norm", allowed={"enabled"})
+    checked_config(cfg_local.get("residual_head"), path=f"{cfg_prefix}.model_cfg.residual_head", allowed={"enabled", "init_scale"})
     if resolved_type == "coord_mlp_siren":
         if raw_embedding_type != "none":
             raise ValueError(f"{cfg_prefix}.model_cfg.embedding.type must be none")
@@ -136,7 +148,8 @@ def _resolve_coord_mlp_config(cfg: dict[str, Any], *, model_type: str | None = N
             default=1.0,
             cfg_key=f"{cfg_prefix}.model_cfg.siren.w0_hidden",
         )
-        fusion_cfg_raw = dict(siren_cfg.get("fusion_cfg", {}))
+        fusion_cfg_raw = checked_config(siren_cfg.get("fusion_cfg"), path=f"{cfg_prefix}.model_cfg.siren.fusion_cfg",
+                                        allowed={"cond_gain_init", "point_gain_init", "branch_norm"})
         cond_gain_init = _resolve_positive_float(
             fusion_cfg_raw.get("cond_gain_init"),
             default=0.7,
@@ -177,17 +190,7 @@ def _resolve_coord_mlp_config(cfg: dict[str, Any], *, model_type: str | None = N
             raise ValueError(f"{cfg_prefix}.model_cfg.embedding.n_frequencies must be > 0")
         if not np.isfinite(embedding_cfg["frequency_scale"]) or embedding_cfg["frequency_scale"] <= 0.0:
             raise ValueError(f"{cfg_prefix}.model_cfg.embedding.frequency_scale must be > 0")
-        siren_cfg = {
-            "enabled": False,
-            "fusion": "split_add",
-            "w0_initial": float(siren_cfg.get("w0_initial", 10.0)),
-            "w0_hidden": float(siren_cfg.get("w0_hidden", 1.0)),
-            "fusion_cfg": {
-                "cond_gain_init": 0.7,
-                "point_gain_init": 1.3,
-                "branch_norm": True,
-            },
-        }
+        siren_cfg = {"enabled": False}
 
     out = {
         "cond_hidden": _resolve_hidden_list(
@@ -443,7 +446,7 @@ if _torch_nn is not None and _torch_mod is not None:  # pragma: no branch - defi
         ) -> None:
             super().__init__()
             if len(hidden_dims) == 0:
-                raise ValueError("train.coord_mlp_siren.model_cfg.decoder_hidden must be non-empty")
+                raise ValueError("models.coord_mlp_siren.model_cfg.decoder_hidden must be non-empty")
             self.cond_dim = int(cond_dim)
             self.point_dim = int(point_dim)
             self.w0_initial = float(w0_initial)
@@ -527,7 +530,7 @@ if _torch_nn is not None and _torch_mod is not None:  # pragma: no branch - defi
         ) -> None:
             super().__init__()
             if len(hidden_dims) == 0:
-                raise ValueError("train.coord_mlp_siren.model_cfg.decoder_hidden must be non-empty")
+                raise ValueError("models.coord_mlp_siren.model_cfg.decoder_hidden must be non-empty")
             self.cond_dim = int(cond_dim)
             self.point_dim = int(point_dim)
             self.w0_initial = float(w0_initial)
@@ -723,7 +726,8 @@ def _build_coord_mlp_net(
     )
 
 
-class CoordMLPTorch:
+class CoordMLPTorch(SpatialInput, TorchField):
+    tensor_supervision = False
     """Geometry-aware full-field coordinate decoder family."""
 
     requires_spatial_features = True
@@ -740,6 +744,7 @@ class CoordMLPTorch:
         model_cfg: dict[str, Any] | None = None,
         seed: int = 0,
         backend: str = "torch",
+        model_name: str | None = None,
     ) -> None:
         self.input_dim = int(input_dim)
         self.grid_shape = tuple(grid_shape)
@@ -748,10 +753,9 @@ class CoordMLPTorch:
             self.output_keys = [f"target_{i}" for i in range(self.out_channels)]
         else:
             self.output_keys = list(output_keys)[: self.out_channels]
-        cfg = dict(model_cfg or {})
         self.model_type, self.model_cfg = _normalize_coord_mlp_model_cfg(
-            model_name=None,
-            raw_cfg=cfg,
+            model_name=model_name,
+            raw_cfg=model_cfg,
         )
         cfg_prefix = _cfg_prefix(self.model_type)
         self.backend = str(backend).strip().lower()
@@ -765,12 +769,9 @@ class CoordMLPTorch:
         self.input_feature_channels = [str(v) for v in channels]
         self.spatial_feature_dim = int(len(self.input_feature_channels))
         self.raw_out_channels = int(self.out_channels)
-        self.coord_mlp_impl_version = "v4_siren_branch_balanced"
+        self.impl_version = "v4_siren_branch_balanced"
         self.coord = _build_unit_coord_grid(self.grid_shape)
         self._static_spatial_features: np.ndarray | None = None
-        self._torch_last_out = None
-        self._torch_last_cond = None
-        self._torch_last_spatial = None
         from plasma_surrogate.core.torch_backend import require_torch
 
         torch = require_torch()
@@ -794,90 +795,8 @@ class CoordMLPTorch:
         self.device = torch.device("cuda" if bool(torch.cuda.is_available()) else "cpu")
         self.net.to(self.device)
 
-    def set_static_spatial_features(self, spatial_features: np.ndarray | None) -> None:
-        if spatial_features is None:
-            self._static_spatial_features = None
-            return
-        self._static_spatial_features = _validate_static_spatial_features(
-            spatial_features,
-            grid_shape=self.grid_shape,
-            spatial_feature_dim=self.spatial_feature_dim,
-            label=str(self.model_type),
-        )
-
-    def _resolve_spatial_features(self, cond: np.ndarray, spatial_features: np.ndarray | None) -> np.ndarray:
-        return _resolve_batched_spatial_features(
-            cond,
-            spatial_features,
-            static_spatial_features=self._static_spatial_features,
-            grid_shape=self.grid_shape,
-            spatial_feature_dim=self.spatial_feature_dim,
-            label=str(self.model_type),
-            explicit_requirement_message=(
-                f"{self.model_type} requires explicit geom_feature_pack spatial features; "
-                "set_static_spatial_features(...) or pass spatial_features=..."
-            ),
-        )
-
-    def _build_decoder_input(
-        self,
-        cond: np.ndarray,
-        spatial_features: np.ndarray | None = None,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        cond_arr = np.asarray(cond, dtype=np.float32)
-        if cond_arr.ndim == 1:
-            cond_arr = cond_arr[None, :]
-        spatial_arr = self._resolve_spatial_features(cond_arr, spatial_features)
-        return cond_arr.astype(np.float32), spatial_arr.astype(np.float32)
-
-    def _forward_raw_torch(
-        self,
-        cond: np.ndarray,
-        *,
-        training: bool,
-        spatial_features: np.ndarray | None,
-    ) -> np.ndarray:
-        torch = self.torch
-        cond_arr, spatial_arr = self._build_decoder_input(cond, spatial_features=spatial_features)
-        cond_t = torch.as_tensor(cond_arr, dtype=torch.float32, device=self.device)
-        spatial_t = torch.as_tensor(spatial_arr, dtype=torch.float32, device=self.device)
-        if bool(training):
-            self.net.train()
-            yt = self.net(cond_t, spatial_t)
-            self._torch_last_cond = cond_t
-            self._torch_last_spatial = spatial_t
-            self._torch_last_out = yt
-        else:
-            self.net.eval()
-            with torch.no_grad():
-                yt = self.net(cond_t, spatial_t)
-            self._torch_last_cond = None
-            self._torch_last_spatial = None
-            self._torch_last_out = None
-        return yt.detach().cpu().numpy().astype(np.float32)
-
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        return self._forward_raw_torch(cond, training=bool(training), spatial_features=spatial_features)
-
-    def forward_features(self, cond: np.ndarray, spatial_features: np.ndarray | None = None) -> dict[str, np.ndarray]:
-        y = self.forward_raw(cond, training=False, spatial_features=spatial_features)
-        return {name: y[:, i : i + 1] for i, name in enumerate(self.output_keys)}
-
-    def forward(
-        self,
-        cond: np.ndarray,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        return self.forward_raw(cond, training=bool(training), spatial_features=spatial_features)
-
-    def predict_fields(self, cond: np.ndarray, spatial_features: np.ndarray | None = None) -> dict[str, np.ndarray]:
-        return self.forward_features(cond, spatial_features=spatial_features)
+    def field_tensors(self, cond, spatial_features=None):
+        return self.net(*self._coordinate_inputs(cond, spatial_features)), None
 
     def _torch_step_reference(self):
         cond_first = None
@@ -897,44 +816,3 @@ class CoordMLPTorch:
         elif hasattr(point_decoder, "weight"):
             decoder_last = point_decoder.weight
         return cond_first, decoder_last
-
-    def backward_raw(
-        self,
-        grad_raw: np.ndarray,
-        *,
-        lr: float,
-        weight_decay: float = 0.0,
-        apply_step: bool = True,
-        target_raw: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        del weight_decay, target_raw, loss_cfg
-        if self._torch_last_out is None:
-            raise RuntimeError("CoordMLPTorch.backward_raw called without torch forward cache")
-        out = _backward_raw_torch_step(
-            torch=self.torch,
-            net=self.net,
-            grad_raw=grad_raw,
-            last_out=self._torch_last_out,
-            lr=float(lr),
-            step_reference=self._torch_step_reference,
-            apply_step=bool(apply_step),
-        )
-        self._torch_last_cond = None
-        self._torch_last_spatial = None
-        self._torch_last_out = None
-        return out
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        return _state_dict_numpy_torch(self.net)
-
-    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        _load_state_dict_numpy_torch(
-            state,
-            torch=self.torch,
-            net=self.net,
-            empty_message="CoordMLPTorch state dict does not contain expected torch::* weights",
-        )
-
-
-__all__ = ["CoordMLPTorch", "_normalize_coord_mlp_model_cfg"]

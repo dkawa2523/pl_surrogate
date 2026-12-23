@@ -22,9 +22,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
-from experiments.icp_stage4.scripts.optimize_bohm_flux_representation_v1 import BohmMetrics
+from experiments.icp_stage4.scripts.bohm_flux_core import BohmMetrics
 from experiments.icp_stage4.scripts.optimize_regular_layout_representation_v1 import (
     DEFAULT_RUNS,
     RepresentationSurrogate,

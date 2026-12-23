@@ -1,7 +1,30 @@
 # 07 Extension Guide
 
-Use the smallest implemented contract surface. There is no full ModelPlugin
-system yet; new work should start from the current registries and adapters.
+Start with the existing model capabilities, constructors and training adapters.
+
+## New Dataset Storage Format
+
+Use the dataset loader to convert a new encoding of the same case data into the
+existing condition, target, axis, and geometry inputs. Validate every target's
+grid shape and meaning at that boundary. Extend the numerical layout only when
+the requested data needs a different representation and corresponding metric.
+
+The saved `preprocessing/schema.json` specifies target order, units and grid.
+RunBundleLoader derives the output layout and role lookup from this one source.
+Each split stores its transforms under `preprocessing/scalers/by_split/<split>/`.
+Check `target_transforms` in `cond_scaler.json` for log and clipping policies
+and `y_scalers.json` for fitted affine parameters.
+For radial and axial coordinates it uses `[z, r]` array axes and `[r, z]`
+coordinate components. Declare measured units in
+`task_spec.grid_spec.coord_units`, for example `{r: m, z: m}`. The coordinate
+source identifies the loaded arrays. Setting units documents those arrays and
+does not transform them or enable dimensioned differential operators.
+
+Case structure arrays are read and validated in `data/case_structure_io.py`.
+Profiles expand to an ordered channel recipe; explicit ordered channels use the
+same derivation. Saved channel names, static/case ownership, units and fitted
+transforms govern training and inference, without matching a profile name at
+each consumer. Keep observation coverage attached to the consumer that uses it.
 
 ## New Target
 
@@ -11,9 +34,9 @@ system yet; new work should start from the current registries and adapters.
    product datasets.
 3. Add reversible transforms, scaler, fit scope, and clipping under
    `preprocessing.scalers.target_transforms.<target>`.
-4. Run preprocessing and check `preprocessing/schema/output_layout.json` and
-   `preprocessing/schema/target_role_schema.json`.
-5. Add `physics.symbols` only when role/family metadata cannot resolve a unique
+4. Check the targets in `preprocessing/schema.json` and round-trip predictions
+   through the split's fitted transforms in physical units.
+5. Add `train.physics.symbols` only when role/family metadata cannot resolve a unique
    density, temperature, or potential.
 
 Metrics, target groups, and positive diagnostics derive from
@@ -34,21 +57,62 @@ benchmark code.
 
 ## New Model
 
-1. Add the model id and capability in `core/model_specs.py`.
-2. Add the implementation under `models/`.
-3. Add construction in `models/factory.py`.
-4. Add checkpoint save/load support in the relevant checkpoint module.
-5. Reuse an existing train lane in `train/model_adapters.py` when possible.
-   Add a new adapter only if no existing lane fits.
-6. Put lane-specific validation in a narrow helper such as
-   `train/grid_contracts.py` or `train/deeponet_contracts.py`.
-7. Add inference-specific code only when generic checkpoint/model inference is
-   insufficient.
-8. For first-class benchmark inclusion, set `benchmark_scope` in
-   `core/model_specs.py`; benchmark scope maps are derived from model specs.
+For a grid operator, follow `fno` and `ffno`. Declare input capabilities in
+`core/model_specs.py`, implement the numerical module and add its constructor
+and permitted options to `GRID_CONSTRUCTORS` in `models/factory.py`.
+Both share grid batches, optimizer, prediction arguments and checkpoint I/O.
+Test that changing the input changes the prediction and that the saved state
+restores the physical prediction. A configured variant such as attention in
+U-Net++ only needs a named run with `kind: unetpp` and
+`model_cfg.conv_cfg.attention_cfg.enabled: true`.
 
-Do not copy model capability tables into train, infer, and benchmark. If a new
-table seems necessary, first check whether it belongs in `ModelSpec`.
+A genuinely different input or update has another owner. Plasma DeepONet uses
+sensor/query sampling and a staged optimizer. Its trainer in
+`train/model_dispatch.py` consumes that data, and its model restores sensor
+state when loading a checkpoint. Check support for the new data in
+preprocessing and inference before enabling such a lane in the model catalog.
+The public entry, comparison and sweep all call `train.execution.train_split`.
+
+## New Numerical Representation Or Feature
+
+A new file encoding of existing fixed-grid data changes the reader. A new
+per-case input field changes its declaration/reader and the existing ordered
+feature construction and fitted transforms; it does not change metric meaning.
+New representations such as non-grid outputs require their actual array layout,
+model input lane and matching evaluation. Add those together when concrete data
+and calculations exist, rather than introducing empty model or dataset types.
+
+For example, `configs/examples/own_material_field.yaml` treats conductivity
+as a per-case physical input. The reader checks numerical arrays, the ordered
+channel recipe declares units, and the split-specific transform fits on training
+cases. Training and inference must both receive the corresponding case array.
+Check that the same drive with two different materials changes the predictions.
+By contrast, a field marked `supervision_only` can affect the loss and domain
+without becoming an inference input.
+
+For each change, trace reader → fitted representation → train lane → saved
+model → current request → physical result → metric. Preserve case/trajectory
+membership and identify which inputs are available at prediction time.
+
+## Removing A Feature
+
+Check registration, dynamic dispatch, current generators, public requests,
+serialization, experiment consumers and behavioral/numerical tests. Remove the
+obsolete execution path and its settings/examples together. Retain completed
+scientific records as records; current generated inputs use the current format.
+For a diagnostic such as a spatial error map, trace the requested option,
+saved per-case data, rendering call, output paths and surviving metric consumers.
+Removing the rendering choice must preserve masks used by numerical metrics.
+Record the scope and verification in [the foundation review](foundation_review.md).
+
+### Future history-based models
+
+`AxisSchema` currently encodes the time or phase of a snapshot. Preprocessing
+also retains within-trajectory pairs from the training split. When a history
+model has concrete inputs, construct its windows after trajectory-level
+splitting and describe their shape at the preprocessing and model boundary.
+The model adapter can then use that representation for training and prediction,
+with the existing saved-transform and held-out evaluation paths where applicable.
 
 ## New Output Head Mode
 
@@ -64,29 +128,35 @@ Current grouped-head code lives in `models/heads/role_grouped.py`:
 
 For a new head mode, add validation there, wire only supported model families,
 preserve `output_layout.vars` order, and add checkpoint/inference contract
-tests. Non-default group heads such as `poisson_hybrid` are planned experiment
-lanes unless explicitly implemented and tested.
+tests. Output grouping is separate from potential postprocessing: existing
+`phi_mode` calculations are saved prediction settings, not output-head modes.
 
 ## New Physics Term
 
-Physics terms are configured through `physics.terms`; removed keys such as
-`lambda_poisson` stay rejected.
+Physics terms are configured through `train.physics.terms`. Validate the actual
+supported settings and modes at the consumer that performs the calculation.
 
 1. Add the term name to `REGISTERED_PHYSICS_TERMS` in
    `core/physics_contract.py` only when the term is implemented.
-2. Keep symbols top-level in `physics.symbols`; term-local `symbols` are not
+2. Define shared symbols in `train.physics.symbols`; term-local `symbols` are not
    supported.
 3. Extend `train/physics_terms.py` if the term needs resolution metadata beyond
    `name`, `enabled`, and `weight`.
 4. Add the numerical equation in `train/losses.py` for NumPy and/or
    `train/torch_losses.py` for Torch.
-5. Compose the term in `train/loss_composer.py`; `LossComposer` should combine
-   resolved terms, not own symbol resolution policy.
+5. Compose resolved terms in `compose_numpy` or `compose_torch` in
+   `train/loss_composer.py`. Resolve symbols before composition.
 6. Add tests for config validation, symbol resolution, and enabled/disabled
    behavior.
 
 Do not document a physics term as available until both validation and loss
 calculation exist for the intended trainer.
+
+For a future constraint, define the required targets, coefficients, sources,
+coordinates, units, and boundary values at the operation that consumes them.
+Resolve these from the relevant data independently of the model's feature
+channels. Add the numerical term after checking the discretization on an
+analytical example and the available reference data.
 
 ## New Feature
 

@@ -2,21 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.data.case_record import GridDataset
 
-@dataclass
-class SyntheticDataset:
-    cases: list[dict[str, Any]]
-    cond_order: list[str]
-    geometry_root: Path
-    shape: tuple[int, int]
-    structure_root: Path | None = None
-    target_metadata: list[dict[str, Any]] = field(default_factory=list)
+# Retain the name used by callers of the synthetic fixture.
+SyntheticDataset = GridDataset
 
 
 def synthetic_target_metadata() -> list[dict[str, Any]]:
@@ -54,7 +48,24 @@ def synthetic_target_metadata() -> list[dict[str, Any]]:
     ]
 
 
-def build_synthetic_dataset(cfg: dict[str, Any], output_root: str | Path) -> SyntheticDataset:
+def materialize_synthetic_geometry(cfg: dict[str, Any], output_root: str | Path) -> None:
+    """Write the geometry of the explicitly selected synthetic example."""
+    h, w = int(cfg.get("height", 8)), int(cfg.get("width", 8))
+    geom_dir = Path(output_root) / "dataset" / "geometry"
+    geom_dir.mkdir(parents=True, exist_ok=True)
+    mask = np.ones((h, w), dtype=np.float32)
+    mask[0, :] = 0
+    mask[-1, 0:2] = 0
+    wafer = np.zeros((h, w), dtype=np.float32)
+    wafer[-2:, :] = mask[-2:, :]
+    np.save(geom_dir / "mask_plasma.npy", mask)
+    np.save(geom_dir / "eps.npy", np.ones((h, w), dtype=np.float32))
+    np.save(geom_dir / "wafer_mask.npy", wafer)
+
+
+def build_synthetic_dataset(
+    cfg: dict[str, Any], output_root: str | Path, *, materialize: bool = True
+) -> GridDataset:
     """Build a deterministic synthetic dataset and geometry files."""
 
     n_cases = int(cfg.get("n_cases", 12))
@@ -90,19 +101,8 @@ def build_synthetic_dataset(cfg: dict[str, Any], output_root: str | Path) -> Syn
 
     out_root = Path(output_root)
     geom_root = out_root / "dataset"
-    geom_dir = geom_root / "geometry"
-    geom_dir.mkdir(parents=True, exist_ok=True)
-
-    mask = np.ones((h, w), dtype=np.float32)
-    mask[0, :] = 0
-    mask[-1, 0:2] = 0
-    eps = np.ones((h, w), dtype=np.float32)
-    wafer = np.zeros((h, w), dtype=np.float32)
-    wafer[-2:, :] = mask[-2:, :]
-
-    np.save(geom_dir / "mask_plasma.npy", mask)
-    np.save(geom_dir / "eps.npy", eps)
-    np.save(geom_dir / "wafer_mask.npy", wafer)
+    if materialize:
+        materialize_synthetic_geometry(cfg, output_root)
 
     cases: list[dict[str, Any]] = []
     for i in range(n_cases):
@@ -121,7 +121,7 @@ def build_synthetic_dataset(cfg: dict[str, Any], output_root: str | Path) -> Syn
             }
         )
 
-    return SyntheticDataset(
+    return GridDataset(
         cases=cases,
         cond_order=cond_order,
         geometry_root=geom_root,

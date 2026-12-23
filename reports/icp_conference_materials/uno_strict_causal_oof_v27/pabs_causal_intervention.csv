@@ -1,0 +1,7 @@
+seed,split,intervention,mean_output_change_pct,median_output_change_pct
+411,val,shuffle_predicted_Pabs,13.371565912999037,12.18948087687195
+411,test,shuffle_predicted_Pabs,6.410158189779927,5.77815717127557
+823,val,shuffle_predicted_Pabs,13.682882104242731,13.165783738375517
+823,test,shuffle_predicted_Pabs,8.978685118996635,7.339701673158231
+1237,val,shuffle_predicted_Pabs,13.789196184579687,13.655316544774452
+1237,test,shuffle_predicted_Pabs,6.844396307166969,6.237532293611318

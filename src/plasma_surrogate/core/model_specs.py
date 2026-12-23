@@ -8,7 +8,7 @@ families do not require editing scattered policy tables first.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
 from plasma_surrogate.core.input_modes import TABLE_ONLY, TABLE_PLUS_STRUCTURE
 
@@ -39,6 +39,10 @@ PRODUCT_CATEGORY_COORDINATE_OPERATOR = "coordinate_operator"
 PRODUCT_CATEGORY_POD_OPERATOR = "pod_operator"
 PRODUCT_CATEGORY_EXPERIMENTAL_ARCHIVE = "experimental_archive"
 
+PREDICTION_CONDITION = "condition"
+PREDICTION_SPATIAL = "spatial"
+PREDICTION_GEOMETRY = "geometry"
+
 
 @dataclass(frozen=True)
 class ModelSpec:
@@ -53,295 +57,107 @@ class ModelSpec:
     requires_spatial_features: bool = False
     requires_scaled_spatial_features: bool = False
     grid_torch: bool = False
-    cond_only_torch: bool = False
     mainline_geom_pack: bool = False
     product_status: str = PRODUCT_STATUS_EXPERIMENTAL
     product_category: str = PRODUCT_CATEGORY_EXPERIMENTAL_ARCHIVE
-    benchmark_scope: str | None = None
+    prediction_inputs: str = PREDICTION_CONDITION
+    backend: str = "torch"
+
+    @property
+    def training_lane(self) -> str:
+        return "grid_torch" if self.grid_torch else self.family
 
 
-def _spec(
-    name: str,
-    *,
-    family: str,
-    supported_input_modes: Iterable[str],
-    allowed_adapter_modes: Iterable[str],
-    auto_adapter_mode: str,
-    requires_structure_pack: bool = False,
-    requires_spatial_features: bool | None = None,
-    requires_scaled_spatial_features: bool = False,
-    grid_torch: bool = False,
-    cond_only_torch: bool = False,
-    mainline_geom_pack: bool = False,
-    product_status: str = PRODUCT_STATUS_EXPERIMENTAL,
-    product_category: str = PRODUCT_CATEGORY_EXPERIMENTAL_ARCHIVE,
-    benchmark_scope: str | None = None,
-) -> ModelSpec:
+def _global_model(name: str, *, backend: str = "torch") -> ModelSpec:
     return ModelSpec(
         name=name,
-        family=family,
-        supported_input_modes=tuple(supported_input_modes),
-        allowed_adapter_modes=tuple(allowed_adapter_modes),
-        auto_adapter_mode=auto_adapter_mode,
-        requires_structure_pack=requires_structure_pack,
-        requires_spatial_features=(
-            bool(grid_torch) if requires_spatial_features is None else bool(requires_spatial_features)
-        ),
-        requires_scaled_spatial_features=bool(requires_scaled_spatial_features),
-        grid_torch=grid_torch,
-        cond_only_torch=cond_only_torch,
-        mainline_geom_pack=mainline_geom_pack,
-        product_status=product_status,
-        product_category=product_category,
-        benchmark_scope=benchmark_scope,
+        family="global_mlp",
+        supported_input_modes=(TABLE_ONLY,),
+        allowed_adapter_modes=(ADAPTER_NONE, ADAPTER_AUTO),
+        auto_adapter_mode=ADAPTER_NONE,
+        backend=backend,
+        product_status=PRODUCT_STATUS_FIRST_CLASS,
+        product_category=PRODUCT_CATEGORY_BASELINE,
     )
 
 
-MODEL_SPECS: dict[str, ModelSpec] = {
-    "global_mlp": _spec(
-        "global_mlp",
-        family="global_mlp",
-        supported_input_modes=(TABLE_ONLY,),
-        allowed_adapter_modes=(ADAPTER_NONE, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_NONE,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_BASELINE,
-        benchmark_scope="global_frozen",
-    ),
-    "global_resmlp": _spec(
-        "global_resmlp",
-        family="global_mlp",
-        supported_input_modes=(TABLE_ONLY,),
-        allowed_adapter_modes=(ADAPTER_NONE, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_NONE,
-        cond_only_torch=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_BASELINE,
-        benchmark_scope="global_resmlp_isolated",
-    ),
-    "global_densemlp": _spec(
-        "global_densemlp",
-        family="global_mlp",
-        supported_input_modes=(TABLE_ONLY,),
-        allowed_adapter_modes=(ADAPTER_NONE, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_NONE,
-        cond_only_torch=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_BASELINE,
-        benchmark_scope="global_densemlp_isolated",
-    ),
-    "deeponet_pod": _spec(
-        "deeponet_pod",
-        family="pod_deeponet",
-        supported_input_modes=(TABLE_ONLY, TABLE_PLUS_STRUCTURE),
-        allowed_adapter_modes=(
-            ADAPTER_NONE,
-            ADAPTER_DESCRIPTOR_BRANCH,
-            ADAPTER_HYBRID_PACK_DESCRIPTOR,
-            ADAPTER_AUTO,
-        ),
-        auto_adapter_mode=ADAPTER_NONE,
-        cond_only_torch=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_POD_OPERATOR,
-        benchmark_scope="deeponet_pod_isolated",
-    ),
-    "deeponet_plasma_pod": _spec(
-        "deeponet_plasma_pod",
-        family="pod_deeponet",
-        supported_input_modes=(TABLE_ONLY,),
-        allowed_adapter_modes=(ADAPTER_NONE, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_NONE,
-        cond_only_torch=True,
-    ),
-    "geom_deeponet_pod": _spec(
-        "geom_deeponet_pod",
-        family="pod_deeponet",
+def _grid_model(
+    name: str, family: str, category: str = PRODUCT_CATEGORY_EXPERIMENTAL_ARCHIVE,
+    *, adapter: str = ADAPTER_GRID_PACK, mainline: bool = True,
+) -> ModelSpec:
+    # Coordinate MLPs consume scaled spatial rows. Descriptor fusion is
+    # available only for models that explicitly declare the hybrid adapter.
+    experimental = category == PRODUCT_CATEGORY_EXPERIMENTAL_ARCHIVE
+    return ModelSpec(
+        name=name,
+        family=family,
         supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(
-            ADAPTER_DESCRIPTOR_BRANCH,
-            ADAPTER_HYBRID_PACK_DESCRIPTOR,
-            ADAPTER_AUTO,
-        ),
-        auto_adapter_mode=ADAPTER_HYBRID_PACK_DESCRIPTOR,
-        requires_structure_pack=True,
-        cond_only_torch=True,
-    ),
-    "unet": _spec(
-        "unet",
-        family="unet",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_GRID_LOCAL,
-        benchmark_scope="unet_isolated",
-    ),
-    "unetpp": _spec(
-        "unetpp",
-        family="unetpp",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_GRID_LOCAL,
-        benchmark_scope="unetpp_isolated",
-    ),
-    "unetpp_attn": _spec(
-        "unetpp_attn",
-        family="unetpp",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_GRID_LOCAL,
-        benchmark_scope="unetpp_attn_isolated",
-    ),
-    "unet_operator_v2": _spec(
-        "unet_operator_v2",
-        family="unet_operator",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-    ),
-    "fno": _spec(
-        "fno",
-        family="spectral",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_SPECTRAL_OPERATOR,
-        benchmark_scope="fno_isolated",
-    ),
-    "ffno": _spec(
-        "ffno",
-        family="spectral",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_SPECTRAL_OPERATOR,
-        benchmark_scope="ffno_isolated",
-    ),
-    "coord_mlp_fourier": _spec(
-        "coord_mlp_fourier",
-        family="coord_mlp",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        # The coordinate-MLP runtime consumes the spatial feature pack only.
-        # Descriptor fusion is a separate, explicit model lane rather than an
-        # adapter name that this implementation would silently ignore.
-        allowed_adapter_modes=(ADAPTER_COORD_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_COORD_PACK,
-        requires_structure_pack=True,
-        requires_scaled_spatial_features=True,
-        grid_torch=True,
-    ),
-    "coord_mlp_siren": _spec(
-        "coord_mlp_siren",
-        family="coord_mlp",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_COORD_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_COORD_PACK,
-        requires_structure_pack=True,
-        requires_scaled_spatial_features=True,
-        grid_torch=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_COORDINATE_OPERATOR,
-        benchmark_scope="coord_mlp_siren_isolated",
-    ),
-    "coord_mlp_pod_residual": _spec(
-        "coord_mlp_pod_residual",
-        family="coord_mlp",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_COORD_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_COORD_PACK,
-        requires_structure_pack=True,
-        requires_scaled_spatial_features=True,
-        grid_torch=True,
-    ),
-    "u_no": _spec(
-        "u_no",
-        family="uno",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_SPECTRAL_OPERATOR,
-        benchmark_scope="u_no_isolated",
-    ),
-    "cno": _spec(
-        "cno",
-        family="cno",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_SPECTRAL_OPERATOR,
-        benchmark_scope="cno_isolated",
-    ),
-    "cno_operator_unet": _spec(
-        "cno_operator_unet",
-        family="cno",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_GRID_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_GRID_PACK,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-    ),
-    "geom_deeponet_siren": _spec(
-        "geom_deeponet_siren",
-        family="geom_deeponet_siren",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        allowed_adapter_modes=(ADAPTER_HYBRID_PACK_DESCRIPTOR, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_HYBRID_PACK_DESCRIPTOR,
-        requires_structure_pack=True,
-        grid_torch=True,
-        mainline_geom_pack=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_COORDINATE_OPERATOR,
-        benchmark_scope="geom_deeponet_siren_isolated",
-    ),
-    "deeponet_plasma": _spec(
-        "deeponet_plasma",
-        family="deeponet_plasma",
-        supported_input_modes=(TABLE_PLUS_STRUCTURE,),
-        # The mainline plasma operator receives local/case spatial rows through
-        # coord_pack.  Its optional set-pooling branch pools those same rows;
-        # it does not consume a structure-descriptor artifact.
-        allowed_adapter_modes=(ADAPTER_COORD_PACK, ADAPTER_AUTO),
-        auto_adapter_mode=ADAPTER_COORD_PACK,
+        allowed_adapter_modes=(adapter, ADAPTER_AUTO),
+        auto_adapter_mode=adapter,
         requires_structure_pack=True,
         requires_spatial_features=True,
-        product_status=PRODUCT_STATUS_FIRST_CLASS,
-        product_category=PRODUCT_CATEGORY_COORDINATE_OPERATOR,
-        benchmark_scope="deeponet_isolated",
-    ),
-}
+        requires_scaled_spatial_features=adapter == ADAPTER_COORD_PACK,
+        grid_torch=True,
+        mainline_geom_pack=mainline,
+        prediction_inputs=PREDICTION_SPATIAL,
+        product_status=PRODUCT_STATUS_EXPERIMENTAL if experimental else PRODUCT_STATUS_FIRST_CLASS,
+        product_category=category,
+    )
+
+
+def _coordinate_mlp(name: str, category: str = PRODUCT_CATEGORY_EXPERIMENTAL_ARCHIVE) -> ModelSpec:
+    return _grid_model(name, "coord_mlp", category, adapter=ADAPTER_COORD_PACK, mainline=False)
+
+
+def _registered_models() -> tuple[ModelSpec, ...]:
+    return (
+        _global_model("global_mlp", backend="numpy"),
+        _global_model("global_resmlp"),
+        _global_model("global_densemlp"),
+        ModelSpec(
+            name="deeponet_pod",
+            family="pod_deeponet",
+            supported_input_modes=(TABLE_ONLY, TABLE_PLUS_STRUCTURE),
+            allowed_adapter_modes=(
+                ADAPTER_NONE, ADAPTER_DESCRIPTOR_BRANCH, ADAPTER_HYBRID_PACK_DESCRIPTOR, ADAPTER_AUTO,
+            ),
+            auto_adapter_mode=ADAPTER_NONE,
+            product_status=PRODUCT_STATUS_FIRST_CLASS,
+            product_category=PRODUCT_CATEGORY_POD_OPERATOR,
+        ),
+        _grid_model("unet", "unet", PRODUCT_CATEGORY_GRID_LOCAL, mainline=False),
+        _grid_model("unetpp", "unetpp", PRODUCT_CATEGORY_GRID_LOCAL),
+        _grid_model("unet_operator_v2", "unet_operator"),
+        _grid_model("fno", "spectral", PRODUCT_CATEGORY_SPECTRAL_OPERATOR),
+        _grid_model("ffno", "spectral", PRODUCT_CATEGORY_SPECTRAL_OPERATOR),
+        _coordinate_mlp("coord_mlp_fourier"),
+        _coordinate_mlp("coord_mlp_siren", PRODUCT_CATEGORY_COORDINATE_OPERATOR),
+        _coordinate_mlp("coord_mlp_pod_residual"),
+        _grid_model("u_no", "uno", PRODUCT_CATEGORY_SPECTRAL_OPERATOR),
+        _grid_model("cno", "cno", PRODUCT_CATEGORY_SPECTRAL_OPERATOR),
+        _grid_model("cno_operator_unet", "cno"),
+        _grid_model(
+            "geom_deeponet_siren", "geom_deeponet_siren", PRODUCT_CATEGORY_COORDINATE_OPERATOR,
+            adapter=ADAPTER_HYBRID_PACK_DESCRIPTOR,
+        ),
+        ModelSpec(
+            name="deeponet_plasma",
+            family="deeponet_plasma",
+            prediction_inputs=PREDICTION_GEOMETRY,
+            supported_input_modes=(TABLE_PLUS_STRUCTURE,),
+            # Set pooling uses the same local rows as the plasma operator,
+            # without consuming a separate structure-descriptor artifact.
+            allowed_adapter_modes=(ADAPTER_COORD_PACK, ADAPTER_AUTO),
+            auto_adapter_mode=ADAPTER_COORD_PACK,
+            requires_structure_pack=True,
+            requires_spatial_features=True,
+            product_status=PRODUCT_STATUS_FIRST_CLASS,
+            product_category=PRODUCT_CATEGORY_COORDINATE_OPERATOR,
+        ),
+    )
+
+
+MODEL_SPECS = {spec.name: spec for spec in _registered_models()}
 
 
 def normalize_model_name(model_name: Any) -> str:
@@ -359,8 +175,14 @@ def get_model_spec(model_name: Any) -> ModelSpec:
         raise ValueError(f"Unknown model spec: {model_name!r}; known={sorted(MODEL_SPECS)}") from exc
 
 
-def model_names_by_family(family: str) -> tuple[str, ...]:
-    return tuple(name for name, spec in MODEL_SPECS.items() if spec.family == family)
+def resolve_model_backend(model_name: Any, requested: Any = None) -> str:
+    """Validate an explicit implementation request against the registered model."""
+
+    spec = get_model_spec(model_name)
+    backend = spec.backend if requested is None else str(requested).strip().lower()
+    if backend != spec.backend:
+        raise ValueError(f"models.{spec.name}.model_cfg.backend must be {spec.backend}; got {requested!r}")
+    return backend
 
 
 def model_names_by_product_status(status: str) -> tuple[str, ...]:
@@ -371,27 +193,6 @@ def model_names_by_product_status(status: str) -> tuple[str, ...]:
 def model_names_by_product_category(category: str) -> tuple[str, ...]:
     category_norm = str(category).strip().lower()
     return tuple(name for name, spec in MODEL_SPECS.items() if spec.product_category == category_norm)
-
-
-def model_names_where(attr: str) -> tuple[str, ...]:
-    return tuple(name for name, spec in MODEL_SPECS.items() if bool(getattr(spec, attr)))
-
-
-def model_names_by_benchmark_scope(scope: str) -> tuple[str, ...]:
-    scope_norm = str(scope).strip().lower()
-    return tuple(name for name, spec in MODEL_SPECS.items() if spec.benchmark_scope == scope_norm)
-
-
-def benchmark_scope_model_map(*, product_status: str | None = PRODUCT_STATUS_FIRST_CLASS) -> dict[str, list[str]]:
-    status_norm = None if product_status is None else str(product_status).strip().lower()
-    out: dict[str, list[str]] = {}
-    for name, spec in MODEL_SPECS.items():
-        if not spec.benchmark_scope:
-            continue
-        if status_norm is not None and spec.product_status != status_norm:
-            continue
-        out.setdefault(spec.benchmark_scope, []).append(name)
-    return {scope: list(names) for scope, names in sorted(out.items())}
 
 
 __all__ = [
@@ -413,11 +214,8 @@ __all__ = [
     "PRODUCT_STATUS_EXPERIMENTAL",
     "PRODUCT_STATUS_FIRST_CLASS",
     "get_model_spec",
-    "benchmark_scope_model_map",
-    "model_names_by_benchmark_scope",
-    "model_names_by_family",
     "model_names_by_product_category",
     "model_names_by_product_status",
-    "model_names_where",
     "normalize_model_name",
+    "resolve_model_backend",
 ]

@@ -1,0 +1,31 @@
+{
+  "figure_question": "Can a non-specialist see why the two UNO models respond differently to the same geometry change?",
+  "direct_evidence_chain": [
+    "physical layout",
+    "actual model input",
+    "completed-checkpoint wafer prediction"
+  ],
+  "anchor_case": "case_g023_op03",
+  "selected_middle_coil_shifts_cm": [
+    0.0,
+    1.300001859664917,
+    2.5000035762786865
+  ],
+  "full_controlled_path": {
+    "physical_layouts": 26,
+    "dimension_distinct_inputs": 1,
+    "sdf_distinct_inputs": 26
+  },
+  "endpoint_sdf_predicted_wafer_change_pct": {
+    "minimum_radial_bin": -8.80802022158551,
+    "maximum_radial_bin": 5.729731889353605,
+    "radial_bin_count": 20
+  },
+  "dimension_predicted_change_pct": 0.0,
+  "required_caveat": "No simulation truth exists for the deformed layouts; the figure demonstrates representation-dependent responsiveness, not accuracy.",
+  "generated_files": [
+    "uno_expressiveness_shape_to_input_to_prediction.png",
+    "uno_expressiveness_shape_to_input_to_prediction.pdf",
+    "uno_expressiveness_shape_to_input_to_prediction.svg"
+  ]
+}

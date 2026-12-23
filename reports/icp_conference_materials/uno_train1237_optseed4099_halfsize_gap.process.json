@@ -1,0 +1,9 @@
+{
+    "pid":  23752,
+    "started":  "2026-07-30T18:19:24.6848916+09:00",
+    "training_seed":  1237,
+    "optimizer_seed":  4099,
+    "out":  "reports/icp_conference_materials/uno_train1237_optseed4099_halfsize_gap",
+    "stdout":  "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_train1237_optseed4099_halfsize_gap.stdout.log",
+    "stderr":  "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_train1237_optseed4099_halfsize_gap.stderr.log"
+}

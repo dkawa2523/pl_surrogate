@@ -1,0 +1,15 @@
+{
+  "analytical_question": "How does the COMSOL magnetic field change when only the middle coil is shifted?",
+  "takeaway": "The field changes by about 39% for both pre-declared shifts and the change is localized around the moved coil but extends through the EM domain.",
+  "chart_family": "faceted spatial heatmap",
+  "renderer": "standalone Matplotlib SVG/PNG/PDF",
+  "rows": 3,
+  "field_scale": "shared logarithmic mT scale",
+  "difference_scale": "shared signed scale centered at zero",
+  "source": "C:/Users/user/Desktop/pl_surrogate/artifacts/comsol_validation/uno_sdf_magnetic_v18/fields",
+  "generated_files": [
+    "06_comsol_three_structure_comparison.png",
+    "06_comsol_three_structure_comparison.pdf",
+    "06_comsol_three_structure_comparison.svg"
+  ]
+}

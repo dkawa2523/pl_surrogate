@@ -9,7 +9,7 @@ from tests._runtime_requirements import require_torch_runtime
 
 @pytest.mark.torch_runtime
 def test_coefficient_aux_loss_balances_targets_and_field_families_before_pod_rank() -> None:
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     pred = torch.zeros((1, 5), dtype=torch.float32)
     target = torch.tensor([[1.0, 1.0, 1.0, 1.0, 3.0]], dtype=torch.float32)
@@ -41,8 +41,8 @@ def test_coefficient_aux_loss_balances_targets_and_field_families_before_pod_ran
 
 
 @pytest.mark.torch_runtime
-def test_coefficient_aux_loss_preserves_flat_rank_weighting_only_in_legacy_none_mode() -> None:
-    require_torch_runtime(enable_backend=True)
+def test_coefficient_aux_loss_flat_mode_weights_each_coefficient_equally() -> None:
+    require_torch_runtime()
     torch = require_torch()
     pred = torch.zeros((1, 5), dtype=torch.float32)
     target = torch.tensor([[1.0, 1.0, 1.0, 1.0, 3.0]], dtype=torch.float32)

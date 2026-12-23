@@ -1,0 +1,227 @@
+{
+  "complex_field_mode": "magnitude",
+  "dataset_kind": "icp_stage4_multifield_structure_v1",
+  "dataset_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_vacuum_field_v1",
+  "field_files_hardlinked": 360,
+  "fill_value": 0.0,
+  "geometry_source_columns": [
+    "llcoil",
+    "rrc",
+    "nncoil",
+    "rrce",
+    "zzc"
+  ],
+  "n_cases": 360,
+  "n_groups": 60,
+  "nncoil_counts": {
+    "2": 72,
+    "3": 72,
+    "4": 72,
+    "5": 72,
+    "6": 72
+  },
+  "nonfield_files_copied": 14,
+  "parts_manifest": "geometry/parts_manifest.json",
+  "parts_pack": "geometry/parts_pack.npz",
+  "planned_process_condition_columns": [
+    "coil_power",
+    "bias_power",
+    "pressure",
+    "gas_flow_rate",
+    "gas_composition",
+    "rf_frequency",
+    "substrate_temperature",
+    "wall_temperature"
+  ],
+  "preparation_seconds": 94.3974246000289,
+  "prepared_from_dataset": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_causal_em_pabs_v1",
+  "scalar_condition_columns": [
+    "pp",
+    "pp0"
+  ],
+  "shape": [
+    440,
+    600
+  ],
+  "smoke_cases": 36,
+  "smoke_groups": 6,
+  "smoke_index": "index_smoke.csv",
+  "source_manifest": "data\\outputs_icp_stage4_enriched_360\\learning_manifest.csv",
+  "source_root": "data\\outputs_icp_stage4_enriched_360",
+  "source_split_counts": {
+    "test": 36,
+    "train": 288,
+    "val": 36
+  },
+  "structure_feature_policy": {
+    "coil_geometry_sources_are_not_scalar_conditions": true,
+    "part_mask_stack": true,
+    "part_sdf_channels": [
+      "sdf_coil_01",
+      "sdf_coil_02",
+      "sdf_coil_03",
+      "sdf_coil_04",
+      "sdf_coil_05",
+      "sdf_coil_06"
+    ],
+    "recommended_profiles": [
+      "icp_coil_source_v1",
+      "icp_part_sdf_lite_v1",
+      "part_lite_v1",
+      "struct_spatial_v1"
+    ],
+    "structure_npz_column": "structure_npz"
+  },
+  "target_complex_modes": {
+    "Aphi_imag": "imag",
+    "Aphi_real": "real",
+    "P_abs": "magnitude",
+    "Te": "magnitude",
+    "ne": "magnitude",
+    "ni": "magnitude",
+    "phi": "magnitude"
+  },
+  "target_order": [
+    "ne",
+    "ni",
+    "Te",
+    "phi",
+    "Aphi_real",
+    "Aphi_imag",
+    "P_abs"
+  ],
+  "target_profile": "causal_em_v1",
+  "target_stats": {
+    "Aphi_imag": {
+      "active_cells_total": 46080000,
+      "finite_rate_in_scope": 1.0,
+      "max": 4.917702156603809e-08,
+      "min": -2.001073426072253e-06,
+      "scope": "plasma_only"
+    },
+    "Aphi_real": {
+      "active_cells_total": 46080000,
+      "finite_rate_in_scope": 1.0,
+      "max": 2.8811184165533632e-05,
+      "min": -2.633385349781747e-07,
+      "scope": "plasma_only"
+    },
+    "P_abs": {
+      "active_cells_total": 46080000,
+      "finite_rate_in_scope": 1.0,
+      "max": 1664126.375,
+      "min": -36114.5,
+      "scope": "plasma_only"
+    },
+    "Te": {
+      "active_cells_total": 46080000,
+      "finite_rate_in_scope": 1.0,
+      "max": 10.789012908935547,
+      "min": 0.6470279097557068,
+      "scope": "plasma_only"
+    },
+    "ne": {
+      "active_cells_total": 46080000,
+      "finite_rate_in_scope": 1.0,
+      "max": 6.253907239824785e+18,
+      "min": 158228880.0,
+      "scope": "plasma_only"
+    },
+    "ni": {
+      "active_cells_total": 46080000,
+      "finite_rate_in_scope": 1.0,
+      "max": 6.253907239824785e+18,
+      "min": 3398971392.0,
+      "scope": "plasma_only"
+    },
+    "phi": {
+      "active_cells_total": 46080000,
+      "finite_rate_in_scope": 1.0,
+      "max": 31.629623413085938,
+      "min": 1.8938993889605626e-05,
+      "scope": "plasma_only"
+    }
+  },
+  "targets": {
+    "Aphi_imag": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "imag(mf.Aphi)",
+      "source_field": "vector_potential",
+      "units": "Wb/m",
+      "value_transform": "identity"
+    },
+    "Aphi_real": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "real(mf.Aphi)",
+      "source_field": "vector_potential",
+      "units": "Wb/m",
+      "value_transform": "identity"
+    },
+    "P_abs": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "-0.5*real(Jel dot conj(E))",
+      "source_field": "electric_field_and_electron_current",
+      "units": "W/m^3",
+      "value_transform": "identity"
+    },
+    "Te": {
+      "floor": 0.0,
+      "scope": "plasma_only",
+      "source_expr": "Te",
+      "source_field": "electron_temperature",
+      "units": "eV",
+      "value_transform": "identity"
+    },
+    "ne": {
+      "floor": 100000000.0,
+      "scope": "plasma_only",
+      "source_expr": "ne",
+      "source_field": "electron_density",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    "ni": {
+      "floor": 100000000.0,
+      "scope": "plasma_only",
+      "source_expr": "ni",
+      "source_field": "ion_density",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    "phi": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "V",
+      "source_field": "electric_potential",
+      "units": "V",
+      "value_transform": "identity"
+    }
+  },
+  "vacuum_field_length_unit_to_m": 0.01,
+  "vacuum_field_method": "axisymmetric_circular_loop_green_function_centerline",
+  "vacuum_field_profile": "icp_vacuum_field_v1",
+  "vacuum_field_quadrature_order": 1,
+  "vacuum_field_ranges": {
+    "vacuum_aphi_unit": {
+      "max": 2.4923515411501285e-06,
+      "min": 1.7109483274602155e-10
+    },
+    "vacuum_bmag_unit": {
+      "max": 0.00013068478438071907,
+      "min": 1.1074503980523787e-08
+    },
+    "vacuum_br_unit": {
+      "max": 9.83601639745757e-05,
+      "min": -9.841944120125845e-05
+    },
+    "vacuum_bz_unit": {
+      "max": 0.00012956713908351958,
+      "min": -9.868937922874466e-05
+    }
+  },
+  "vacuum_field_structure_groups": 60,
+  "vacuum_field_unit_current": true
+}

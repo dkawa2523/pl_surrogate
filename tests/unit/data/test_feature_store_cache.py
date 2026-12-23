@@ -30,5 +30,4 @@ def test_geometry_feature_store_caches_and_reloads(geometry_root: Path, tmp_path
         geometry_provider=provider,
     )
     assert "mask_bulk" in ctx.regions
-    assert "bc_basis" in ctx.regions
     assert "phi_bc_ext" in ctx.regions

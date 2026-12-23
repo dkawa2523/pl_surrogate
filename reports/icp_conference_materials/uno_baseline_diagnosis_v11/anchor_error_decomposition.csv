@@ -1,0 +1,15 @@
+metric_order,scope,metric_label,model,relative_l2_pct,lower_error_model
+1,Full field,Full field: electron density ne,Dimension-UNO,2.796763952829104,SDF-UNO
+1,Full field,Full field: electron density ne,SDF-UNO,1.6094980918265134,SDF-UNO
+2,Full field,Full field: ion density ni,Dimension-UNO,2.792965105184431,SDF-UNO
+2,Full field,Full field: ion density ni,SDF-UNO,1.5959538348060447,SDF-UNO
+3,Full field,Full field: electron temperature Te,Dimension-UNO,1.2861206749700962,Dimension-UNO
+3,Full field,Full field: electron temperature Te,SDF-UNO,1.752335833687395,Dimension-UNO
+4,Full field,Full field: electric potential phi,Dimension-UNO,1.510765223065332,SDF-UNO
+4,Full field,Full field: electric potential phi,SDF-UNO,1.3794353336439589,SDF-UNO
+5,Wafer-near,Wafer-near profile: ion density ni,Dimension-UNO,1.5396713977357583,Dimension-UNO
+5,Wafer-near,Wafer-near profile: ion density ni,SDF-UNO,11.622120407907301,Dimension-UNO
+6,Wafer-near,Wafer-near profile: electron temperature Te,Dimension-UNO,0.4966431350988599,Dimension-UNO
+6,Wafer-near,Wafer-near profile: electron temperature Te,SDF-UNO,1.5586706790187015,Dimension-UNO
+7,Wafer-near,Wafer-near profile: Bohm ion flux,Dimension-UNO,1.4398516842329387,Dimension-UNO
+7,Wafer-near,Wafer-near profile: Bohm ion flux,SDF-UNO,11.712292822722869,Dimension-UNO

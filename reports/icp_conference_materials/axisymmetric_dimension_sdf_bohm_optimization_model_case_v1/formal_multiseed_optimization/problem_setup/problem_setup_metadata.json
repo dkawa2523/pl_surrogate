@@ -1,0 +1,35 @@
+{
+  "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+  "variant": "formal count-scaled multiseed best-known search",
+  "illustrated_candidate": {
+    "aggregate_run": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1",
+    "representation": "union_sdf",
+    "source_seed": 823,
+    "candidate_id": 1,
+    "coil_count": 5,
+    "bohm_max_deviation": 0.0528104305267334,
+    "mean_density": 1.9115892694161818e+17
+  },
+  "contract": {
+    "wafer_layers": 10,
+    "radial_bins": 200,
+    "radial_binning": "uniform_radius",
+    "radial_range": [
+      0.0,
+      20.0
+    ],
+    "density_threshold": 1e+17,
+    "bohm_flux": "Gamma_B = ni * sqrt(e * Te / m_Ar+)",
+    "e_charge_C": 1.602176634e-19,
+    "argon_ion_mass_kg": 6.63352146325368e-26
+  },
+  "output_files": [
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_optimization_problem_setup.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_optimization_problem_setup.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_optimization_problem_setup.svg",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_objective_definition.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_objective_definition.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/formal_multiseed_optimization/problem_setup/icp_bohm_objective_definition.svg"
+  ],
+  "validation_status": "surrogate_only_pending_high_fidelity_icp"
+}

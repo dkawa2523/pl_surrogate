@@ -1,0 +1,2 @@
+__pycache__/
+configs/initial_weights/*.npz

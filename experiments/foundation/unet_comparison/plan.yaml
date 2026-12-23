@@ -1,0 +1,34 @@
+kind: conference_regression
+purpose: Finite validation-only UNet comparison; known 13-case regression acceptance,
+  not an untouched test or historical exact replay.
+seed: 412
+effective_seed: 413
+split: interp
+host_threads: 4
+expected_split_counts:
+  train: 54
+  val: 11
+  test: 13
+max_total_epochs: 660
+frozen_reference: ../conference_reproduction/input_reference.json
+macro_reference: ../../../reports/gec_conference_materials/training_size_ablation/ccp_n54_relative_rmse_pair_scatter_data.csv
+selection: 'Minimize the existing spatial validation objective; tie by trainable parameter
+  count then A/B/C. Group weights equal; within-group target weights equal: ne/ni
+  each1/6, Te/phi each1/3.'
+acceptance: Winner only, saved-checkpoint inference without retraining; all four case-macro
+  physical relative RMSE percentages <= original UNet adopted values times1.05. Failed
+  original run and other seven models remain recorded.
+stop_rule: Exactly three candidates, each at most220epochs. No added candidates, seed
+  search, test selection or fallback test retry.
+candidates:
+- id: A
+  model: unet
+  config: configs/A_plain.yaml
+- id: B
+  model: unet_operator_v2
+  config: configs/B_operator_film_off.yaml
+- id: C
+  model: unet_operator_v2
+  config: configs/C_operator_film_on.yaml
+operator_head: B/C both final_normalization:none; intermediate GroupNorm and residual
+  blocks retained. Fixed after an analytic field-level check, before any GEC run.

@@ -71,6 +71,29 @@ def test_parse_single_case_defaults_axis() -> None:
     assert case.axis == {"mode": "time", "value": 0.0}
 
 
+def test_single_case_rejects_nonfinite_conditions() -> None:
+    with pytest.raises(ValueError, match="requires a finite value"):
+        parse_single_case({"cond": {"c0": float("nan")}}, cond_schema=CondSchema(order=["c0"]), axis_schema=AxisSchema())
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf"), 1.0e100])
+def test_condition_encoder_rejects_nonfinite_model_inputs(value) -> None:
+    with pytest.raises(ValueError, match="finite model inputs.*power"):
+        CondSchema(order=["power"]).encode({"power": value})
+
+
+@pytest.mark.parametrize("source", ["single", "batch", "case"])
+def test_operation_parser_rejects_unknown_nested_options(source) -> None:
+    schema = {"cond_schema": CondSchema(["power"]), "axis_schema": AxisSchema()}
+    with pytest.raises(ValueError, match=r"inference\..*unsupported settings.*phi_mode"):
+        if source == "single":
+            parse_single_case({"cond": {"power": 0.2}, "phi_mode": "hard_bc_embed"}, **schema)
+        elif source == "batch":
+            parse_batch_cases({"conds": [{"power": 0.2}], "phi_mode": "hard_bc_embed"}, **schema)
+        else:
+            parse_batch_cases({"cases": [{"cond": {"power": 0.2}, "phi_mode": "hard_bc_embed"}]}, **schema)
+
+
 def test_parse_batch_case_rejects_missing_required_cond() -> None:
     with pytest.raises(ValueError, match="missing or invalid required condition 'c1'"):
         parse_batch_cases(
@@ -78,3 +101,11 @@ def test_parse_batch_case_rejects_missing_required_cond() -> None:
             cond_schema=CondSchema(order=["c0", "c1"]),
             axis_schema=AxisSchema(mode="steady"),
         )
+
+
+def test_parse_batch_rejects_empty_explicit_sources(tmp_path: Path) -> None:
+    csv_path = tmp_path / "empty.csv"
+    csv_path.write_text("c0\n", encoding="utf-8")
+    for cfg in ({"cases": []}, {"conds": []}, {"csv": {"path": str(csv_path), "cond_columns": ["c0"]}}):
+        with pytest.raises(ValueError, match="no cases|nonempty list"):
+            parse_batch_cases(cfg, cond_schema=CondSchema(order=["c0"]), axis_schema=AxisSchema())

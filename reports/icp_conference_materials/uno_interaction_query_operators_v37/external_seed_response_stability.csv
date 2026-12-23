@@ -1,0 +1,13 @@
+variant,seed,case,model,response_gain,direction_cosine
+interaction,411,height_gradient_mild,Interaction Set SDF v37-I,0.5185585016205285,0.9883321027056109
+interaction,411,height_gradient,Interaction Set SDF v37-I,0.5158157006090602,0.9882307451000439
+interaction,823,height_gradient_mild,Interaction Set SDF v37-I,0.35137356028401595,0.9535406702907055
+interaction,823,height_gradient,Interaction Set SDF v37-I,0.3170745150182383,0.9459580326341421
+interaction,1237,height_gradient_mild,Interaction Set SDF v37-I,0.3934662401001221,0.9955363533354231
+interaction,1237,height_gradient,Interaction Set SDF v37-I,0.39789827772344155,0.9967603406675751
+wafer_query,411,height_gradient_mild,Wafer-query SDF v37-Q,0.4563749735267592,0.9932317822725908
+wafer_query,411,height_gradient,Wafer-query SDF v37-Q,0.45915489335177134,0.9922275341629015
+wafer_query,823,height_gradient_mild,Wafer-query SDF v37-Q,0.3275508248038295,0.9536826201426761
+wafer_query,823,height_gradient,Wafer-query SDF v37-Q,0.2956906396556505,0.9425667537673506
+wafer_query,1237,height_gradient_mild,Wafer-query SDF v37-Q,0.3770115201663918,0.9966641486780065
+wafer_query,1237,height_gradient,Wafer-query SDF v37-Q,0.38118457961283997,0.9975129960975729

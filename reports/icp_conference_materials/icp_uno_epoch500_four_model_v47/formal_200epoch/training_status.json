@@ -1,0 +1,40 @@
+{
+  "study": "icp_formal_sdf_dimension_200epoch_v47",
+  "state": "completed",
+  "sequence": [
+    "formal_sdf",
+    "formal_dimension"
+  ],
+  "epochs_per_model": 200,
+  "seed": 1237,
+  "started_at_utc": "2026-09-05T01:00:59.864661+00:00",
+  "updated_at_utc": "2026-09-05T13:40:01.795258+00:00",
+  "finished_at_utc": "2026-09-05T13:40:01.795258+00:00",
+  "active_model": null,
+  "models": {
+    "formal_sdf": {
+      "state": "completed",
+      "config": "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/configs/generated/formal_200epoch/formal_sdf.yaml",
+      "run_dir": "runs/icp_uno_epoch500_four_model_v47/formal_200epoch/formal_sdf/seed_1237",
+      "epochs_completed": 200,
+      "training_elapsed_seconds": 24878.920497399988,
+      "wall_elapsed_seconds": 25088.745487499982,
+      "returncode": 0,
+      "started_at_utc": "2026-09-05T01:00:59.865668+00:00",
+      "process_id": 56976,
+      "finished_at_utc": "2026-09-05T07:59:08.611574+00:00"
+    },
+    "formal_dimension": {
+      "state": "completed",
+      "config": "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/configs/generated/formal_200epoch/formal_dimension.yaml",
+      "run_dir": "runs/icp_uno_epoch500_four_model_v47/formal_200epoch/formal_dimension/seed_1237",
+      "epochs_completed": 200,
+      "training_elapsed_seconds": 20296.77477020002,
+      "wall_elapsed_seconds": 20453.179509599926,
+      "returncode": 0,
+      "started_at_utc": "2026-09-05T07:59:08.614166+00:00",
+      "process_id": 31848,
+      "finished_at_utc": "2026-09-05T13:40:01.793707+00:00"
+    }
+  }
+}

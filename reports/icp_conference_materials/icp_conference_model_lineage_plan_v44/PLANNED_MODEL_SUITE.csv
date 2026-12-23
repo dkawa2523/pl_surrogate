@@ -1,0 +1,6 @@
+order,model_id,role,geometry_input,architecture_change,loss_change,selection_rule,headline_status
+1,C-DIM,conference continuity baseline,legacy seven scalars plus static fields,none,none,three fixed seeds and validation-only checkpoint,formal baseline
+2,C-SDF,conference continuity baseline,union SDF plus count-neutral mean source,none,none,three fixed seeds and validation-only checkpoint,formal baseline
+3,SDF-R0,one input ablation,per-coil shared SDF plus analytic unit Aphi/Br/Bz,shared object adapter only,none,seed411 G3 screen,ablation only
+4,SDF-R1,final SDF candidate,SDF-R0 input,none beyond R0,matched structural delta loss,advance only if all G3 gates pass,formal candidate
+5,DIM-X,strong scientific audit,canonical masked per-coil dimension tokens,small token projector only,same primary targets and matched delta contract,run only after SDF-R1 passes,claim-boundary audit

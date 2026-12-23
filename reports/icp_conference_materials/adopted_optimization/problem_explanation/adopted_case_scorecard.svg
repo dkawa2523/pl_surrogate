@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="872.39952pt" height="469.19952pt" viewBox="0 0 872.39952 469.19952" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-07-31T12:43:39.778102</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.8, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 469.19952 
+L 872.39952 469.19952 
+L 872.39952 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 50.099976 209.585786 
+L 273.179851 209.585786 
+Q 294.629839 209.585786 294.629839 198.215798 
+L 294.629839 93.611909 
+Q 294.629839 82.241921 273.179851 82.241921 
+L 50.099976 82.241921 
+Q 28.649988 82.241921 28.649988 93.611909 
+L 28.649988 198.215798 
+Q 28.649988 209.585786 50.099976 209.585786 
+z
+" clip-path="url(#p0034a23ecb)" style="fill: #0072b2; opacity: 0.13; stroke: #ffffff; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 324.659822 209.585786 
+L 547.739698 209.585786 
+Q 569.189686 209.585786 569.189686 198.215798 
+L 569.189686 93.611909 
+Q 569.189686 82.241921 547.739698 82.241921 
+L 324.659822 82.241921 
+Q 303.209834 82.241921 303.209834 93.611909 
+L 303.209834 198.215798 
+Q 303.209834 209.585786 324.659822 209.585786 
+z
+" clip-path="url(#p0034a23ecb)" style="fill: #009e73; opacity: 0.13; stroke: #ffffff; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 599.219669 209.585786 
+L 822.299544 209.585786 
+Q 843.749532 209.585786 843.749532 198.215798 
+L 843.749532 93.611909 
+Q 843.749532 82.241921 822.299544 82.241921 
+L 599.219669 82.241921 
+Q 577.769681 82.241921 577.769681 93.611909 
+L 577.769681 198.215798 
+Q 577.769681 209.585786 599.219669 209.585786 
+z
+" clip-path="url(#p0034a23ecb)" style="fill: #7b3294; opacity: 0.13; stroke: #ffffff; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 187.379899 377.861609 
+L 401.879779 377.861609 
+Q 423.329767 377.861609 423.329767 366.491621 
+L 423.329767 270.983722 
+Q 423.329767 259.613734 401.879779 259.613734 
+L 187.379899 259.613734 
+Q 165.929911 259.613734 165.929911 270.983722 
+L 165.929911 366.491621 
+Q 165.929911 377.861609 187.379899 377.861609 
+z
+" clip-path="url(#p0034a23ecb)" style="fill: #0072b2; opacity: 0.13; stroke: #ffffff; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 470.519741 377.861609 
+L 685.019621 377.861609 
+Q 706.469609 377.861609 706.469609 366.491621 
+L 706.469609 270.983722 
+Q 706.469609 259.613734 685.019621 259.613734 
+L 470.519741 259.613734 
+Q 449.069753 259.613734 449.069753 270.983722 
+L 449.069753 366.491621 
+Q 449.069753 377.861609 470.519741 377.861609 
+z
+" clip-path="url(#p0034a23ecb)" style="fill: #d55e00; opacity: 0.13; stroke: #ffffff; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 412.461285 318.737671 
+Q 436.19941 318.737671 457.701467 318.737671 
+" clip-path="url(#p0034a23ecb)" style="fill: none; stroke: #444444; stroke-width: 2; stroke-linecap: round"/>
+    <path d="M 449.701467 314.737671 
+L 457.701467 318.737671 
+L 449.701467 322.737671 
+z
+" clip-path="url(#p0034a23ecb)" style="fill: #444444; stroke: #444444; stroke-width: 2; stroke-linecap: round"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 20px; font-family: 'DejaVu Sans'; text-anchor: middle" x="436.19976" y="34.487971" transform="rotate(-0 436.19976 34.487971)">Conference-adopted optimization case</text>
+   </g>
+   <g id="text_2">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #0072b2" x="161.639914" y="124.487067" transform="rotate(-0 161.639914 124.487067)">Search space</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(138.914796 154.048721)">2–6 coils</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(114.761515 167.003178)">side: 1.0–1.44492</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(103.431359 179.957635)">flexible SDF geometry</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #009e73" x="436.19976" y="124.436286" transform="rotate(-0 436.19976 124.436286)">Objective</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(395.134096 154.048721)">minimize Dmax</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(416.996244 167.003178)">r=0–20</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(384.295307 179.957635)">200 bins / 10 layers</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #7b3294" x="710.759606" y="124.436286" transform="rotate(-0 710.759606 124.436286)">Feasibility</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(649.565935 154.048721)">mean density &gt;= 1e17</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(672.769294 167.003178)">gap constraint</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(647.434763 179.957635)">training-support bounds</text>
+   </g>
+   <g id="text_8">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #0072b2" x="294.629839" y="299.312003" transform="rotate(-0 294.629839 299.312003)">Dimension result</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(282.962535 325.41718)">N=2</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(254.73148 338.371637)">Dmax=8.282%</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(264.845933 351.326094)">7,040 trials</text>
+   </g>
+   <g id="text_10">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #d55e00" x="577.769681" y="299.312003" transform="rotate(-0 577.769681 299.312003)">SDF result</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(566.102376 325.41718)">N=3</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(537.871321 338.371637)">Dmax=5.118%</text>
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'" transform="translate(544.645462 351.326094)">56,320 trials</text>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 15px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #d55e00" x="436.19976" y="421.067563" transform="rotate(-0 436.19976 421.067563)">SDF relative Dmax reduction vs Dimension: 38.2%</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p0034a23ecb">
+   <rect x="7.2" y="7.2" width="857.99952" height="454.79952"/>
+  </clipPath>
+ </defs>
+</svg>

@@ -1,0 +1,8 @@
+experiment_id,training_cases,split,seed_screen,epochs_screen,bohm_profile_loss,bohm_radial_gradient_loss,field_gradient_weight,field_multiscale_weight,em_pabs_supervision,causal_two_stage,gap_channels,native_scale,purpose
+R0,359,structure_holdout_seed51,411,20,off,off,0.00,0.00,off,off,off,4,current baseline reproduction
+R1,359,structure_holdout_seed51,411,20,on,on,0.00,0.00,off,off,off,4,align training with wafer Bohm target
+R2,359,structure_holdout_seed51,411,20,on,on,0.05,0.02,off,off,off,4,improve spatial shape and gradients
+R3,359,structure_holdout_seed51,411,20,on,on,0.05,0.02,auxiliary,off,off,4,force geometry-sensitive EM representation
+R4,359,structure_holdout_seed51,411,20,on,on,0.05,0.02,on,on,off,4,explicit SDF to EM to plasma causal path
+R5,359,structure_holdout_seed51,411,20,on,on,0.05,0.02,on,on,"part_sdf_second;part_gap_proxy;solid_proximity",4,preserve unequal-gap information
+R6,359,structure_holdout_seed51,411,20,on,on,0.05,0.02,on,on,"part_sdf_second;part_gap_proxy;solid_proximity",2,improve local response resolution

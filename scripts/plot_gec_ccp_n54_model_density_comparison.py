@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 from typing import Any
 
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 import matplotlib
 
@@ -24,7 +23,7 @@ from plot_gec_ccp_all_best_publication_fields import (
     _draw_contours,
     _image_kwargs,
     _load_masks,
-    _make_engine,
+    load_gec_predictor,
     _masked,
     _output_vars,
     _percent_error,
@@ -101,14 +100,14 @@ def _load_predictions(
     for model, _display_name in MODELS:
         spec = selected_runs[model]
         run_root = Path(spec["run_root"])
-        split_file = run_root / "preprocessing" / "split" / "split_interp_marginal_v1.json"
+        split_file = run_root / "preprocessing" / "split" / "split_interp_v1.json"
         if case_id not in _read_case_ids(split_file):
             raise ValueError(f"case {case_id!r} is not in the fixed interpolation test split: {run_root}")
         cfg = _read_yaml(run_root / "resolved_config.yaml")
         output_vars = _output_vars(run_root)
         if FIELD not in output_vars:
             raise ValueError(f"{FIELD!r} is not an output of {run_root}")
-        engine = _make_engine(run_root, "interp", model, cfg, Path(dataset.geometry_root))
+        engine = load_gec_predictor(run_root, "interp", model, cfg, Path(dataset.geometry_root))
         pred = np.asarray(_predict_case(engine, case, output_vars)[FIELD], dtype=np.float64)
         if pred.shape != truth.shape:
             raise ValueError(f"shape mismatch for {model}: {pred.shape} != {truth.shape}")

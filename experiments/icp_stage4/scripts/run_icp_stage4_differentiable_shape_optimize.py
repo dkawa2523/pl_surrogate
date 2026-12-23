@@ -19,7 +19,6 @@ import yaml
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT_DIR / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 from plasma_surrogate.core.run_bundle import RunBundleLoader
 from plasma_surrogate.models.checkpoint import load_checkpoint
@@ -271,7 +270,8 @@ def hard_part_features(
             & (z_grid <= z_min + ll)
         )
         masks.append(mask.astype(np.float32))
-    return part_sdf_summary_maps_from_stack(np.stack(masks, axis=0))
+    features = part_sdf_summary_maps_from_stack(np.stack(masks, axis=0))
+    return {name: features[name] for name in STRUCTURE_CHANNELS}
 
 
 class FrozenGridSurrogate:
@@ -358,7 +358,7 @@ class FrozenGridSurrogate:
         self.radial_weights_np = radial_weights.astype(np.float64)
         self.radial_weights = torch.from_numpy(radial_weights).to(self.device)
         self.plasma_np = plasma
-        self.transform_bundle = bundle.transform_bundle(protocol, require_protocol=True)
+        self.transform_bundle = bundle.transform_bundle(protocol)
 
     def _scaled_input(self, raw_structure: dict[str, torch.Tensor]) -> torch.Tensor:
         spatial = self.static_scaled.clone()

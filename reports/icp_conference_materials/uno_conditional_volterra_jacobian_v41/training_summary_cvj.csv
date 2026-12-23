@@ -1,0 +1,4 @@
+variant,seed,best_epoch,best_val_selection_score,elapsed_seconds,external_height_used_for_training,external_height_used_for_checkpoint_selection
+cvj,411,31,32.05900192260742,6.883735179901123,False,False
+cvj,823,146,30.155136108398438,9.631426811218262,False,False
+cvj,1237,11,30.99390411376953,6.033411741256714,False,False

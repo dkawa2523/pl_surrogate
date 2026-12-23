@@ -22,7 +22,6 @@ Regenerate:
   --out-config-root configs/experimental/gec_ccp_nn_operator_comparison_v2_single_run_additions `
   --run-root runs/gec_ccp_nn_operator_comparison_v2_single_run_additions `
   --protocol-prefix gec_ccp_nn_operator_comparison_v2_single_run_additions `
-  --pod-branch-recipe adopted_v2 `
   --seeds 412 `
   --models deeponet_plasma cno unetpp
 ```

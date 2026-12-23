@@ -1,0 +1,8 @@
+{
+  "formal_model_status": "preserved; no automatic promotion from this experimental study",
+  "fixed_evaluation_contract": "75 G4 unknown structures, 25 cases per family, seed 1237",
+  "best_candidate_unknown_ni": "ABH_target_decoders",
+  "best_candidate_unknown_bohm": "ABC_adaptive_mix",
+  "candidates_beating_formal_sdf_on_both_medians": [],
+  "promotion_rule": "A candidate is only a promotion candidate if it improves both unknown ni and Bohm medians, has no family-level regression larger than the declared tolerance, and paired bootstrap results do not indicate a clear regression. This study does not overwrite the formal model."
+}

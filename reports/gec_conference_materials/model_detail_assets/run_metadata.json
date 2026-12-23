@@ -24,7 +24,7 @@
     },
     {
       "model_id": "global_mlp",
-      "display_name": "Global MLP",
+      "display_name": "Dense MLP",
       "run_root": "runs/gec_ccp_nn_operator_comparison_v1/seed_412/n78/global_mlp",
       "metrics_csv": "runs/gec_ccp_nn_operator_comparison_v1/seed_412/n78/global_mlp/models/global_mlp/eval_protocol/interp/train/scalars/metrics.csv",
       "leaderboard_csv": "runs/gec_ccp_nn_operator_comparison_v1/seed_412/n78/global_mlp/leaderboard.csv",

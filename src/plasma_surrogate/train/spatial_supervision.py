@@ -12,7 +12,7 @@ from plasma_surrogate.core.boundary_distance import (
     compose_boundary_distance,
     normalize_boundary_distance_channels,
 )
-from plasma_surrogate.preprocessing.spatial_features import materialize_raw_spatial_batch
+from plasma_surrogate.preprocessing.spatial_features import build_case_spatial_features, materialize_raw_spatial_batch
 from plasma_surrogate.train.selection import SPATIAL_SELECTION_MODE, resolve_spatial_selection_config
 
 
@@ -58,6 +58,72 @@ def required_raw_supervision_channels(
         if float(resolve_spatial_selection_config(selection)["boundary_weight"]) > 0.0:
             required.extend(boundary_channels)
     return list(dict.fromkeys(required))
+
+
+def validate_case_domain_supervision_channels(
+    case_pack: dict[str, Any] | None, required: list[str],
+) -> None:
+    if case_pack and case_pack.get("case_varying_domain") is True:
+        channels = set(np.asarray(case_pack.get("channels", [])).reshape(-1).tolist())
+        missing = [name for name in required if name not in channels]
+        if missing:
+            raise ValueError(f"case_varying_domain requires case-aligned raw supervision channels: {missing}")
+
+
+def resolve_case_supervision_splits(
+    ctx: Any, extra_artifacts: dict[str, Any],
+    *,
+    loss_cfg: dict[str, Any] | None,
+    selection_cfg: dict[str, Any] | None,
+) -> tuple[Any | None, Any | None]:
+    """Build raw geometry sources for objectives without coupling them to model inputs."""
+
+    required = required_raw_supervision_channels(
+        loss_cfg=loss_cfg,
+        selection_cfg=selection_cfg,
+    )
+    if not required:
+        return None, None
+
+    case_pack = dict(ctx.case_structure_feature_pack or {})
+    validate_case_domain_supervision_channels(case_pack, required)
+    if "data" not in case_pack:
+        custom = set(objective_boundary_distance_channels(loss_cfg=loss_cfg, selection_cfg=selection_cfg)) - {"distance_any"}
+        if custom:
+            raise ValueError(f"models.{ctx.model_name} raw boundary supervision is missing configured channels: {sorted(custom)}")
+        # A static grid supplies supervised_mask and supervised_distance directly.
+        return None, None
+    static_pack = dict(ctx.static_spatial_feature_pack or {})
+    if "data" not in static_pack:
+        raise ValueError(
+            "case-varying geometry declares a case_structure_feature_pack but raw spatial "
+            "supervision also requires static_spatial_feature_pack"
+        )
+
+    source, source_name = build_case_spatial_features(
+        channels=required,
+        h=ctx.h,
+        w=ctx.w,
+        static_pack=static_pack,
+        case_pack=case_pack,
+        distance_transform_cfg={"mode": "raw"},
+        coord_feature_scaler_artifact=None,
+        expected_case_ids=ctx.case_ids,
+    )
+    if source is None:
+        raise ValueError(
+            "case-varying geometry is missing raw supervision channels required by the "
+            f"training/selection objective: required={required}, source={source_name}"
+        )
+    if int(source.n_cases) != int(ctx.n_cases):
+        raise ValueError(
+            "case-varying raw supervision row count must match the dataset: "
+            f"rows={int(source.n_cases)}, n_cases={int(ctx.n_cases)}"
+        )
+    extra_artifacts["case_supervision_pack_used"] = True
+    extra_artifacts["case_supervision_pack_storage"] = str(source_name)
+    extra_artifacts["case_supervision_channels"] = list(required)
+    return source.subset(ctx.tr), source.subset(ctx.va)
 
 
 def slice_case_map(values: Any | None, indices: np.ndarray, *, key: str) -> np.ndarray | None:

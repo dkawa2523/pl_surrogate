@@ -1,0 +1,7 @@
+coil_count,total_layouts,strict_gap_pass,strict_gap_fail,irregular_strict_gap_pass,reuse_rule
+2,10,10,0,8,"maximin and split audit required"
+3,10,10,0,8,"maximin and split audit required"
+4,10,8,2,6,"maximin and split audit required"
+5,10,9,1,7,"maximin and split audit required"
+6,10,7,3,5,"maximin and split audit required"
+TOTAL,50,44,6,34,"placement candidates only; no individual height or size supervision"

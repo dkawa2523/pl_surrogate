@@ -1,0 +1,92 @@
+{
+  "schema": "icp_uno_sdf_multiseed_left_right_diagnostic_v13",
+  "training_changed": false,
+  "comsol_training_cases_added": false,
+  "seeds": [
+    411,
+    823,
+    1237
+  ],
+  "seed_1237_saved_profile_reproduction_error_pct": 3.920404622606075e-06,
+  "metrics": [
+    {
+      "model": "seed 411",
+      "case": "left",
+      "absolute_profile_error_pct": 14.813597623812676,
+      "change_error_pct": 122.11354943116471,
+      "change_skill_pct": -22.113549431164714,
+      "better_than_no_change": false,
+      "predicted_change_norm_ratio": 0.5445163124839146
+    },
+    {
+      "model": "seed 411",
+      "case": "right",
+      "absolute_profile_error_pct": 9.238696853183129,
+      "change_error_pct": 69.84174137101732,
+      "change_skill_pct": 30.15825862898268,
+      "better_than_no_change": true,
+      "predicted_change_norm_ratio": 0.47113932649692974
+    },
+    {
+      "model": "seed 823",
+      "case": "left",
+      "absolute_profile_error_pct": 12.761478700840883,
+      "change_error_pct": 120.59131882312579,
+      "change_skill_pct": -20.59131882312579,
+      "better_than_no_change": false,
+      "predicted_change_norm_ratio": 0.47732436962454644
+    },
+    {
+      "model": "seed 823",
+      "case": "right",
+      "absolute_profile_error_pct": 7.888375273471532,
+      "change_error_pct": 65.16356096968235,
+      "change_skill_pct": 34.83643903031765,
+      "better_than_no_change": true,
+      "predicted_change_norm_ratio": 0.5100641850171984
+    },
+    {
+      "model": "seed 1237",
+      "case": "left",
+      "absolute_profile_error_pct": 20.424338850263084,
+      "change_error_pct": 109.30068103051983,
+      "change_skill_pct": -9.300681030519826,
+      "better_than_no_change": false,
+      "predicted_change_norm_ratio": 0.4469100088849781
+    },
+    {
+      "model": "seed 1237",
+      "case": "right",
+      "absolute_profile_error_pct": 6.944661395470541,
+      "change_error_pct": 80.55161074363946,
+      "change_skill_pct": 19.448389256360542,
+      "better_than_no_change": true,
+      "predicted_change_norm_ratio": 0.36670947521928093
+    },
+    {
+      "model": "3-seed ensemble",
+      "case": "left",
+      "absolute_profile_error_pct": 15.76570486459597,
+      "change_error_pct": 116.72858385613424,
+      "change_skill_pct": -16.728583856134236,
+      "better_than_no_change": false,
+      "predicted_change_norm_ratio": 0.4731706565874942
+    },
+    {
+      "model": "3-seed ensemble",
+      "case": "right",
+      "absolute_profile_error_pct": 6.5351311800866325,
+      "change_error_pct": 71.11144064238405,
+      "change_skill_pct": 28.888559357615947,
+      "better_than_no_change": true,
+      "predicted_change_norm_ratio": 0.4368037786609274
+    }
+  ],
+  "interpretation_rule": "change_error below 100 percent improves on the unchanged-output reference",
+  "selection_warning": "Do not choose a seed using these shifted COMSOL validation cases; use the fixed ensemble or the original validation-selected seed.",
+  "generated_files": [
+    "02_sdf_multiseed_left_right_diagnostic.png",
+    "02_sdf_multiseed_left_right_diagnostic.pdf",
+    "02_sdf_multiseed_left_right_diagnostic.svg"
+  ]
+}

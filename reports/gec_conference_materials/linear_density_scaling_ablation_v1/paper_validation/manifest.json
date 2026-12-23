@@ -1,0 +1,14 @@
+{
+  "input_dir": "reports\\gec_conference_materials\\linear_density_scaling_ablation_v1",
+  "bootstrap_draws": 20000,
+  "bootstrap_unit": "paired frozen test case",
+  "seeds": [
+    412,
+    823,
+    1237
+  ],
+  "missing_multiseed": [],
+  "evaluation_truth": "original unclipped physical COMSOL test fields",
+  "boundary_definition": "two grid cells from plasma-mask boundary; sheath-sensitive proxy only",
+  "interior_definition": "ten iterations of four-neighbour mask erosion"
+}

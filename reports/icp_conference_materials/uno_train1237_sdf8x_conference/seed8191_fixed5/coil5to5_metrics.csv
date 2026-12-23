@@ -1,0 +1,7 @@
+optimizer_seed,representation,min_coils,max_coils,tolerance_percent,successful_trials,total_trials,success_rate_percent
+8191,dimension,5,5,5.0,0,1408,0.0
+8191,dimension,5,5,7.5,0,1408,0.0
+8191,dimension,5,5,10.0,0,1408,0.0
+8191,union_sdf,5,5,5.0,0,11264,0.0
+8191,union_sdf,5,5,7.5,1904,11264,16.90340909090909
+8191,union_sdf,5,5,10.0,2619,11264,23.25106534090909

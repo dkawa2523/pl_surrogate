@@ -1,0 +1,6 @@
+order,model,geometry_input,only_change,scientific_role
+1,Formal Dimension (7 scalars),"llcoil, rrc, nncoil, rrce, zzc",Conference continuity baseline,Original seven-scalar Dimension baseline
+2,Explicit Dimension (all coils),"6 x (active, r, z, width, height)",Full coil rectangles replace five geometry scalars,Strong dimension fairness control
+3,Formal SDF,union SDF + count-neutral source mean,Conference SDF representation,Conference continuity SDF baseline
+4,SDF + vacuum magnetic field,formal SDF + unit-current Aphi/Br/Bz/Bmag,Deterministic vacuum electromagnetic carrier,Magnetic-input ablation
+5,SDF + magnetic + structural maps,SDF + B + bounded second-nearest/competition/solid proximity,Order-invariant bounded multi-coil summaries,Structural-input ablation

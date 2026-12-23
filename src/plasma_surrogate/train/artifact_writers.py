@@ -92,6 +92,8 @@ def save_resolved_physics(
         {
             "enabled": bool(cfg.get("enabled", False)),
             "resolved_terms": list(cfg.get("resolved_terms", [])),
+            **({"poisson_residual_definition": "unit_index_laplacian_plasma_mean_square"}
+               if cfg.get("poisson_mask") is not None else {}),
             "boundary_operator": {
                 "enabled": bool(boundary.get("enabled", False)),
                 "weight": float(boundary.get("weight", 0.0)),

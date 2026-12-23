@@ -5,15 +5,25 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
+import sys
 from pathlib import Path
-from typing import Any
+from statistics import fmean, pstdev
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.generate_benchmarkrun_ext0520_configs import MODEL_ORDER
+from scripts.compare_selected_models import score_target_transforms
+from experiments.foundation.run_frozen_task import execution_seconds
+from plasma_surrogate.models.checkpoint import read_checkpoint_metadata
 
-TARGET_VARS = ("ne", "ni", "Te", "phi")
-
+SEEDS = (411, 412, 413)
+AXES = {"interp": 1, "extrap": 2}
 CORE_MODELS = (
     "global_mlp",
+    "global_resmlp",
+    "global_densemlp",
     "deeponet_pod",
     "geom_deeponet_pod",
     "coord_mlp_pod_residual",
@@ -21,30 +31,12 @@ CORE_MODELS = (
     "ffno",
     "unet_operator_v2",
     "cno_operator_unet",
-)
-
-MODEL_ORDER = (
-    "global_mlp",
-    "deeponet_pod",
-    "unet",
-    "unetpp",
-    "unetpp_attn",
-    "unet_operator_v2",
-    "fno",
-    "ffno",
-    "coord_mlp_fourier",
-    "coord_mlp_siren",
-    "coord_mlp_pod_residual",
-    "u_no",
-    "cno",
-    "cno_operator_unet",
-    "geom_deeponet_pod",
-    "geom_deeponet_siren",
-    "deeponet_plasma",
 )
 
 MODEL_ROLE = {
     "global_mlp": "table-only baseline",
+    "global_resmlp": "table-only residual DNN baseline",
+    "global_densemlp": "table-only dense-connectivity DNN baseline",
     "deeponet_pod": "POD operator baseline",
     "geom_deeponet_pod": "geometry descriptor POD operator",
     "coord_mlp_pod_residual": "POD plus coordinate residual",
@@ -54,335 +46,174 @@ MODEL_ROLE = {
     "cno_operator_unet": "CNO/operator hybrid",
 }
 
-SUMMARY_FIELDS = (
-    "dataset_size",
-    "model_id",
-    "status",
-    "core_model",
-    "model_role",
-    "input_mode_effective",
-    "surrogate_quality_score",
-    "primary_metric",
-    "primary_metric_value",
-    "primary_metric_reliable",
-    "test_r2_plasma_mean_dual",
-    "test_r2_plasma_mean_interp",
-    "test_r2_plasma_mean_extrap",
-    "score_spatial_huber_component",
-    "score_avgpool_huber_component",
-    "score_nrmse_component",
-    "score_boundary_component",
-    "score_continuity_component",
-    "score_physics_component",
-    "score_sign_component",
-    "sdf_boundary_to_deep_rmse_ratio_mean",
-    "sdf_boundary_minus_deep_r2_mean",
-    "positive_target_negative_ratio_penalty",
-    "failure_mode",
-    "leaderboard_csv",
-    "log",
-)
-
-
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Summarize GEC-CCP trustworthy benchmark outputs.")
-    parser.add_argument("--run-root", default="runs/gec_ccp_trustworthy_v1")
-    parser.add_argument("--out-dir", default="runs/gec_ccp_trustworthy_v1/summary")
-    parser.add_argument("--status-csv", default=None)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-root", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path)
     parser.add_argument("--sizes", nargs="+", type=int, default=[27, 54, 78])
-    parser.add_argument("--models", nargs="+", default=list(MODEL_ORDER))
+    parser.add_argument("--models", nargs="+", choices=MODEL_ORDER, default=MODEL_ORDER)
+    parser.add_argument("--selection-manifest", type=Path)
     return parser.parse_args()
 
 
-def _read_first_csv_row(path: Path) -> dict[str, Any] | None:
-    if not path.exists():
-        return None
-    with path.open("r", encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
-    return dict(rows[0]) if rows else None
+def _read_single_result(path: Path, model: str) -> dict[str, str]:
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != 1 or rows[0]["model_id"] != model:
+        raise ValueError(f"Expected one result for {model} in {path}")
+    return rows[0]
 
 
-def _read_status_rows(path: Path) -> dict[tuple[str, str], dict[str, str]]:
-    if not path.exists():
-        return {}
-    with path.open("r", encoding="utf-8-sig", newline="") as f:
-        out: dict[tuple[str, str], dict[str, str]] = {}
-        for row in csv.DictReader(f):
-            key = (str(row.get("dataset_size", "")), str(row.get("model_id", "")))
-            out[key] = {str(k): str(v) for k, v in row.items()}
-        return out
-
-
-def _coerce_float(raw: Any) -> float:
-    try:
-        value = float(raw)
-    except (TypeError, ValueError):
-        return float("nan")
-    return value if math.isfinite(value) else float("nan")
-
-
-def _coerce_value(raw: Any) -> Any:
-    value = _coerce_float(raw)
-    if math.isfinite(value):
-        return value
-    return "" if raw is None else str(raw)
-
-
-def _mean_target_r2(row: dict[str, Any], *, split_suffix: str = "") -> float:
-    vals: list[float] = []
-    for target in TARGET_VARS:
-        value = _coerce_float(row.get(f"test_r2_{target}_plasma{split_suffix}"))
-        if not math.isfinite(value):
-            return float("nan")
-        vals.append(value)
-    return float(sum(vals) / len(vals)) if vals else float("nan")
-
-
-def _fill_r2_mean_fields(out: dict[str, Any], row: dict[str, Any]) -> None:
-    if not math.isfinite(_coerce_float(out.get("test_r2_plasma_mean_dual"))):
-        fallback = _mean_target_r2(row)
-        if math.isfinite(fallback):
-            out["test_r2_plasma_mean_dual"] = fallback
-    if not math.isfinite(_coerce_float(out.get("test_r2_plasma_mean_interp"))):
-        fallback = _mean_target_r2(row, split_suffix="_interp")
-        if math.isfinite(fallback):
-            out["test_r2_plasma_mean_interp"] = fallback
-    if not math.isfinite(_coerce_float(out.get("test_r2_plasma_mean_extrap"))):
-        fallback = _mean_target_r2(row, split_suffix="_extrap")
-        if math.isfinite(fallback):
-            out["test_r2_plasma_mean_extrap"] = fallback
-
-
-def _failure_mode(row: dict[str, Any]) -> str:
-    status = str(row.get("status", "")).strip()
-    if status and status not in {"passed", "skipped_existing", "leaderboard_found"}:
-        return status
-    reliable = str(row.get("primary_metric_reliable", "")).strip().lower()
-    if reliable in {"false", "0"}:
-        invalid = str(row.get("target_metrics_invalid_vars", "")).strip()
-        return f"unreliable target metrics: {invalid}" if invalid else "unreliable target metrics"
-    if math.isfinite(_coerce_float(row.get("score_spatial_huber_component"))) or math.isfinite(
-        _coerce_float(row.get("score_avgpool_huber_component"))
+def _read_lane(root: Path, model: str, seed: int, size: int, axis: str,
+               leaderboard: dict[str, str], diagnostics: dict[str, str]) -> tuple[dict, dict]:
+    """Never use the unsuffixed or dual objective for an individual test axis."""
+    suffix = "_" + axis
+    lane = {key.removesuffix(suffix): value for key, value in leaderboard.items() if key.endswith(suffix)}
+    if lane.get("selection_split") != axis or lane.get("scaler_fit_split") != axis:
+        raise ValueError(f"Missing or mismatched selection/scaler provenance in {root} for {axis}")
+    if lane.get("model_id") != model or lane.get("scaler_train_only") != "True":
+        raise ValueError(f"Wrong model or scaler training scope in {root} for {axis}")
+    if (lane.get("validation_selection_reliable") != "True" or lane.get("validation_selection_mode") != "min"
+            or not lane.get("protocol_variant") or not lane.get("validation_selection_metric")):
+        raise ValueError(f"Missing or unreliable validation selection in {root} for {axis}")
+    score = float(lane["validation_selection_value"])
+    if not math.isfinite(score):
+        raise ValueError(f"Nonfinite validation selection in {root} for {axis}")
+    path = root / "models" / model / "eval_protocol" / axis / "checkpoints" / "meta.json"
+    meta = read_checkpoint_metadata(path.parent, verify_weights=True)
+    if lane.get("evaluation_geometry_case_aligned") != "True" or "case_structure_feature_pack" not in lane.get("evaluation_geometry_source", ""):
+        raise ValueError(f"Missing case-aligned evaluation geometry in {root} for {axis}")
+    required = {"mask_plasma", "distance_any", "part_sdf_nearest"}
+    if (not meta["scaler_train_only"] or not meta["case_supervision_pack_used"]
+            or not required.issubset(meta["case_supervision_channels"])):
+        raise ValueError(f"Missing raw case supervision or training-only scaler in {path}")
+    if meta["loss_protocol_effective"] != "plasma_surrogate_v3":
+        raise ValueError(f"Unexpected supervised loss in {path}")
+    if (meta["model_id"], meta["scaler_fit_split"], meta["effective_seed"]) != (model, axis, seed + AXES[axis]):
+        raise ValueError(f"Checkpoint model, scaler or effective seed mismatch in {path}")
+    split = json.loads((root / "preprocessing/split" / f"split_{axis}_v1.json").read_text(encoding="utf-8"))
+    ids = [case for part in ("train", "val", "test") for case in split[part]]
+    if len(ids) != size or len(set(ids)) != size or any(not split[key] for key in ("train", "val", "test")):
+        raise ValueError(f"Invalid split membership for {root} / {axis}")
+    valid = (lane["primary_metric_reliable"] == "True" and lane["target_metrics_valid"] == "True"
+             and lane.get("probe_failed") != "True" and math.isfinite(float(lane["primary_metric_value"])))
+    row = {
+        "loss_hash": meta["loss_protocol_definition_hash"], "target_hash": meta["target_schema_hash"],
+        "feature_hash": meta["feature_schema_hash"],
+        "dataset_size": size, "model_id": model, "seed": seed, "selection_split": axis,
+        "effective_seed": meta["effective_seed"], "weights_sha256": meta["weights_sha256"],
+        "family": MODEL_ROLE.get(model, model), "status": "succeeded" if valid else "invalid",
+        "run_root": str(root), "leaderboard": str(root / "leaderboard.csv"),
+        "validation_selection_value": score, "test_metrics_used_for_selection": False,
+        "test_r2_plasma_mean_reliable": leaderboard[f"test_r2_plasma_mean_{axis}_reliable"],
+    }
+    for key in (
+        "input_mode_effective", "scaler_fit_split", "protocol_variant", "validation_selection_metric",
+        "validation_selection_mode", "validation_selection_reliable", "validation_selection_objective_version",
+        "validation_selected_epoch", "quality_score_definition_hash", "quality_score_protocol_version",
+        "evaluation_region", "primary_metric", "primary_metric_value", "surrogate_quality_score",
+        "test_r2_plasma_mean", "target_metrics_invalid_vars",
     ):
-        components = {
-            "spatial huber": _coerce_float(row.get("score_spatial_huber_component")),
-            "avgpool huber": _coerce_float(row.get("score_avgpool_huber_component")),
-        }
-    else:
-        components = {
-            "boundary": _coerce_float(row.get("score_boundary_component")),
-            "continuity": _coerce_float(row.get("score_continuity_component")),
-            "physics": _coerce_float(row.get("score_physics_component")),
-            "sign": _coerce_float(row.get("score_sign_component")),
-        }
-    finite = {key: value for key, value in components.items() if math.isfinite(value)}
-    if not finite:
-        return "not evaluated"
-    worst_key, worst_value = max(finite.items(), key=lambda item: item[1])
-    if worst_value <= 0.0:
-        return "none flagged"
-    return f"{worst_key} component"
+        row[key] = lane[key]
+    for key in ("score_spatial_huber_component", "score_avgpool_huber_component",
+                "sdf_boundary_to_deep_rmse_ratio_mean", "positive_target_negative_ratio_penalty"):
+        row[key] = diagnostics.get(key + suffix, "")
+    scales = score_target_transforms(root, axis, meta["output_keys"])
+    return row, {"cases": split, "target_scales": scales}
 
 
-def _summary_row(
-    *,
-    size: int,
-    model: str,
-    row: dict[str, Any] | None,
-    status_row: dict[str, str] | None,
-    leaderboard_path: Path,
-) -> dict[str, Any]:
-    status = str((status_row or {}).get("status", "")).strip()
-    if row is None:
-        out: dict[str, Any] = {
-            "dataset_size": int(size),
-            "model_id": model,
-            "status": status or "missing_leaderboard",
-            "core_model": model in set(CORE_MODELS),
-            "model_role": MODEL_ROLE.get(model, "appendix candidate"),
-            "leaderboard_csv": str(leaderboard_path),
-            "log": str((status_row or {}).get("log", "")),
-        }
-        out["failure_mode"] = _failure_mode(out)
-        return {field: out.get(field, "") for field in SUMMARY_FIELDS}
-
-    out = {field: _coerce_value(row.get(field, "")) for field in SUMMARY_FIELDS}
-    out.update(
-        {
-            "dataset_size": int(size),
-            "model_id": model,
-            "status": status or "leaderboard_found",
-            "core_model": model in set(CORE_MODELS),
-            "model_role": MODEL_ROLE.get(model, "appendix candidate"),
-            "leaderboard_csv": str(leaderboard_path),
-            "log": str((status_row or {}).get("log", "")),
-        }
-    )
-    _fill_r2_mean_fields(out, row)
-    out["failure_mode"] = _failure_mode({**row, **out})
-    return {field: out.get(field, "") for field in SUMMARY_FIELDS}
-
-
-def _sort_key_quality(row: dict[str, Any]) -> tuple[int, float, str]:
-    score = _coerce_float(row.get("surrogate_quality_score"))
-    if not math.isfinite(score):
-        return (1, float("inf"), str(row.get("model_id", "")))
-    return (0, score, str(row.get("model_id", "")))
-
-
-def _sort_key_r2(row: dict[str, Any]) -> tuple[int, float, str]:
-    score = _coerce_float(row.get("test_r2_plasma_mean_dual"))
-    if not math.isfinite(score):
-        return (1, 0.0, str(row.get("model_id", "")))
-    return (0, -score, str(row.get("model_id", "")))
+def collect(run_root: Path, sizes: list[int], models: list[str]) -> tuple[list[dict], list[dict]]:
+    if len(sizes) != len(set(sizes)) or len(models) != len(set(models)):
+        raise ValueError("Sizes and model names must be unique")
+    rows, selected = [], []
+    conditions, definitions = {}, set()
+    for size in sizes:
+        for model in models:
+            by_axis = {axis: [] for axis in AXES}
+            for seed in SEEDS:
+                root = run_root / f"seed_{seed}" / f"n{size}" / model
+                seconds = execution_seconds(root)
+                manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+                source = manifest["artifacts"]["source_provenance"]["package_sha256"]
+                leaderboard = _read_single_result(root / "leaderboard.csv", model)
+                path = root / "diagnostics/diagnostics.csv"
+                diagnostics = _read_single_result(path, model) if path.exists() else {}
+                for axis in AXES:
+                    row, comparison = _read_lane(root, model, seed, size, axis, leaderboard, diagnostics)
+                    if conditions.setdefault((size, axis), comparison) != comparison:
+                        raise ValueError(f"Different case IDs, order or target scales in {root} for {axis}")
+                    row.update(package_sha256=source, run_seconds=seconds)
+                    definitions.add((source, row["target_hash"], row["loss_hash"], row["validation_selection_objective_version"],
+                                     row["quality_score_definition_hash"], row["quality_score_protocol_version"],
+                                     row["evaluation_region"], row["primary_metric"]))
+                    by_axis[axis].append(row)
+                    rows.append(row)
+            for axis, candidates in by_axis.items():
+                objectives = {(row["validation_selection_metric"], row["validation_selection_objective_version"],
+                               row["protocol_variant"], row["feature_hash"]) for row in candidates}
+                if len(objectives) != 1:
+                    raise ValueError(f"Mixed validation definitions for {model}/{size}/{axis}")
+                winner = min(candidates, key=lambda row: (row["validation_selection_value"], row["seed"]))
+                scores = [row["validation_selection_value"] for row in candidates]
+                summary = {**winner, "validation_mean": fmean(scores), "validation_sd": pstdev(scores)}
+                if all(row["status"] == "succeeded" for row in candidates):
+                    quality = [float(row["surrogate_quality_score"]) for row in candidates]
+                    if not all(map(math.isfinite, quality)):
+                        raise ValueError(f"Nonfinite test quality for {model}/{size}/{axis}")
+                    summary.update(quality_mean=fmean(quality), quality_sd=pstdev(quality))
+                selected.append(summary)
+    if len(definitions) != 1 or not all(next(iter(definitions))):
+        raise ValueError("Missing or mixed quality definitions across runs")
+    return rows, selected
 
 
-def _format_float(raw: Any, digits: int = 4) -> str:
-    value = _coerce_float(raw)
-    if not math.isfinite(value):
-        return ""
-    return f"{value:.{digits}f}"
-
-
-def _markdown_table(rows: list[dict[str, Any]], columns: list[tuple[str, str]], *, limit: int | None = None) -> str:
-    selected = rows[:limit] if limit is not None else rows
-    header = "| " + " | ".join(title for title, _ in columns) + " |"
-    sep = "| " + " | ".join("---" for _ in columns) + " |"
-    lines = [header, sep]
-    for row in selected:
-        vals: list[str] = []
-        for _, key in columns:
-            raw = row.get(key, "")
-            if isinstance(raw, float):
-                vals.append(_format_float(raw))
-            else:
-                vals.append(str(raw))
-        lines.append("| " + " | ".join(vals) + " |")
-    return "\n".join(lines)
-
-
-def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
+def _write_csv(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(SUMMARY_FIELDS))
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
 
 
-def _write_report(path: Path, *, rows: list[dict[str, Any]], sizes: list[int]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    latest_size = max(sizes)
-    latest = [row for row in rows if int(row["dataset_size"]) == latest_size]
-    core_latest = [row for row in latest if str(row.get("core_model", "")).lower() == "true"]
-    quality_latest = sorted(core_latest, key=_sort_key_quality)
-    r2_latest = sorted(core_latest, key=_sort_key_r2)
-    failed = [
-        row
-        for row in rows
-        if str(row.get("status", "")).startswith("failed") or str(row.get("status", "")) == "missing_leaderboard"
+def _write_report(path: Path, selected: list[dict]) -> None:
+    lines = [
+        "# GEC-CCP validation winners", "",
+        "Each size, model and axis uses its own lowest validation objective across seeds 411, 412 and 413.",
+        "Equal objectives prefer the smaller seed. Quality and R2 are held-out reporting metrics.",
+        "SD is the population standard deviation over the three validation values.",
     ]
-
-    trend_rows: list[dict[str, Any]] = []
-    for model in CORE_MODELS:
-        item: dict[str, Any] = {"model_id": model}
-        for size in sizes:
-            match = next((row for row in rows if int(row["dataset_size"]) == size and row["model_id"] == model), None)
-            item[f"quality_n{size}"] = _format_float(match.get("surrogate_quality_score") if match else "")
-            item[f"r2_n{size}"] = _format_float(match.get("test_r2_plasma_mean_dual") if match else "")
-        trend_rows.append(item)
-
-    trend_columns: list[tuple[str, str]] = [("Model", "model_id")]
-    for size in sizes:
-        trend_columns.extend([(f"Quality n{size}", f"quality_n{size}"), (f"Top R2 n{size}", f"r2_n{size}")])
-
-    content = [
-        "# GEC-CCP Trustworthy Benchmark Summary",
-        "",
-        f"Latest-size main table uses n={latest_size}. Lower `surrogate_quality_score` is better.",
-        "",
-        "## Main Reliability Ranking",
-        "",
-        _markdown_table(
-            quality_latest,
-            [
-                ("Model", "model_id"),
-                ("Role", "model_role"),
-                ("Input", "input_mode_effective"),
-                ("Quality", "surrogate_quality_score"),
-                ("SpatialHuber", "score_spatial_huber_component"),
-                ("Avgpool", "score_avgpool_huber_component"),
-                ("Failure mode", "failure_mode"),
-            ],
-        ),
-        "",
-        "## Auxiliary Plasma R2 Ranking",
-        "",
-        _markdown_table(
-            r2_latest,
-            [
-                ("Model", "model_id"),
-                ("Top-level R2", "test_r2_plasma_mean_dual"),
-                ("Interp R2", "test_r2_plasma_mean_interp"),
-                ("Extrap R2", "test_r2_plasma_mean_extrap"),
-                ("Quality", "surrogate_quality_score"),
-            ],
-        ),
-        "",
-        "## Data Size Dependence",
-        "",
-        _markdown_table(trend_rows, trend_columns),
-        "",
-        "## Failed Or Missing Runs",
-        "",
-        _markdown_table(
-            failed,
-            [
-                ("Size", "dataset_size"),
-                ("Model", "model_id"),
-                ("Status", "status"),
-                ("Log", "log"),
-            ],
-        )
-        if failed
-        else "No failed runs were found in the status CSV.",
-        "",
-    ]
-    path.write_text("\n".join(content), encoding="utf-8")
+    for axis in AXES:
+        lines.extend(["", f"## {axis}", "",
+                      "| Cases | Model | Seed | Effective seed | Validation | Validation mean | SD | Test quality | Test R2 |",
+                      "|---:|---|---:|---:|---:|---:|---:|---:|---:|"])
+        for row in selected:
+            if row["selection_split"] != axis:
+                continue
+            r2 = row["test_r2_plasma_mean"] if row["test_r2_plasma_mean_reliable"] == "True" else "unavailable"
+            lines.append(
+                f"| {row['dataset_size']} | {row['model_id']} | {row['seed']} | {row['effective_seed']} | "
+                f"{row['validation_selection_value']:.6g} | {row['validation_mean']:.6g} | {row['validation_sd']:.6g} | "
+                f"{row['surrogate_quality_score']} | {r2} |"
+            )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
     args = _parse_args()
-    run_root = Path(args.run_root)
-    out_dir = Path(args.out_dir)
-    sizes = [int(size) for size in args.sizes]
-    models = [str(model) for model in args.models]
-    status_path = Path(args.status_csv) if args.status_csv else run_root / "run_status.csv"
-    status_rows = _read_status_rows(status_path)
-
-    rows: list[dict[str, Any]] = []
-    for size in sizes:
-        for model in models:
-            leaderboard = run_root / f"n{size}" / model / "leaderboard.csv"
-            status_row = status_rows.get((str(size), model))
-            rows.append(
-                _summary_row(
-                    size=size,
-                    model=model,
-                    row=_read_first_csv_row(leaderboard),
-                    status_row=status_row,
-                    leaderboard_path=leaderboard,
-                )
-            )
-
-    summary_csv = out_dir / "summary_trustworthy_27_54_78.csv"
-    core_csv = out_dir / "summary_trustworthy_core_27_54_78.csv"
-    report_md = out_dir / "report_trustworthy_27_54_78.md"
-    _write_csv(summary_csv, rows)
-    _write_csv(core_csv, [row for row in rows if str(row.get("core_model", "")).lower() == "true"])
-    _write_report(report_md, rows=rows, sizes=sizes)
-    print(summary_csv)
-    print(core_csv)
-    print(report_md)
+    out = args.out_dir or args.run_root / "summary"
+    manifest = args.selection_manifest or args.run_root / "validation_selected/best_by_model.csv"
+    rows, selected = collect(args.run_root.resolve(), args.sizes, args.models)
+    _write_csv(out / "all_seeds.csv", rows)
+    invalid = [row for row in rows if row["status"] != "succeeded"]
+    if invalid:
+        raise ValueError(f"{len(invalid)} invalid runs. Check {out / 'all_seeds.csv'} before publication.")
+    _write_csv(out / "selected_by_size.csv", selected)
+    core = [row for row in selected if row["model_id"] in CORE_MODELS]
+    if core:
+        _write_csv(out / "selected_core.csv", core)
+    _write_report(out / "report.md", selected)
+    _write_csv(manifest, [row for row in selected if row["dataset_size"] == max(args.sizes)])
+    print(f"Checked {len(rows)} lanes, selected {len(selected)} winners, published {manifest}")
     return 0
 
 

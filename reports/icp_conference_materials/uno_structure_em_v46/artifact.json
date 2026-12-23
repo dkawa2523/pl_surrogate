@@ -1,0 +1,24 @@
+{
+  "surface": "technical-report",
+  "title": "ICP UNO structure and electromagnetic representation v46 evaluation",
+  "status": "pass",
+  "formal_model_status": "preserved; no automatic promotion from this experimental study",
+  "best_unknown_ni_model": "ABH_target_decoders",
+  "best_unknown_bohm_model": "ABC_adaptive_mix",
+  "sources": [
+    "model_summary.csv",
+    "paired_effects_vs_formal_sdf.csv",
+    "validation_report.json",
+    "formal_preservation_audit.json",
+    "evaluation_contract.json"
+  ],
+  "figures": [
+    "00_direct_field_comparison",
+    "01_bohm_profiles",
+    "02_overall_accuracy_ranking",
+    "03_family_accuracy_heatmap",
+    "04_structural_response_error",
+    "05_accuracy_cost_pareto",
+    "06_paired_effect_vs_formal_sdf"
+  ]
+}

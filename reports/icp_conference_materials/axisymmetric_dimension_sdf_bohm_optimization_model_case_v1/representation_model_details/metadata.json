@@ -1,0 +1,133 @@
+{
+  "model_case_id": "icp_axisymmetric_dimension_sdf_bohm_optimization_model_case_v1",
+  "title": "ICP Axisymmetric Dimension--SDF Bohm Optimization Model Case v1",
+  "purpose": "Conference learning-history and electron-density spatial figures for the formal axisymmetric Dimension--SDF Bohm model case v1",
+  "generator_script": "experiments/conference/scripts/plot_icp_axisymmetric_dimension_sdf_bohm_model_case_v1.py",
+  "canonical_specification": "docs/icp_axisymmetric_dimension_sdf_bohm_model_case.md",
+  "model_id": "unet",
+  "protocol": "structure_holdout",
+  "controlled_comparison": "same 359-case dataset, structure-holdout split, seed, response-scale U-Net, loss, batch size, and 120-epoch budget",
+  "dataset_case_count": 359,
+  "split_counts": {
+    "train": 287,
+    "val": 36,
+    "test": 36
+  },
+  "case_id": "case_g039_op04",
+  "case_selection": {
+    "method": "joint-typical conference case: both representation-specific electron-density relative-L2 ranks are near the test median; six active coils",
+    "common_case_count": 36,
+    "pooled_upper_median_case_id_not_used": "case_g011_op04",
+    "mean_physical_rel_l2": 0.13104156250756246,
+    "per_representation_physical_rel_l2": {
+      "dimension": 0.10630733715835049,
+      "sdf": 0.15577578785677443
+    },
+    "per_representation_rank_zero_based": {
+      "dimension": 21,
+      "sdf": 19
+    }
+  },
+  "case_conditions": {
+    "llcoil": 0.8484,
+    "rrc": 7.6339,
+    "nncoil": 6.0,
+    "rrce": 28.549,
+    "zzc": 4.7948,
+    "pp": 1175.02,
+    "pp0": 0.049479
+  },
+  "density_field": {
+    "id": "ne",
+    "units": "m^-3"
+  },
+  "field_color_scale": {
+    "shared_between_truth_prediction_and_representations": true,
+    "percentiles": [
+      2.0,
+      98.0
+    ],
+    "limits": [
+      1.1568878446276772e+16,
+      8.762191161713496e+17
+    ],
+    "colormap": "jet"
+  },
+  "signed_error": {
+    "definition": "100 * (prediction - truth) / max(abs(truth[plasma]))",
+    "limits_percent": [
+      -30.0,
+      30.0
+    ],
+    "colormap": "coolwarm"
+  },
+  "representations": [
+    {
+      "key": "dimension",
+      "display_name": "Dimension vector",
+      "structure_input": "llcoil, rrc, nncoil, rrce, zzc, pp, pp0; five static spatial channels",
+      "run_root": "runs/icp_stage4_axisymmetric_dimension_v4",
+      "history_csv": "runs/icp_stage4_axisymmetric_dimension_v4/models/unet/eval_protocol/structure_holdout/train/scalars/metrics.csv",
+      "checkpoint": "runs/icp_stage4_axisymmetric_dimension_v4/models/unet/eval_protocol/structure_holdout/checkpoints",
+      "selected_epoch": 90,
+      "spatial_feature_source": "preprocess_pack",
+      "metrics": {
+        "relative_rmse": 0.10630731160844643,
+        "r2": 0.9666719340964488,
+        "signed_error_percent_mean": -1.1286524943327816,
+        "signed_error_percent_abs_mean": 4.250965990995452,
+        "signed_error_percent_abs_p99": 10.339387487894772,
+        "signed_error_percent_abs_max": 11.303676293055522
+      }
+    },
+    {
+      "key": "sdf",
+      "display_name": "SDF (union + mean source)",
+      "structure_input": "pp, pp0; part_sdf_union + part_source_mean and five static spatial channels",
+      "run_root": "runs/icp_stage4_axisymmetric_neumann_v4",
+      "history_csv": "runs/icp_stage4_axisymmetric_neumann_v4/models/unet/eval_protocol/structure_holdout/train/scalars/metrics.csv",
+      "checkpoint": "runs/icp_stage4_axisymmetric_neumann_v4/models/unet/eval_protocol/structure_holdout/checkpoints",
+      "selected_epoch": 105,
+      "spatial_feature_source": "compact_case_spatial_pack",
+      "metrics": {
+        "relative_rmse": 0.15577579023595145,
+        "r2": 0.9284377862934668,
+        "signed_error_percent_mean": 0.20455204373188446,
+        "signed_error_percent_abs_mean": 5.818244101923074,
+        "signed_error_percent_abs_p99": 15.702019948654174,
+        "signed_error_percent_abs_max": 17.009434230726466
+      }
+    }
+  ],
+  "bohm_optimization_runs": {
+    "dimension": "runs/icp_stage4_axisymmetric_dimension_r0_20_multiseed_v2",
+    "sdf": "runs/icp_stage4_axisymmetric_flexible_size_sdf_count_scaled_multiseed_v1",
+    "comparison": "runs/icp_stage4_axisymmetric_dimension_vs_sdf_r0_20_v2"
+  },
+  "high_fidelity_icp_validation": "not completed",
+  "outputs": [
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_learning_curve.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_learning_curve.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_learning_curve.svg",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/sdf_learning_curve.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/sdf_learning_curve.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/sdf_learning_curve.svg",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_sdf_learning_curves.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_sdf_learning_curves.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_sdf_learning_curves.svg",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_ne_truth_prediction_error.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_ne_truth_prediction_error.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_ne_truth_prediction_error.svg",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/sdf_ne_truth_prediction_error.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/sdf_ne_truth_prediction_error.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/sdf_ne_truth_prediction_error.svg",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_vs_sdf_ne_comparison.png",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_vs_sdf_ne_comparison.pdf",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/dimension_vs_sdf_ne_comparison.svg"
+  ],
+  "derived_data": [
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/learning_curves.csv",
+    "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/representation_model_details/spatial_metrics.csv"
+  ],
+  "source_artifact_note": "The runs and checkpoints under runs/ are generated local artifacts and are not tracked by Git."
+}

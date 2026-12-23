@@ -1,5 +1,13 @@
 # Plasma Surrogate project portal
 
+自分のデータによる学習・保存モデルの推論・評価・モデル比較は、
+[基盤の使い方](README_mainline.md)から開始してください。
+[基盤の目的と責務](docs/00_product_foundation_policy.md)と
+[基盤の確認記録](docs/foundation_review.md)に、現在の提供範囲と確認結果を示します。
+
+現行ICP U-Netの正式な目的・構造入力・学習・評価契約は
+[ICP正式版U-Net仕様](README_ICP.md)を参照してください。
+
 学会発表に採用したGEC-CCPのRMSE散布図、電子密度空間分布、評価条件、loss数式は、
 [GEC-CCP学会発表用・採用結果README](reports/gec_conference_materials/README.md)から直接参照できます。
 補助的な学習曲線とモデル別詳細図は[GEC-CCPモデル詳細図](reports/gec_conference_materials/model_detail_assets/index.md)にあります。
@@ -42,3 +50,4 @@
 - [学習モデル](docs/04_training_models.md)
 - [推論と評価](docs/05_inference_and_evaluation.md)
 - [拡張ガイド](docs/07_extension_guide.md)
+- [ICP SDF構造最適化用operator学習の再現仕様](docs/icp_sdf_operator_training_for_structure_optimization.md)

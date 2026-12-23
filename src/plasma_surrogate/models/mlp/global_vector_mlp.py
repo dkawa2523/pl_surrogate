@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from plasma_surrogate.models._config import checked_config
 
 from plasma_surrogate.models._torch_spatial_common import (
-    _load_state_dict_numpy_torch,
+    TorchNetwork,
     _resolve_torch_device,
-    _state_dict_numpy_torch,
 )
 
 
@@ -29,7 +29,7 @@ def normalize_global_vector_mlp_cfg(
         raise ValueError(
             f"model_type must be one of {list(GLOBAL_VECTOR_MLP_MODEL_TYPES)}; got={model_type!r}"
         )
-    cfg = dict(model_cfg or {})
+    cfg = checked_config(model_cfg, path=f"models.{name}.model_cfg")
     shared_keys = {
         "width",
         "blocks",
@@ -42,7 +42,7 @@ def normalize_global_vector_mlp_cfg(
     unknown_keys = sorted(set(cfg) - shared_keys - variant_keys)
     if unknown_keys:
         raise ValueError(
-            f"train.{name}.model_cfg contains unsupported keys: {unknown_keys}"
+            f"models.{name}.model_cfg contains unsupported keys: {unknown_keys}"
         )
     width = int(cfg.get("width", 64))
     blocks = int(cfg.get("blocks", 2))
@@ -52,17 +52,17 @@ def normalize_global_vector_mlp_cfg(
     backend = str(cfg.get("backend", "torch")).strip().lower()
 
     if width < 1:
-        raise ValueError(f"train.{name}.model_cfg.width must be >= 1")
+        raise ValueError(f"models.{name}.model_cfg.width must be >= 1")
     if blocks < 1:
-        raise ValueError(f"train.{name}.model_cfg.blocks must be >= 1")
+        raise ValueError(f"models.{name}.model_cfg.blocks must be >= 1")
     if not np.isfinite(dropout) or not 0.0 <= dropout < 1.0:
-        raise ValueError(f"train.{name}.model_cfg.dropout must be finite and in [0, 1)")
+        raise ValueError(f"models.{name}.model_cfg.dropout must be finite and in [0, 1)")
     if not np.isfinite(weight_decay) or weight_decay < 0.0:
-        raise ValueError(f"train.{name}.model_cfg.weight_decay must be finite and >= 0")
+        raise ValueError(f"models.{name}.model_cfg.weight_decay must be finite and >= 0")
     if activation not in {"gelu", "silu"}:
-        raise ValueError(f"train.{name}.model_cfg.activation must be one of: gelu, silu")
+        raise ValueError(f"models.{name}.model_cfg.activation must be one of: gelu, silu")
     if backend != "torch":
-        raise ValueError(f"train.{name}.model_cfg.backend must be torch")
+        raise ValueError(f"models.{name}.model_cfg.backend must be torch")
 
     normalized = {
         "width": width,
@@ -76,13 +76,13 @@ def normalize_global_vector_mlp_cfg(
         residual_scale = float(cfg.get("residual_scale", 1.0))
         if not np.isfinite(residual_scale) or residual_scale <= 0.0:
             raise ValueError(
-                "train.global_resmlp.model_cfg.residual_scale must be finite and > 0"
+                "models.global_resmlp.model_cfg.residual_scale must be finite and > 0"
             )
         normalized["residual_scale"] = residual_scale
     else:
         growth_rate = int(cfg.get("growth_rate", 16))
         if growth_rate < 1:
-            raise ValueError("train.global_densemlp.model_cfg.growth_rate must be >= 1")
+            raise ValueError("models.global_densemlp.model_cfg.growth_rate must be >= 1")
         normalized["growth_rate"] = growth_rate
     return normalized
 
@@ -170,7 +170,7 @@ def _build_network(
     return VectorFieldNet()
 
 
-class GlobalVectorMLP:
+class GlobalVectorMLP(TorchNetwork):
     """One train/checkpoint contract with residual or dense connectivity."""
 
     requires_spatial_features = False
@@ -376,33 +376,6 @@ class GlobalVectorMLP:
         return {
             name: fields[:, idx : idx + 1]
             for idx, name in enumerate(self.output_keys)
-        }
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        return _state_dict_numpy_torch(self.net)
-
-    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        _load_state_dict_numpy_torch(
-            state,
-            torch=self.torch,
-            net=self.net,
-            empty_message=(
-                f"{self.model_type} state dict does not contain expected torch::* weights"
-            ),
-            device=self.device,
-        )
-        self.net.to(self.device)
-        self._last_out = None
-
-    def to_meta(self) -> dict[str, Any]:
-        return {
-            "model_type": self.model_type,
-            "impl_version": self.impl_version,
-            "input_dim": self.input_dim,
-            "grid_shape": list(self.grid_shape),
-            "out_channels": self.out_channels,
-            "output_keys": list(self.output_keys),
-            "model_cfg": dict(self.model_cfg),
         }
 
 

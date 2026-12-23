@@ -1,0 +1,33 @@
+{
+  "schema": "icp-v48-comparison-contract-v1",
+  "dataset": "data/outputs_icp_stage4_plus_v43_vacuum_q3_v45",
+  "case_count": 957,
+  "fixed_split": "data/outputs_icp_stage4_plus_v43_vacuum_q3_v45/split_membership.json",
+  "split_counts": {
+    "train": 685,
+    "val": 136,
+    "test": 136
+  },
+  "epochs": 200,
+  "seeds": [
+    411,
+    823,
+    1237
+  ],
+  "variants": [
+    "D0_formal_dimension",
+    "E0_formal_sdf",
+    "E1_causal_em",
+    "E2_causal_em_pair",
+    "E3_causal_em_pair_inventory"
+  ],
+  "shared": [
+    "same 957 cases",
+    "same fixed train/val/test membership",
+    "same 200 epoch budget in final study",
+    "same main supervised objective",
+    "same optimizer and learning-rate schedule",
+    "same validation checkpoint-selection objective",
+    "test is evaluation-only"
+  ]
+}

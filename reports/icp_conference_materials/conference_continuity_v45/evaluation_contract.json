@@ -1,0 +1,32 @@
+{
+  "study": "icp_conference_continuity_v45",
+  "seed": 1237,
+  "dataset": "data\\outputs_icp_stage4_plus_v43_vacuum_q3_v45",
+  "models": [
+    "conference_dimension",
+    "explicit_dimension",
+    "conference_sdf",
+    "sdf_vacuum",
+    "sdf_vacuum_structure"
+  ],
+  "selected_case_count": 100,
+  "unknown_case_count": 75,
+  "unknown_family_counts": {
+    "unknown_gap_topology": 25,
+    "unseen_rank_height_size": 25,
+    "coupled_transform": 25
+  },
+  "metrics": {
+    "field_error": "plasma-masked physical relative L2",
+    "bohm_profile": "10-layer wafer band, 20 equal-area radial bins",
+    "response_anchor": "same coil count and operating condition regular_anchor",
+    "uncertainty": "case-bootstrap 95% CI of family median, 2000 resamples"
+  },
+  "response_leakage": false,
+  "magnetic_feature": "deterministic unit-current vacuum field only",
+  "representative_cases": [
+    "v43_te_n4_variant_1__center",
+    "v43_te_n4_variant_2__center",
+    "v43_te_n4_variant_3__center"
+  ]
+}

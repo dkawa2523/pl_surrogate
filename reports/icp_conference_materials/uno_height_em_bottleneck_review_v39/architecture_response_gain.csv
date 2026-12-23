@@ -1,0 +1,9 @@
+model,case,response_gain,direction_cosine,profile_relative_l2_error_pct,source_version
+SDF v29,Mild height gradient,0.4155359716789882,0.9894552299616911,1.758317454940643,v29
+SDF v29,Strong height gradient,0.3936119198770379,0.9907728591793392,3.353331292370504,v29
+Additive SDF v36,Mild height gradient,0.4166503337846689,0.9887854176208768,1.741,v36
+Additive SDF v36,Strong height gradient,0.39586221017041257,0.9902697435416526,3.365,v36
+Interaction SDF v37,Mild height gradient,0.41670002133554185,0.9913341947492663,1.790,v37
+Interaction SDF v37,Strong height gradient,0.4051624231265964,0.9924360146054425,3.388,v37
+Shared-coil SDF v38,Mild height gradient,0.4295778168276937,0.9889886128709856,1.874,v38
+Shared-coil SDF v38,Strong height gradient,0.4279977077534263,0.9924861765935781,3.320,v38

@@ -4,7 +4,6 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -12,54 +11,19 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-import yaml
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT_DIR / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
-from plasma_surrogate.benchmark.runtime_context import resolve_effective_benchmark_cfg
-from plasma_surrogate.core.input_modes import extract_input_mode_metadata
-from plasma_surrogate.core.run_bundle import RunBundleLoader
-from plasma_surrogate.data.geometry_provider import build_geometry_provider
-from plasma_surrogate.infer.engine_builder import build_inference_engine
-from plasma_surrogate.models.checkpoint import load_checkpoint
-
+from plasma_surrogate.core.artifact_store import ArtifactStore
+from plasma_surrogate.core.config import read_config
+from plasma_surrogate.infer import Predictor
 
 PART_IDS = tuple(f"coil_{idx:02d}" for idx in range(1, 7))
 
 
-def _cfg_bool(value: Any, *, default: bool) -> bool:
-    if value is None:
-        return bool(default)
-    if isinstance(value, bool):
-        return value
-    text = str(value).strip().lower()
-    if text in {"1", "true", "yes", "on"}:
-        return True
-    if text in {"0", "false", "no", "off"}:
-        return False
-    return bool(default)
-
-
-def resolve_benchmark_runtime_controls(cfg: dict[str, Any]) -> tuple[str, bool]:
-    """Archive-local compatibility shim for historical ICP configs."""
-
-    root = dict(cfg or {})
-    benchmark = dict(root.get("benchmark", root) or {})
-    strict = str(benchmark.get("strict_input_mode", root.get("strict_input_mode", "error"))).strip().lower()
-    if strict not in {"error", "warn", "off"}:
-        strict = "error"
-    allow_fallback = _cfg_bool(
-        benchmark.get("allow_mode_fallback", root.get("allow_mode_fallback", False)),
-        default=False,
-    )
-    return strict, allow_fallback
-
-
-def _parse_args() -> argparse.Namespace:
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run ICP part-SDF-lite shape optimization.")
-    parser.add_argument("--config", required=True)
     parser.add_argument("--run-dir", required=True, help="Benchmark model run dir, e.g. runs/.../full/unet")
     parser.add_argument("--model", default="ffno", choices=("unet", "ffno", "u_no", "cno", "cno_operator_unet"))
     parser.add_argument(
@@ -81,10 +45,10 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--uniformity-col-end", type=int, default=None)
     parser.add_argument(
         "--backend",
-        choices=("random", "optuna", "csv", "two_stage", "structure_diversity", "feature_archive"),
-        default="two_stage",
+        choices=("random", "optuna", "csv", "two_stage", "structure_diversity"),
+        help="Default: structure_diversity for coil_series, two_stage for layout or transform.",
     )
-    parser.add_argument("--objective-key", default="bohm_flux_uniformity")
+    parser.add_argument("--objective-key", default="bohm_flux_proxy_uniformity")
     parser.add_argument("--objective-density-key", default="uniformity_max_density")
     parser.add_argument("--n-initial", type=int, default=256)
     parser.add_argument("--top-k", type=int, default=16)
@@ -122,62 +86,27 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--candidate-csv", default="", help="CSV backend candidate file.")
     parser.add_argument("--feature-pool-size", type=int, default=4096)
     parser.add_argument("--feature-dedupe-bins", type=int, default=64)
-    return parser.parse_args()
+    args = parser.parse_args(argv)
+    series = args.space_mode == "coil_series"
+    if args.backend is None:
+        args.backend = "structure_diversity" if series else "two_stage"
+    if series and args.backend not in {"structure_diversity", "csv"}:
+        parser.error("--space-mode coil_series requires --backend structure_diversity or csv")
+    if not series and args.backend == "structure_diversity":
+        parser.error("--backend structure_diversity requires --space-mode coil_series")
+    if (args.backend == "csv") != bool(args.candidate_csv.strip()):
+        parser.error("--backend csv and --candidate-csv must be supplied together")
+    return args
 
 
-def _load_cfg(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f) or {}
-    return resolve_effective_benchmark_cfg(raw)
-
-
-def _reference_cond(dataset_root: Path, case_id: str) -> dict[str, float]:
-    with (dataset_root / "index.csv").open("r", encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            if str(row.get("case_id")) == case_id:
-                return {"pp": float(row["pp"]), "pp0": float(row["pp0"])}
-    raise KeyError(f"reference case not found in index.csv: {case_id}")
-
-
-def _reference_series_params(dataset_root: Path, case_id: str) -> dict[str, float]:
-    keys = ("llcoil", "rrc", "nncoil", "rrce", "zzc")
-    with (dataset_root / "index.csv").open("r", encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            if str(row.get("case_id")) == case_id:
-                missing = [key for key in keys if key not in row or str(row[key]).strip() == ""]
-                if missing:
-                    raise KeyError(f"reference case lacks series columns {missing}: {case_id}")
-                return {key: float(row[key]) for key in keys}
-    raise KeyError(f"reference case not found in index.csv: {case_id}")
-
-
-def _dataset_cond_bounds(dataset_root: Path) -> dict[str, tuple[float, float]]:
-    vals: dict[str, list[float]] = {"pp": [], "pp0": []}
-    with (dataset_root / "index.csv").open("r", encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            for key in vals:
-                vals[key].append(float(row[key]))
-    return {key: (float(min(items)), float(max(items))) for key, items in vals.items()}
-
-
-def _condition_space(
-    *,
-    mode: str,
-    reference_cond: dict[str, float],
-    cond_stats: dict[str, Any],
-    dataset_root: Path,
-) -> dict[str, tuple[float, float]]:
-    mode_norm = str(mode).strip().lower()
-    if mode_norm == "fixed":
-        return {key: (float(value), float(value)) for key, value in reference_cond.items()}
-    if mode_norm == "dataset_bounds":
-        return _dataset_cond_bounds(dataset_root)
-    if mode_norm == "train_bounds":
-        out: dict[str, tuple[float, float]] = {}
-        for key in ("pp", "pp0"):
-            stats = dict(cond_stats.get(key, {}))
-            out[key] = (float(stats["min"]), float(stats["max"]))
-        return out
+def _condition_space(mode: str, cond: dict[str, float], train_stats: dict, records: list[dict]):
+    if mode == "fixed":
+        return {key: (value, value) for key, value in cond.items()}
+    if mode == "train_bounds":
+        return {key: (float(train_stats[key]["min"]), float(train_stats[key]["max"])) for key in cond}
+    if mode == "dataset_bounds":
+        return {key: (min(float(row[key]) for row in records), max(float(row[key]) for row in records))
+                for key in cond}
     raise ValueError(f"unsupported condition mode: {mode}")
 
 
@@ -206,7 +135,7 @@ def _objective_cfg(
     if physics_weight > 0.0:
         terms.append(
             {
-                "key": "poisson_residual_norm",
+                "key": "potential_grid_laplacian_mae",
                 "direction": "min",
                 "weight": physics_weight,
                 "transform": "log1p_abs",
@@ -217,9 +146,11 @@ def _objective_cfg(
         terms.append({"key": "boundary_gamma_uniformity", "direction": "min", "weight": boundary_weight})
 
     density_maximize_key = str(args.density_maximize_key or "").strip()
+    if objective_key == "uniformity_over_density_max" or (density_maximize_key and density_weight > 0.0):
+        if objective_density_ref is None or not np.isfinite(objective_density_ref) or objective_density_ref <= 0:
+            raise ValueError("A positive reference density is required for the density objective")
+        density_scale = float(objective_density_ref)
     if objective_key == "uniformity_over_density_max":
-        density_scale = objective_density_ref if objective_density_ref is not None else 1.0
-        density_scale = max(abs(float(density_scale)), 1.0e-30)
         terms[0] = {"key": "uniformity", "direction": "min", "weight": 1.0}
         terms.append(
             {
@@ -230,8 +161,6 @@ def _objective_cfg(
             }
         )
     elif density_maximize_key and density_weight > 0.0:
-        density_scale = objective_density_ref if objective_density_ref is not None else 1.0
-        density_scale = max(abs(float(density_scale)), 1.0e-30)
         terms.append(
             {
                 "key": density_maximize_key,
@@ -242,18 +171,17 @@ def _objective_cfg(
         )
 
     constraints: list[dict[str, Any]] = []
-    if density_ref is not None and float(density_ref) > 0.0 and density_ratio > 0.0:
+    if density_ratio > 0.0:
+        if density_ref is None or not np.isfinite(density_ref) or density_ref <= 0:
+            raise ValueError("A positive reference density is required for --density-lower-ratio")
         constraints.append({"key": "uniformity_mean_density", "lower": float(density_ref) * density_ratio})
     return {"mode": "weighted_sum", "terms": terms}, constraints
 
 
 def _backend_cfg(args: argparse.Namespace) -> dict[str, Any]:
-    if str(args.backend) == "csv":
-        csv_path = str(args.candidate_csv or "").strip()
-        if not csv_path:
-            raise ValueError("--candidate-csv is required when --backend csv")
-        return {"csv_path": csv_path, "deduplicate": True}
-    if str(args.backend) != "two_stage":
+    if args.backend == "csv":
+        return {"csv_path": args.candidate_csv.strip(), "deduplicate": True}
+    if args.backend != "two_stage":
         return {}
     return {
         "n_initial": int(args.n_initial),
@@ -267,6 +195,7 @@ def _uniformity_cfg(args: argparse.Namespace) -> dict[str, Any]:
     cfg: dict[str, Any] = {
         "target": str(args.uniformity_target),
         "region": str(args.uniformity_region),
+        "score_mode": str(args.uniformity_score_mode),
         "mid_height_band_px": int(args.mid_height_band_px),
     }
     if args.uniformity_row_index is not None:
@@ -326,43 +255,6 @@ def _layout_param_specs(
         specs[f"layout.{part_id}.width"] = {"default": width, "min": min_scale * width, "max": max_scale * width}
         specs[f"layout.{part_id}.height"] = {"default": height, "min": min_scale * height, "max": max_scale * height}
     return specs
-
-
-def _prepare_layout_dataset_overlay(
-    dataset_root: Path,
-    out_dir: Path,
-    case_id: str,
-    coil_layout_root: Path,
-    *,
-    center_span: float = 0.45,
-    size_min_scale: float = 0.75,
-    size_max_scale: float = 1.25,
-) -> Path:
-    layout_rows = _read_reference_layout(coil_layout_root, case_id)
-    overlay_root = out_dir / "_layout_dataset"
-    overlay_geom = overlay_root / "geometry"
-    overlay_geom.mkdir(parents=True, exist_ok=True)
-    src_geom = dataset_root / "geometry"
-    for src in src_geom.iterdir():
-        if src.is_file():
-            shutil.copy2(src, overlay_geom / src.name)
-    manifest = {
-        "part_ids": [str(row["part_id"]) for row in layout_rows],
-        "plasma_mode": "preserve",
-        "reference_case_id": case_id,
-        "optimization_space": "coil_layout_rectangles_v1",
-        "layout_center_span": float(center_span),
-        "layout_size_min_scale": float(size_min_scale),
-        "layout_size_max_scale": float(size_max_scale),
-        "param_specs": _layout_param_specs(
-            layout_rows,
-            center_span=center_span,
-            size_min_scale=size_min_scale,
-            size_max_scale=size_max_scale,
-        ),
-    }
-    (overlay_geom / "parts_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
-    return overlay_root
 
 
 def _range_pair(raw: Any, *, name: str) -> tuple[float, float]:
@@ -509,84 +401,48 @@ def _series_param_specs(
     }
 
 
-def _prepare_series_dataset_overlay(
-    dataset_root: Path,
-    out_dir: Path,
-    case_id: str,
-    args: argparse.Namespace,
-) -> Path:
-    reference = _reference_series_params(dataset_root, case_id)
-    rows, _ = _coil_series_layout(
-        nncoil=float(reference["nncoil"]),
-        llcoil=float(reference["llcoil"]),
-        rrc=float(reference["rrc"]),
-        rrce=float(reference["rrce"]),
-        zzc=float(reference["zzc"]),
-        part_ids=list(PART_IDS),
-        min_gap_frac=float(args.min_gap_frac),
-        chamber_bbox={"r_min": 0.0, "r_max": 30.0, "z_min": 0.0, "z_max": 22.0},
-    )
-    overlay_root = out_dir / "_series_dataset"
-    overlay_geom = overlay_root / "geometry"
-    overlay_geom.mkdir(parents=True, exist_ok=True)
-    src_geom = dataset_root / "geometry"
-    for src in src_geom.iterdir():
-        if src.is_file():
-            shutil.copy2(src, overlay_geom / src.name)
-    manifest = {
-        "part_ids": list(PART_IDS),
-        "plasma_mode": "preserve",
-        "reference_case_id": case_id,
-        "optimization_space": "coil_series_external_v1",
-        "source_series_param_specs": _series_param_specs(reference, args),
-        "param_specs": _layout_param_specs_from_rows(rows),
-    }
-    (overlay_geom / "parts_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
-    return overlay_root
+def _prepare_geometry(source: Path, out_dir: Path, reference: dict, args: argparse.Namespace):
+    """Preserve the training slot order while exposing only the requested design variables."""
+    manifest = json.loads((source / "parts_manifest.json").read_text(encoding="utf-8"))
+    if args.space_mode == "transform":
+        if manifest.get("reference_case_id") != args.reference_case_id:
+            raise ValueError("Transform reference must match parts_manifest.json reference_case_id")
+        return source, manifest["param_specs"], {}
+    if manifest["part_ids"] != list(PART_IDS):
+        raise ValueError(f"ICP layout requires saved slots {PART_IDS}")
+    series = {}
+    if args.space_mode == "layout":
+        rows = _read_reference_layout(Path(args.coil_layout_root), args.reference_case_id)
+        specs = _layout_param_specs(
+            rows, center_span=args.layout_center_span, size_min_scale=args.layout_size_min_scale,
+            size_max_scale=args.layout_size_max_scale,
+        )
+        # Empty slots must stay empty even when the selected case has fewer coils than the pack.
+        for part_id in set(PART_IDS).difference(row["part_id"] for row in rows):
+            for field in ("r_center", "z_center", "width", "height"):
+                specs[f"layout.{part_id}.{field}"] = {"default": 0.0, "min": 0.0, "max": 0.0}
+    else:
+        values = {name: float(reference[name]) for name in ("nncoil", "llcoil", "rrc", "rrce", "zzc")}
+        rows, _ = _coil_series_layout(
+            **values, part_ids=list(PART_IDS), min_gap_frac=args.min_gap_frac,
+            chamber_bbox={"r_min": 0.0, "r_max": 30.0, "z_min": 0.0, "z_max": 22.0},
+        )
+        specs = _layout_param_specs_from_rows(rows)
+        series = _series_param_specs(values, args)
+    geometry = out_dir / "geometry"
+    geometry.mkdir(parents=True, exist_ok=True)
+    for path in source.iterdir():
+        if path.is_file() and path.name != "parts_manifest.json":
+            shutil.copy2(path, geometry / path.name)
+    ArtifactStore(geometry).save_json("parts_manifest.json", {
+        "part_ids": list(PART_IDS), "plasma_mode": "preserve", "reference_case_id": args.reference_case_id,
+        "optimization_space": args.space_mode, "param_specs": specs, "source_series_param_specs": series,
+    })
+    return geometry, specs, series
 
 
-def _default_geom_params(space_mode: str, layout_specs: dict[str, dict[str, float]] | None = None) -> dict[str, float]:
-    if space_mode == "layout":
-        return {key: float(spec["default"]) for key, spec in sorted(dict(layout_specs or {}).items())}
-    if space_mode == "coil_series":
-        return {key: float(spec["default"]) for key, spec in sorted(dict(layout_specs or {}).items())}
-    out: dict[str, float] = {}
-    for part_id in PART_IDS:
-        out[f"part.{part_id}.tx"] = 0.0
-        out[f"part.{part_id}.ty"] = 0.0
-        out[f"part.{part_id}.scale_x"] = 1.0
-        out[f"part.{part_id}.scale_y"] = 1.0
-    return out
-
-
-def _geom_space(space_mode: str, layout_specs: dict[str, dict[str, float]] | None = None) -> dict[str, tuple[float, float]]:
-    if space_mode == "layout":
-        return {
-            key: (float(spec["min"]), float(spec["max"]))
-            for key, spec in sorted(dict(layout_specs or {}).items())
-        }
-    if space_mode == "coil_series":
-        return {
-            key: (float(spec["min"]), float(spec["max"]))
-            for key, spec in sorted(dict(layout_specs or {}).items())
-        }
-    out: dict[str, tuple[float, float]] = {}
-    for part_id in PART_IDS:
-        out[f"part.{part_id}.tx"] = (-0.02, 0.02)
-        out[f"part.{part_id}.ty"] = (-0.02, 0.02)
-        out[f"part.{part_id}.scale_x"] = (0.9, 1.1)
-        out[f"part.{part_id}.scale_y"] = (0.9, 1.1)
-    return out
-
-
-def _lhs_unit(rng: np.random.Generator, n: int, d: int) -> np.ndarray:
-    if n <= 0 or d <= 0:
-        return np.zeros((max(0, n), max(0, d)), dtype=np.float32)
-    out = np.empty((int(n), int(d)), dtype=np.float32)
-    base = np.arange(int(n), dtype=np.float32)
-    for j in range(int(d)):
-        out[:, j] = (rng.permutation(base) + rng.random(int(n), dtype=np.float32)) / float(n)
-    return out
+def _bounds(specs):
+    return {key: (float(spec["min"]), float(spec["max"])) for key, spec in specs.items()}
 
 
 def _sobol_unit(*, n: int, d: int, seed: int) -> np.ndarray:
@@ -607,7 +463,7 @@ def _series_structure_descriptor(
     geom_param: dict[str, float],
     min_gap_frac: float,
     length_scale: float = 1.5,
-) -> tuple[np.ndarray, dict[str, float | str]]:
+) -> tuple[np.ndarray, dict[str, float], list[dict[str, float | int | str]]]:
     rows, effective = _coil_series_layout(
         nncoil=float(geom_param["series.nncoil"]),
         llcoil=float(geom_param["series.llcoil"]),
@@ -620,7 +476,6 @@ def _series_structure_descriptor(
     )
     active_rows = [row for row in rows if int(row.get("active", 0)) > 0]
     r_centers = np.asarray([float(row["r_center"]) for row in active_rows], dtype=np.float32)
-    z_centers = np.asarray([float(row["z_center"]) for row in active_rows], dtype=np.float32)
     widths = np.asarray([float(row["width"]) for row in active_rows], dtype=np.float32)
     heights = np.asarray([float(row["height"]) for row in active_rows], dtype=np.float32)
     n = float(effective["series.nncoil"])
@@ -662,7 +517,7 @@ def _series_structure_descriptor(
         "sampler_z_min": z_min,
         "sampler_z_max": z_max,
     }
-    return descriptor, meta
+    return descriptor, meta, rows
 
 
 def _signature_from_descriptor(desc: np.ndarray, *, bins: int) -> str:
@@ -718,8 +573,6 @@ def _write_structure_diversity_candidates(
     series_space: dict[str, tuple[float, float]],
     args: argparse.Namespace,
 ) -> dict[str, Any]:
-    if str(args.space_mode) != "coil_series":
-        raise ValueError("structure_diversity sampler currently requires --space-mode coil_series")
     rng = np.random.default_rng(int(args.seed))
     n_trials = max(1, int(args.n_trials))
     n_pool = max(n_trials, int(args.feature_pool_size))
@@ -752,20 +605,10 @@ def _write_structure_diversity_candidates(
                 else:
                     geom[key] = value
             try:
-                desc, meta = _series_structure_descriptor(
+                desc, meta, rows = _series_structure_descriptor(
                     geom_param=geom,
                     min_gap_frac=float(args.min_gap_frac),
                     length_scale=length_scale,
-                )
-                rows, _ = _coil_series_layout(
-                    nncoil=float(geom["series.nncoil"]),
-                    llcoil=float(geom["series.llcoil"]),
-                    rrc=float(geom["series.rrc"]),
-                    rrce=float(geom["series.rrce"]),
-                    zzc=float(geom["series.zzc"]),
-                    part_ids=list(PART_IDS),
-                    min_gap_frac=float(args.min_gap_frac),
-                    chamber_bbox={"r_min": 0.0, "r_max": 30.0, "z_min": 0.0, "z_max": 22.0},
                 )
             except ValueError:
                 continue
@@ -794,10 +637,9 @@ def _write_structure_diversity_candidates(
     if not candidates:
         raise ValueError("structure_diversity sampler generated no valid candidates")
 
-    desc_mat = np.vstack(descriptors).astype(np.float32)
     # Channels use fixed physical scales, so distances do not change with the
     # candidate pool or random seed.
-    norm = desc_mat
+    descriptor_matrix = np.vstack(descriptors)
 
     selected: list[int] = []
     selected_set: set[int] = set()
@@ -806,7 +648,7 @@ def _write_structure_diversity_candidates(
         idxs = [i for i, cand in enumerate(candidates) if int(round(float(cand["sampler_nncoil_effective"]))) == count]
         if not idxs:
             continue
-        sub = norm[np.asarray(idxs, dtype=np.int64)]
+        sub = descriptor_matrix[np.asarray(idxs, dtype=np.int64)]
         for local_idx in _farthest_indices(sub, quota, rng=rng):
             idx = int(idxs[local_idx])
             if idx not in selected_set:
@@ -816,7 +658,7 @@ def _write_structure_diversity_candidates(
     if len(selected) < n_trials:
         remaining = [i for i in range(len(candidates)) if i not in selected_set]
         if remaining:
-            base = norm[np.asarray(remaining, dtype=np.int64)]
+            base = descriptor_matrix[np.asarray(remaining, dtype=np.int64)]
             for local_idx in _farthest_indices(base, n_trials - len(selected), rng=rng):
                 idx = int(remaining[local_idx])
                 if idx not in selected_set:
@@ -857,7 +699,7 @@ def _write_structure_diversity_candidates(
         "rejected_near_duplicates": int(rejected_near_duplicates),
         "coil_counts": counts,
         "continuous_keys": continuous_keys,
-        "descriptor_dim": int(desc_mat.shape[1]),
+        "descriptor_dim": int(descriptor_matrix.shape[1]),
         "dedupe_bins": int(args.feature_dedupe_bins),
         "sampler": "scrambled_sobol",
         "descriptor_scaling": "fixed_physical",
@@ -890,82 +732,30 @@ def _plot_base_best(base: Any, best: Any, out_dir: Path, key: str) -> None:
     plt.close(fig)
 
 
-def _layout_rows_from_params(
-    *,
-    space_mode: str,
-    geom_param: dict[str, float],
-    layout_specs: dict[str, dict[str, float]] | None,
-    min_gap_frac: float = 0.2,
-) -> list[dict[str, float | int | str]]:
-    if space_mode == "coil_series":
-        if {"series.nncoil", "series.llcoil", "series.rrc", "series.rrce", "series.zzc"}.issubset(geom_param):
-            rows, _ = _coil_series_layout(
-                nncoil=float(geom_param["series.nncoil"]),
-                llcoil=float(geom_param["series.llcoil"]),
-                rrc=float(geom_param["series.rrc"]),
-                rrce=float(geom_param["series.rrce"]),
-                zzc=float(geom_param["series.zzc"]),
-                part_ids=list(PART_IDS),
-                min_gap_frac=float(min_gap_frac),
-                chamber_bbox={"r_min": 0.0, "r_max": 30.0, "z_min": 0.0, "z_max": 22.0},
-            )
-            return rows
-        space_mode = "layout"
-    if space_mode == "layout":
-        rows: list[dict[str, float | int | str]] = []
-        ids = sorted({key.split(".")[1] for key in dict(layout_specs or {}).keys() if key.startswith("layout.")})
-        for idx, part_id in enumerate(ids, start=1):
-            prefix = f"layout.{part_id}."
-            r_center = float(geom_param[prefix + "r_center"])
-            z_center = float(geom_param[prefix + "z_center"])
-            width = float(geom_param[prefix + "width"])
-            height = float(geom_param[prefix + "height"])
-            active = width > 0.0 and height > 0.0
-            rows.append(
-                {
-                    "part_id": part_id,
-                    "coil_index": idx,
-                    "active": 1 if active else 0,
-                    "order": idx,
-                    "r_min": r_center - 0.5 * width if active else np.nan,
-                    "r_max": r_center + 0.5 * width if active else np.nan,
-                    "z_min": z_center - 0.5 * height if active else np.nan,
-                    "z_max": z_center + 0.5 * height if active else np.nan,
-                    "r_center": r_center,
-                    "z_center": z_center,
-                    "width": width,
-                    "height": height,
-                    "pitch": np.nan,
-                }
-            )
-        return rows
-    return []
-
-
-def _reference_layout_rows(coil_layout_root: Path, case_id: str) -> list[dict[str, float | int | str]]:
-    rows = []
-    for row in _read_reference_layout(coil_layout_root, case_id):
-        r_center = float(row["r_center"])
-        z_center = float(row["z_center"])
-        width = float(row["width"])
-        height = float(row["height"])
-        part_id = str(row["part_id"])
-        idx = int(part_id.split("_")[-1])
+def _layout_rows_from_params(geom_param: dict[str, float]) -> list[dict[str, float | int | str]]:
+    rows: list[dict[str, float | int | str]] = []
+    for idx, part_id in enumerate(PART_IDS, start=1):
+        prefix = f"layout.{part_id}."
+        r_center = float(geom_param[prefix + "r_center"])
+        z_center = float(geom_param[prefix + "z_center"])
+        width = float(geom_param[prefix + "width"])
+        height = float(geom_param[prefix + "height"])
+        active = width > 0.0 and height > 0.0
         rows.append(
             {
                 "part_id": part_id,
                 "coil_index": idx,
-                "active": 1,
+                "active": 1 if active else 0,
                 "order": idx,
-                "r_min": r_center - 0.5 * width,
-                "r_max": r_center + 0.5 * width,
-                "z_min": z_center - 0.5 * height,
-                "z_max": z_center + 0.5 * height,
+                "r_min": r_center - 0.5 * width if active else np.nan,
+                "r_max": r_center + 0.5 * width if active else np.nan,
+                "z_min": z_center - 0.5 * height if active else np.nan,
+                "z_max": z_center + 0.5 * height if active else np.nan,
                 "r_center": r_center,
                 "z_center": z_center,
                 "width": width,
                 "height": height,
-                "pitch": float(row.get("pitch", np.nan)),
+                "pitch": np.nan,
             }
         )
     return rows
@@ -1178,7 +968,7 @@ def _plot_trial_line_profiles(
     for row in trials:
         cond = {key: float(row[key]) for key in space_keys if str(row.get(key, "")).strip()}
         geom_param = {key: float(row[key]) for key in geom_keys if str(row.get(key, "")).strip()}
-        result = engine.single_run_aggregated(
+        result = engine.predict(
             cond=cond,
             geom={"geom_id": "default", "geom_param": geom_param},
             axis=axis,
@@ -1291,96 +1081,41 @@ def _resolve_checkpoint_dir(run_dir: Path, model_name: str, protocol: str) -> tu
 
 def main() -> int:
     args = _parse_args()
-    config_path = Path(args.config)
-    run_dir = Path(args.run_dir)
+    run_dir = Path(args.run_dir).resolve()
     out_dir = Path(args.out_dir)
-    engine_dir = out_dir / "_engine"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    cfg = _load_cfg(config_path)
+    cfg = read_config(run_dir / "resolved_config.yaml")
     dataset_root = Path(cfg["dataset"]["root"])
-    layout_specs: dict[str, dict[str, float]] | None = None
-    series_specs: dict[str, dict[str, float]] | None = None
-    provider_dataset_root = dataset_root
-    if args.space_mode == "layout":
-        overlay_root = _prepare_layout_dataset_overlay(
-            dataset_root=dataset_root,
-            out_dir=out_dir,
-            case_id=str(args.reference_case_id),
-            coil_layout_root=Path(args.coil_layout_root),
-            center_span=float(args.layout_center_span),
-            size_min_scale=float(args.layout_size_min_scale),
-            size_max_scale=float(args.layout_size_max_scale),
-        )
-        provider_dataset_root = overlay_root
-        manifest = json.loads((overlay_root / "geometry" / "parts_manifest.json").read_text(encoding="utf-8"))
-        layout_specs = {str(k): dict(v) for k, v in dict(manifest["param_specs"]).items()}
-        series_specs = {str(k): dict(v) for k, v in dict(manifest.get("source_series_param_specs", {})).items()}
-    elif args.space_mode == "coil_series":
-        overlay_root = _prepare_series_dataset_overlay(
-            dataset_root=dataset_root,
-            out_dir=out_dir,
-            case_id=str(args.reference_case_id),
-            args=args,
-        )
-        provider_dataset_root = overlay_root
-        manifest = json.loads((overlay_root / "geometry" / "parts_manifest.json").read_text(encoding="utf-8"))
-        layout_specs = {str(k): dict(v) for k, v in dict(manifest["param_specs"]).items()}
+    index = dataset_root / cfg["dataset"].get("index_csv", "index.csv")
+    with index.open(encoding="utf-8-sig", newline="") as stream:
+        records = list(csv.DictReader(stream))
+    matches = [row for row in records if row["case_id"] == args.reference_case_id]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one reference case {args.reference_case_id!r} in {index}")
+    reference = matches[0]
+    geometry, layout_specs, series_specs = _prepare_geometry(dataset_root / "geometry", out_dir, reference, args)
     checkpoint_dir, resolved_protocol = _resolve_checkpoint_dir(run_dir, str(args.model), str(args.eval_protocol))
-    model = load_checkpoint(checkpoint_dir)
-    bundle = RunBundleLoader.load(run_dir, model=model)
-    checkpoint_meta_path = checkpoint_dir / "meta.json"
-    checkpoint_meta = json.loads(checkpoint_meta_path.read_text(encoding="utf-8"))
-    input_mode_meta = extract_input_mode_metadata(checkpoint_meta)
-    strict_input_mode, allow_mode_fallback = resolve_benchmark_runtime_controls(cfg)
-    geometry_provider = build_geometry_provider(provider_dataset_root, provider_mode="parametric_parts")
-
-    engine = build_inference_engine(
-        model=model,
-        cond_schema=bundle.cond_schema_obj(),
-        axis_schema=bundle.axis_schema_obj(),
-        geometry_provider=geometry_provider,
-        output_dir=engine_dir,
-        transform_bundle=bundle.transform_bundle(),
-        cond_stats=bundle.schemas.get("cond_stats", {}),
-        phi_mode=str(cfg.get("phi_mode", "direct")),
-        phi_hybrid_steps=int(cfg.get("phi_hybrid_steps", 1)),
-        poisson_refine_iters=int(cfg.get("poisson_refine_iters", 0)),
-        ood_cfg={
-            "poisson_residual_limit": 1e2,
-            "uniformity_target": str(args.uniformity_target),
-            "uniformity_region": str(args.uniformity_region),
-            "uniformity_score_mode": str(args.uniformity_score_mode),
-            "mid_height_band_px": int(args.mid_height_band_px),
-            "qoi": {"uniformity": {"preferred_targets": [str(args.uniformity_target), "ne", "ni", "Te"], **_uniformity_cfg(args)}},
-            "postprocess": {
-                "positive_vars": [str(v) for v in list(args.positive_vars or []) if str(v).strip()],
-                "positive_floor": float(args.positive_floor),
+    engine = Predictor.load(
+        run_dir, checkpoint_dir=checkpoint_dir, output_dir=out_dir,
+        geometry_provider=geometry,
+        inference={
+            "qoi": {
+                "uniformity": _uniformity_cfg(args),
+                "bohm_flux_proxy": {"density_target": "ni", "temperature_target": "Te"},
             },
+            "postprocess": {"positive_vars": args.positive_vars, "positive_floor": args.positive_floor},
         },
-        feature_store=None,
-        coord_scaler=bundle.transforms.get("coord_scaler", {}),
-        coord_feature_scaler=bundle.transforms.get("coord_feature_scaler", {}),
-        coord_feature_pack=None,
-        coord_distance_transform_stats=bundle.transforms.get("distance_transform_stats", {}),
-        input_mode_meta=input_mode_meta,
-        strict_input_mode=strict_input_mode,
-        allow_mode_fallback=allow_mode_fallback,
-        checkpoint_meta_path=checkpoint_meta_path,
-        grid_input_features_cfg=dict(cfg.get("train", {}).get(args.model, {}).get("input_features", {})),
     )
+    if engine.checkpoint_meta["model_id"] != args.model or engine.checkpoint_meta["scaler_fit_split"] != resolved_protocol:
+        raise ValueError(f"Expected model {args.model} fitted for {resolved_protocol}")
 
-    cond = _reference_cond(dataset_root, args.reference_case_id)
-    space = _condition_space(
-        mode=str(args.condition_mode),
-        reference_cond=cond,
-        cond_stats=dict(bundle.schemas.get("cond_stats", {})),
-        dataset_root=dataset_root,
-    )
+    cond = {key: float(reference[key]) for key in ("pp", "pp0")}
+    space = _condition_space(args.condition_mode, cond, engine.cond_stats, records)
     axis = {"mode": "steady", "value": 0.0}
-    base_geom = {"geom_id": "default", "geom_param": _default_geom_params(str(args.space_mode), layout_specs)}
+    base_geom = {"geom_param": {key: float(spec["default"]) for key, spec in layout_specs.items()}}
 
-    base = engine.single_run_aggregated(cond=cond, geom=base_geom, axis=axis)
+    base = engine.predict(cond=cond, geom=base_geom, axis=axis)
     density_ref = base.qoi.get("uniformity_mean_density")
     objective_density_key = str(args.objective_density_key or "").strip() or "uniformity_max_density"
     if str(args.objective_key or "").strip() == "uniformity_over_density_max":
@@ -1393,25 +1128,16 @@ def main() -> int:
         density_ref=float(density_ref) if density_ref is not None else None,
         objective_density_ref=float(objective_density_ref) if objective_density_ref is not None else None,
     )
-    geom_space_mode = "layout" if str(args.space_mode) == "coil_series" else str(args.space_mode)
-    geom_space = _geom_space(geom_space_mode, layout_specs)
-    backend = str(args.backend)
-    backend_cfg = (
-        {}
-        if str(args.space_mode) == "coil_series" and backend == "csv" and not str(args.candidate_csv or "").strip()
-        else _backend_cfg(args)
-    )
+    geom_space = _bounds(layout_specs)
+    backend = args.backend
+    backend_cfg = _backend_cfg(args)
     sampler_summary: dict[str, Any] = {}
-    if str(args.space_mode) == "coil_series" and (backend != "csv" or not str(args.candidate_csv or "").strip()):
-        candidate_csv = out_dir / (
-            "structure_diversity_candidates.csv"
-            if backend in {"feature_archive", "structure_diversity"}
-            else "coil_series_candidates.csv"
-        )
+    if backend == "structure_diversity":
+        candidate_csv = out_dir / "structure_diversity_candidates.csv"
         sampler_summary = _write_structure_diversity_candidates(
             candidate_csv,
             space=space,
-            series_space=_geom_space("coil_series", series_specs),
+            series_space=_bounds(series_specs),
             args=args,
         )
         backend = "csv"
@@ -1420,9 +1146,7 @@ def main() -> int:
             json.dumps(sampler_summary, indent=2, sort_keys=True),
             encoding="utf-8",
         )
-    elif backend in {"feature_archive", "structure_diversity"}:
-        raise ValueError("--backend structure_diversity currently requires --space-mode coil_series")
-    best = engine.optimize_run(
+    best = engine.optimize(
         space=space,
         geom_space=geom_space,
         n_trials=int(args.n_trials),
@@ -1433,15 +1157,16 @@ def main() -> int:
         backend_cfg=backend_cfg,
         objective_cfg=objective_cfg,
         constraints_cfg=constraints_cfg,
+        output_cfg={"save_fields": "top_k", "top_k": 1},
     )
+    if best["status"] != "succeeded":
+        raise RuntimeError(f"No feasible design ({best['status']}). See {out_dir / 'optimize/summary.json'}")
     best_geom = {"geom_id": "default", "geom_param": dict(best["best_geom_param"])}
-    best_result = engine.single_run_aggregated(cond=dict(best["best_cond"]), geom=best_geom, axis=axis)
+    best_result = engine.predict(cond=dict(best["best_cond"]), geom=best_geom, axis=axis)
 
-    for name in ("summary.json", "best.json"):
-        shutil.copy2(engine_dir / "optimize" / name, out_dir / name)
-    shutil.copy2(engine_dir / "optimize" / "trials.csv", out_dir / "trials.csv")
-    (out_dir / "base_qoi.json").write_text(json.dumps(base.qoi, indent=2, sort_keys=True), encoding="utf-8")
-    (out_dir / "best_qoi.json").write_text(json.dumps(best_result.qoi, indent=2, sort_keys=True), encoding="utf-8")
+    store = ArtifactStore(out_dir)
+    store.save_json("base_qoi.json", base.qoi)
+    store.save_json("best_qoi.json", best_result.qoi)
     (out_dir / "fixed_condition.json").write_text(
         json.dumps(
             {
@@ -1484,13 +1209,8 @@ def main() -> int:
     _plot_base_best(base, best_result, out_dir, "ne")
     _plot_base_best(base, best_result, out_dir, "ni")
     if str(args.space_mode) in {"layout", "coil_series"}:
-        base_rows = _reference_layout_rows(Path(args.coil_layout_root), str(args.reference_case_id))
-        best_rows = _layout_rows_from_params(
-            space_mode=str(args.space_mode),
-            geom_param=dict(best["best_geom_param"]),
-            layout_specs=layout_specs,
-            min_gap_frac=float(args.min_gap_frac),
-        )
+        base_rows = _layout_rows_from_params(base_geom["geom_param"])
+        best_rows = _layout_rows_from_params(best["best_geom_param"])
         _write_layout_csv(out_dir / "best_coil_layout.csv", best_rows, case_id="best")
         _plot_geometry_outputs(
             out_dir=out_dir,
@@ -1500,11 +1220,11 @@ def main() -> int:
             best_qoi=dict(best_result.qoi),
         )
     _plot_fields_log(base, best_result, out_dir)
-    _plot_qoi_and_curve(out_dir, dict(base.qoi), dict(best_result.qoi), out_dir / "trials.csv")
+    _plot_qoi_and_curve(out_dir, dict(base.qoi), dict(best_result.qoi), out_dir / "optimize/trials.csv")
     _plot_trial_line_profiles(
         engine=engine,
         out_dir=out_dir,
-        trials_csv=out_dir / "trials.csv",
+        trials_csv=out_dir / "optimize/trials.csv",
         space_keys=list(space.keys()),
         geom_keys=list(geom_space.keys()),
         axis=axis,
@@ -1514,7 +1234,7 @@ def main() -> int:
         col_start=args.uniformity_col_start,
         col_end=args.uniformity_col_end,
     )
-    print(json.dumps({"out_dir": str(out_dir), "best_objective_value": best["best_objective_value"]}, indent=2))
+    print(json.dumps({"out_dir": str(out_dir), "best_objective_value": best["objective_value"]}, indent=2))
     return 0
 
 

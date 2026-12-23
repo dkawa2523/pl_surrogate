@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-os.environ["PLASMA_SURROGATE_ENABLE_TORCH"] = "1"
 
 import matplotlib
 
@@ -31,7 +30,7 @@ import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SINGLE_RUNNER = Path(__file__).with_name("run_gec_ccp_sensor_input_optimization.py")
-DEFAULT_RUN_ROOT = Path("runs/gec_ccp_spatial_v3/seed_413/n78/fno")
+DEFAULT_RUN_ROOT = Path("runs/rebuild_20261221/production/gec_selection/seed_413/n78/fno")
 DEFAULT_OUT_ROOT = Path("runs/gec_ccp_multi_sensor_input_optimization_cpu")
 DEFAULT_CASES = (
     "case_td003_pa050_pp0_3_gamma_010__steady",

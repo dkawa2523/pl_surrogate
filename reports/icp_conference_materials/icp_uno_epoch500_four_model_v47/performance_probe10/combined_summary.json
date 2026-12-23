@@ -1,0 +1,334 @@
+{
+  "created_at_utc": "2026-08-31T19:45:05.612668+00:00",
+  "status": "pass",
+  "probe_epochs": 10,
+  "models": [
+    {
+      "model": "formal_sdf",
+      "status": "pass",
+      "returncode": 0,
+      "runtime_proxy": false,
+      "scientific_accuracy_valid": true,
+      "epochs_requested": 10,
+      "epochs_completed": 10,
+      "total_wall_seconds": 1049.3122109000105,
+      "training_elapsed_seconds": 892.071192599833,
+      "seconds_per_epoch_training": 89.2071192599833,
+      "median_epoch_boundary_seconds_excluding_first_delta": 90.38163979991805,
+      "estimated_500_training_hours": 12.389877674997681,
+      "estimated_500_wall_hours_linear": 14.573780706944591,
+      "gpu_util_mean_pct": 9.166666666666666,
+      "gpu_util_p50_pct": 0.0,
+      "gpu_util_p90_pct": 39.200000000000045,
+      "gpu_util_max_pct": 100.0,
+      "gpu_active_ge50_fraction": 0.08431372549019608,
+      "vram_used_mean_mib": 4205.068627450981,
+      "vram_used_max_mib": 4415.0,
+      "power_mean_w": 27.84941176470588,
+      "power_p90_w": 41.682,
+      "cpu_busy_mean_pct": 12.821026396574762,
+      "cpu_idle_wait_proxy_mean_pct": 87.17897360342523,
+      "process_cpu_total_capacity_mean_pct": 0.00014885933456761137,
+      "sample_count": 510,
+      "epoch_boundaries": [
+        {
+          "epoch_completed": 1,
+          "wall_seconds": 145.96853379998356,
+          "training_elapsed_seconds": 89.16822150000371
+        },
+        {
+          "epoch_completed": 2,
+          "wall_seconds": 234.43867979990318,
+          "training_elapsed_seconds": 176.8231330998242
+        },
+        {
+          "epoch_completed": 3,
+          "wall_seconds": 320.7492954998743,
+          "training_elapsed_seconds": 264.03097949991934
+        },
+        {
+          "epoch_completed": 4,
+          "wall_seconds": 409.1530235998798,
+          "training_elapsed_seconds": 350.9504468999803
+        },
+        {
+          "epoch_completed": 5,
+          "wall_seconds": 495.4520948000718,
+          "training_elapsed_seconds": 437.927575299982
+        },
+        {
+          "epoch_completed": 6,
+          "wall_seconds": 585.8749381999951,
+          "training_elapsed_seconds": 528.6657529999502
+        },
+        {
+          "epoch_completed": 7,
+          "wall_seconds": 676.345106099965,
+          "training_elapsed_seconds": 619.7737743000034
+        },
+        {
+          "epoch_completed": 8,
+          "wall_seconds": 767.7972158999182,
+          "training_elapsed_seconds": 710.2934593998361
+        },
+        {
+          "epoch_completed": 9,
+          "wall_seconds": 858.2501387000084,
+          "training_elapsed_seconds": 801.1928015998565
+        },
+        {
+          "epoch_completed": 10,
+          "wall_seconds": 948.5905748999212,
+          "training_elapsed_seconds": 892.071192599833
+        }
+      ]
+    },
+    {
+      "model": "formal_dimension",
+      "status": "pass",
+      "returncode": 0,
+      "runtime_proxy": false,
+      "scientific_accuracy_valid": true,
+      "epochs_requested": 10,
+      "epochs_completed": 10,
+      "total_wall_seconds": 843.3295068000443,
+      "training_elapsed_seconds": 723.6983167999424,
+      "seconds_per_epoch_training": 72.36983167999423,
+      "median_epoch_boundary_seconds_excluding_first_delta": 74.06675014994107,
+      "estimated_500_training_hours": 10.051365511110312,
+      "estimated_500_wall_hours_linear": 11.712909816667283,
+      "gpu_util_mean_pct": 11.273170731707317,
+      "gpu_util_p50_pct": 0.0,
+      "gpu_util_p90_pct": 56.10000000000002,
+      "gpu_util_max_pct": 100.0,
+      "gpu_active_ge50_fraction": 0.11707317073170732,
+      "vram_used_mean_mib": 4285.0707317073175,
+      "vram_used_max_mib": 4494.0,
+      "power_mean_w": 29.910170731707318,
+      "power_p90_w": 44.922000000000004,
+      "cpu_busy_mean_pct": 12.752119159701627,
+      "cpu_idle_wait_proxy_mean_pct": 87.24788084029838,
+      "process_cpu_total_capacity_mean_pct": 0.0,
+      "sample_count": 410,
+      "epoch_boundaries": [
+        {
+          "epoch_completed": 1,
+          "wall_seconds": 117.1896749001462,
+          "training_elapsed_seconds": 70.71784499986097
+        },
+        {
+          "epoch_completed": 2,
+          "wall_seconds": 185.08649600017816,
+          "training_elapsed_seconds": 139.52592699998058
+        },
+        {
+          "epoch_completed": 3,
+          "wall_seconds": 254.9159727001097,
+          "training_elapsed_seconds": 208.04218590003438
+        },
+        {
+          "epoch_completed": 4,
+          "wall_seconds": 322.6807189001702,
+          "training_elapsed_seconds": 276.845000699861
+        },
+        {
+          "epoch_completed": 5,
+          "wall_seconds": 392.63373060012236,
+          "training_elapsed_seconds": 345.5819272999652
+        },
+        {
+          "epoch_completed": 6,
+          "wall_seconds": 466.71110660000704,
+          "training_elapsed_seconds": 421.4554748998489
+        },
+        {
+          "epoch_completed": 7,
+          "wall_seconds": 542.8720603999682,
+          "training_elapsed_seconds": 497.09931869991124
+        },
+        {
+          "epoch_completed": 8,
+          "wall_seconds": 619.0084953999612,
+          "training_elapsed_seconds": 572.6973431999795
+        },
+        {
+          "epoch_completed": 9,
+          "wall_seconds": 695.212170700077,
+          "training_elapsed_seconds": 648.2051925999112
+        },
+        {
+          "epoch_completed": 10,
+          "wall_seconds": 769.2682950000744,
+          "training_elapsed_seconds": 723.6983167999424
+        }
+      ]
+    },
+    {
+      "model": "abc_sdf",
+      "status": "pass",
+      "returncode": 0,
+      "runtime_proxy": false,
+      "scientific_accuracy_valid": true,
+      "epochs_requested": 10,
+      "epochs_completed": 10,
+      "total_wall_seconds": 1491.8836474001873,
+      "training_elapsed_seconds": 1270.6932981000282,
+      "seconds_per_epoch_training": 127.06932981000281,
+      "median_epoch_boundary_seconds_excluding_first_delta": 126.72060044994578,
+      "estimated_500_training_hours": 17.648518029167057,
+      "estimated_500_wall_hours_linear": 20.72060621389149,
+      "gpu_util_mean_pct": 5.006915629322268,
+      "gpu_util_p50_pct": 0.0,
+      "gpu_util_p90_pct": 11.0,
+      "gpu_util_max_pct": 99.0,
+      "gpu_active_ge50_fraction": 0.04426002766251729,
+      "vram_used_mean_mib": 5328.138312586445,
+      "vram_used_max_mib": 5565.0,
+      "power_mean_w": 22.20878284923928,
+      "power_p90_w": 32.348000000000006,
+      "cpu_busy_mean_pct": 13.139870646977023,
+      "cpu_idle_wait_proxy_mean_pct": 86.86012935302298,
+      "process_cpu_total_capacity_mean_pct": 0.0,
+      "sample_count": 723,
+      "epoch_boundaries": [
+        {
+          "epoch_completed": 1,
+          "wall_seconds": 199.4076438001357,
+          "training_elapsed_seconds": 129.05721919983625
+        },
+        {
+          "epoch_completed": 2,
+          "wall_seconds": 324.76723960018717,
+          "training_elapsed_seconds": 254.2858762999531
+        },
+        {
+          "epoch_completed": 3,
+          "wall_seconds": 448.4510185001418,
+          "training_elapsed_seconds": 377.7815348999575
+        },
+        {
+          "epoch_completed": 4,
+          "wall_seconds": 576.1394321999978,
+          "training_elapsed_seconds": 507.3974297000095
+        },
+        {
+          "epoch_completed": 5,
+          "wall_seconds": 701.7518511000089,
+          "training_elapsed_seconds": 632.9430173998699
+        },
+        {
+          "epoch_completed": 6,
+          "wall_seconds": 827.5046383000445,
+          "training_elapsed_seconds": 758.1723286998458
+        },
+        {
+          "epoch_completed": 7,
+          "wall_seconds": 957.237464300124,
+          "training_elapsed_seconds": 887.1129487999715
+        },
+        {
+          "epoch_completed": 8,
+          "wall_seconds": 1087.132712900173,
+          "training_elapsed_seconds": 1017.526668000035
+        },
+        {
+          "epoch_completed": 9,
+          "wall_seconds": 1212.8398444000632,
+          "training_elapsed_seconds": 1142.2801582999527
+        },
+        {
+          "epoch_completed": 10,
+          "wall_seconds": 1341.3660347000696,
+          "training_elapsed_seconds": 1270.6932981000282
+        }
+      ]
+    },
+    {
+      "model": "abc_dimension_p_runtime_proxy",
+      "status": "pass",
+      "returncode": 0,
+      "runtime_proxy": true,
+      "scientific_accuracy_valid": false,
+      "epochs_requested": 10,
+      "epochs_completed": 10,
+      "total_wall_seconds": 1496.2147521998268,
+      "training_elapsed_seconds": 1273.8855095999315,
+      "seconds_per_epoch_training": 127.38855095999315,
+      "median_epoch_boundary_seconds_excluding_first_delta": 126.75426279997919,
+      "estimated_500_training_hours": 17.69285429999905,
+      "estimated_500_wall_hours_linear": 20.780760447219816,
+      "gpu_util_mean_pct": 4.844137931034483,
+      "gpu_util_p50_pct": 0.0,
+      "gpu_util_p90_pct": 5.600000000000023,
+      "gpu_util_max_pct": 99.0,
+      "gpu_active_ge50_fraction": 0.05379310344827586,
+      "vram_used_mean_mib": 5326.84275862069,
+      "vram_used_max_mib": 5552.0,
+      "power_mean_w": 22.307655172413792,
+      "power_p90_w": 33.252,
+      "cpu_busy_mean_pct": 12.776032351581884,
+      "cpu_idle_wait_proxy_mean_pct": 87.22396764841811,
+      "process_cpu_total_capacity_mean_pct": 0.0,
+      "sample_count": 725,
+      "epoch_boundaries": [
+        {
+          "epoch_completed": 1,
+          "wall_seconds": 199.74228929984383,
+          "training_elapsed_seconds": 128.1634511000011
+        },
+        {
+          "epoch_completed": 2,
+          "wall_seconds": 325.35144470003434,
+          "training_elapsed_seconds": 254.7706392998807
+        },
+        {
+          "epoch_completed": 3,
+          "wall_seconds": 453.1913105000276,
+          "training_elapsed_seconds": 380.9635477999691
+        },
+        {
+          "epoch_completed": 4,
+          "wall_seconds": 580.8841309000272,
+          "training_elapsed_seconds": 509.5482029998675
+        },
+        {
+          "epoch_completed": 5,
+          "wall_seconds": 706.699836099986,
+          "training_elapsed_seconds": 635.1192848999053
+        },
+        {
+          "epoch_completed": 6,
+          "wall_seconds": 832.3753567000385,
+          "training_elapsed_seconds": 761.7198101999238
+        },
+        {
+          "epoch_completed": 7,
+          "wall_seconds": 962.5850322998594,
+          "training_elapsed_seconds": 891.4032487999648
+        },
+        {
+          "epoch_completed": 8,
+          "wall_seconds": 1088.2346713999286,
+          "training_elapsed_seconds": 1016.3671845998615
+        },
+        {
+          "epoch_completed": 9,
+          "wall_seconds": 1213.8474581998307,
+          "training_elapsed_seconds": 1143.2404265999794
+        },
+        {
+          "epoch_completed": 10,
+          "wall_seconds": 1345.7788871999364,
+          "training_elapsed_seconds": 1273.8855095999315
+        }
+      ]
+    }
+  ],
+  "estimated_500_epoch_sequential_training_hours": 57.782615515274095,
+  "estimated_500_epoch_sequential_training_days": 2.4076089798030873,
+  "limitations": [
+    "ABC-Dimension-P is not implemented; its timing is an architecture-matched ABC-SDF runtime proxy and carries no accuracy evidence.",
+    "Windows exposes CPU idle here as a wait proxy; it is not a kernel I/O-wait counter.",
+    "The 10-epoch estimate excludes the future 25-epoch resume-checkpoint overhead and post-training evaluation/optimization."
+  ]
+}

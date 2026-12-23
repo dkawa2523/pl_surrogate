@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from plasma_surrogate.cli.workflows import run_infer, run_preprocess, run_train
+from plasma_surrogate.pipeline.workflows import execute
 from plasma_surrogate.core.input_modes import (
     GEOM_DEEPONET_SIREN_DESCRIPTOR_DIM_EFFECTIVE_KEY,
     GEOM_DEEPONET_SIREN_DESCRIPTOR_PROFILE_EFFECTIVE_KEY,
@@ -25,7 +25,6 @@ def _write_cfg(cfg_path: Path, run_dir: Path) -> None:
             "structure": {
                 "feature_profile": "geom_v1_mainline",
                 "descriptor_profile": "struct_desc_v1",
-                "latent_profile": "none",
                 "adapter_mode": "hybrid_pack_descriptor",
                 "provider_mode": "parametric_parts",
             },
@@ -37,18 +36,40 @@ def _write_cfg(cfg_path: Path, run_dir: Path) -> None:
             "coord_features": {"enabled": True, "channels_from_profile": "geom_v1_mainline"},
             "scalers": {
                 "target_transforms": {
-                    "ne": {"value_transform": "identity", "scaler": "zscore", "fit_scope": "plasma_only", "clip": {"mode": "none"}},
-                    "ni": {"value_transform": "identity", "scaler": "zscore", "fit_scope": "plasma_only", "clip": {"mode": "none"}},
-                    "Te": {"value_transform": "identity", "scaler": "zscore", "fit_scope": "plasma_only", "clip": {"mode": "none"}},
-                    "phi": {"value_transform": "identity", "scaler": "zscore", "fit_scope": "all", "clip": {"mode": "none"}},
+                    "ne": {
+                        "value_transform": "identity",
+                        "scaler": "zscore",
+                        "fit_scope": "plasma_only",
+                        "clip": {"mode": "none"},
+                    },
+                    "ni": {
+                        "value_transform": "identity",
+                        "scaler": "zscore",
+                        "fit_scope": "plasma_only",
+                        "clip": {"mode": "none"},
+                    },
+                    "Te": {
+                        "value_transform": "identity",
+                        "scaler": "zscore",
+                        "fit_scope": "plasma_only",
+                        "clip": {"mode": "none"},
+                    },
+                    "phi": {
+                        "value_transform": "identity",
+                        "scaler": "zscore",
+                        "fit_scope": "all",
+                        "clip": {"mode": "none"},
+                    },
                 }
             },
         },
-        "model": {"name": "geom_deeponet_siren", "phi_mode": "direct"},
-        "train": {
-            "epochs": 1,
-            "lr": 1e-3,
-            "unet_like": {"batch_size_cases": 4},
+        "inference": {
+            "single": {"enabled": True, "cond": {"c0": 0.5, "c1": 0.5, "c2": 0.5}, "geom": {"geom_id": "default"}},
+            "batch": {"enabled": False},
+            "optimize": {"enabled": False},
+            "qoi": {"uniformity": {"target": "ne"}},
+        },
+        "models": {
             "geom_deeponet_siren": {
                 "epochs": 1,
                 "lr": 1e-3,
@@ -59,7 +80,7 @@ def _write_cfg(cfg_path: Path, run_dir: Path) -> None:
                     "features": ["x", "y", "mask_plasma", "distance_signed", "distance_any"],
                     "distance_transform": {"mode": "raw"},
                 },
-                "selection": {"mode": "best_val_allvars_balance"},
+                "selection": {"mode": "best_val_loss"},
                 "model_cfg": {
                     "backend": "torch",
                     "geom_deeponet_siren_cfg": {
@@ -72,14 +93,9 @@ def _write_cfg(cfg_path: Path, run_dir: Path) -> None:
                         "trunk_w0": 20.0,
                     },
                 },
-            },
+            }
         },
-        "inference": {
-            "single": {"enabled": True, "geom": {"geom_id": "default"}},
-            "batch": {"enabled": False},
-            "optimize": {"enabled": False},
-            "qoi": {"uniformity": {"target": "ne"}},
-        },
+        "train": {"epochs": 1, "lr": 1e-3, "unet_like": {"batch_size_cases": 4}},
     }
     with cfg_path.open("w", encoding="utf-8") as f:
         yaml.safe_dump(cfg, f)
@@ -113,9 +129,9 @@ def test_train_infer_geom_deeponet_siren_smoke(tmp_path: Path) -> None:
     run_dir = tmp_path / "run_geom_deeponet_siren"
     _write_cfg(cfg_path, run_dir)
     _write_parametric_parts_artifacts(run_dir)
-    run_preprocess(cfg_path)
-    run_train(cfg_path)
-    infer_out = run_infer(cfg_path)
+    execute("prepare", cfg_path)
+    execute("fit", cfg_path)
+    infer_out = execute("predict", cfg_path)
     summary = json.loads(Path(infer_out["summary"]).read_text(encoding="utf-8"))
     ckpt_meta = json.loads((run_dir / "checkpoints" / "meta.json").read_text(encoding="utf-8"))
     assert summary["input_mode_effective"] == "table_plus_structure"

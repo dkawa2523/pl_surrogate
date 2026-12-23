@@ -1,0 +1,4 @@
+case,label,middle_coil_shift_cm,field_change_relative_anchor_pct
+left_shift,Middle coil −2.5 cm,-2.5,39.232308917948025
+anchor,Original layout,0.0,0.0
+right_shift,Middle coil +2.5 cm,2.5,38.27212637406912

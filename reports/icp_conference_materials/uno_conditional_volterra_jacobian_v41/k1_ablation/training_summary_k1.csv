@@ -1,0 +1,4 @@
+variant,seed,best_epoch,best_val_selection_score,elapsed_seconds,external_height_used_for_training,external_height_used_for_checkpoint_selection
+k1,411,26,32.06275939941406,6.126701593399048,False,False
+k1,823,25,30.951915740966797,5.961379051208496,False,False
+k1,1237,18,30.747297286987305,5.813330173492432,False,False

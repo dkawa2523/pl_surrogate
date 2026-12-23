@@ -1,0 +1,21 @@
+model_id,model,family_id,family,ni_median_rel_l2_pct,ni_ci_low_pct,ni_ci_high_pct,bohm_median_rel_l2_pct,response_cosine,response_gain
+conference_dimension,Formal Dimension (7 scalars),unknown_gap_topology,Unknown spacing,77.8641,12.0323,102.8405,55.6277,0.7336,0.2727
+conference_dimension,Formal Dimension (7 scalars),unseen_rank_height_size,Unknown height + size,24.3364,13.9804,35.1315,22.3733,0.9613,0.9574
+conference_dimension,Formal Dimension (7 scalars),coupled_transform,Coupled spacing/height/size,19.0398,13.3891,29.9598,29.6518,0.9884,0.8019
+conference_dimension,Formal Dimension (7 scalars),all_unknown,All unknown combinations,26.7284,14.264,30.4654,29.3411,0.9596,0.8184
+explicit_dimension,Explicit Dimension (all coils),unknown_gap_topology,Unknown spacing,39.1455,32.0118,56.0214,29.1767,0.9589,0.6841
+explicit_dimension,Explicit Dimension (all coils),unseen_rank_height_size,Unknown height + size,26.7857,22.5666,38.122,22.0631,0.9513,1.0308
+explicit_dimension,Explicit Dimension (all coils),coupled_transform,Coupled spacing/height/size,20.8622,17.2436,23.3122,23.2672,0.9826,0.9662
+explicit_dimension,Explicit Dimension (all coils),all_unknown,All unknown combinations,29.274,23.02,32.0118,24.3785,0.9647,0.9451
+conference_sdf,Formal SDF,unknown_gap_topology,Unknown spacing,8.9048,5.6289,15.7499,17.8812,0.9944,0.97
+conference_sdf,Formal SDF,unseen_rank_height_size,Unknown height + size,5.8369,5.0858,8.1034,12.7599,0.9907,0.9634
+conference_sdf,Formal SDF,coupled_transform,Coupled spacing/height/size,7.0697,4.7083,10.0162,13.7045,0.9962,1.0736
+conference_sdf,Formal SDF,all_unknown,All unknown combinations,7.0697,5.6289,8.547,14.0017,0.9932,0.9874
+sdf_vacuum,SDF + vacuum magnetic field,unknown_gap_topology,Unknown spacing,8.2452,5.5944,24.5072,16.3397,0.9942,0.9733
+sdf_vacuum,SDF + vacuum magnetic field,unseen_rank_height_size,Unknown height + size,5.0621,4.1858,6.2607,12.6005,0.9934,0.9693
+sdf_vacuum,SDF + vacuum magnetic field,coupled_transform,Coupled spacing/height/size,6.8313,4.4116,11.9159,14.2748,0.9962,1.0085
+sdf_vacuum,SDF + vacuum magnetic field,all_unknown,All unknown combinations,6.2607,5.3926,8.2452,14.2748,0.9942,0.9864
+sdf_vacuum_structure,SDF + magnetic + structural maps,unknown_gap_topology,Unknown spacing,8.2051,5.5298,24.3582,15.9687,0.9944,0.9725
+sdf_vacuum_structure,SDF + magnetic + structural maps,unseen_rank_height_size,Unknown height + size,4.2878,3.9049,5.9271,13.0751,0.9948,0.9735
+sdf_vacuum_structure,SDF + magnetic + structural maps,coupled_transform,Coupled spacing/height/size,8.338,4.7035,11.4925,14.4734,0.9963,1.0788
+sdf_vacuum_structure,SDF + magnetic + structural maps,all_unknown,All unknown combinations,6.3471,4.7868,8.5721,14.4734,0.9948,0.9965

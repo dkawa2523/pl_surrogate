@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from plasma_surrogate.core.target_groups import TargetGroup, resolve_target_groups
+from plasma_surrogate.eval.positive_diagnostics import positive_targets_from_schema
 
 
 def _schema_has_targets(target_role_schema: dict[str, Any] | None) -> bool:
@@ -31,10 +32,11 @@ def _finite_group_mean(src: dict[str, float], targets: tuple[str, ...]) -> float
     values: list[float] = []
     for target in targets:
         if target not in src:
-            continue
+            return None
         value = float(src[target])
-        if np.isfinite(value):
-            values.append(value)
+        if not np.isfinite(value):
+            return None
+        values.append(value)
     if not values:
         return None
     return float(np.mean(np.asarray(values, dtype=np.float64)))
@@ -61,6 +63,7 @@ def build_target_group_metric_columns(
     )
     if not groups:
         return {}
+    positive_targets = positive_targets_from_schema(target_role_schema)
     metric_sources = {
         "test_rmse_group_{group}": dict(metrics or {}),
         "test_r2_group_{group}": dict(r2_scores or {}),
@@ -76,7 +79,12 @@ def build_target_group_metric_columns(
         if not group.targets:
             continue
         for key_template, src in metric_sources.items():
-            value = _finite_group_mean(src, group.targets)
+            targets = (
+                tuple(name for name in group.targets if name in positive_targets)
+                if key_template.startswith("positive_violation_rate_")
+                else group.targets
+            )
+            value = _finite_group_mean(src, targets)
             if value is None:
                 continue
             out[key_template.format(group=group.name)] = value

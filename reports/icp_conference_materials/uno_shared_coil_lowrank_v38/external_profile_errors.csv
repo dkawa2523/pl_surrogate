@@ -1,0 +1,10 @@
+case,model,relative_l2_error_pct
+anchor,Dimension-UNO,1.4398500518149557
+height_gradient_mild,Dimension-UNO,1.9068671238046357
+height_gradient,Dimension-UNO,4.689369927726587
+anchor,Interaction SDF v37,1.0770715277429195
+height_gradient_mild,Interaction SDF v37,1.7897658551664344
+height_gradient,Interaction SDF v37,3.3875166900491402
+anchor,Shared-coil SDF v38,1.185612955162084
+height_gradient_mild,Shared-coil SDF v38,1.8741224784731005
+height_gradient,Shared-coil SDF v38,3.320157978974597

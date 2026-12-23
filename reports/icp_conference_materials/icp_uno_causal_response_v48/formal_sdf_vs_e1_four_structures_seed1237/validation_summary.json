@@ -1,0 +1,197 @@
+{
+  "schema": "icp-formal-sdf-e1-four-structure-evaluation-v1",
+  "status": "share_with_caveats",
+  "ready_for_single_seed_comparison": true,
+  "evaluation_scope": {
+    "models": [
+      "formal_sdf",
+      "e1_causal_em"
+    ],
+    "seed": 1237,
+    "cases": [
+      "reference",
+      "unequal_spacing",
+      "individual_size",
+      "individual_height"
+    ],
+    "comsol_version": "6.4",
+    "comsol_study": "std2 / Study 2: Optimization",
+    "field_metric": "physical-space plasma-masked relative L2",
+    "bohm_metric": "10 wafer-near layers; 20 equal-area radial bins; profile relative L2"
+  },
+  "structure_checks": {
+    "anchor_structure_path": "data/outputs_icp_stage4_plus_v43_vacuum_q3_v45/structure_features/case_g023_op03.npz",
+    "active_slots": [
+      1,
+      2,
+      3
+    ],
+    "grid_shape": [
+      440,
+      600
+    ],
+    "grid_spacing_cm": [
+      0.05000019073486328,
+      0.05000007152557373
+    ],
+    "anchor_part_sdf_reconstruction_max_abs": 0.0,
+    "anchor_vacuum_reconstruction_max_abs": 0.0,
+    "distinct_union_sdf_states": 4,
+    "distinct_vacuum_states": 4
+  },
+  "model_audits": {
+    "formal_sdf": {
+      "model": "formal_sdf",
+      "run": "runs/icp_uno_epoch500_four_model_v47/formal_200epoch/formal_sdf/seed_1237",
+      "checkpoint": "runs/icp_uno_epoch500_four_model_v47/formal_200epoch/formal_sdf/seed_1237/models/u_no/eval_protocol/interp/checkpoints",
+      "checkpoint_weights_sha256": "1d1d1d61603a0011dfd0ab79bd240869c7196325226563e3ec7b3d56fb8deb7a",
+      "seed": 1237,
+      "training_epoch_budget": 200,
+      "inference_batch_size": 16,
+      "validation_selected_epoch": 152,
+      "input_feature_channels": [
+        "x",
+        "y",
+        "mask_plasma",
+        "distance_signed",
+        "distance_any",
+        "part_sdf_union",
+        "part_source_mean"
+      ],
+      "reference_dynamic_feature_max_abs_difference": 0.0,
+      "reference_dynamic_feature_errors": {
+        "part_sdf_union": 0.0,
+        "part_source_mean": 0.0
+      },
+      "condition_case_id": "case_g023_op03",
+      "condition_values": {
+        "pp": 1467.423,
+        "pp0": 0.05646
+      }
+    },
+    "e1_causal_em": {
+      "model": "e1_causal_em",
+      "run": "runs/icp_uno_causal_response_v48/final/E1_causal_em/seed_1237",
+      "checkpoint": "runs/icp_uno_causal_response_v48/final/E1_causal_em/seed_1237/models/u_no/eval_protocol/interp/checkpoints",
+      "checkpoint_weights_sha256": "8b46ced4880a6c8d2f51ab1237a553190360130cfcdfd06ecaaa59d097d3b017",
+      "seed": 1237,
+      "training_epoch_budget": 200,
+      "inference_batch_size": 16,
+      "validation_selected_epoch": 172,
+      "input_feature_channels": [
+        "x",
+        "y",
+        "mask_plasma",
+        "distance_signed",
+        "distance_any",
+        "part_sdf_union",
+        "part_source_mean",
+        "vacuum_aphi_unit",
+        "vacuum_br_unit",
+        "vacuum_bz_unit",
+        "vacuum_bmag_unit",
+        "sdf_coil_01",
+        "sdf_coil_02",
+        "sdf_coil_03",
+        "sdf_coil_04",
+        "sdf_coil_05",
+        "sdf_coil_06"
+      ],
+      "reference_dynamic_feature_max_abs_difference": 0.0,
+      "reference_dynamic_feature_errors": {
+        "part_sdf_union": 0.0,
+        "part_source_mean": 0.0,
+        "vacuum_aphi_unit": 0.0,
+        "vacuum_br_unit": 0.0,
+        "vacuum_bz_unit": 0.0,
+        "vacuum_bmag_unit": 0.0,
+        "sdf_coil_01": 0.0,
+        "sdf_coil_02": 0.0,
+        "sdf_coil_03": 0.0,
+        "sdf_coil_04": 0.0,
+        "sdf_coil_05": 0.0,
+        "sdf_coil_06": 0.0
+      },
+      "condition_case_id": "case_g023_op03",
+      "condition_values": {
+        "pp": 1467.423,
+        "pp0": 0.05646
+      }
+    }
+  },
+  "standard_reference_case_reconciliation": {
+    "formal_sdf__ne": {
+      "custom_comsol_error_pct": 0.9673401754539318,
+      "saved_dataset_error_pct": 0.9673401694040599,
+      "absolute_difference_pp": 6.049871936752993e-09
+    },
+    "formal_sdf__ni": {
+      "custom_comsol_error_pct": 0.962883409136809,
+      "saved_dataset_error_pct": 0.9628834161763401,
+      "absolute_difference_pp": 7.039531069175098e-09
+    },
+    "formal_sdf__Te": {
+      "custom_comsol_error_pct": 0.7614586395293087,
+      "saved_dataset_error_pct": 0.76145865609991,
+      "absolute_difference_pp": 1.6570601335530455e-08
+    },
+    "formal_sdf__phi": {
+      "custom_comsol_error_pct": 1.0014171884376557,
+      "saved_dataset_error_pct": 1.00141719236873,
+      "absolute_difference_pp": 3.93107435492368e-09
+    },
+    "e1_causal_em__ne": {
+      "custom_comsol_error_pct": 0.9434661023804842,
+      "saved_dataset_error_pct": 0.9434661089782,
+      "absolute_difference_pp": 6.5977158181240725e-09
+    },
+    "e1_causal_em__ni": {
+      "custom_comsol_error_pct": 0.9397949235196769,
+      "saved_dataset_error_pct": 0.9397949009294901,
+      "absolute_difference_pp": 2.259018672123858e-08
+    },
+    "e1_causal_em__Te": {
+      "custom_comsol_error_pct": 0.8964735527842562,
+      "saved_dataset_error_pct": 0.89647355223246,
+      "absolute_difference_pp": 5.517962753387451e-10
+    },
+    "e1_causal_em__phi": {
+      "custom_comsol_error_pct": 1.0105221536126319,
+      "saved_dataset_error_pct": 1.01052215723528,
+      "absolute_difference_pp": 3.622648181433874e-09
+    }
+  },
+  "max_standard_reference_error_difference_pp": 2.259018672123858e-08,
+  "comsol_bohm_profile_reproduction_max_relative": 1.456668217096973e-07,
+  "all_truth_and_prediction_arrays_finite": true,
+  "plasma_cell_count": 128000,
+  "required_caveats": [
+    "Only seed 1237 is complete for E1; this is not a three-seed superiority result.",
+    "The three deformations are out-of-training-support point checks, not coverage guarantees for the surrounding geometry space.",
+    "E1 differs from Formal SDF in both inputs and auxiliary EM supervision, so the contrast is a model-design comparison rather than a representation-only causal estimate.",
+    "COMSOL truth is fixed and reused; no new COMSOL solve was run by this evaluation."
+  ],
+  "output_dir": "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237",
+  "figures": {
+    "00": [
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/00_formal_sdf_e1_four_structure_ni_fields.png",
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/00_formal_sdf_e1_four_structure_ni_fields.svg"
+    ],
+    "01": [
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/01_formal_sdf_e1_bohm_profiles.png",
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/01_formal_sdf_e1_bohm_profiles.svg"
+    ],
+    "02": [
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/02_formal_sdf_e1_case_errors.png",
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/02_formal_sdf_e1_case_errors.svg"
+    ],
+    "03": [
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/03_formal_sdf_e1_response_fidelity.png",
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/03_formal_sdf_e1_response_fidelity.svg"
+    ],
+    "04": [
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/04_formal_sdf_e1_learning_history.png",
+      "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/04_formal_sdf_e1_learning_history.svg"
+    ]
+  }
+}

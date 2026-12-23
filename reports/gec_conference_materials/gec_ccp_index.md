@@ -5,6 +5,10 @@
 
 FFNO・DeepONet・Global MLPの共通testケース空間分布と対数学習曲線は、[3モデルの学会用詳細図](model_detail_assets/index.md)にまとめています。
 
+FFNO 3-seed ensembleを固定13 Testケースで評価した
+[不確実性較正・独立物理検証](uncertainty_physics_validation/index.md)では、
+予測区間の被覆率、誤差–seed spread相関、準中性、Poisson残差、正値性、積分量を確認できます。
+
 [プロジェクト入口](../../README.md) → [レポート一覧](../index.md) → GEC-CCP学会用画像
 
 GEC-CCPの発表用画像は、主に[`independent_assets/`](independent_assets/index.md)に
@@ -20,6 +24,8 @@ GEC-CCPの発表用画像は、主に[`independent_assets/`](independent_assets/
 | データセットの応答範囲 | [応答多様性 SVG](independent_assets/ccp_dataset_response_coverage.svg) |
 | モデルの値精度と空間形状精度 | [全モデル散布図 SVG](independent_assets/ccp_model_accuracy_scatter.svg) |
 | 物性別のモデル精度 | [電子密度–電子温度 R²](independent_assets/ccp_model_r2_ne_vs_te.svg) / [イオン密度–電位 R²](independent_assets/ccp_model_r2_ni_vs_phi.svg) |
+| 目的変数前処理と3-seed再現性 | [15条件の総合比較](target_preprocessing_ablation_v1/00_conference_summary.svg) / [物理量別比較](target_preprocessing_ablation_v1/01_physical_field_error_heatmap.svg) / [3-seed確認](target_preprocessing_ablation_v1/05_three_seed_confirmation.svg) |
+| Linear密度の規格化・下限値 | [規格化と物理指標の総合比較](linear_density_scaling_ablation_v1/00_decision_summary.svg) / [規格化方式](linear_density_scaling_ablation_v1/01_affine_scaler_comparison.svg) / [密度打ち切り](linear_density_scaling_ablation_v1/02_lower_cutoff_tradeoff.svg) |
 | センサー同化・入力最適化 | [疑似PAP問題設定・500 trialアニメーション](optimization_assets/pap_inverse_example/index.md) / [multi-seed達成率](optimization_assets/ccp_opt_multiseed_attainment_rate.png) / [TPE trial profile](optimization_assets/ccp_opt_tpe_trial_profiles_all_measurements.png) |
 
 ## 4物性の空間分布
@@ -72,6 +78,43 @@ FFNO／POD-DeepONet／DenseMLPの54条件Truth・Prediction・Error、およびF
 数値は[総合・物性別CSV](independent_assets/ccp_model_accuracy_scatter_data.csv)と
 [R² CSV](independent_assets/ccp_model_r2_scatter_data.csv)にあります。モデルの特徴と参考文献は
 [独立パーツ集のモデル表](independent_assets/index.md#比較対象モデルと位置づけ)を参照してください。
+
+## 目的変数前処理の比較
+
+固定した54/11/13のTrain/Validation/Test分割で、目的変数前処理だけを5通りに変更し、
+FFNO、POD-DeepONet、DenseMLPを比較しました。checkpointはValidationのみで選び、評価は
+inverse transform後の物理単位・ケース中央値相対L2誤差で統一しています。
+
+- [結果一式と図の読み方](target_preprocessing_ablation_v1/index.md)
+- [変換前後の学習分布](target_preprocessing_ablation_v1/target_distribution_transform_effect.svg)
+- [物理量別誤差ヒートマップ](target_preprocessing_ablation_v1/01_physical_field_error_heatmap.svg)
+- [空間勾配・正値性の独立確認](target_preprocessing_ablation_v1/04_gradient_and_positivity_checks.svg)
+- [選択候補の3-seed確認](target_preprocessing_ablation_v1/seed_confirmation.md)
+
+3-seedの総合誤差比（候補前処理÷線形）は、FFNOのTe logが94.5±3.7%、
+POD-DeepONetのTe logが96.0±12.4%、DenseMLPのphysics hybridが186.0±70.0%でした。
+分布の歪度低下だけでは精度改善を保証せず、モデルと物理量の組合せで判断する必要があります。
+
+### Linear密度の規格化と下限値
+
+ne/niの物理変換をlinearに固定したまま、plasma領域z-score、robust、min-max、
+外部ゼロを含むz-scoreを比較しました。さらに下限なし、$10^{12}$、$10^{13}$、
+$10^{14}$ m$^{-3}$を比較し、元の未打ち切りtest真値に対して評価しています。
+
+- [結論・定義・数値表](linear_density_scaling_ablation_v1/index.md)
+- [論文用の物理検証ロジック・数式・一次文献](linear_density_scaling_ablation_v1/paper_validation/paper_validation_report.md)
+- [scalerが暗黙のloss重みを変える機構](linear_density_scaling_ablation_v1/paper_validation/03_scaling_mechanism.svg)
+- [同一testケースの対比較とbootstrap 95%区間](linear_density_scaling_ablation_v1/paper_validation/04_paired_physical_effects.svg)
+- [密度floorが作る不可避な物理歪み](linear_density_scaling_ablation_v1/paper_validation/05_cutoff_physical_validity.svg)
+- [robust scalingの3-seed再現性](linear_density_scaling_ablation_v1/paper_validation/06_multiseed_robust_confirmation.svg)
+- [scalerによる学習loss balance](linear_density_scaling_ablation_v1/paper_validation/07_training_loss_conditioning.svg)
+- [全域・境界・空間電荷の絶対誤差](linear_density_scaling_ablation_v1/00_decision_summary.svg)
+- [plasma z-scoreを100%とした規格化比較](linear_density_scaling_ablation_v1/01_affine_scaler_comparison.svg)
+- [低密度精度と不可避な物理歪み](linear_density_scaling_ablation_v1/02_lower_cutoff_tradeoff.svg)
+
+共通既定値はplasma領域z-score・打ち切りなしです。robustはFFNOとDenseMLPで改善しましたが
+POD-DeepONetでは悪化し、モデル別候補に留まります。$10^{12}$ m$^{-3}$は正値保証が必要な場合の
+安全側下限、$10^{14}$ m$^{-3}$は境界と空間電荷を明確に壊すため棄却します。
 
 ## その他のGEC-CCP素材
 

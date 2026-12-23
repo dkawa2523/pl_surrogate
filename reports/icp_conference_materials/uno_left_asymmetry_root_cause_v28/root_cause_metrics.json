@@ -1,0 +1,334 @@
+{
+  "schema": "icp_left_asymmetry_root_cause_v28",
+  "training_cases_added": 0,
+  "data_quality": {
+    "case_count": 359,
+    "unique_case_ids": 359,
+    "duplicate_case_ids": 0,
+    "missing_referenced_files": 0,
+    "unique_pp": 359,
+    "unique_pp0": 359
+  },
+  "geometry_support": {
+    "teacher_structures": 60,
+    "train_structures": 48,
+    "train_three_coil_structures": 8,
+    "equal_spacing_structures": 60,
+    "individual_width_structures": 0,
+    "individual_height_structures": 0,
+    "individual_z_structures": 0,
+    "teacher_spacing_asymmetry_range_cm": [
+      -1.000000082740371e-08,
+      1.000000171558213e-08
+    ],
+    "external_geometry": [
+      {
+        "case": "left",
+        "middle_shift_cm": -2.5,
+        "left_center_gap_cm": 1.8280666700000001,
+        "right_center_gap_cm": 6.828066659999999,
+        "spacing_asymmetry_cm": 4.999999989999999
+      },
+      {
+        "case": "anchor",
+        "middle_shift_cm": 0.0,
+        "left_center_gap_cm": 4.32806667,
+        "right_center_gap_cm": 4.328066659999999,
+        "spacing_asymmetry_cm": -1.000000082740371e-08
+      },
+      {
+        "case": "right",
+        "middle_shift_cm": 2.5,
+        "left_center_gap_cm": 6.82806667,
+        "right_center_gap_cm": 1.8280666599999993,
+        "spacing_asymmetry_cm": -5.000000010000001
+      }
+    ]
+  },
+  "magnetic_supervision_external_response": {
+    "left_shift": {
+      "comsol_change_relative_anchor_pct": 39.232308917948025,
+      "learned_response_norm_ratio": 0.019077922958456242,
+      "learned_delta_error_pct": 99.79392486973029
+    },
+    "right_shift": {
+      "comsol_change_relative_anchor_pct": 38.27212637406912,
+      "learned_response_norm_ratio": 0.02023342983517893,
+      "learned_delta_error_pct": 99.69265491190555
+    }
+  },
+  "regular_geometry_magnetic_subspace": {
+    "training_residual_rank": 282,
+    "external_delta_retention": {
+      "left": {
+        "rank_8_energy_retained": 0.19035217852383637,
+        "rank_8_relative_reconstruction_error_pct": 89.98042593003392,
+        "rank_16_energy_retained": 0.4857712282355719,
+        "rank_16_relative_reconstruction_error_pct": 71.70973820502317,
+        "rank_32_energy_retained": 0.5902255317404699,
+        "rank_32_relative_reconstruction_error_pct": 64.0136197881668,
+        "rank_64_energy_retained": 0.6817555882503049,
+        "rank_64_relative_reconstruction_error_pct": 56.41314521710012,
+        "rank_282_energy_retained": 0.9105622914995332,
+        "rank_282_relative_reconstruction_error_pct": 29.906118450801046
+      },
+      "right": {
+        "rank_8_energy_retained": 0.17519489334603125,
+        "rank_8_relative_reconstruction_error_pct": 90.81878013705665,
+        "rank_16_energy_retained": 0.3996358240644649,
+        "rank_16_relative_reconstruction_error_pct": 77.48316925887,
+        "rank_32_energy_retained": 0.5051407513184015,
+        "rank_32_relative_reconstruction_error_pct": 70.34623121290387,
+        "rank_64_energy_retained": 0.58778458677366,
+        "rank_64_relative_reconstruction_error_pct": 64.20400214399994,
+        "rank_282_energy_retained": 0.8766302145845758,
+        "rank_282_relative_reconstruction_error_pct": 35.12403184712132
+      }
+    },
+    "external_truth_delta_geometry": {
+      "left_delta_norm": 4.024565619446174,
+      "right_delta_norm": 3.949858237842242,
+      "left_delta_relative_anchor_pct": 35.73625877558347,
+      "right_delta_relative_anchor_pct": 35.072892197947255,
+      "left_to_right_norm_ratio": 1.0189139399708542,
+      "left_right_delta_cosine": -0.07217166265438195
+    }
+  },
+  "strict_stage_trace": {
+    "per_seed": [
+      {
+        "seed": 411,
+        "stages": {
+          "coil_embedding": {
+            "left_delta_norm": 0.0006505927994754108,
+            "right_delta_norm": 0.00043225150936698005,
+            "left_delta_relative_anchor_pct": 0.006866649286839275,
+            "right_delta_relative_anchor_pct": 0.004562177019055918,
+            "left_to_right_norm_ratio": 1.5051255701297268,
+            "left_right_delta_cosine": -0.20886427740257535
+          },
+          "vacuum_embedding": {
+            "left_delta_norm": 5.082805279296417,
+            "right_delta_norm": 4.712932270405435,
+            "left_delta_relative_anchor_pct": 64.78516587956737,
+            "right_delta_relative_anchor_pct": 60.07078417130451,
+            "left_to_right_norm_ratio": 1.0784804422532392,
+            "left_right_delta_cosine": 0.38453457996841717
+          },
+          "aphi": {
+            "left_delta_norm": 2.126674978250453,
+            "right_delta_norm": 1.8390323188722875,
+            "left_delta_relative_anchor_pct": 48.46565625544191,
+            "right_delta_relative_anchor_pct": 41.91045134806486,
+            "left_to_right_norm_ratio": 1.1564097903154584,
+            "left_right_delta_cosine": -0.3083048821175303
+          },
+          "pabs": {
+            "left_delta_norm": 2.3345942834852256,
+            "right_delta_norm": 1.678709813609758,
+            "left_delta_relative_anchor_pct": 66.00931572880171,
+            "right_delta_relative_anchor_pct": 47.46455814077454,
+            "left_to_right_norm_ratio": 1.390707473416807,
+            "left_right_delta_cosine": -0.2193368104662024
+          },
+          "profile": {
+            "left_delta_norm": 1.2249413991559803,
+            "right_delta_norm": 2.074422406694977,
+            "left_delta_relative_anchor_pct": 73.6392838954132,
+            "right_delta_relative_anchor_pct": 124.70717426227328,
+            "left_to_right_norm_ratio": 0.5904975742657873,
+            "left_right_delta_cosine": 0.28730097277961286
+          },
+          "flux": {
+            "left_delta_norm": 2.002215337078761e+19,
+            "right_delta_norm": 4.991541415852049e+19,
+            "left_delta_relative_anchor_pct": 2.701978420686056,
+            "right_delta_relative_anchor_pct": 6.736057277071203,
+            "left_to_right_norm_ratio": 0.4011216516645862,
+            "left_right_delta_cosine": -0.01523816119944987
+          }
+        }
+      },
+      {
+        "seed": 823,
+        "stages": {
+          "coil_embedding": {
+            "left_delta_norm": 0.0007772889151252055,
+            "right_delta_norm": 0.0005630088265804064,
+            "left_delta_relative_anchor_pct": 0.008095545570558513,
+            "right_delta_relative_anchor_pct": 0.005863795975366734,
+            "left_to_right_norm_ratio": 1.3805980979841648,
+            "left_right_delta_cosine": -0.0795350926907836
+          },
+          "vacuum_embedding": {
+            "left_delta_norm": 6.737843187120447,
+            "right_delta_norm": 5.103608891420238,
+            "left_delta_relative_anchor_pct": 90.11006804340133,
+            "right_delta_relative_anchor_pct": 68.25426649166756,
+            "left_to_right_norm_ratio": 1.3202115072821405,
+            "left_right_delta_cosine": 0.14632189536714765
+          },
+          "aphi": {
+            "left_delta_norm": 2.2073690723968054,
+            "right_delta_norm": 2.6693341106433994,
+            "left_delta_relative_anchor_pct": 50.25542012163195,
+            "right_delta_relative_anchor_pct": 60.77303014385614,
+            "left_to_right_norm_ratio": 0.8269362248792285,
+            "left_right_delta_cosine": -0.3477818020829629
+          },
+          "pabs": {
+            "left_delta_norm": 1.9753196340645358,
+            "right_delta_norm": 2.2375470614250004,
+            "left_delta_relative_anchor_pct": 60.898750923252976,
+            "right_delta_relative_anchor_pct": 68.98317559492543,
+            "left_to_right_norm_ratio": 0.8828058493690574,
+            "left_right_delta_cosine": -0.050273154512463655
+          },
+          "profile": {
+            "left_delta_norm": 0.4508109052819783,
+            "right_delta_norm": 1.5132245753843876,
+            "left_delta_relative_anchor_pct": 11.224264268256238,
+            "right_delta_relative_anchor_pct": 37.676179374388326,
+            "left_to_right_norm_ratio": 0.297914078726526,
+            "left_right_delta_cosine": 0.2136345351499948
+          },
+          "flux": {
+            "left_delta_norm": 1.0901392405326012e+19,
+            "right_delta_norm": 5.19460905077917e+19,
+            "left_delta_relative_anchor_pct": 1.3109145966910942,
+            "right_delta_relative_anchor_pct": 6.246622977669463,
+            "left_to_right_norm_ratio": 0.20985972762841215,
+            "left_right_delta_cosine": -0.08694109301163734
+          }
+        }
+      },
+      {
+        "seed": 1237,
+        "stages": {
+          "coil_embedding": {
+            "left_delta_norm": 0.002088422496075601,
+            "right_delta_norm": 0.001091684213652114,
+            "left_delta_relative_anchor_pct": 0.021696984491808822,
+            "right_delta_relative_anchor_pct": 0.011341697141297687,
+            "left_to_right_norm_ratio": 1.9130280258326764,
+            "left_right_delta_cosine": 0.8270723128954889
+          },
+          "vacuum_embedding": {
+            "left_delta_norm": 5.639552739062281,
+            "right_delta_norm": 5.746438682777387,
+            "left_delta_relative_anchor_pct": 84.96058316678237,
+            "right_delta_relative_anchor_pct": 86.57083357679578,
+            "left_to_right_norm_ratio": 0.9813996199010261,
+            "left_right_delta_cosine": 0.4408468532541158
+          },
+          "aphi": {
+            "left_delta_norm": 2.2093473391258502,
+            "right_delta_norm": 1.7804320275701593,
+            "left_delta_relative_anchor_pct": 57.401326223466285,
+            "right_delta_relative_anchor_pct": 46.25762451353544,
+            "left_to_right_norm_ratio": 1.2409051875690262,
+            "left_right_delta_cosine": -0.11968088871036033
+          },
+          "pabs": {
+            "left_delta_norm": 2.0814965167101764,
+            "right_delta_norm": 1.7270864295761976,
+            "left_delta_relative_anchor_pct": 72.54915188892282,
+            "right_delta_relative_anchor_pct": 60.19642824224208,
+            "left_to_right_norm_ratio": 1.2052069202008298,
+            "left_right_delta_cosine": -0.457635125976998
+          },
+          "profile": {
+            "left_delta_norm": 0.7227622275588377,
+            "right_delta_norm": 1.9108175064240356,
+            "left_delta_relative_anchor_pct": 20.156746927116608,
+            "right_delta_relative_anchor_pct": 53.28981431553553,
+            "left_to_right_norm_ratio": 0.37824764799828414,
+            "left_right_delta_cosine": 0.30000604099370354
+          },
+          "flux": {
+            "left_delta_norm": 9.017131283706232e+18,
+            "right_delta_norm": 5.573167463299324e+19,
+            "left_delta_relative_anchor_pct": 1.1324415572670166,
+            "right_delta_relative_anchor_pct": 6.9992176474716725,
+            "left_to_right_norm_ratio": 0.16179544833501333,
+            "left_right_delta_cosine": 0.2756749039153953
+          }
+        }
+      }
+    ],
+    "ensemble_stage_response": {
+      "coil_embedding": {
+        "left_delta_norm": 0.0007926593458950378,
+        "right_delta_norm": 0.0004013275699952021,
+        "left_delta_relative_anchor_pct": 0.015147030763227542,
+        "right_delta_relative_anchor_pct": 0.007669020847769881,
+        "left_to_right_norm_ratio": 1.9750931786333894,
+        "left_right_delta_cosine": 0.5633797520587671
+      },
+      "vacuum_embedding": {
+        "left_delta_norm": 3.349353459091487,
+        "right_delta_norm": 2.8143161369173235,
+        "left_delta_relative_anchor_pct": 66.3867170159125,
+        "right_delta_relative_anchor_pct": 55.781872906756455,
+        "left_to_right_norm_ratio": 1.19011272939657,
+        "left_right_delta_cosine": 0.29074185202687103
+      },
+      "aphi": {
+        "left_delta_norm": 2.078755141172716,
+        "right_delta_norm": 1.7990708397974235,
+        "left_delta_relative_anchor_pct": 50.120318551175444,
+        "right_delta_relative_anchor_pct": 43.37692391029219,
+        "left_to_right_norm_ratio": 1.1554604161150124,
+        "left_right_delta_cosine": -0.42395293082254515
+      },
+      "pabs": {
+        "left_delta_norm": 2.027200403334746,
+        "right_delta_norm": 1.5670608526070218,
+        "left_delta_relative_anchor_pct": 70.63190176965308,
+        "right_delta_relative_anchor_pct": 54.59967747950913,
+        "left_to_right_norm_ratio": 1.2936322159807763,
+        "left_right_delta_cosine": -0.29820182501926007
+      },
+      "profile": {
+        "left_delta_norm": 0.5420408496085043,
+        "right_delta_norm": 1.7378159445298849,
+        "left_delta_relative_anchor_pct": 20.042166533118863,
+        "right_delta_relative_anchor_pct": 64.25640537854908,
+        "left_to_right_norm_ratio": 0.31190923947653015,
+        "left_right_delta_cosine": 0.15973043277982332
+      },
+      "flux": {
+        "left_delta_norm": 8.205835122927482e+18,
+        "right_delta_norm": 5.150895495816183e+19,
+        "left_delta_relative_anchor_pct": 1.0403882587020568,
+        "right_delta_relative_anchor_pct": 6.530634743897504,
+        "left_to_right_norm_ratio": 0.1593089032692019,
+        "left_right_delta_cosine": -0.14303757640789017
+      }
+    },
+    "truth_bohm_response": {
+      "left_delta_norm": 8.477242713962314e+19,
+      "right_delta_norm": 9.846650487466749e+19,
+      "left_delta_relative_anchor_pct": 10.333905403935962,
+      "right_delta_relative_anchor_pct": 12.003237151097295,
+      "left_to_right_norm_ratio": 0.8609265378874291,
+      "left_right_delta_cosine": -0.9482903261783664
+    },
+    "r2_v25_bohm_response": {
+      "left_delta_norm": 1.7222309364787538e+19,
+      "right_delta_norm": 4.425467132232612e+19,
+      "left_delta_relative_anchor_pct": 2.1361244954171137,
+      "right_delta_relative_anchor_pct": 5.489013432863758,
+      "left_to_right_norm_ratio": 0.3891636487219604,
+      "left_right_delta_cosine": -0.7226729351409745
+    },
+    "strict_bohm_response": {
+      "left_delta_norm": 8.205835122927482e+18,
+      "right_delta_norm": 5.150895495816183e+19,
+      "left_delta_relative_anchor_pct": 1.0403882587020568,
+      "right_delta_relative_anchor_pct": 6.530634743897504,
+      "left_to_right_norm_ratio": 0.1593089032692019,
+      "left_right_delta_cosine": -0.14303757640789017
+    }
+  }
+}

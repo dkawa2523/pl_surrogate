@@ -1,0 +1,30 @@
+{
+  "schema": "icp_uno_structure_target_clarity_v13",
+  "source_dir": "reports/icp_conference_materials/uno_structure_target_retrained_v14/raw_comparison",
+  "training_changed": true,
+  "core_model_files_changed": false,
+  "dimension_distinct_inputs": 1,
+  "sdf_distinct_inputs": 3,
+  "dimension_flat_line_explanation": "The absolute radial profile is non-flat. The structural delta is identically zero because all three layouts share one Dimension input and therefore one prediction.",
+  "physical_validation": {
+    "left": {
+      "sdf_change_error_pct": 112.65165819385926,
+      "no_change_reference_error_pct": 100.0,
+      "sdf_better_than_no_change": false
+    },
+    "right": {
+      "sdf_change_error_pct": 70.04351825954029,
+      "no_change_reference_error_pct": 100.0,
+      "sdf_better_than_no_change": true
+    }
+  },
+  "required_caveat": "Both shifted layouts are external COMSOL validation points, not training data. Input distinguishability and performance at these two points do not establish accuracy over the entire unequal-spacing path.",
+  "generated_files": [
+    "00_structure_target_results.png",
+    "00_structure_target_results.pdf",
+    "00_structure_target_results.svg",
+    "01_why_dimension_change_is_flat.png",
+    "01_why_dimension_change_is_flat.pdf",
+    "01_why_dimension_change_is_flat.svg"
+  ]
+}

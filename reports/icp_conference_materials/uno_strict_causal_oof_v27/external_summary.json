@@ -1,0 +1,151 @@
+{
+  "schema": "icp_strict_causal_oof_v27_external",
+  "training_cases_added": 0,
+  "external_comsol_used_for_model_selection": false,
+  "architecture_frozen_before_external": true,
+  "seeds": [
+    411,
+    823,
+    1237
+  ],
+  "metrics": [
+    {
+      "case": "left",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 8.930225202535363
+    },
+    {
+      "case": "left",
+      "model": "SDF-UNO v14",
+      "relative_l2_error_pct": 12.055096928191603
+    },
+    {
+      "case": "left",
+      "model": "R2 v25",
+      "relative_l2_error_pct": 9.330909340741682
+    },
+    {
+      "case": "left",
+      "model": "Strict causal OOF",
+      "relative_l2_error_pct": 12.996874469274358
+    },
+    {
+      "case": "anchor",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 1.4398514563880513
+    },
+    {
+      "case": "anchor",
+      "model": "SDF-UNO v14",
+      "relative_l2_error_pct": 2.7372155778024085
+    },
+    {
+      "case": "anchor",
+      "model": "R2 v25",
+      "relative_l2_error_pct": 1.8668225245313113
+    },
+    {
+      "case": "anchor",
+      "model": "Strict causal OOF",
+      "relative_l2_error_pct": 4.530609615534588
+    },
+    {
+      "case": "right",
+      "model": "Dimension-UNO",
+      "relative_l2_error_pct": 13.973395717192084
+    },
+    {
+      "case": "right",
+      "model": "SDF-UNO v14",
+      "relative_l2_error_pct": 7.952822448390718
+    },
+    {
+      "case": "right",
+      "model": "R2 v25",
+      "relative_l2_error_pct": 5.884585459009245
+    },
+    {
+      "case": "right",
+      "model": "Strict causal OOF",
+      "relative_l2_error_pct": 4.1285078996266105
+    }
+  ],
+  "response_metrics": [
+    {
+      "case": "left",
+      "model": "Dimension-UNO",
+      "response_relative_l2_error_pct": 100.0,
+      "predicted_to_comsol_response_norm_ratio": 0.0,
+      "response_cosine": 0.0
+    },
+    {
+      "case": "left",
+      "model": "SDF-UNO v14",
+      "response_relative_l2_error_pct": 112.65165819385929,
+      "predicted_to_comsol_response_norm_ratio": 0.38621013778678087,
+      "response_cosine": -0.1552022165191201
+    },
+    {
+      "case": "left",
+      "model": "R2 v25",
+      "response_relative_l2_error_pct": 82.2913036717238,
+      "predicted_to_comsol_response_norm_ratio": 0.2031593284031115,
+      "response_cosine": 0.896064801896739
+    },
+    {
+      "case": "left",
+      "model": "Strict causal OOF",
+      "response_relative_l2_error_pct": 98.12360749623146,
+      "predicted_to_comsol_response_norm_ratio": 0.09679839777870446,
+      "response_cosine": 0.24042595783189466
+    },
+    {
+      "case": "right",
+      "model": "Dimension-UNO",
+      "response_relative_l2_error_pct": 100.0,
+      "predicted_to_comsol_response_norm_ratio": 0.0,
+      "response_cosine": 0.0
+    },
+    {
+      "case": "right",
+      "model": "SDF-UNO v14",
+      "response_relative_l2_error_pct": 70.04351825954028,
+      "predicted_to_comsol_response_norm_ratio": 0.3355896371615593,
+      "response_cosine": 0.9267433953172454
+    },
+    {
+      "case": "right",
+      "model": "R2 v25",
+      "response_relative_l2_error_pct": 55.34632392888917,
+      "predicted_to_comsol_response_norm_ratio": 0.44943883586256483,
+      "response_cosine": 0.9964355975361626
+    },
+    {
+      "case": "right",
+      "model": "Strict causal OOF",
+      "response_relative_l2_error_pct": 48.80356321959505,
+      "predicted_to_comsol_response_norm_ratio": 0.5231114379831466,
+      "response_cosine": 0.9897191335063625
+    }
+  ],
+  "inference_metadata": [
+    {
+      "seed": 411,
+      "pixel_shift_for_2p5cm": 50.0,
+      "grid_dr_cm": 0.05000007152557373,
+      "architecture_frozen_before_external": true
+    },
+    {
+      "seed": 823,
+      "pixel_shift_for_2p5cm": 50.0,
+      "grid_dr_cm": 0.05000007152557373,
+      "architecture_frozen_before_external": true
+    },
+    {
+      "seed": 1237,
+      "pixel_shift_for_2p5cm": 50.0,
+      "grid_dr_cm": 0.05000007152557373,
+      "architecture_frozen_before_external": true
+    }
+  ]
+}

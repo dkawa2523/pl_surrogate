@@ -1,0 +1,13 @@
+{
+  "source": "runs\\gec_ccp_ne_profile_assimilation_linear_cpu",
+  "case_type": "linear electron-density data assimilation",
+  "method": "tpe",
+  "noise_seed": 101,
+  "optimizer_seed": 11,
+  "case_id": "case_td003_pp0_3_gamma_004__steady",
+  "model_run": "runs\\gec_ccp_spatial_v3\\seed_413\\n78\\fno",
+  "frames": 100,
+  "fps": 10,
+  "objective": "linear physical ne residual with fixed RMS scaling and covariance; no log transform",
+  "gif": "reports\\gec_conference_materials\\optimization_assets\\data_assimilation_animation\\assimilation_tpe_noise101_opt11_ne_field_loss_history.gif"
+}

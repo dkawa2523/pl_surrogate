@@ -1,0 +1,5 @@
+train_size,val_size,test_size,candidate_id,width,dropout,weight_decay,ridge,output_multiplier,config,output_dir
+54,11,13,w32_mid,32,0.05,0.0003,0.003,7.5,configs/experimental/gec_ccp_global_mlp_regularized_v1/final/seed_412/n54/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/final/n54/global_mlp
+48,11,13,w32_mid,32,0.05,0.0003,0.003,7.5,configs/experimental/gec_ccp_global_mlp_regularized_v1/final/seed_412/n48/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/final/n48/global_mlp
+36,11,13,w32_mid,32,0.05,0.0003,0.003,7.5,configs/experimental/gec_ccp_global_mlp_regularized_v1/final/seed_412/n36/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/final/n36/global_mlp
+24,11,13,w32_mid,32,0.05,0.0003,0.003,7.5,configs/experimental/gec_ccp_global_mlp_regularized_v1/final/seed_412/n24/global_mlp.yaml,runs/gec_ccp_global_mlp_regularized_v1/final/n24/global_mlp

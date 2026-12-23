@@ -23,7 +23,7 @@ def test_benchmark_table_plus_structure_cno_runtime_metadata(tmp_path: Path) -> 
     require_torch_runtime()
     fixture = ROOT / "tests" / "fixtures" / "benchmark_dual_mode_table_plus_structure_cno_smoke.yaml"
     payload = yaml.safe_load(fixture.read_text(encoding="utf-8")) or {}
-    payload["benchmark"]["output_dir"] = str(tmp_path / "bench_table_plus_structure_cno")
+    payload["run_dir"] = str(tmp_path / "bench_table_plus_structure_cno")
     cfg_path = tmp_path / "bench_table_plus_structure_cno.yaml"
     cfg_path.write_text(yaml.safe_dump(payload, sort_keys=True), encoding="utf-8")
 

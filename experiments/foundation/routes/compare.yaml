@@ -1,0 +1,18 @@
+compare:
+  output_dir: ../../../runs/examples/gec/comparison
+  objective_metric: auto_primary
+  objective_mode: auto
+  require_same_input_mode: false
+  rows:
+  - name: global_mlp
+    model_id: global_mlp
+    leaderboard_csv: ../../../runs/examples/gec/table/leaderboard.csv
+  - name: global_resmlp
+    model_id: global_resmlp
+    leaderboard_csv: ../../../runs/examples/gec/table/leaderboard.csv
+  - name: fno
+    model_id: fno
+    leaderboard_csv: ../../../runs/examples/gec/structure/leaderboard.csv
+  - name: ffno
+    model_id: ffno
+    leaderboard_csv: ../../../runs/examples/gec/structure/leaderboard.csv

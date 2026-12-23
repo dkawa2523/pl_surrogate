@@ -6,92 +6,50 @@ from typing import Any
 
 import numpy as np
 
-from plasma_surrogate.eval.metrics import (
-    finite_pair_stats,
-    poisson_residual_norm,
-    r2_by_var,
-    r2_masked,
-    rmse_by_var,
-    rmse_masked,
-)
-from plasma_surrogate.eval.sanity_checks import build_metric_validity_flags
-from plasma_surrogate.core.physics_numeric import poisson_residual_loss
+from plasma_surrogate.eval.metrics import grid_laplacian_proxy
+from plasma_surrogate.eval.sanity_checks import evaluate_target_metrics
 
 
 def build_eval_metrics_payload(
     *,
     true_eval: dict[str, np.ndarray],
     pred_eval: dict[str, np.ndarray],
+    expected_targets: list[str] | None = None,
     eps: np.ndarray | None = None,
     mask_plasma: np.ndarray | None = None,
     potential_key: str | None = None,
 ) -> dict[str, Any]:
-    keys = [k for k in true_eval.keys() if k in pred_eval]
-    rmse = rmse_by_var({k: true_eval[k] for k in keys}, {k: pred_eval[k] for k in keys})
-    r2 = r2_by_var({k: true_eval[k] for k in keys}, {k: pred_eval[k] for k in keys})
+    keys = list(true_eval) if expected_targets is None else list(expected_targets)
+    rmse, r2, _, validity_flags_all = evaluate_target_metrics(
+        target_vars=keys, true_eval=true_eval, pred_eval=pred_eval
+    )
+    validity_flags = validity_flags_all
     rmse_plasma: dict[str, float] = {}
     r2_plasma: dict[str, float] = {}
-    validity_flags: dict[str, Any] = {
-        "plasma_mask_available": mask_plasma is not None,
-        "target_metrics_valid": True,
-        "invalid_target_vars": [],
-        "invalid_reasons": {},
-    }
     if mask_plasma is not None:
-        finite_stats_plasma: dict[str, dict[str, float]] = {}
-        for k in keys:
-            finite_stats_plasma[k] = finite_pair_stats(true_eval[k], pred_eval[k], mask_plasma)
-            rmse_plasma[k] = float(rmse_masked(true_eval[k], pred_eval[k], mask_plasma))
-            r2_plasma[k] = float(r2_masked(true_eval[k], pred_eval[k], mask_plasma))
-        validity_flags = build_metric_validity_flags(
+        rmse_plasma, r2_plasma, _, validity_flags = evaluate_target_metrics(
             target_vars=keys,
-            metrics_plasma=rmse_plasma,
-            r2_plasma=r2_plasma,
-            finite_stats_plasma=finite_stats_plasma,
+            true_eval=true_eval,
+            pred_eval=pred_eval,
             mask_plasma=mask_plasma,
-            quality_components={"surrogate_quality_score": 0.0},
         )
+    diagnostics: dict[str, Any] = {}
     if potential_key is not None and potential_key in pred_eval:
-        key = str(potential_key)
-        rmse[f"{key}_poisson_residual"] = float(poisson_residual_loss(pred_eval[key][:, 0]))
-        rmse[f"{key}_poisson_residual_norm"] = float(poisson_residual_norm(pred_eval[key][:, 0], eps=eps))
+        prediction = np.asarray(pred_eval[potential_key])
+        if prediction.size and np.all(np.isfinite(prediction)):
+            laplacian = grid_laplacian_proxy(prediction[:, 0], eps=eps)
+            proxy = float(np.mean(np.abs(laplacian), dtype=np.float64)) if laplacian.size else float("nan")
+            if np.isfinite(proxy):
+                diagnostics["potential_grid_laplacian_mae"] = proxy
+                diagnostics["potential_grid_laplacian_target"] = potential_key
+        if not diagnostics:
+            diagnostics["potential_grid_laplacian_unavailable_reason"] = "empty_or_nonfinite_prediction"
     return {
         "rmse": rmse,
         "r2": r2,
         "rmse_plasma": rmse_plasma,
         "r2_plasma": r2_plasma,
         "validity_flags": validity_flags,
+        "validity_flags_all": validity_flags_all,
+        "diagnostics": diagnostics,
     }
-
-
-def build_viz_tables_payload(
-    *,
-    diag_rows: list[dict[str, float | str]],
-    region_rows: list[dict[str, float | str]],
-) -> dict[str, Any]:
-    preferred_diag = [
-        "case_key",
-        "physics_diagnostics_available",
-        "poisson_residual_norm",
-        "bc_potential_mae",
-        "uniformity",
-    ]
-    diag_keys = {str(key) for row in diag_rows for key in row}
-    diag_header = [key for key in preferred_diag if key in diag_keys]
-    diag_header.extend(sorted(key for key in diag_keys if key not in set(diag_header)))
-    region_header = [
-        "case_key",
-        "density_key",
-        "plasma_mean_density",
-        "bulk_mean_density",
-        "boundary_mean_density",
-    ]
-    return {
-        "diag_header": diag_header,
-        "diag_rows": [[row.get(h, 0.0) for h in diag_header] for row in diag_rows],
-        "region_header": region_header,
-        "region_rows": [[row.get(h, 0.0) for h in region_header] for row in region_rows],
-    }
-
-
-__all__ = ["build_eval_metrics_payload", "build_viz_tables_payload"]

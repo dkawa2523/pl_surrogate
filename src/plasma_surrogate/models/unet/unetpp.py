@@ -6,23 +6,18 @@ from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.models._config import checked_config
+from plasma_surrogate.models.operator_response import check_density_target_affine
+
 from plasma_surrogate.models._torch_spatial_common import _build_unit_coord_grid
 from plasma_surrogate.models.heads.role_grouped import (
     build_role_grouped_conv2d_head,
     configure_output_head_metadata,
     is_grouped_output_head_mode,
 )
-from plasma_surrogate.models.unet._torch_spatial_base import (
+from plasma_surrogate.models._torch_spatial_base import (
     _TorchSpatialFieldMixin,
 )
-
-
-def _resolve_unetpp_identity(conv_cfg: dict[str, Any] | None) -> tuple[str, str]:
-    cfg = dict(conv_cfg or {})
-    attention_cfg = dict(cfg.get("attention_cfg", {}))
-    if bool(attention_cfg.get("enabled", False)):
-        return "unetpp_attn", "train.unetpp_attn"
-    return "unetpp", "train.unetpp"
 
 
 def _build_unetpp_modules(
@@ -314,7 +309,10 @@ def _build_unetpp_modules(
 
 
 class UNetPPBaseline(_TorchSpatialFieldMixin):
-    """Depth-2 UNet++ wrapper that matches the existing unet-like API."""
+    """Depth-2 UNet++ with optional attention on skip connections."""
+
+    model_type = "unetpp"
+    _config_prefix = "models.unetpp"
 
     def __init__(
         self,
@@ -324,15 +322,12 @@ class UNetPPBaseline(_TorchSpatialFieldMixin):
         output_keys: list[str] | None = None,
         seed: int = 0,
         with_rho_eff_head: bool = False,
-        head_mlp: dict[str, object] | None = None,
         backend: str = "torch",
         input_feature_channels: list[str] | None = None,
         conv_cfg: dict[str, Any] | None = None,
         output_heads: dict[str, Any] | None = None,
         target_role_schema: dict[str, Any] | None = None,
     ) -> None:
-        self.model_type, self._config_prefix = _resolve_unetpp_identity(conv_cfg)
-        self._spatial_label = self.model_type
         self.input_dim = int(input_dim)
         self.grid_shape = tuple(grid_shape)
         self.out_channels = int(out_channels)
@@ -356,14 +351,12 @@ class UNetPPBaseline(_TorchSpatialFieldMixin):
         self.feature_dim = int(self.input_dim + self.spatial_feature_dim)
         configure_output_head_metadata(
             self,
-            output_heads=dict(output_heads or {}),
+            output_heads=output_heads,
             output_keys=list(self.output_keys),
             target_role_schema=dict(target_role_schema or {}),
             cfg_prefix=self._config_prefix,
         )
-        self.head_mlp = dict(head_mlp or {})
         self._static_spatial_features: np.ndarray | None = None
-        self._cache: dict[str, object] = {}
         self.coord = _build_unit_coord_grid(self.grid_shape)
 
         self._init_torch(seed=seed, conv_cfg=conv_cfg, output_heads=self.output_heads)
@@ -374,13 +367,22 @@ class UNetPPBaseline(_TorchSpatialFieldMixin):
 
         torch = require_torch()
         nn = torch.nn
-        cfg = dict(conv_cfg or {})
+        cfg = checked_config(conv_cfg, path=f"{self._config_prefix}.model_cfg.conv_cfg", allowed={
+            "architecture", "base_channels", "depth", "upsample_mode", "nested_skip", "response_scale_cfg",
+            "deep_supervision", "attention_cfg",
+        })
         architecture = str(cfg.get("architecture", "unetpp")).strip().lower()
         if architecture not in {"unetpp", "response_scale"}:
             raise ValueError(
                 f"{self._config_prefix}.model_cfg.conv_cfg.architecture must be one of: response_scale, unetpp"
             )
-        response_scale_cfg = dict(cfg.get("response_scale_cfg", {}) or {})
+        response_scale_cfg = checked_config(cfg.get("response_scale_cfg"),
+            path=f"{self._config_prefix}.model_cfg.conv_cfg.response_scale_cfg",
+            allowed={"radial_padding_mode", "downsampling_stem", "target_affine", "density_imbalance_fraction"})
+        check_density_target_affine(response_scale_cfg.get("target_affine"),
+            path=f"{self._config_prefix}.model_cfg.conv_cfg.response_scale_cfg.target_affine")
+        if architecture != "response_scale" and response_scale_cfg:
+            raise ValueError(f"{self._config_prefix}.model_cfg.conv_cfg.response_scale_cfg requires architecture=response_scale")
         downsampling_stem = str(
             response_scale_cfg.get("downsampling_stem", "fixed_area_v1")
         ).strip().lower()
@@ -411,11 +413,15 @@ class UNetPPBaseline(_TorchSpatialFieldMixin):
             raise ValueError(
                 f"{self._config_prefix}.model_cfg.conv_cfg.upsample_mode must be one of: bilinear, deconv, resize_conv"
             )
-        deep_supervision_cfg = dict(cfg.get("deep_supervision", {}))
+        deep_supervision_cfg = checked_config(cfg.get("deep_supervision"),
+            path=f"{self._config_prefix}.model_cfg.conv_cfg.deep_supervision", allowed={"enabled"})
         if bool(deep_supervision_cfg.get("enabled", False)):
             raise ValueError(f"{self._config_prefix}.model_cfg.conv_cfg.deep_supervision.enabled=true is not supported")
-        attention_cfg = dict(cfg.get("attention_cfg", {}))
-        attention_enabled = bool(attention_cfg.get("enabled", False))
+        attention_cfg = checked_config(cfg.get("attention_cfg"),
+            path=f"{self._config_prefix}.model_cfg.conv_cfg.attention_cfg", allowed={"enabled", "reduction", "gate_activation"})
+        attention_enabled = attention_cfg.get("enabled", False)
+        if not isinstance(attention_enabled, bool):
+            raise ValueError("models.unetpp.model_cfg.conv_cfg.attention_cfg.enabled must be boolean")
         attention_reduction = int(attention_cfg.get("reduction", 2))
         if attention_reduction < 1:
             raise ValueError(f"{self._config_prefix}.model_cfg.conv_cfg.attention_cfg.reduction must be >= 1")
@@ -457,17 +463,7 @@ class UNetPPBaseline(_TorchSpatialFieldMixin):
         )
         self._ensure_net_device()
         self.net.train()
-        self._torch_seed = int(seed)
-        self._torch_base_channels = int(base_channels)
-        self._torch_depth = int(depth)
-        self._torch_upsample_mode = str(mode_effective)
-        self._torch_nested_skip = bool(nested_skip)
-        self._torch_attention_enabled = bool(attention_enabled)
-        self._torch_attention_reduction = int(attention_reduction)
-        self._torch_attention_gate_activation = str(gate_activation)
-        self._torch_architecture = str(architecture)
-        self._torch_response_scale_cfg = dict(response_scale_cfg)
-        self._torch_conv_cfg = {
+        self.conv_cfg = {
             "base_channels": int(base_channels),
             "depth": int(depth),
             "upsample_mode": str(mode_effective),
@@ -481,17 +477,7 @@ class UNetPPBaseline(_TorchSpatialFieldMixin):
             },
             "deep_supervision": {"enabled": False, **deep_supervision_cfg},
         }
-        self._torch_output_heads_mode = str(self.output_heads_mode)
-        self._torch_last_out = None
-        self._torch_last_in = None
-        self.head_enabled = True
-        self.head_hidden = []
-        self.head_activation = "relu"
-        self.head_dropout = 0.0
-        self.model_type = "unetpp_attn" if attention_enabled else "unetpp"
-        self._spatial_label = self.model_type
-        self._config_prefix = f"train.{self.model_type}"
-        self.head_arch_version = (
+        self.impl_version = (
             "response_scale_unetpp_attn_v1"
             if architecture == "response_scale" and attention_enabled
             else (
@@ -503,33 +489,3 @@ class UNetPPBaseline(_TorchSpatialFieldMixin):
 
     def _torch_step_reference(self):
         return self.net.step_reference()
-
-    def forward_raw(
-        self,
-        cond: np.ndarray,
-        training: bool = False,
-        spatial_features: np.ndarray | None = None,
-    ) -> np.ndarray:
-        return self._forward_raw_torch(cond, training=bool(training), spatial_features=spatial_features)
-
-    def forward(self, cond: np.ndarray, training: bool = False, spatial_features: np.ndarray | None = None) -> np.ndarray:
-        return self.forward_raw(cond, training=bool(training), spatial_features=spatial_features)[:, : self.out_channels]
-
-    def backward_raw(
-        self,
-        grad_raw: np.ndarray,
-        *,
-        lr: float,
-        weight_decay: float = 0.0,
-        apply_step: bool = True,
-        target_raw: np.ndarray | None = None,
-        loss_cfg: dict[str, Any] | None = None,
-    ) -> dict[str, float]:
-        del weight_decay, target_raw, loss_cfg
-        return self._backward_raw_torch(grad_raw, lr=float(lr), apply_step=bool(apply_step))
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        return self._state_dict_numpy_torch()
-
-    def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        self._load_state_dict_numpy_torch(state)

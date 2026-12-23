@@ -11,6 +11,10 @@ from plasma_surrogate.data.geometry_provider import (
     ParametricPartsGeometryProvider,
     build_geometry_provider,
 )
+from plasma_surrogate.features.geometry_feature_store import GeometryFeatureStore
+from plasma_surrogate.infer import Predictor
+from plasma_surrogate.models.mlp.global_mlp import GlobalMLP
+from plasma_surrogate.preprocessing.schema import AxisSchema, CondSchema
 
 
 def _write_base_geometry(dataset_root: Path, *, h: int = 8, w: int = 8) -> None:
@@ -21,6 +25,18 @@ def _write_base_geometry(dataset_root: Path, *, h: int = 8, w: int = 8) -> None:
     np.save(g / "mask_plasma.npy", mask)
     np.save(g / "eps.npy", np.ones_like(mask, dtype=np.float32))
     np.save(g / "wafer_mask.npy", np.zeros_like(mask, dtype=np.float32))
+
+
+def test_channels_last_coordinates_use_the_same_grid_in_feature_cache(tmp_path: Path) -> None:
+    _write_base_geometry(tmp_path, h=4, w=6)
+    xy = np.stack(np.meshgrid(np.arange(6), np.arange(4)), axis=-1).astype(np.float32)
+    np.save(tmp_path / "geometry" / "coord_grid.npy", xy)
+    store = GeometryFeatureStore(tmp_path / "features")
+    geom_ref = {"geom_id": "default"}
+    geom = store.get_context(geom_ref, 0.0, "steady", FixedGeometryProvider(tmp_path, coord_grid_source="coord_grid"))
+    expected = np.moveaxis(xy, -1, 0)
+    np.testing.assert_array_equal(geom.coord_grid, expected)
+    np.testing.assert_array_equal(store.load_feature(geom_ref, "x_grid")[:2], expected)
 
 
 def _write_parametric_artifacts(dataset_root: Path) -> None:
@@ -100,6 +116,8 @@ def test_parametric_provider_rebuilds_geometry_context(tmp_path: Path) -> None:
     assert base.mask_plasma.shape == moved.mask_plasma.shape
     assert not np.array_equal(base.mask_plasma, moved.mask_plasma)
     assert not np.array_equal(base.distance_signed, moved.distance_signed)
+    with pytest.raises(ValueError, match="part_semantics='alternatives'"):
+        provider.get({"alternative_id": "p0"})
 
 
 def test_parametric_provider_rejects_manifest_min_gt_max(tmp_path: Path) -> None:
@@ -163,7 +181,7 @@ def test_parametric_provider_rejects_manifest_pack_part_id_mismatch(tmp_path: Pa
 def test_parametric_provider_builds_layout_rectangles_and_allows_inactive_slots(tmp_path: Path) -> None:
     dataset_root = tmp_path / "dataset_layout"
     _write_layout_artifacts(dataset_root)
-    provider = build_geometry_provider(dataset_root, provider_mode="parametric_parts")
+    provider = build_geometry_provider(dataset_root, provider_mode="parametric_parts", coord_grid_source="rz_linear")
 
     base = provider.get({"geom_id": "default", "geom_param": {}})
     stack = np.asarray(base.regions["part_mask_stack"], dtype=np.float32)
@@ -262,3 +280,45 @@ def test_parametric_provider_selects_one_alternative_case_pack_without_union(tmp
     assert not np.array_equal(base2.regions["solid_union_mask"], base3.regions["solid_union_mask"])
     assert np.array_equal(base2.mask_plasma, mask)
     assert np.array_equal(base3.mask_plasma, mask)
+
+    feature_store = GeometryFeatureStore(tmp_path / "features")
+    engine = Predictor(
+        model=GlobalMLP(input_dim=1, grid_shape=(8, 8), output_keys=["phi"], seed=0),
+        cond_schema=CondSchema(order=["condition"]),
+        axis_schema=AxisSchema(mode="steady"),
+        geometry_provider=provider,
+        output_dir=tmp_path / "infer",
+        feature_store=feature_store,
+        ood_cfg={"qoi": {"uniformity": {"target": "phi"}}},
+    )
+    arguments = {"save_outputs": True, "cond": {"condition": 0.5}, "axis": {"mode": "steady", "value": 0.0}}
+    first = engine.predict(geom={"alternative_id": "base2"}, **arguments)
+    second = engine.predict(geom={"alternative_id": "base3"}, **arguments)
+
+    assert first.diagnostics["geometry_alternative_id"] == "base2"
+    assert second.diagnostics["geometry_alternative_id"] == "base3"
+    assert second.diagnostics["coord_grid_source_applied"] == "normalized"
+    assert first.case_key != second.case_key
+    assert len(list(feature_store.cache_root.iterdir())) == 2
+
+    variant = geometry.rename(dataset_root / "variant")
+    direct = build_geometry_provider(variant, provider_mode="parametric_parts")
+    np.testing.assert_array_equal(direct.get({"geom_id": "base3"}).regions["part_mask_stack"], base3_stack)
+
+    store = tmp_path / "infer" / "single"
+    original_outputs = set(store.iterdir())
+    optimized = engine.optimize(
+        space={"condition": (0.75, 0.75)},
+        geom_space=None,
+        n_trials=1,
+        geom={"alternative_id": "base3"},
+        axis=arguments["axis"],
+    )
+    assert optimized["status"] == "succeeded"
+    (trial_dir,) = set(store.iterdir()) - original_outputs
+    diagnostics = json.loads((trial_dir / "diagnostics.json").read_text(encoding="utf-8"))
+    assert diagnostics["geometry_alternative_id"] == "base3"
+    with pytest.raises(ValueError, match="geom_ref has unsupported settings"):
+        engine.predict(geom={"alternative": "base3"}, **arguments)
+    with pytest.raises(ValueError, match="unknown alternative structure id"):
+        engine.predict(geom={"alternative_id": "unknown"}, **arguments)

@@ -1,0 +1,101 @@
+{
+  "purpose": "conference direction options for Dimension-versus-SDF representation and support",
+  "status": "exploratory_not_adopted",
+  "training_counts": {
+    "operations": 287,
+    "unique_structures": 48,
+    "test_operations": 36,
+    "test_unique_structures": 6
+  },
+  "candidate": {
+    "source": "runs/icp_axisymmetric_operator_case_v1/optimization_size_min1_uno_train1237_optseed8191/union_sdf/summary.json",
+    "representation": "union_sdf",
+    "nncoil": 3,
+    "spacing_std_cm": 3.878101110458374,
+    "height_span_cm": 0.09380149841308594,
+    "size_span_cm": 0.1581742763519287,
+    "validation_status": "pending_no_callable_high_fidelity_solver_in_repository"
+  },
+  "nearest_sdf_metric": {
+    "comparison_population": "unique training structures with the same coil count",
+    "roi": "z >= 13.5 cm",
+    "boundary_transform": "exp(-abs(part_sdf_union) / 4)",
+    "distance": "0.5 * boundary-proximity RMSE + 0.5 * part_source_mean RMSE",
+    "interpretation": "visual comparison aid; not a calibrated OOD probability"
+  },
+  "uno_regular_holdout_four_field_relative_rmse_percent": {
+    "dimension": 5.558508049311309,
+    "union_sdf": 4.650005247415435
+  },
+  "figures": [
+    {
+      "id": "01",
+      "title": "入力情報の保持と欠落",
+      "png": "01_input_information_contract.png",
+      "outputs": [
+        "01_input_information_contract.png",
+        "01_input_information_contract.pdf",
+        "01_input_information_contract.svg"
+      ],
+      "takeaway": "SDFは、寸法変数として未定義の構造差も異なる空間入力として保持する。",
+      "limit": "柔軟構造が学習分布内、または高精度であること。"
+    },
+    {
+      "id": "02",
+      "title": "周辺入力範囲と構造支持範囲",
+      "png": "02_marginal_range_vs_structural_support.png",
+      "outputs": [
+        "02_marginal_range_vs_structural_support.png",
+        "02_marginal_range_vs_structural_support.pdf",
+        "02_marginal_range_vs_structural_support.svg"
+      ],
+      "takeaway": "共通7変数はtrain周辺範囲内だが、間隔差・高さ差・サイズ差は学習支持外。",
+      "limit": "多変量同時分布内、またはSDF全体が内挿であること。"
+    },
+    {
+      "id": "03",
+      "title": "局所部品の既知性と全体配置の新規性",
+      "png": "03_local_components_vs_global_layout.png",
+      "outputs": [
+        "03_local_components_vs_global_layout.png",
+        "03_local_components_vs_global_layout.pdf",
+        "03_local_components_vs_global_layout.svg"
+      ],
+      "takeaway": "候補の各コイルはtrainの位置・高さ・サイズ範囲内だが、その組合せは新しい。",
+      "limit": "UNOが個別部品を独立学習したこと、または全体構造が分布内であること。"
+    },
+    {
+      "id": "04",
+      "title": "採用候補と最近傍train SDF",
+      "png": "04_candidate_vs_nearest_training_sdf.png",
+      "outputs": [
+        "04_candidate_vs_nearest_training_sdf.png",
+        "04_candidate_vs_nearest_training_sdf.pdf",
+        "04_candidate_vs_nearest_training_sdf.svg"
+      ],
+      "takeaway": "局所SDFモチーフを再利用しながら、全体配置は最近傍train構造と異なる。",
+      "limit": "校正済みOOD判定、UNO内部表現での近さ、またはICP精度。"
+    },
+    {
+      "id": "05",
+      "title": "エビデンス境界と検証状態",
+      "png": "05_evidence_boundary_and_validation_status.png",
+      "outputs": [
+        "05_evidence_boundary_and_validation_status.png",
+        "05_evidence_boundary_and_validation_status.pdf",
+        "05_evidence_boundary_and_validation_status.svg"
+      ],
+      "takeaway": "表現能力とサロゲート推論は確認済みだが、柔軟構造の物理精度は未検証。",
+      "limit": "ICP検証前の物理的優位性。"
+    }
+  ],
+  "sources": [
+    "data/outputs_icp_stage4_enriched_360_csv_npz_causal_em_pabs_v1/index_ignited.csv",
+    "runs/icp_axisymmetric_operator_case_v1/final/union_sdf/u_no/seed_1237/preprocessing/split/split_structure_holdout_v1.json",
+    "runs/icp_axisymmetric_operator_case_v1/final/union_sdf/u_no/seed_1237/preprocessing/features/case_structure_feature_pack.npz",
+    "runs/icp_axisymmetric_operator_case_v1/final/union_sdf/u_no/seed_1237/preprocessing/features/static_spatial_feature_pack.npz",
+    "runs/icp_axisymmetric_operator_case_v1/optimization_size_min1_uno_train1237_optseed8191/union_sdf/summary.json",
+    "reports/icp_conference_materials/model_family_rmse/model_family_rmse.csv"
+  ],
+  "generator": "experiments/conference/scripts/plot_icp_uno_representation_support_options.py"
+}

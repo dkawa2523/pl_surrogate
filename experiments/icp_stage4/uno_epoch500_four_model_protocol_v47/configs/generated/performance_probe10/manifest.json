@@ -1,0 +1,27 @@
+{
+  "created_at_utc": "2026-08-31T18:23:44.838708+00:00",
+  "epochs": 10,
+  "sample_seconds": 2.0,
+  "models": {
+    "formal_sdf": {
+      "config": "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/configs/generated/performance_probe10/formal_sdf.yaml",
+      "run": "runs/icp_uno_epoch500_four_model_v47/performance_probe10/formal_sdf/seed_1237",
+      "runtime_proxy": false
+    },
+    "formal_dimension": {
+      "config": "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/configs/generated/performance_probe10/formal_dimension.yaml",
+      "run": "runs/icp_uno_epoch500_four_model_v47/performance_probe10/formal_dimension/seed_1237",
+      "runtime_proxy": false
+    },
+    "abc_sdf": {
+      "config": "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/configs/generated/performance_probe10/abc_sdf.yaml",
+      "run": "runs/icp_uno_epoch500_four_model_v47/performance_probe10/abc_sdf/seed_1237",
+      "runtime_proxy": false
+    },
+    "abc_dimension_p_runtime_proxy": {
+      "config": "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/configs/generated/performance_probe10/abc_dimension_p_runtime_proxy.yaml",
+      "run": "runs/icp_uno_epoch500_four_model_v47/performance_probe10/abc_dimension_p_runtime_proxy/seed_1237",
+      "runtime_proxy": true
+    }
+  }
+}

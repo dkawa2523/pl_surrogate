@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 from plasma_surrogate.preprocessing.runner import PreprocessRunner
 
@@ -114,7 +113,6 @@ def test_table_plus_descriptor_profile_writes_descriptor_artifacts(tmp_path: Pat
             "structure": {
                 "feature_profile": "geom_v1_mainline",
                 "descriptor_profile": "struct_desc_v1",
-                "latent_profile": "none",
                 "adapter_mode": "descriptor_branch",
                 "provider_mode": "parametric_parts",
             },
@@ -141,7 +139,6 @@ def test_case_structure_npz_writes_aligned_descriptor_matrix(tmp_path: Path) -> 
             "structure": {
                 "feature_profile": "geom_v1_mainline",
                 "descriptor_profile": "struct_desc_v2",
-                "latent_profile": "none",
                 "adapter_mode": "descriptor_branch",
                 "provider_mode": "parametric_parts",
             },
@@ -152,11 +149,15 @@ def test_case_structure_npz_writes_aligned_descriptor_matrix(tmp_path: Path) -> 
 
     pack_path = tmp_path / "pre" / "features" / "structure_descriptor_pack.npz"
     with np.load(pack_path, allow_pickle=True) as pack:
-        assert pack["vectors"].shape == (len(cases), 6 + 2 * 9)
+        vectors = pack["vectors"]
+        assert vectors.shape == (len(cases), 6 + 2 * 9)
         assert pack["case_ids"].tolist() == [str(case["case_id"]) for case in cases]
         assert pack["n_parts_by_case"].tolist() == [2, 1, 2, 1, 2, 1]
         assert pack["n_part_slots_by_case"].tolist() == [2] * len(cases)
-        assert not np.array_equal(pack["vectors"][0], pack["vectors"][1])
+        names = pack["feature_names"].tolist()
+        np.testing.assert_array_equal(pack["vector"], vectors[0])
+        np.testing.assert_allclose(vectors[:, names.index("solid_area_frac")], [8 / 64, 4 / 64] * 3)
+        np.testing.assert_allclose(vectors[:, names.index("plasma_area_frac")], 49 / 64)
     meta = json.loads(
         (tmp_path / "pre" / "features" / "structure_descriptor_pack_meta.json").read_text(
             encoding="utf-8"
@@ -191,7 +192,6 @@ def test_case_structure_descriptor_uses_first_case_as_schema_reference_with_fixe
             "structure": {
                 "feature_profile": "geom_v1_mainline",
                 "descriptor_profile": "struct_desc_v2",
-                "latent_profile": "none",
                 "adapter_mode": "descriptor_branch",
                 "provider_mode": "fixed",
             },
@@ -215,7 +215,6 @@ def test_table_only_does_not_write_descriptor_artifacts(tmp_path: Path) -> None:
             "structure": {
                 "feature_profile": "none",
                 "descriptor_profile": "none",
-                "latent_profile": "none",
                 "adapter_mode": "none",
                 "provider_mode": "fixed",
             },
@@ -226,23 +225,3 @@ def test_table_only_does_not_write_descriptor_artifacts(tmp_path: Path) -> None:
     assert report["structure_descriptor_pack_path"] == ""
     assert report["structure_descriptor_dim"] == 0
     assert not (tmp_path / "pre" / "features" / "structure_descriptor_pack.npz").exists()
-
-
-def test_table_plus_latent_profile_requires_external_artifact(tmp_path: Path) -> None:
-    geometry_root = _write_parametric_geometry_root(tmp_path / "dataset")
-    runner = PreprocessRunner(
-        cfg=_preprocess_cfg(),
-        output_dir=tmp_path / "pre",
-        runtime_cfg={
-            "input_mode": "table_plus_structure",
-            "structure": {
-                "feature_profile": "geom_v1_mainline",
-                "descriptor_profile": "none",
-                "latent_profile": "shape_ae_v1",
-                "adapter_mode": "none",
-                "provider_mode": "fixed",
-            },
-        },
-    )
-    with pytest.raises(ValueError, match="latent artifact is missing"):
-        runner.run(_cases(), geometry_root)

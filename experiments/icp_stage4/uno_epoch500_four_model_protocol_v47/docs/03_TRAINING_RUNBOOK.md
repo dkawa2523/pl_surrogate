@@ -2,6 +2,14 @@
 
 ## Required execution sequence
 
+Before the multi-day run, execute the monitored 10-epoch probe described by
+`run_performance_probe10.py`.  Its report belongs below
+`reports/icp_conference_materials/icp_uno_epoch500_four_model_v47/performance_probe10/`.
+Replace the planning values in this section with the measured GPU utilization,
+VRAM, power, epoch time, CPU busy/idle proxy and extrapolated 500-epoch time.
+ABC-Dimension-P may use the explicitly labelled architecture-matched runtime
+proxy only until its real implementation exists; proxy accuracy is invalid.
+
 Run exactly one training process at a time on the GPU:
 
 1. `formal_sdf_500`
@@ -144,4 +152,3 @@ RUN_COMPLETE.json
 `RUN_COMPLETE.json` must state `epochs_completed: 500`, the selected epoch,
 final hashes, elapsed time and `status: complete`. File existence without the
 500-epoch assertion is insufficient.
-

@@ -9,7 +9,6 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -24,6 +23,10 @@ from run_icp_stage4_struct_suite_plan import (  # noqa: E402
     _wait_until_idle,
 )
 from run_icp_stage4_uno_tuning_plan import UNO_RECIPES, _make_uno_cfg  # noqa: E402
+
+from plasma_surrogate.core.config import read_config, write_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 MODEL_ORDER = ("u_no", "unet", "ffno", "deeponet_pod", "unetpp", "unetpp_attn", "fno", "cno")
@@ -122,11 +125,9 @@ def _set_runtime_scalar_structure(cfg: dict[str, Any], *, model: str) -> None:
     if model == "deeponet_pod":
         runtime = {
             "input_mode": "table_only",
-            "strict_input_mode": "error",
             "structure": {
                 "feature_profile": "none",
                 "descriptor_profile": "none",
-                "latent_profile": "none",
                 "adapter_mode": "none",
                 "provider_mode": "fixed",
             },
@@ -134,22 +135,19 @@ def _set_runtime_scalar_structure(cfg: dict[str, Any], *, model: str) -> None:
     else:
         runtime = {
             "input_mode": "table_plus_structure",
-            "strict_input_mode": "error",
             "structure": {
                 "feature_profile": SCALAR_SPATIAL_PROFILE,
                 "descriptor_profile": "none",
-                "latent_profile": "none",
                 "adapter_mode": "auto",
                 "provider_mode": "fixed",
             },
         }
     cfg.setdefault("benchmark", {})["runtime"] = runtime
-    cfg["runtime"] = runtime
 
 
 def _set_coord_features_scalar_structure(bench: dict[str, Any]) -> None:
     preprocessing = bench.setdefault("preprocessing", {})
-    preprocessing.setdefault("coord_grid_contract", {})["require_requested_source"] = "error"
+
     preprocessing["coord_grid_source"] = "rz_linear"
     coord_features = preprocessing.setdefault("coord_features", {})
     coord_features["enabled"] = True
@@ -201,9 +199,9 @@ def _apply_latest_best_model_recipe(bench: dict[str, Any], *, model: str) -> Non
         family_cfg["optimizer"] = _adamw_cosine_optimizer(lr=3.0e-4)
         model_cfg = family_cfg.setdefault("model_cfg", {})
         model_cfg["backend"] = "torch"
-        model_cfg["base_channels"] = 32
-        model_cfg["upsample_mode"] = "deconv"
-        model_cfg.setdefault("conv_cfg", {})["depth"] = 2
+        model_cfg.setdefault("conv_cfg", {}).update(
+            {"base_channels": 32, "upsample_mode": "deconv", "depth": 2}
+        )
         model_cfg.setdefault("output_heads", {})["mode"] = "shared"
         metadata["model_recipe"] = UNET_BEST_RECIPE
         return
@@ -218,7 +216,6 @@ def _apply_latest_best_model_recipe(bench: dict[str, Any], *, model: str) -> Non
     family_cfg["optimizer"] = _adamw_cosine_optimizer(lr=4.0e-4)
     model_cfg = family_cfg.setdefault("model_cfg", {})
     model_cfg["n_modes"] = 12
-    model_cfg["fno_n_modes"] = 12
     spectral_cfg = model_cfg.setdefault("spectral_cfg", {})
     spectral_cfg.update(
         {
@@ -242,7 +239,6 @@ def _apply_latest_best_model_recipe(bench: dict[str, Any], *, model: str) -> Non
 def _set_structure_holdout_protocol(bench: dict[str, Any]) -> None:
     eval_cfg = bench.setdefault("eval", {})
     eval_cfg["primary_metric"] = "test_r2_group_default_plasma"
-    eval_cfg["primary_mode"] = "max"
     eval_cfg["objective_mode"] = "max"
 
     eval_protocol = bench.setdefault("eval_protocol", {})
@@ -313,8 +309,7 @@ def _load_source_config(args: argparse.Namespace, *, model: str) -> dict[str, An
     src = source_root / "full" / f"benchmark_icp_stage4_core4_full_{source_model}.yaml"
     if not src.exists():
         raise FileNotFoundError(f"Missing source config for {model}: {src}")
-    with src.open("r", encoding="utf-8") as f:
-        base_cfg = yaml.safe_load(f) or {}
+    base_cfg = read_config(src) or {}
     if model != "u_no":
         return base_cfg
     seed = int(dict(base_cfg.get("benchmark", {})).get("seed", 411))
@@ -374,8 +369,8 @@ def _validate_selected_model_recipe(bench: dict[str, Any], *, model: str) -> Non
         heads_cfg = dict(model_cfg.get("output_heads", {}) or {})
         if (
             model_cfg.get("backend") != "torch"
-            or int(model_cfg.get("base_channels", -1)) != 32
-            or model_cfg.get("upsample_mode") != "deconv"
+            or int(conv_cfg.get("base_channels", -1)) != 32
+            or conv_cfg.get("upsample_mode") != "deconv"
             or int(conv_cfg.get("depth", -1)) != 2
             or heads_cfg.get("mode") != "shared"
         ):
@@ -407,7 +402,7 @@ def _validate_selected_model_recipe(bench: dict[str, Any], *, model: str) -> Non
             },
             "local_skip_cfg": {"enabled": True, "init_scale": 0.0},
         }
-        if int(model_cfg.get("n_modes", -1)) != 12 or int(model_cfg.get("fno_n_modes", -1)) != 12:
+        if int(model_cfg.get("n_modes", -1)) != 12:
             raise ValueError("scalar ffno Fourier modes must be 12")
         for key, value in expected_spectral.items():
             if spectral_cfg.get(key) != value:
@@ -452,7 +447,6 @@ def _validate_selected_model_recipe(bench: dict[str, Any], *, model: str) -> Non
     uno_cfg = dict(model_cfg.get("uno_cfg", {}) or {})
     if (
         int(model_cfg.get("n_modes", -1)) != int(settings.get("n_modes", -2))
-        or int(model_cfg.get("fno_n_modes", -1)) != int(settings.get("n_modes", -2))
         or int(uno_cfg.get("width", -1)) != int(settings.get("width", -2))
         or int(uno_cfg.get("n_layers", -1)) != int(settings.get("n_layers", -2))
         or int(family_cfg.get("batch_size_cases", -1)) != int(settings.get("batch_size_cases", -2))
@@ -465,7 +459,7 @@ def _validate_scalar_structure_config(cfg: dict[str, Any], *, model: str) -> Non
     eval_cfg = dict(bench.get("eval", {}) or {})
     if eval_cfg.get("primary_metric") != "test_r2_group_default_plasma":
         raise ValueError("scalar structure config must use test_r2_group_default_plasma")
-    if eval_cfg.get("objective_mode") != "max" or eval_cfg.get("primary_mode") != "max":
+    if eval_cfg.get("objective_mode") != "max":
         raise ValueError("scalar structure R2 objective must use max mode")
     eval_protocol = dict(bench.get("eval_protocol", {}) or {})
     if eval_protocol.get("mode") != "primary_axis" or eval_protocol.get("primary_split") != "structure_holdout":
@@ -483,8 +477,6 @@ def _validate_scalar_structure_config(cfg: dict[str, Any], *, model: str) -> Non
     preprocessing = dict(bench.get("preprocessing", {}) or {})
     if preprocessing.get("coord_grid_source") != "rz_linear":
         raise ValueError("scalar structure config must use the physical rz_linear coordinate grid")
-    if dict(preprocessing.get("coord_grid_contract", {}) or {}).get("require_requested_source") != "error":
-        raise ValueError("scalar structure config must fail on coordinate-grid fallback")
     if dict(preprocessing.get("scalers", {}) or {}).get("fit_split") != "structure_holdout":
         raise ValueError("scalar structure scalers must fit the structure_holdout train split")
 
@@ -522,8 +514,7 @@ def _generate_configs(args: argparse.Namespace, *, models: list[str]) -> list[tu
         )
         _validate_scalar_structure_config(cfg, model=model)
         out = out_root / f"benchmark_icp_stage4_core4_full_{model}.yaml"
-        with out.open("w", encoding="utf-8", newline="\n") as f:
-            yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=False)
+        write_config(out, cfg, base_dir=ROOT)
         generated.append((model, out))
         print(f"[SCALAR CONFIG] model={model} path={out}", flush=True)
     return generated

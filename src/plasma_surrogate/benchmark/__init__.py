@@ -1,5 +1,1 @@
-"""Benchmark package."""
-
-from plasma_surrogate.benchmark.runner import BenchmarkRunner
-
-__all__ = ["BenchmarkRunner"]
+"""Model comparison and search; see benchmark.runner."""

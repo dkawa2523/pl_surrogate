@@ -1,0 +1,10 @@
+train_size,model_id,status,seconds,started_at,finished_at,leaderboard
+48,ffno,passed,876.9,2026-07-16 20:33:27,2026-07-16 20:48:04,runs\gec_ccp_training_size_ablation_v1\n48\ffno\leaderboard.csv
+48,deeponet_pod,passed,514.9,2026-07-16 20:39:04,2026-07-16 20:47:39,runs\gec_ccp_training_size_ablation_v1\n48\deeponet_pod\leaderboard.csv
+48,global_mlp,passed,529.2,2026-07-16 20:39:04,2026-07-16 20:47:54,runs\gec_ccp_training_size_ablation_v1\n48\global_mlp\leaderboard.csv
+36,ffno,passed,721.1,2026-07-16 20:48:04,2026-07-16 21:00:05,runs\gec_ccp_training_size_ablation_v1\n36\ffno\leaderboard.csv
+36,deeponet_pod,passed,432.8,2026-07-16 20:47:39,2026-07-16 20:54:52,runs\gec_ccp_training_size_ablation_v1\n36\deeponet_pod\leaderboard.csv
+36,global_mlp,passed,429.6,2026-07-16 20:47:54,2026-07-16 20:55:03,runs\gec_ccp_training_size_ablation_v1\n36\global_mlp\leaderboard.csv
+24,ffno,passed,500.2,2026-07-16 21:00:05,2026-07-16 21:08:25,runs\gec_ccp_training_size_ablation_v1\n24\ffno\leaderboard.csv
+24,deeponet_pod,passed,339.3,2026-07-16 20:54:52,2026-07-16 21:00:31,runs\gec_ccp_training_size_ablation_v1\n24\deeponet_pod\leaderboard.csv
+24,global_mlp,passed,328.9,2026-07-16 20:55:03,2026-07-16 21:00:32,runs\gec_ccp_training_size_ablation_v1\n24\global_mlp\leaderboard.csv

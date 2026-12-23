@@ -14,10 +14,8 @@ import numpy as np
 import yaml
 
 from plasma_surrogate.core.dataset_io import load_dataset
-from plasma_surrogate.core.run_bundle import RunBundleLoader
-from plasma_surrogate.data.geometry_provider import FixedGeometryProvider
-from plasma_surrogate.infer.engine import InferenceEngine
-from plasma_surrogate.models.checkpoint import load_checkpoint
+from plasma_surrogate.infer import Predictor
+from plot_gec_ccp_all_best_publication_fields import SPLIT_FILES, _predict_case, load_gec_predictor
 
 
 DISPLAY_VARS = ("ne", "ni", "Te", "phi")
@@ -35,85 +33,24 @@ def _load_case_ids(split_path: Path) -> list[str]:
     return [str(v) for v in payload.get("test", [])]
 
 
-def _make_engine(
-    *,
-    run_root: Path,
-    split: str,
-    model_name: str,
-    temp_root: Path,
-    run_cfg: dict[str, Any],
-    geometry_root: Path,
-) -> InferenceEngine:
-    ckpt_dir = run_root / "models" / model_name / "eval_protocol" / split / "checkpoints"
-    model = load_checkpoint(ckpt_dir)
-    bundle = RunBundleLoader.load(run_root, model=model)
-    cond_schema = bundle.cond_schema_obj()
-    axis_schema = bundle.axis_schema_obj()
-    transforms = bundle.transform_bundle()
-    cond_stats = dict(bundle.schemas.get("cond_stats", {}))
-    geom_provider = FixedGeometryProvider(geometry_root)
-    output_dir = temp_root / model_name / split
-    coord_feature_pack = bundle.schemas.get("coord_feature_pack")
-    coord_scaler = dict(bundle.transforms.get("coord_scaler", {}))
-    coord_feature_scaler = dict(bundle.transforms.get("coord_feature_scaler", {}))
-    coord_distance_stats = dict(bundle.transforms.get("distance_transform_stats", {}))
-    train_cfg = dict(run_cfg.get("benchmark", run_cfg).get("train", run_cfg.get("train", {})))
-    per_model_cfg = dict(train_cfg.get(model_name, {}))
-    input_features_cfg = dict(per_model_cfg.get("input_features", {}))
-    input_scaling_cfg = (
-        dict(input_features_cfg.get("scale_using_train_stats", {}))
-        or dict(input_features_cfg.get("input_scaling", {}))
-    )
-    return InferenceEngine(
-        model=model,
-        cond_schema=cond_schema,
-        axis_schema=axis_schema,
-        geometry_provider=geom_provider,
-        output_dir=output_dir,
-        transform_bundle=transforms,
-        cond_stats=cond_stats,
-        phi_mode=str(run_cfg.get("benchmark", run_cfg).get("phi_mode", "direct")),
-        feature_store=bundle.geometry_store,
-        coord_scaler=coord_scaler,
-        coord_feature_scaler=coord_feature_scaler,
-        coord_feature_pack=coord_feature_pack,
-        coord_distance_transform_stats=coord_distance_stats,
-        coord_input_scaling_cfg=input_scaling_cfg,
-        coord_input_features_cfg=input_features_cfg,
-        grid_input_features_cfg=input_features_cfg,
-    )
-
-
-def _display_field(var_name: str, arr: np.ndarray) -> np.ndarray:
-    del var_name
-    return np.asarray(arr, dtype=np.float64)
-
-
 def _build_summary_fields(
     *,
     dataset_cases: dict[str, dict[str, Any]],
     case_ids: list[str],
-    ffno_engine: InferenceEngine,
-    global_engine: InferenceEngine,
+    ffno_engine: Predictor,
+    global_engine: Predictor,
 ) -> dict[str, dict[str, np.ndarray]]:
     truth_acc = {name: [] for name in DISPLAY_VARS}
     global_acc = {name: [] for name in DISPLAY_VARS}
     ffno_acc = {name: [] for name in DISPLAY_VARS}
     for case_id in case_ids:
         case = dataset_cases[case_id]
-        cond = {str(k): float(v) for k, v in dict(case["cond"]).items()}
-        axis = {"mode": "steady", "value": float(case["axis"])}
-        geom = {"geom_id": "default"}
-        ffno_res = ffno_engine.single_run(cond=cond, geom=geom, axis=axis)
-        global_res = global_engine.single_run(cond=cond, geom=geom, axis=axis)
-        for var_name in DISPLAY_VARS:
-            truth_acc[var_name].append(_display_field(var_name, np.asarray(case["y"][var_name], dtype=np.float32)))
-            global_acc[var_name].append(
-                _display_field(var_name, np.asarray(global_res.fields_phys[var_name], dtype=np.float32).squeeze())
-            )
-            ffno_acc[var_name].append(
-                _display_field(var_name, np.asarray(ffno_res.fields_phys[var_name], dtype=np.float32).squeeze())
-            )
+        ffno = _predict_case(ffno_engine, case, list(DISPLAY_VARS))
+        baseline = _predict_case(global_engine, case, list(DISPLAY_VARS))
+        for name in DISPLAY_VARS:
+            truth_acc[name].append(np.asarray(case["y"][name], dtype=np.float64))
+            global_acc[name].append(baseline[name])
+            ffno_acc[name].append(ffno[name])
     return {
         "truth": {k: np.mean(np.stack(v, axis=0), axis=0) for k, v in truth_acc.items()},
         "global": {k: np.mean(np.stack(v, axis=0), axis=0) for k, v in global_acc.items()},
@@ -231,11 +168,11 @@ def main() -> None:
     )
     parser.add_argument(
         "--ffno-config",
-        default=r"tests/fixtures/benchmark_periodic_real_m7_ffno_isolated_mainline.yaml",
+        required=True,
     )
     parser.add_argument(
         "--global-config",
-        default=r"tests/fixtures/benchmark_periodic_real_m7_global_frozen_ref.yaml",
+        required=True,
     )
     parser.add_argument(
         "--output",
@@ -248,11 +185,10 @@ def main() -> None:
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     meta_path = out_path.with_suffix(".json")
-    temp_root = out_path.parent / "_tmp_compare_infer"
 
     ffno_cfg = _load_yaml(Path(args.ffno_config))
     global_cfg = _load_yaml(Path(args.global_config))
-    dataset = load_dataset(ffno_cfg.get("benchmark", {}), run_dir=Path("."))
+    dataset = load_dataset(ffno_cfg, run_dir=Path("."))
     dataset_cases = {str(case["case_id"]): case for case in dataset.cases}
     geometry_root = Path(dataset.geometry_root)
 
@@ -271,10 +207,6 @@ def main() -> None:
     if ffno_row is None or global_row is None:
         raise RuntimeError("leaderboard rows for ffno/global_mlp not found")
 
-    split_map = {
-        "interp": "split_interp_marginal_v1.json",
-        "extrap": "split_extrap_v1.json",
-    }
     summary_payload: dict[str, Any] = {
         "ffno_run": str(ffno_root),
         "global_run": str(global_root),
@@ -282,28 +214,14 @@ def main() -> None:
         "splits": {},
     }
     summary_fields: dict[str, dict[str, dict[str, np.ndarray]]] = {}
-    for split_name, split_file in split_map.items():
+    for split_name, split_file in SPLIT_FILES.items():
         ffno_cases = set(_load_case_ids(ffno_root / "preprocessing" / "split" / split_file))
         global_cases = set(_load_case_ids(global_root / "preprocessing" / "split" / split_file))
-        case_ids = sorted(ffno_cases & global_cases)
-        if not case_ids:
-            raise RuntimeError(f"No common case_ids for split={split_name}")
-        ffno_engine = _make_engine(
-            run_root=ffno_root,
-            split=split_name,
-            model_name="ffno",
-            temp_root=temp_root,
-            run_cfg=ffno_cfg,
-            geometry_root=geometry_root,
-        )
-        global_engine = _make_engine(
-            run_root=global_root,
-            split=split_name,
-            model_name="global_mlp",
-            temp_root=temp_root,
-            run_cfg=global_cfg,
-            geometry_root=geometry_root,
-        )
+        if not ffno_cases or ffno_cases != global_cases:
+            raise ValueError(f"Expected matching held-out case IDs for split={split_name}")
+        case_ids = sorted(ffno_cases)
+        ffno_engine = load_gec_predictor(ffno_root, split_name, "ffno", ffno_cfg, geometry_root)
+        global_engine = load_gec_predictor(global_root, split_name, "global_mlp", global_cfg, geometry_root)
         summary_fields[split_name] = _build_summary_fields(
             dataset_cases=dataset_cases,
             case_ids=case_ids,

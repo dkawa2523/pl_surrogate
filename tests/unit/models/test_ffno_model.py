@@ -8,7 +8,8 @@ import numpy as np
 from plasma_surrogate.models.fno.factorized_fno import FFNOBaseline
 from tests._runtime_requirements import require_torch_runtime
 from plasma_surrogate.models.fno.simple_fno import FNOBaseline
-from plasma_surrogate.models.checkpoint import build_model_from_name, load_checkpoint, save_checkpoint
+from plasma_surrogate.models.factory import build_model_from_name
+from plasma_surrogate.models.checkpoint import load_checkpoint, save_checkpoint
 
 pytestmark = pytest.mark.torch_runtime
 
@@ -58,7 +59,7 @@ def test_build_ffno_local_skip_smoke() -> None:
     )
     assert isinstance(model, FFNOBaseline)
     assert model.local_skip_enabled is True
-    assert model.fno_impl_version == "factorized_separable_1d_v2_local_skip"
+    assert model.impl_version == "factorized_separable_1d_v2_local_skip"
 
 
 def test_build_ffno_axis_mix_smoke() -> None:
@@ -86,7 +87,7 @@ def test_ffno_static_spatial_features_shape_validation() -> None:
         n_modes=3,
         spectral_cfg=_spectral_cfg(),
     )
-    with pytest.raises(ValueError, match="shape"):
+    with pytest.raises(ValueError, match="channels mismatch: expected 5, got 4"):
         model.set_static_spatial_features(np.zeros((8, 8, 4), dtype=np.float32))
 
 
@@ -142,7 +143,7 @@ def test_ffno_checkpoint_roundtrip(tmp_path: Path, local_skip_enabled: bool, exp
     loaded.set_static_spatial_features(spatial)
     pred_after = loaded.forward(cond)
     assert isinstance(loaded, FFNOBaseline)
-    assert loaded.fno_impl_version == expected_impl
+    assert loaded.impl_version == expected_impl
     np.testing.assert_allclose(pred_before, pred_after, atol=1e-6, rtol=1e-6)
 
 

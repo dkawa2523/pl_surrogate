@@ -1,4 +1,4 @@
-"""Synthetic data cleaning audit helpers."""
+"""Read-only checks and summaries for declared case inputs."""
 
 from __future__ import annotations
 
@@ -64,35 +64,48 @@ def _count_missing_cases(
     return missing
 
 
-def _range_violations(cases: list[dict[str, Any]], cond_order: list[str], axis_mode: str) -> dict[str, int]:
-    violations = {"cond_non_finite": 0, "cond_out_of_unit_interval": 0, "axis_non_finite": 0, "axis_out_of_range": 0}
+def _range_violations(
+    cases: list[dict[str, Any]], cond_order: list[str], axis_mode: str, axis_unit: str | None
+) -> dict[str, int]:
+    violations = {"cond_non_finite": 0, "cond_non_numeric": 0, "axis_non_finite": 0, "axis_out_of_range": 0}
     for case in cases:
         cond = case.get("cond", {})
         vals: list[float] = []
         if isinstance(cond, dict):
             for key in cond_order:
                 if key in cond:
-                    vals.append(float(cond[key]))
+                    try:
+                        vals.append(float(cond[key]))
+                    except (TypeError, ValueError):
+                        violations["cond_non_numeric"] += 1
         if vals:
             arr = np.asarray(vals, dtype=np.float64)
             if not np.all(np.isfinite(arr)):
                 violations["cond_non_finite"] += 1
-            if np.any((arr < 0.0) | (arr > 1.0)):
-                violations["cond_out_of_unit_interval"] += 1
-        axis_val = float(case.get("axis", 0.0))
+        try:
+            axis_val = float(case.get("axis", float("nan")))
+        except (TypeError, ValueError):
+            axis_val = float("nan")
         if not np.isfinite(axis_val):
             violations["axis_non_finite"] += 1
             continue
         if axis_mode == "steady":
             if abs(axis_val) > 1e-7:
                 violations["axis_out_of_range"] += 1
-        elif axis_mode in {"time", "phase_sincos"}:
+        elif axis_mode == "phase_sincos" or (axis_mode == "time" and axis_unit is None):
             if (axis_val < 0.0) or (axis_val >= 1.0):
                 violations["axis_out_of_range"] += 1
     return violations
 
 
-def _axis_hist(cases: list[dict[str, Any]], axis_mode: str) -> dict[str, Any]:
+def _axis_hist(cases: list[dict[str, Any]], axis_mode: str, axis_unit: str | None) -> dict[str, Any]:
+    if axis_mode == "time" and axis_unit is not None:
+        times = np.asarray([float(c["axis"]) for c in cases if "axis" in c], dtype=np.float64)
+        times = times[np.isfinite(times)]
+        if not times.size:
+            return {"mode": axis_mode, "unit": axis_unit, "bins": [], "counts": []}
+        hist, edges = np.histogram(times, bins=10)
+        return {"mode": axis_mode, "unit": axis_unit, "bins": edges.tolist(), "counts": hist.tolist()}
     axis_vals = np.asarray([float(c.get("axis", 0.0)) for c in cases], dtype=np.float64)
     if axis_vals.size == 0:
         return {"mode": axis_mode, "bins": [], "counts": []}
@@ -120,6 +133,8 @@ def _duplicate_case_keys(cases: list[dict[str, Any]], cond_order: list[str]) -> 
         key_payload = {
             "cond": cond_payload,
             "axis": float(case.get("axis", 0.0)),
+            "structure": str(case.get("structure_npz", case.get("geom_id", ""))),
+            "trajectory": str(case.get("trajectory_id", case.get("base_case_id", ""))),
         }
         key = json.dumps(key_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         counts[key] = counts.get(key, 0) + 1
@@ -147,18 +162,70 @@ def _cond_range_summary(cases: list[dict[str, Any]], cond_order: list[str]) -> d
     return summary
 
 
+def _target_coverage(cases: list[dict[str, Any]], outputs: list[str]) -> dict[str, Any]:
+    """Inspect raw teachers without guessing a physical or observation domain."""
+    rows: list[dict[str, Any]] = []
+    shapes: dict[str, tuple[int, ...]] = {}
+    for case in cases:
+        fields = case.get("y")
+        if not isinstance(fields, dict):
+            continue
+        for name in outputs:
+            if name not in fields:
+                continue
+            row: dict[str, Any] = {"case_id": str(case.get("case_id", "")), "target": name}
+            try:
+                values = np.asarray(fields[name])
+                row.update(dtype=str(values.dtype), shape=list(values.shape), total_count=int(values.size))
+                errors = []
+                if values.ndim != 2 or not values.size:
+                    errors.append("expected_nonempty_2d_field")
+                if values.dtype.kind not in "fiu":
+                    errors.append("expected_real_numeric_dtype")
+                if name in shapes and values.shape != shapes[name]:
+                    errors.append("inconsistent_target_shape")
+                shapes.setdefault(name, values.shape)
+                row["errors"] = errors
+                if values.dtype.kind in "fiu":
+                    row.update(
+                        finite_count=int(np.count_nonzero(np.isfinite(values))),
+                        nan_count=int(np.count_nonzero(np.isnan(values))),
+                        positive_infinity_count=int(np.count_nonzero(np.isposinf(values))),
+                        negative_infinity_count=int(np.count_nonzero(np.isneginf(values))),
+                        nonfinite_count=int(np.count_nonzero(~np.isfinite(values))),
+                    )
+            except (ValueError, TypeError) as exc:
+                row["errors"] = [f"invalid_array: {exc}"]
+            rows.append(row)
+    return {
+        "scope": "raw_arrays",
+        "active_domain_validity": "unverified",
+        "reason": "support_not_selected; preprocessing validates the selected training domain",
+        "fields": rows,
+    }
+
+
 def run_data_audit(
     cases: list[dict[str, Any]],
     cond_order: list[str],
     axis_mode: str,
     required_outputs: list[str] | None = None,
+    *,
+    axis_unit: str | None = None,
 ) -> dict[str, Any]:
     req_outputs = _resolve_required_outputs(cases, required_outputs)
+    missing = _count_missing_cases(cases, cond_order, required_outputs=req_outputs)
+    violations = _range_violations(cases, cond_order, axis_mode, axis_unit)
+    coverage = _target_coverage(cases, req_outputs)
+    invalid = any(missing.values()) or any(violations.values()) or any(row["errors"] for row in coverage["fields"])
+    needs_review = any(row.get("nonfinite_count", 0) for row in coverage["fields"])
     return {
         "n_cases": int(len(cases)),
-        "missing_counts": _count_missing_cases(cases, cond_order, required_outputs=req_outputs),
-        "range_violations": _range_violations(cases, cond_order, axis_mode),
-        "axis_hist": _axis_hist(cases, axis_mode),
+        "status": "invalid" if invalid else "needs_review" if needs_review else "succeeded",
+        "target_coverage": coverage,
+        "missing_counts": missing,
+        "range_violations": violations,
+        "axis_hist": _axis_hist(cases, axis_mode, axis_unit),
         "duplicate_case_keys": _duplicate_case_keys(cases, cond_order),
         "cond_range_summary": _cond_range_summary(cases, cond_order),
         "required_outputs": req_outputs,

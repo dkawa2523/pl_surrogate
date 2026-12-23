@@ -1,0 +1,50 @@
+kind: icp_production
+purpose: Two useful existing input lanes; training/validation only, final cohorts
+  evaluated independently after checkpoint lock; not a model-only controlled ablation.
+split: interp
+seed: 1237
+host_threads: 4
+expected_split_counts:
+  train: 400
+  val: 75
+  test: 75
+max_total_epochs: 340
+lanes:
+- id: table
+  model: deeponet_pod
+  epochs: 220
+  config: configs/table.yaml
+- id: sdf
+  model: ffno
+  epochs: 120
+  config: configs/sdf.yaml
+target_weights:
+  ne: 0.25
+  ni: 0.25
+  Te: 0.25
+  phi: 0.25
+test_policy: Original75 are known regression. New center10 and mixed30 share ten physical
+  geometries; no pooling; no refitting or model selection from any test cohort.
+accuracy_policy: No application-specific numeric tolerance invented. Report physical
+  error, spatial quality, negative fractions and useful limits relative to explicit
+  train-derived references.
+capacity_rationale: 'Table: train-only low-rank field basis plus nonlinear condition
+  branch avoids a67M+ dense output head. SDF: factorized spectral global mixing+local
+  skip uses full-grid3-channel physical geometry; capacity and modes explicit, far
+  above2epoch width4 smoke.'
+transform_rationale: Train ne/ni span many orders including2off-state candidates.
+  Existing log10_floor1e-30 preserves every positive active teacher while defining
+  inactive zero fill; no new physics, target clipping, or output postprocessing.
+cohorts:
+  old75:
+    table_config: ../../../runs/foundation_teacher_preparation_20261123/prepared_configs/preprocess_table_clean550.yaml
+    sdf_config: ../../../runs/foundation_teacher_preparation_20261123/prepared_configs/preprocess_union_sdf_cm_clean550.yaml
+  geometry10:
+    table_config: ../../../runs/foundation_teacher_preparation_20261123/prepared_external_views/geometry485/preprocess_table.yaml
+    sdf_config: ../../../runs/foundation_teacher_preparation_20261123/prepared_external_views/geometry485/preprocess_union_sdf_cm.yaml
+  mixed30:
+    table_config: ../../../runs/foundation_teacher_preparation_20261123/prepared_external_views/mixed505/preprocess_table.yaml
+    sdf_config: ../../../runs/foundation_teacher_preparation_20261123/prepared_external_views/mixed505/preprocess_union_sdf_cm.yaml
+  controls50:
+    table_config: configs/controls50_table.yaml
+    sdf_config: configs/controls50_sdf.yaml

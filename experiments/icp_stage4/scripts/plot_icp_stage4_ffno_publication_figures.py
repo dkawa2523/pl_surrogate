@@ -14,10 +14,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import yaml
+
+from plasma_surrogate.core.config import read_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 PLASMA_VARS = ["ne", "ni", "Te", "phi"]
 DEFAULT_PLASMA_RUN = Path(
@@ -191,20 +193,21 @@ def _load_prediction_bundle(run_dir: Path, case_ids: list[str]) -> dict[str, Any
     from plasma_surrogate.core.run_bundle import RunBundleLoader
     from plasma_surrogate.models.checkpoint import load_checkpoint
     from plasma_surrogate.train.grid_training import _predict_features_batched
-    from plasma_surrogate.train.spatial_features import (
+    from plasma_surrogate.preprocessing.spatial_features import (
         build_case_spatial_features,
         resolve_coord_feature_channels,
         resolve_distance_transform_cfg,
         resolve_distance_transform_effective,
     )
 
-    cfg = yaml.safe_load((run_dir / "run_config_effective.yaml").read_text(encoding="utf-8")) or {}
+    cfg = read_config(run_dir / "run_config_effective.yaml") or {}
     bench = dict(cfg.get("benchmark", {}) or {})
     train_cfg = dict(dict(bench.get("train", {}) or {}).get("ffno", {}) or {})
     y_order = [str(v) for v in train_cfg.get("target_vars", PLASMA_VARS)]
     dataset = load_dataset({"dataset": bench["dataset"]}, run_dir)
     bundle = RunBundleLoader.load(run_dir)
-    transforms = bundle.transform_bundle()
+    transforms = bundle.transform_bundle("extrap")
+    spatial_transforms = bundle.spatial_transform_artifacts_for_checkpoint({"scaler_fit_split": "extrap"})
     cond = build_cond_matrix_with_axis(dataset.cases, bundle.cond_schema_obj(), bundle.axis_schema_obj())
     cond_scaled = transforms.transform_cond(cond)
     case_to_idx = {str(case["case_id"]): i for i, case in enumerate(dataset.cases)}
@@ -216,17 +219,16 @@ def _load_prediction_bundle(run_dir: Path, case_ids: list[str]) -> dict[str, Any
     distance_cfg = resolve_distance_transform_cfg(dict(input_cfg.get("distance_transform") or {}))
     distance_cfg, _ = resolve_distance_transform_effective(
         distance_cfg,
-        stats=dict(bundle.transforms.get("distance_transform_stats", {}) or {}),
+        stats=spatial_transforms["distance_transform_stats"],
     )
     spatial_source, source = build_case_spatial_features(
         channels=channels,
-        pack=bundle.schemas.get("case_spatial_feature_pack"),
         static_pack=bundle.schemas.get("static_spatial_feature_pack"),
         case_pack=bundle.schemas.get("case_structure_feature_pack"),
         h=int(dataset.shape[0]),
         w=int(dataset.shape[1]),
         distance_transform_cfg=distance_cfg,
-        coord_feature_scaler_artifact=dict(bundle.transforms.get("coord_feature_scaler", {}) or {}),
+        coord_feature_scaler_artifact=spatial_transforms["coord_feature_scaler"],
     )
     if spatial_source is None:
         raise RuntimeError(f"case spatial feature pack unavailable for {run_dir}: {source}")

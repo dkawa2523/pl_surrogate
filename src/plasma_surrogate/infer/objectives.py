@@ -8,19 +8,6 @@ from typing import Any
 import numpy as np
 
 
-LEGACY_OBJECTIVE_KEYS = {
-    "main",
-    "negative_penalty",
-    "physics_penalty",
-    "boundary_penalty",
-    "floor_penalty",
-    "reward",
-    "numerator_key",
-    "denominator_key",
-    "denominator_reference",
-}
-
-
 @dataclass
 class ObjectiveEvaluation:
     objective_value: float
@@ -32,14 +19,17 @@ class ObjectiveEvaluation:
     term_values: dict[str, float] = field(default_factory=dict)
     term_contributions: dict[str, float] = field(default_factory=dict)
     constraint_values: dict[str, float] = field(default_factory=dict)
-    parts: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def parts(self) -> dict[str, float]:
+        return {
+            "objective_total": self.objective_value,
+            **{f"objective_term_{key}": value for key, value in self.term_contributions.items()},
+        }
 
 
-def _dict_or_empty(raw: Any) -> dict[str, Any]:
-    return dict(raw or {})
-
-
-def _float_or_none(value: Any) -> float | None:
+def finite_metric(value: Any) -> float | None:
+    """Interpret a scalar quantity of interest or diagnostic for scoring or summary."""
     if value is None:
         return None
     try:
@@ -49,65 +39,46 @@ def _float_or_none(value: Any) -> float | None:
     return out if np.isfinite(out) else None
 
 
-def _scalar_maps(result: Any) -> tuple[dict[str, float], dict[str, float]]:
-    qoi_raw = dict(getattr(result, "qoi", {}) or {})
-    diag_raw = dict(getattr(result, "diagnostics", {}) or {})
-    qoi = {str(k): float(v) for k, v in qoi_raw.items() if _float_or_none(v) is not None}
-    diagnostics = {str(k): float(v) for k, v in diag_raw.items() if _float_or_none(v) is not None}
-    return qoi, diagnostics
-
-
 def _metric_value(result: Any, key: str) -> float:
-    name = str(key).strip()
-    if not name:
-        raise ValueError("objective term key must be non-empty")
-    qoi, diagnostics = _scalar_maps(result)
-    if name in qoi:
-        return float(qoi[name])
-    if name in diagnostics:
-        return float(diagnostics[name])
-    raise ValueError(f"objective metric key not found or non-finite: {name!r}")
-
-
-def _reject_legacy_keys(cfg: dict[str, Any]) -> None:
-    legacy = sorted(k for k in cfg.keys() if k in LEGACY_OBJECTIVE_KEYS)
-    if legacy:
-        raise ValueError(
-            "legacy objective keys were removed from product foundation; "
-            f"use objective.mode=weighted_sum and objective.terms[]. got={legacy}"
-        )
+    for group in ("qoi", "diagnostics"):
+        value = finite_metric((getattr(result, group, None) or {}).get(key))
+        if value is not None:
+            return value
+    raise ValueError(f"objective metric key not found or non-finite: {key!r}")
 
 
 def objective_mode_from_config(objective_cfg: dict[str, Any] | None = None) -> str:
     """Return the validated product objective mode."""
 
-    cfg = _dict_or_empty(objective_cfg)
-    _reject_legacy_keys(cfg)
+    if objective_cfg is not None and not isinstance(objective_cfg, dict):
+        raise ValueError("inference.optimize.objective must be a mapping")
+    cfg = objective_cfg or {}
+    unknown = sorted(set(cfg) - {"mode", "terms"})
+    if unknown:
+        raise ValueError(f"inference.optimize.objective has unsupported settings: {unknown}")
     mode = str(cfg.get("mode", "weighted_sum")).strip().lower() or "weighted_sum"
     if mode != "weighted_sum":
         raise ValueError("objective.mode must be: weighted_sum")
     return mode
 
 
-def _term_transform(value: float, transform: str) -> float:
-    mode = str(transform or "identity").strip().lower()
-    if mode == "identity":
-        return float(value)
-    if mode == "log1p_abs":
-        return float(np.log1p(abs(float(value))))
-    raise ValueError("objective.terms[].transform must be one of: identity, log1p_abs")
-
-
-def _weighted_sum_terms(objective_cfg: dict[str, Any] | None) -> list[dict[str, Any]]:
-    cfg = _dict_or_empty(objective_cfg)
+def _weighted_sum(
+    result: Any, cfg: dict[str, Any],
+) -> tuple[float, dict[str, float], dict[str, float]]:
     raw_terms = cfg.get("terms")
     if raw_terms is None:
         raw_terms = [{"key": "uniformity", "direction": "min", "weight": 1.0}]
     if not isinstance(raw_terms, list) or not raw_terms:
         raise ValueError("objective.terms must be a non-empty list")
-    terms: list[dict[str, Any]] = []
-    for raw in raw_terms:
-        item = dict(raw or {})
+    total = 0.0
+    values = {}
+    contributions = {}
+    for item in raw_terms:
+        if not isinstance(item, dict):
+            raise ValueError("objective.terms[] must be a mapping")
+        unknown = sorted(set(item) - {"key", "weight", "direction", "scale", "transform"})
+        if unknown:
+            raise ValueError(f"objective.terms[] has unsupported settings: {unknown}")
         key = str(item.get("key", "")).strip()
         if not key:
             raise ValueError("objective.terms[].key must be non-empty")
@@ -123,16 +94,14 @@ def _weighted_sum_terms(objective_cfg: dict[str, Any] | None) -> list[dict[str, 
         transform = str(item.get("transform", "identity") or "identity").strip().lower()
         if transform not in {"identity", "log1p_abs"}:
             raise ValueError("objective.terms[].transform must be one of: identity, log1p_abs")
-        terms.append(
-            {
-                "key": key,
-                "direction": direction,
-                "weight": float(weight),
-                "scale": float(scale),
-                "transform": transform,
-            }
-        )
-    return terms
+        raw = _metric_value(result, key)
+        transformed = float(np.log1p(abs(raw))) if transform == "log1p_abs" else raw
+        values[key] = transformed / scale
+        contribution = (weight if direction == "min" else -weight) * values[key]
+        # Multiple weighted terms may refer to the same measured quantity.
+        contributions[key] = contributions.get(key, 0.0) + contribution
+        total += contribution
+    return total, values, contributions
 
 
 def _constraint_scale(bound: float) -> float:
@@ -150,8 +119,12 @@ def _evaluate_constraints(result: Any, constraints_cfg: Any) -> tuple[bool, list
     violated: list[str] = []
     values: dict[str, float] = {}
     violation_total = 0.0
-    for raw in constraints:
-        item = dict(raw or {})
+    for item in constraints:
+        if not isinstance(item, dict):
+            raise ValueError("constraints[] must be a mapping")
+        unknown = sorted(set(item) - {"key", "upper", "lower"})
+        if unknown:
+            raise ValueError(f"constraints[] has unsupported settings: {unknown}")
         key = str(item.get("key", "")).strip()
         if not key:
             raise ValueError("constraints[].key must be non-empty")
@@ -186,45 +159,21 @@ def evaluate_objective(
 ) -> ObjectiveEvaluation:
     """Evaluate a lower-better optimization objective from inference outputs."""
 
-    cfg = _dict_or_empty(objective_cfg)
-    _reject_legacy_keys(cfg)
-    mode = str(cfg.get("mode", "weighted_sum")).strip().lower()
-    if mode != "weighted_sum":
-        raise ValueError("objective.mode must be: weighted_sum")
+    mode = objective_mode_from_config(objective_cfg)
 
-    term_values: dict[str, float] = {}
-    term_contributions: dict[str, float] = {}
-    objective_value = 0.0
-    terms = _weighted_sum_terms(cfg)
-    for term in terms:
-        key = str(term["key"])
-        raw_value = _metric_value(result, key)
-        transformed = _term_transform(raw_value, str(term["transform"]))
-        normalized = transformed / float(term["scale"])
-        sign = 1.0 if str(term["direction"]) == "min" else -1.0
-        contribution = sign * float(term["weight"]) * normalized
-        term_values[key] = float(normalized)
-        term_contributions[key] = float(contribution)
-        objective_value += contribution
-
+    objective_value, term_values, term_contributions = _weighted_sum(result, objective_cfg or {})
     feasible, violated, constraint_values, violation_total = _evaluate_constraints(result, constraints_cfg)
     search_value = float(objective_value) + 1.0e6 * float(violation_total)
-    parts = {
-        "objective_total": float(objective_value),
-    }
-    for key, contribution in term_contributions.items():
-        parts[f"objective_term_{key}"] = float(contribution)
     return ObjectiveEvaluation(
         objective_value=float(objective_value),
         search_value=float(search_value),
         feasible=feasible,
         violated_constraints=violated,
-        objective_mode="weighted_sum",
+        objective_mode=mode,
         constraint_violation_total=float(violation_total),
         term_values=term_values,
         term_contributions=term_contributions,
         constraint_values=constraint_values,
-        parts=parts,
     )
 
 

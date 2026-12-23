@@ -115,6 +115,79 @@ TARGET_SPECS: dict[str, dict[str, Any]] = {
     },
 }
 
+CAUSAL_EM_TARGET_SPECS: dict[str, dict[str, Any]] = {
+    key: dict(TARGET_SPECS[key]) for key in ("ne", "ni", "Te", "phi")
+}
+CAUSAL_EM_TARGET_SPECS.update(
+    {
+        "Aphi_real": {
+            "path_col": "path_data_vector_potential",
+            "usecol": 3,
+            "complex_mode": "real",
+            "scope": "plasma_only",
+            "floor": None,
+            "source_field": "vector_potential",
+            "source_expr": "real(mf.Aphi)",
+            "units": "Wb/m",
+        },
+        "Aphi_imag": {
+            "path_col": "path_data_vector_potential",
+            "usecol": 3,
+            "complex_mode": "imag",
+            "scope": "plasma_only",
+            "floor": None,
+            "source_field": "vector_potential",
+            "source_expr": "imag(mf.Aphi)",
+            "units": "Wb/m",
+        },
+    }
+)
+
+
+def resolve_target_specs(
+    *,
+    target_profile: str,
+    default_complex_mode: str,
+    pabs_manifest_column: str = "",
+    pabs_usecol: int = 2,
+    derive_pabs_from_phasors: bool = False,
+) -> dict[str, dict[str, Any]]:
+    """Resolve an explicit, versioned target contract for conversion."""
+
+    profile = str(target_profile).strip().lower()
+    if profile == "legacy_8field":
+        specs = {name: dict(spec) for name, spec in TARGET_SPECS.items()}
+    elif profile == "causal_em_v1":
+        specs = {name: dict(spec) for name, spec in CAUSAL_EM_TARGET_SPECS.items()}
+    else:
+        raise ValueError("target_profile must be one of: causal_em_v1, legacy_8field")
+    for spec in specs.values():
+        spec.setdefault("complex_mode", str(default_complex_mode))
+    pabs_column = str(pabs_manifest_column).strip()
+    if pabs_column and derive_pabs_from_phasors:
+        raise ValueError("P_abs must use either a manifest scalar field or phasor derivation, not both")
+    if pabs_column:
+        specs["P_abs"] = {
+            "path_col": pabs_column,
+            "usecol": int(pabs_usecol),
+            "complex_mode": "real",
+            "scope": "plasma_only",
+            "floor": 0.0,
+            "source_field": "electron_power_absorption",
+            "source_expr": "time_averaged_electron_power_absorption",
+            "units": "W/m^3",
+        }
+    elif derive_pabs_from_phasors:
+        specs["P_abs"] = {
+            "derived": "electron_power_absorption_from_phasors",
+            "scope": "plasma_only",
+            "floor": None,
+            "source_field": "electric_field_and_electron_current",
+            "source_expr": "-0.5*real(Jel dot conj(E))",
+            "units": "W/m^3",
+        }
+    return specs
+
 
 def _fieldnames() -> list[str]:
     return [
@@ -131,8 +204,8 @@ def _fieldnames() -> list[str]:
     ]
 
 
-def _required_manifest_columns() -> set[str]:
-    return {
+def _required_manifest_columns(target_specs: dict[str, dict[str, Any]]) -> set[str]:
+    required = {
         "case_id",
         "case_group_id",
         "operation_id",
@@ -141,8 +214,11 @@ def _required_manifest_columns() -> set[str]:
         "path_structure_coil_layout",
         *PROCESS_COND_COLUMNS,
         *GEOMETRY_SOURCE_COLUMNS,
-        *{str(spec["path_col"]) for spec in TARGET_SPECS.values()},
+        *{str(spec["path_col"]) for spec in target_specs.values() if "path_col" in spec},
     }
+    if any(spec.get("derived") == "electron_power_absorption_from_phasors" for spec in target_specs.values()):
+        required.update({"path_data_electric_field", "path_data_electron_current"})
+    return required
 
 
 def _complex_to_float(token: str, *, complex_mode: str) -> float:
@@ -194,6 +270,54 @@ def _read_components(path: Path, usecols: list[int], *, complex_mode: str) -> di
     return {col: np.asarray(raw[:, idx], dtype=np.float32).reshape(-1) for idx, col in enumerate(cols)}
 
 
+def _read_complex_components(path: Path, usecols: list[int]) -> dict[int, np.ndarray]:
+    """Read COMSOL real or `i`-notation phasors without discarding phase."""
+
+    cols = sorted(set(int(c) for c in usecols))
+    raw = np.genfromtxt(
+        path,
+        delimiter=",",
+        comments="%",
+        usecols=tuple(cols),
+        dtype=str,
+        encoding="utf-8",
+    )
+    if raw.ndim == 1:
+        raw = raw.reshape(-1, 1) if len(cols) == 1 else raw.reshape(1, -1)
+    out: dict[int, np.ndarray] = {}
+    for idx, col in enumerate(cols):
+        values = np.empty(raw.shape[0], dtype=np.complex128)
+        for row_idx, token in enumerate(raw[:, idx]):
+            text = str(token).strip()
+            if not text or text.lower() in {"nan", "+nan", "-nan"}:
+                values[row_idx] = complex(np.nan, np.nan)
+            else:
+                values[row_idx] = complex(text.replace("i", "j").replace("I", "j"))
+        out[col] = values
+    return out
+
+
+def _electron_power_absorption_from_phasors(*, electric_field_path: Path, electron_current_path: Path) -> np.ndarray:
+    """Return signed cycle-mean electron power absorption in W/m3.
+
+    COMSOL's ``plas.Jel`` follows the electron-current sign convention used by
+    this dataset, hence absorbed electron power is ``-0.5 Re(Jel dot E*)``.
+    Local negative values are retained because they can represent energy return.
+    """
+
+    e = _read_complex_components(electric_field_path, [2, 3, 4])
+    j = _read_complex_components(electron_current_path, [2, 3, 4])
+    power = np.zeros_like(e[2].real, dtype=np.float64)
+    finite = np.ones(power.shape, dtype=bool)
+    for col in (2, 3, 4):
+        finite &= np.isfinite(e[col].real) & np.isfinite(e[col].imag)
+        finite &= np.isfinite(j[col].real) & np.isfinite(j[col].imag)
+        power += np.real(j[col] * np.conjugate(e[col]))
+    power *= -0.5
+    power[~finite] = np.nan
+    return power.astype(np.float32)
+
+
 def _active_vec(mask_info: dict[str, Any], scope: str) -> np.ndarray:
     rid = np.asarray(mask_info["rid"], dtype=np.int64)
     zid = np.asarray(mask_info["zid"], dtype=np.int64)
@@ -230,7 +354,7 @@ def _field_to_grid(
     return grid.astype(np.float32), valid_grid
 
 
-def _init_target_stats() -> dict[str, dict[str, Any]]:
+def _init_target_stats(target_specs: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {
         name: {
             "min": float("inf"),
@@ -239,7 +363,7 @@ def _init_target_stats() -> dict[str, dict[str, Any]]:
             "active": 0,
             "scope": str(spec["scope"]),
         }
-        for name, spec in TARGET_SPECS.items()
+        for name, spec in target_specs.items()
     }
 
 
@@ -327,14 +451,14 @@ features such as `part_lite_v1`.
 
 ## Targets
 
-Each `fields/*.npz` contains target arrays and matching `valid_<target>` masks:
-
-- `ne`, `ni`, `phi`, `Te`
-- `Br`, `Bz`
-- `Jelr`, `Jelz`
+Each `fields/*.npz` contains the configured targets and matching
+`valid_<target>` masks: `{targets}`.
 
 Complex COMSOL phasor values are converted with
 `complex_field_mode={summary["complex_field_mode"]}`.
+`preserve_target_values={summary["preserve_target_values"]}` records whether
+numeric target floors are disabled. Declared complex conversion, float32
+storage and fill values outside each target's valid mask still apply.
 
 ## Files
 
@@ -353,8 +477,25 @@ def convert(
     smoke_groups: int,
     limit_cases: int,
     complex_mode: str,
-    overwrite: bool,
+    target_profile: str = "legacy_8field",
+    pabs_manifest_column: str = "",
+    pabs_usecol: int = 2,
+    derive_pabs_from_phasors: bool = False,
+    preserve_target_values: bool = False,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
+    if not isinstance(preserve_target_values, bool):
+        raise ValueError("preserve_target_values must be a boolean")
+    target_specs = resolve_target_specs(
+        target_profile=target_profile,
+        default_complex_mode=complex_mode,
+        pabs_manifest_column=pabs_manifest_column,
+        pabs_usecol=pabs_usecol,
+        derive_pabs_from_phasors=derive_pabs_from_phasors,
+    )
+    if preserve_target_values:
+        for spec in target_specs.values():
+            spec["floor"] = None
     if dst_root.exists():
         if overwrite:
             shutil.rmtree(dst_root)
@@ -369,7 +510,7 @@ def convert(
 
     manifest_path = src_root / "learning_manifest.csv"
     rows = _read_manifest(manifest_path)
-    missing = sorted(_required_manifest_columns() - set(rows[0].keys()))
+    missing = sorted(_required_manifest_columns(target_specs) - set(rows[0].keys()))
     if missing:
         raise ValueError(f"learning manifest missing columns: {missing}")
     if limit_cases > 0:
@@ -385,15 +526,18 @@ def convert(
     np.save(geom_dir / "eps.npy", np.ones(shape, dtype=np.float32))
 
     index_rows: list[dict[str, Any]] = []
-    stats = _init_target_stats()
+    stats = _init_target_stats(target_specs)
     groups: set[str] = set()
     split_counts: dict[str, int] = {}
     nncoil_counts: dict[str, int] = {}
     reference_parts: dict[str, Any] | None = None
 
-    specs_by_path: dict[str, list[tuple[str, dict[str, Any]]]] = {}
-    for name, spec in TARGET_SPECS.items():
-        specs_by_path.setdefault(str(spec["path_col"]), []).append((name, spec))
+    specs_by_source: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = {}
+    for name, spec in target_specs.items():
+        if "derived" in spec:
+            continue
+        source = (str(spec["path_col"]), str(spec["complex_mode"]))
+        specs_by_source.setdefault(source, []).append((name, spec))
 
     for idx, row in enumerate(rows, start=1):
         case_id = str(row["case_id"])
@@ -407,9 +551,13 @@ def convert(
             raise ValueError(f"case-specific grid differs from first case: {case_id}")
 
         field_payload: dict[str, Any] = {}
-        for path_col, specs in specs_by_path.items():
+        for (path_col, source_complex_mode), specs in specs_by_source.items():
             usecols = [int(spec["usecol"]) for _, spec in specs]
-            components = _read_components(src_root / row[path_col], usecols, complex_mode=complex_mode)
+            components = _read_components(
+                src_root / row[path_col],
+                usecols,
+                complex_mode=source_complex_mode,
+            )
             for name, spec in specs:
                 arr, valid = _field_to_grid(
                     components[int(spec["usecol"])],
@@ -423,6 +571,25 @@ def convert(
                 field_payload[name] = arr
                 field_payload[f"valid_{name}"] = valid.astype(np.uint8)
                 _update_stats(stats, name, arr, valid)
+
+        pabs_spec = target_specs.get("P_abs", {})
+        if pabs_spec.get("derived") == "electron_power_absorption_from_phasors":
+            raw_power = _electron_power_absorption_from_phasors(
+                electric_field_path=src_root / row["path_data_electric_field"],
+                electron_current_path=src_root / row["path_data_electron_current"],
+            )
+            arr, valid = _field_to_grid(
+                raw_power,
+                mask_info=mask_info,
+                scope=str(pabs_spec["scope"]),
+                fill_value=float(fill_value),
+                floor=pabs_spec["floor"],
+            )
+            if not np.all(np.isfinite(arr)):
+                raise ValueError(f"non-finite converted field: case={case_id} target=P_abs")
+            field_payload["P_abs"] = arr
+            field_payload["valid_P_abs"] = valid.astype(np.uint8)
+            _update_stats(stats, "P_abs", arr, valid)
 
         fields_rel = Path("fields") / f"{case_id}.npz"
         np.savez_compressed(fields_dir / f"{case_id}.npz", **field_payload)
@@ -497,10 +664,11 @@ def convert(
             "floor": spec["floor"],
             "value_transform": "identity",
         }
-        for name, spec in TARGET_SPECS.items()
+        for name, spec in target_specs.items()
     }
     summary = {
         "dataset_kind": "icp_stage4_multifield_structure_v1",
+        "target_profile": str(target_profile),
         "source_root": str(src_root),
         "dataset_root": str(dst_root),
         "source_manifest": str(manifest_path),
@@ -508,7 +676,7 @@ def convert(
         "n_groups": int(len(groups)),
         "shape": [int(shape[0]), int(shape[1])],
         "targets": target_summary,
-        "target_order": list(TARGET_SPECS.keys()),
+        "target_order": list(target_specs.keys()),
         "target_stats": _finalize_stats(stats),
         "scalar_condition_columns": list(PROCESS_COND_COLUMNS),
         "planned_process_condition_columns": list(PLANNED_PROCESS_CONDITION_COLUMNS),
@@ -519,6 +687,7 @@ def convert(
             "part_mask_stack": True,
             "part_sdf_channels": list(PART_SDF_KEYS),
             "recommended_profiles": [
+                "icp_coil_source_v1",
                 "icp_part_sdf_lite_v1",
                 "part_lite_v1",
                 "struct_spatial_v1",
@@ -530,7 +699,12 @@ def convert(
         "smoke_cases": int(len(smoke_rows)),
         "smoke_groups": int(len({str(r["split_group"]) for r in smoke_rows})),
         "fill_value": float(fill_value),
+        "preserve_target_values": preserve_target_values,
         "complex_field_mode": str(complex_mode),
+        "target_complex_modes": {
+            name: str(spec.get("complex_mode", complex_mode))
+            for name, spec in target_specs.items()
+        },
         "parts_manifest": "geometry/parts_manifest.json",
         "parts_pack": "geometry/parts_pack.npz",
     }
@@ -554,7 +728,7 @@ def convert(
                         "part_sdfs": list(PART_SDF_KEYS),
                     },
                 },
-                "outputs": list(TARGET_SPECS.keys()),
+                "outputs": list(target_specs.keys()),
                 "notes": [
                     "Coil count, placement, and dimensions are not scalar model inputs.",
                     "QoI values are derived from 2D predicted fields, not learned as primary targets.",
@@ -585,8 +759,29 @@ def main() -> int:
         default="magnitude",
         help="How to convert COMSOL complex phasor CSV values to real-valued training fields.",
     )
+    parser.add_argument(
+        "--target-profile",
+        choices=("legacy_8field", "causal_em_v1"),
+        default="legacy_8field",
+        help="Versioned output contract. causal_em_v1 preserves Aphi phasor real/imag parts.",
+    )
+    parser.add_argument(
+        "--pabs-manifest-column",
+        default="",
+        help="Optional manifest path column for time-averaged electron power absorption.",
+    )
+    parser.add_argument("--pabs-usecol", type=int, default=2)
+    parser.add_argument(
+        "--derive-pabs-from-phasors",
+        action="store_true",
+        help="Derive signed -0.5*Re(Jel dot conj(E)) from electric-field and electron-current exports.",
+    )
     parser.add_argument("--smoke-groups", type=int, default=6)
     parser.add_argument("--limit-cases", type=int, default=0, help="0 means all cases.")
+    parser.add_argument(
+        "--preserve-target-values", action="store_true",
+        help="Disable numeric target floors; retain declared complex conversion and masked fill.",
+    )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
     summary = convert(
@@ -596,6 +791,11 @@ def main() -> int:
         smoke_groups=int(args.smoke_groups),
         limit_cases=int(args.limit_cases),
         complex_mode=str(args.complex_mode),
+        target_profile=str(args.target_profile),
+        pabs_manifest_column=str(args.pabs_manifest_column),
+        pabs_usecol=int(args.pabs_usecol),
+        derive_pabs_from_phasors=bool(args.derive_pabs_from_phasors),
+        preserve_target_values=bool(args.preserve_target_values),
         overwrite=bool(args.overwrite),
     )
     print(json.dumps(summary, indent=2, sort_keys=True))

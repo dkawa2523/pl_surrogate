@@ -1,0 +1,61 @@
+{
+  "schema_version": "icp-combined-index-v1",
+  "created_at_utc": "2026-08-29T17:02:14.834975+00:00",
+  "payload_mode": "NTFS hard links (no array duplication)",
+  "case_count": 957,
+  "source_case_counts": {
+    "legacy_stage4": 359,
+    "v43_structure": 598
+  },
+  "split_counts": {
+    "train": 685,
+    "test": 136,
+    "val": 136
+  },
+  "operation_counts": {
+    "op01": 59,
+    "op02": 60,
+    "op03": 60,
+    "op04": 60,
+    "op05": 60,
+    "op06": 60,
+    "center": 120,
+    "low_low": 118,
+    "high_low": 120,
+    "low_high": 120,
+    "high_high": 120
+  },
+  "duplicate_case_ids": 0,
+  "split_group_leakage_count": 0,
+  "split_group_leakage": [],
+  "link_counts": {
+    "hardlink": 1914
+  },
+  "sources": [
+    {
+      "source_dataset": "legacy_stage4",
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_causal_em_pabs_v1",
+      "index": "index_ignited.csv",
+      "index_sha256": "a9984b175746dc3f43023ffb6013a269ceedee6eee2c7d5b1bfae71c9adae5eb",
+      "case_count": 359,
+      "split_counts": {
+        "train": 287,
+        "test": 36,
+        "val": 36
+      }
+    },
+    {
+      "source_dataset": "v43_structure",
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1",
+      "index": "index_ignited.csv",
+      "index_sha256": "e034495e098369796686a39dea4c89d7ecd3921bbde80ebaaea6f6a32d1a02b9",
+      "case_count": 598,
+      "split_counts": {
+        "train": 398,
+        "val": 100,
+        "test": 100
+      }
+    }
+  ],
+  "feature_contract": "feature_contract.json"
+}

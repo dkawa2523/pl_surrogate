@@ -1,0 +1,2 @@
+candidate,candidate_coil_count,nearest_train_base_case_id,nearest_train_case_id,nearest_train_coil_count,processed_field_rms_distance,boundary_mean_absolute_difference,source_mean_absolute_difference
+SDF optimum,3,case_g026,case_g026_op01,4,0.19937938575882666,0.029511533677577972,0.012524392455816269

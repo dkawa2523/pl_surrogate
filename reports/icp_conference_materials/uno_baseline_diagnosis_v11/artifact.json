@@ -1,0 +1,176 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "基準ケースでDimension-UNOがSDF-UNOより一致する理由",
+    "description": "case_g023_op03における全空間誤差とウェハ近傍Bohm流束誤差の診断。",
+    "generatedAt": "2026-08-23T12:44:10.9541500Z",
+    "filters": [],
+    "cards": [],
+    "charts": [
+      {
+        "id": "anchor_error_chart",
+        "title": "基準ケースの相対L2誤差",
+        "subtitle": "全空間4物理量とウェハ近傍3指標。すべて%で、小さいほど良い。",
+        "type": "bar",
+        "dataset": "anchor_errors",
+        "sourceId": "anchor_diagnostic",
+        "valueFormat": "number",
+        "encodings": {
+          "y": {"field": "metric_label", "type": "nominal", "label": "評価範囲・指標"},
+          "x": {"field": "relative_l2_pct", "type": "quantitative", "label": "相対L2誤差 (%)"},
+          "color": {"field": "model", "type": "nominal", "label": "モデル"},
+          "tooltip": [
+            {"field": "scope", "type": "nominal", "label": "評価範囲"},
+            {"field": "model", "type": "nominal", "label": "モデル"},
+            {"field": "relative_l2_pct", "type": "quantitative", "label": "相対L2誤差", "format": "number"},
+            {"field": "lower_error_model", "type": "nominal", "label": "低誤差モデル"}
+          ]
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "model_context_table",
+        "title": "比較条件とモデル入力",
+        "subtitle": "同一UNO構成・学習予算で、主な差は構造表現。",
+        "dataset": "model_context",
+        "sourceId": "diagnostic_evidence",
+        "defaultSort": {"field": "model", "direction": "asc"},
+        "columns": [
+          {"field": "model", "label": "モデル", "type": "text"},
+          {"field": "anchor_split", "label": "基準ケース", "type": "text"},
+          {"field": "geometry_input", "label": "構造入力", "type": "text"},
+          {"field": "selected_epoch", "label": "選択epoch", "format": "number"},
+          {"field": "test_quality_score", "label": "holdout品質score", "format": "number"}
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "anchor_diagnostic",
+        "label": "基準ケース誤差分解",
+        "path": "reports/icp_conference_materials/uno_baseline_diagnosis_v11/anchor_error_decomposition.csv"
+      },
+      {
+        "id": "diagnostic_evidence",
+        "label": "学習分割・設定・評価根拠",
+        "path": "reports/icp_conference_materials/uno_baseline_diagnosis_v11/diagnostic_evidence.json"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# 基準ケースでDimension-UNOがSDF-UNOより一致する理由"
+      },
+      {
+        "id": "technical_summary",
+        "type": "markdown",
+        "sourceId": "diagnostic_evidence",
+        "body": "## 結論：既知の規則構造に対する局所量では、寸法表現が有利だった\n\n基準の `case_g023_op03` は未知テストではなく、**両モデルの学習ケース**です。さらに図の曲線は全空間精度ではなく、ウェハ近傍の $n_i$ と $T_e$ から計算するBohm流束です。この局所量ではDimension-UNOの誤差が小さいため、曲線がCOMSOLとよく一致します。これはSDFの表現力が低いことを直接意味しません。"
+      },
+      {
+        "id": "chart_interpretation",
+        "type": "markdown",
+        "sourceId": "anchor_diagnostic",
+        "body": "## 全空間ではSDFが3/4物理量で低誤差だが、ウェハ近傍では逆転する\n\n下図の上側4指標は128,000プラズマセル全体、下側3指標はウェハ近傍10層・20等面積半径binです。SDF-UNOは全空間の $n_e$、$n_i$、$\\phi$ で低誤差ですが、ウェハ近傍の $n_i$ と $T_e$ はDimension-UNOの方が低誤差です。その誤差が $\\Gamma_i=n_i\\sqrt{T_e e/m_{Ar}}$ に伝播し、Bohm流束誤差1.44%対11.71%になります。"
+      },
+      {"id": "anchor_error_visual", "type": "chart", "chartId": "anchor_error_chart"},
+      {
+        "id": "scope_definitions",
+        "type": "markdown",
+        "sourceId": "diagnostic_evidence",
+        "body": "## 評価対象が違うため、二つの結論は両立する\n\n**全空間相対L2誤差**はCOMSOL有効領域全体を同じ二乗和で評価します。**Bohm流束プロファイル誤差**はウェハ近傍だけを抽出し、半径方向に集約した派生量を評価します。局所領域は全セルの一部なので、全空間で小さい誤差でもウェハ近傍の形状誤差を見逃すことがあります。"
+      },
+      {"id": "model_context", "type": "table", "tableId": "model_context_table"},
+      {
+        "id": "model_reason",
+        "type": "markdown",
+        "sourceId": "diagnostic_evidence",
+        "body": "## 有力なモデル側の理由は、入力複雑度と学習目的の不一致\n\nDimension-UNOは規則配置を7個のスカラーで直接受け取り、この基準ケースではその組合せを学習済みです。SDF-UNOは構造を空間場として受け取るため表現可能範囲は広い一方、同じネットワーク容量で空間特徴の利用方法も学ぶ必要があります。また両モデルの学習損失はプラズマ全体のpointwise Huberで、Bohm流束やウェハ局所プロファイルを直接最適化していません。したがって、既知の規則構造の局所量では、より単純な寸法表現が勝つことは自然です。"
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "sourceId": "diagnostic_evidence",
+        "body": "## この一例だけでは表現方式の一般的優劣は決められない\n\nこれはseed 1237の一つの学習アンカーに対する記述的診断です。入力表現、最適化、選択epochの効果を因果的に分離していません。一方、構造holdout全体の品質scoreはSDF-UNOが0.00611、Dimension-UNOが0.00939で、SDF側が34.9%低い値です。したがって、基準ケースのBohm曲線だけをモデル全体の精度比較に使うのは不適切です。"
+      },
+      {
+        "id": "next_steps",
+        "type": "markdown",
+        "body": "## 学会図では『表現可能性』と『検証精度』を分離する\n\n- 基準ケースは「学習済み規則構造」と明記する。\n- 精度比較には、全空間4物理量とウェハBohm流束を別々に示す。\n- 未知構造では、SDFが入力変化に応答した事実と、COMSOLに一致したかを別判定する。\n- 『SDFは常に高精度』ではなく、『寸法入力にない構造自由度を記述できる。ただし適用点ごとの検証が必要』と結論づける。"
+      },
+      {
+        "id": "further_questions",
+        "type": "markdown",
+        "body": "## 残る確認事項\n\n複数seedでも同じ局所誤差逆転が出るか、構造holdout全ケースのBohm流束誤差分布でも同じ傾向かを確認すれば、表現方式固有の傾向か単一チェックポイント依存かを判別できます。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-23T12:44:10.9541500Z",
+    "status": "ready",
+    "datasets": {
+      "anchor_errors": [
+        {"metric_order": 1, "scope": "Full field", "metric_label": "Full field: ne", "model": "Dimension-UNO", "relative_l2_pct": 2.796763952829104, "lower_error_model": "SDF-UNO"},
+        {"metric_order": 1, "scope": "Full field", "metric_label": "Full field: ne", "model": "SDF-UNO", "relative_l2_pct": 1.6094980918265134, "lower_error_model": "SDF-UNO"},
+        {"metric_order": 2, "scope": "Full field", "metric_label": "Full field: ni", "model": "Dimension-UNO", "relative_l2_pct": 2.792965105184431, "lower_error_model": "SDF-UNO"},
+        {"metric_order": 2, "scope": "Full field", "metric_label": "Full field: ni", "model": "SDF-UNO", "relative_l2_pct": 1.5959538348060447, "lower_error_model": "SDF-UNO"},
+        {"metric_order": 3, "scope": "Full field", "metric_label": "Full field: Te", "model": "Dimension-UNO", "relative_l2_pct": 1.2861206749700962, "lower_error_model": "Dimension-UNO"},
+        {"metric_order": 3, "scope": "Full field", "metric_label": "Full field: Te", "model": "SDF-UNO", "relative_l2_pct": 1.752335833687395, "lower_error_model": "Dimension-UNO"},
+        {"metric_order": 4, "scope": "Full field", "metric_label": "Full field: phi", "model": "Dimension-UNO", "relative_l2_pct": 1.510765223065332, "lower_error_model": "SDF-UNO"},
+        {"metric_order": 4, "scope": "Full field", "metric_label": "Full field: phi", "model": "SDF-UNO", "relative_l2_pct": 1.3794353336439589, "lower_error_model": "SDF-UNO"},
+        {"metric_order": 5, "scope": "Wafer-near", "metric_label": "Wafer profile: ni", "model": "Dimension-UNO", "relative_l2_pct": 1.5396713977357583, "lower_error_model": "Dimension-UNO"},
+        {"metric_order": 5, "scope": "Wafer-near", "metric_label": "Wafer profile: ni", "model": "SDF-UNO", "relative_l2_pct": 11.622120407907301, "lower_error_model": "Dimension-UNO"},
+        {"metric_order": 6, "scope": "Wafer-near", "metric_label": "Wafer profile: Te", "model": "Dimension-UNO", "relative_l2_pct": 0.4966431350988599, "lower_error_model": "Dimension-UNO"},
+        {"metric_order": 6, "scope": "Wafer-near", "metric_label": "Wafer profile: Te", "model": "SDF-UNO", "relative_l2_pct": 1.5586706790187015, "lower_error_model": "Dimension-UNO"},
+        {"metric_order": 7, "scope": "Wafer-near", "metric_label": "Wafer profile: Bohm flux", "model": "Dimension-UNO", "relative_l2_pct": 1.4398516842329387, "lower_error_model": "Dimension-UNO"},
+        {"metric_order": 7, "scope": "Wafer-near", "metric_label": "Wafer profile: Bohm flux", "model": "SDF-UNO", "relative_l2_pct": 11.712292822722869, "lower_error_model": "Dimension-UNO"}
+      ],
+      "model_context": [
+        {"model": "Dimension-UNO", "anchor_split": "train", "geometry_input": "5 geometry scalars + pp + pp0", "selected_epoch": 97, "test_quality_score": 0.00939497990684604},
+        {"model": "SDF-UNO", "anchor_split": "train", "geometry_input": "SDF/source spatial fields + pp + pp0", "selected_epoch": 102, "test_quality_score": 0.006114233511713607}
+      ]
+    },
+    "accessIssues": []
+  },
+  "sources": [
+    {
+      "id": "anchor_diagnostic",
+      "path": "reports/icp_conference_materials/uno_baseline_diagnosis_v11/anchor_error_decomposition.csv",
+      "query": {
+        "engine": "python",
+        "language": "python",
+        "description": "Combines saved COMSOL-versus-UNO full-field errors with wafer-near ni, Te, and derived Bohm-flux profile errors for case_g023_op03.",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_unequal_spacing_left_right_v10/field_accuracy.csv",
+          "reports/icp_conference_materials/uno_unequal_spacing_left_right_v10/wafer_summary.csv"
+        ],
+        "filters": ["case = anchor", "20 equal-area radial bins", "10 wafer-near axial layers"],
+        "executed_at": "2026-08-23T12:44:10.9541500Z"
+      }
+    },
+    {
+      "id": "diagnostic_evidence",
+      "path": "reports/icp_conference_materials/uno_baseline_diagnosis_v11/diagnostic_evidence.json",
+      "query": {
+        "engine": "filesystem",
+        "language": "metadata",
+        "description": "Reads checkpoint manifests, structure-holdout splits, resolved training configurations, and core metrics for both completed UNO runs.",
+        "tables_used": [
+          "dimension split/config/core_metrics",
+          "union_sdf split/config/core_metrics"
+        ],
+        "filters": ["model_id = u_no", "seed = 1237", "protocol = structure_holdout"],
+        "executed_at": "2026-08-23T12:44:10.9541500Z"
+      }
+    }
+  ],
+  "package_info": {
+    "originUrl": "artifact://icp-uno-baseline-diagnosis-v11",
+    "controls": {"edit": false, "refresh": false}
+  }
+}

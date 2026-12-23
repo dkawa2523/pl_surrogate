@@ -43,22 +43,20 @@ def normalize_provider_mode(provider_mode: Any) -> str:
     return mode
 
 
-def _normalize_geom_ref(geom_ref: dict[str, object] | None) -> dict[str, Any]:
+def normalize_geom_ref(geom_ref: dict[str, object] | None) -> dict[str, Any]:
     if geom_ref is None:
         return {"geom_id": "default"}
     if not isinstance(geom_ref, dict):
         raise TypeError("geom_ref must be dict when provided")
+    unknown = sorted(set(geom_ref) - {"geom_id", "alternative_id", "geom_param"})
+    if unknown:
+        raise ValueError(f"geom_ref has unsupported settings: {unknown}")
     out: dict[str, Any] = {"geom_id": str(geom_ref.get("geom_id", "default"))}
-    structure_id_raw = geom_ref.get("structure_id")
-    alternative_id_raw = geom_ref.get("alternative_id")
-    if structure_id_raw is not None and alternative_id_raw is not None:
-        if str(structure_id_raw).strip() != str(alternative_id_raw).strip():
-            raise ValueError("geom_ref.structure_id and geom_ref.alternative_id must match when both are provided")
-    selected_raw = alternative_id_raw if alternative_id_raw is not None else structure_id_raw
+    selected_raw = geom_ref.get("alternative_id")
     if selected_raw is not None:
         selected = str(selected_raw).strip()
         if not selected:
-            raise ValueError("geom_ref alternative/structure id must be a non-empty string")
+            raise ValueError("geom_ref.alternative_id must be a non-empty string")
         out["alternative_id"] = selected
     if "geom_param" in geom_ref:
         raw = geom_ref["geom_param"]
@@ -77,15 +75,45 @@ def _normalize_geom_ref(geom_ref: dict[str, object] | None) -> dict[str, Any]:
     return out
 
 
+def _coordinate_grid(root: Path, shape: tuple[int, int], source: str) -> np.ndarray:
+    """Read only the declared coordinate encoding, independently of domain data."""
+    if source == "normalized":
+        coord = build_coord_grid(shape)
+    elif source == "coord_grid":
+        path = root / "coord_grid.npy"
+        if not path.is_file():
+            raise FileNotFoundError(f"preprocessing.coord_grid_source={source!r} is unavailable at {root}")
+        coord = np.asarray(np.load(path, allow_pickle=False), dtype=np.float32)
+    elif source == "rz_linear":
+        paths = root / "r_coords.npy", root / "z_coords.npy"
+        if not all(path.is_file() for path in paths):
+            raise FileNotFoundError(f"preprocessing.coord_grid_source={source!r} is unavailable at {root}")
+        r, z = (np.asarray(np.load(path, allow_pickle=False), dtype=np.float32).reshape(-1) for path in paths)
+        if (len(z), len(r)) != tuple(shape):
+            raise ValueError(f"r/z coordinate dimensions must match the field grid {shape}")
+        rr, zz = np.meshgrid(r, z, indexing="xy")
+        coord = np.stack([rr, zz], axis=0)
+    else:
+        raise ValueError("coord_grid_source must be coord_grid, rz_linear, or normalized")
+    if coord.shape != (2, *shape) and coord.shape == (*shape, 2):
+        coord = np.moveaxis(coord, -1, 0)
+    if coord.shape != (2, *shape) or not np.isfinite(coord).all():
+        raise ValueError("geometry coordinates must be finite and match the grid as [2,H,W] or [H,W,2]")
+    return coord
+
+
 class FixedGeometryProvider:
     """v1 fixed geometry provider."""
 
     provider_mode: str = PROVIDER_MODE_FIXED
     supports_geom_param: bool = False
 
-    def __init__(self, dataset_root: str | Path, *, coord_grid_source: str = "coord_grid"):
-        self.dataset_root = Path(dataset_root)
-        self.geometry_root = self.dataset_root / "geometry"
+    def __init__(self, dataset_root: str | Path, *, coord_grid_source: str = "normalized"):
+        root = Path(dataset_root)
+        if (root / "mask_plasma.npy").is_file():
+            self.geometry_root, self.dataset_root = root, root.parent
+        else:
+            self.geometry_root, self.dataset_root = root / "geometry", root
         self.coord_grid_source = str(coord_grid_source).strip().lower()
         if self.coord_grid_source not in {"coord_grid", "rz_linear", "normalized"}:
             raise ValueError(
@@ -102,20 +130,15 @@ class FixedGeometryProvider:
     def _build(self) -> GeometryContext:
         mask = self._load_array("mask_plasma.npy")
         if mask is None:
-            raise FileNotFoundError("geometry/mask_plasma.npy is required")
+            raise FileNotFoundError(f"geometry plasma mask is required: {self.geometry_root / 'mask_plasma.npy'}")
         mask = mask.astype(np.float32)
 
         eps = self._load_array("eps.npy", default=np.ones_like(mask, dtype=np.float32))
         if eps is None:
             eps = np.ones_like(mask, dtype=np.float32)
 
-        bc_dir_mask = self._load_array("bc_dir_mask.npy", default=np.zeros_like(mask, dtype=np.float32))
-        if bc_dir_mask is None:
-            bc_dir_mask = np.zeros_like(mask, dtype=np.float32)
-
-        bc_dir_value = self._load_array("bc_dir_value.npy", default=np.zeros_like(mask, dtype=np.float32))
-        if bc_dir_value is None:
-            bc_dir_value = np.zeros_like(mask, dtype=np.float32)
+        bc_dir_mask = self._load_array("bc_dir_mask.npy")
+        bc_dir_value = self._load_array("bc_dir_value.npy")
 
         distance_any = self._load_array("distance_any.npy")
         dist0 = self._load_array("dist0.npy")
@@ -143,7 +166,8 @@ class FixedGeometryProvider:
                 )
 
         if dist0 is None:
-            _, dist0 = build_distance_fields(mask, bc_dir_mask)
+            distance_seeds = np.zeros_like(mask) if bc_dir_mask is None else bc_dir_mask
+            _, dist0 = build_distance_fields(mask, distance_seeds)
         else:
             dist0 = np.asarray(dist0, dtype=np.float32)
             if dist0.shape != mask.shape:
@@ -151,25 +175,8 @@ class FixedGeometryProvider:
                     f"geometry/dist0.npy shape mismatch: expected {tuple(mask.shape)}, got {tuple(dist0.shape)}"
                 )
 
-        coord_source = "normalized"
-        coord = None
-        if self.coord_grid_source == "coord_grid":
-            coord = self._load_array("coord_grid.npy")
-            if coord is not None:
-                coord_source = "coord_grid"
-        if coord is None and self.coord_grid_source in {"coord_grid", "rz_linear"}:
-            r_coords = self._load_array("r_coords.npy")
-            z_coords = self._load_array("z_coords.npy")
-            if r_coords is not None and z_coords is not None:
-                r = np.asarray(r_coords, dtype=np.float32).reshape(-1)
-                z = np.asarray(z_coords, dtype=np.float32).reshape(-1)
-                if int(r.shape[0]) == int(mask.shape[1]) and int(z.shape[0]) == int(mask.shape[0]):
-                    rr, zz = np.meshgrid(r, z, indexing="xy")
-                    coord = np.stack([rr, zz], axis=0).astype(np.float32)
-                    coord_source = "rz_linear"
-        if coord is None:
-            coord = build_coord_grid(mask.shape)
-            coord_source = "normalized"
+        coord_source = self.coord_grid_source
+        coord = _coordinate_grid(self.geometry_root, tuple(mask.shape), coord_source)
 
         regions = {}
         wafer = self._load_array("wafer_mask.npy")
@@ -185,17 +192,18 @@ class FixedGeometryProvider:
             distance_signed=distance_signed.astype(np.float32),
             regions=regions,
             ops={"hx": 1.0, "hy": 1.0},
-            bc_dir_mask=bc_dir_mask.astype(np.float32),
-            bc_dir_value=bc_dir_value.astype(np.float32),
+            bc_dir_mask=None if bc_dir_mask is None else bc_dir_mask.astype(np.float32),
+            bc_dir_value=None if bc_dir_value is None else bc_dir_value.astype(np.float32),
             coord_source=coord_source,
+            permittivity_source="provided" if (self.geometry_root / "eps.npy").is_file() else "unit",
         )
 
     def get(self, geom_ref: dict[str, object] | None = None) -> GeometryContext:
-        norm = _normalize_geom_ref(geom_ref)
+        norm = normalize_geom_ref(geom_ref)
         if "geom_param" in norm:
             raise ValueError("provider_mode=fixed does not allow geom_ref.geom_param")
         if "alternative_id" in norm:
-            raise ValueError("provider_mode=fixed does not allow geom_ref.structure_id/alternative_id")
+            raise ValueError("provider_mode=fixed does not allow geom_ref.alternative_id")
         if self._ctx is None:
             self._ctx = self._build()
         return self._ctx
@@ -207,10 +215,10 @@ class ParametricPartsGeometryProvider:
     provider_mode: str = PROVIDER_MODE_PARAMETRIC_PARTS
     supports_geom_param: bool = True
 
-    def __init__(self, dataset_root: str | Path, *, coord_grid_source: str = "coord_grid"):
-        self.dataset_root = Path(dataset_root)
-        self.geometry_root = self.dataset_root / "geometry"
+    def __init__(self, dataset_root: str | Path, *, coord_grid_source: str = "normalized"):
         self._base_provider = FixedGeometryProvider(dataset_root, coord_grid_source=coord_grid_source)
+        self.geometry_root = self._base_provider.geometry_root
+        self.dataset_root = self._base_provider.dataset_root
         self._manifest_path = self.geometry_root / "parts_manifest.json"
         self._parts_pack_path = self.geometry_root / "parts_pack.npz"
         self._manifest: dict[str, Any] | None = None
@@ -559,7 +567,7 @@ class ParametricPartsGeometryProvider:
                 ]
         elif alternative_id is not None:
             raise ValueError(
-                "geom_ref.structure_id/alternative_id requires "
+                "geom_ref.alternative_id requires "
                 "parts_manifest.json part_semantics='alternatives'"
             )
         if not mask_sources:
@@ -655,6 +663,8 @@ class ParametricPartsGeometryProvider:
             bc_dir_mask=None if base_ctx.bc_dir_mask is None else np.asarray(base_ctx.bc_dir_mask, dtype=np.float32),
             bc_dir_value=None if base_ctx.bc_dir_value is None else np.asarray(base_ctx.bc_dir_value, dtype=np.float32),
             coord_source=str(base_ctx.coord_source),
+            domain_kind=base_ctx.domain_kind,
+            permittivity_source=base_ctx.permittivity_source,
         )
 
     @staticmethod
@@ -672,7 +682,7 @@ class ParametricPartsGeometryProvider:
         return hashlib.sha1(payload.encode("utf-8")).hexdigest()
 
     def get(self, geom_ref: dict[str, object] | None = None) -> GeometryContext:
-        norm = _normalize_geom_ref(geom_ref)
+        norm = normalize_geom_ref(geom_ref)
         base_ctx = self._base_provider.get({"geom_id": str(norm.get("geom_id", "default"))})
         alternative_id = str(norm["alternative_id"]) if "alternative_id" in norm else None
         if "geom_param" not in norm and alternative_id is None:
@@ -684,7 +694,7 @@ class ParametricPartsGeometryProvider:
         self._load_manifest_and_pack(base_ctx)
         manifest = dict(self._manifest or {})
         part_semantics = str(manifest.get("part_semantics", "simultaneous")).strip().lower()
-        if part_semantics != "alternatives" and "geom_param" not in norm:
+        if part_semantics != "alternatives" and "geom_param" not in norm and alternative_id is None:
             return base_ctx
         if part_semantics == "alternatives" and alternative_id is None:
             geom_id = str(norm.get("geom_id", "default"))
@@ -708,14 +718,52 @@ class ParametricPartsGeometryProvider:
         return self._ctx_cache[cache_key]
 
 
+class FullGridGeometryProvider:
+    """Declared normalized grid support without a measured plasma geometry."""
+
+    provider_mode = PROVIDER_MODE_FIXED
+    supports_geom_param = False
+
+    def __init__(self, shape: tuple[int, int], *, geometry_root: Path, coord_source: str):
+        mask = np.ones(shape, dtype=np.float32)
+        distance, dist0 = build_distance_fields(mask)
+        self._ctx = GeometryContext(
+            mask_plasma=mask,
+            distance_any=distance,
+            dist0=dist0,
+            eps=np.ones(shape, dtype=np.float32),
+            coord_grid=_coordinate_grid(geometry_root, shape, coord_source),
+            distance_signed=build_signed_distance_fields(mask),
+            coord_source=coord_source,
+            domain_kind="all_domain",
+            permittivity_source="unit",
+        )
+
+    def get(self, geom_ref: dict[str, object] | None = None) -> GeometryContext:
+        ref = normalize_geom_ref(geom_ref)
+        if "geom_param" in ref or "alternative_id" in ref:
+            raise ValueError("An all-domain grid has no alternative or parametric geometry")
+        return self._ctx
+
+
 def build_geometry_provider(
     dataset_root: str | Path,
     *,
     provider_mode: Any = PROVIDER_MODE_FIXED,
-    coord_grid_source: str = "coord_grid",
+    coord_grid_source: str = "normalized",
+    grid_shape: tuple[int, int] | None = None,
+    allow_full_domain: bool = False,
 ) -> GeometryProviderLike:
     mode = normalize_provider_mode(provider_mode)
     if mode == PROVIDER_MODE_FIXED:
+        root = Path(dataset_root)
+        has_mask = (root / "mask_plasma.npy").is_file() or (root / "geometry" / "mask_plasma.npy").is_file()
+        if allow_full_domain and not has_mask:
+            if grid_shape is None:
+                raise ValueError("An all-domain grid requires a known grid shape")
+            coordinate_assets = ("coord_grid.npy", "r_coords.npy", "z_coords.npy")
+            coordinate_root = root if any((root / name).is_file() for name in coordinate_assets) else root / "geometry"
+            return FullGridGeometryProvider(tuple(grid_shape), geometry_root=coordinate_root, coord_source=coord_grid_source)
         return FixedGeometryProvider(dataset_root, coord_grid_source=coord_grid_source)
     if mode == PROVIDER_MODE_PARAMETRIC_PARTS:
         return ParametricPartsGeometryProvider(dataset_root, coord_grid_source=coord_grid_source)
@@ -730,5 +778,6 @@ __all__ = [
     "FixedGeometryProvider",
     "ParametricPartsGeometryProvider",
     "build_geometry_provider",
+    "normalize_geom_ref",
     "normalize_provider_mode",
 ]

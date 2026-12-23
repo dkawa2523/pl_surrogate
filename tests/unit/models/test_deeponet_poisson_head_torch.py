@@ -19,6 +19,7 @@ def _poisson_operator() -> DeepONetPlasmaOperatorTorch:
         cond_dim=4,
         grid_shape=(8, 8),
         output_keys=["phi"],
+        sensor_indices=np.arange(8),
         sensor_feature_names=["rho_eff"],
         query_feature_names=[],
     )
@@ -28,14 +29,7 @@ def test_deeponet_poisson_head_predict_phi_shape():
     require_torch_runtime()
     torch = require_torch()
     base = _poisson_operator()
-    head = DeepONetPoissonHeadTorch.from_cache(
-        deeponet_poisson=base,
-        sensor_idx=np.arange(8, dtype=np.int64),
-        query_idx=np.arange(64, dtype=np.int64),
-        flatten_order="C",
-        grid_shape=(8, 8),
-        freeze=True,
-    )
+    head = DeepONetPoissonHeadTorch(base)
     yy = np.linspace(0.0, 1.0, 8, dtype=np.float32)
     xx = np.linspace(0.0, 1.0, 8, dtype=np.float32)
     yv, xv = np.meshgrid(yy, xx, indexing="ij")
@@ -60,24 +54,12 @@ def test_deeponet_poisson_head_rejects_generic_spatial_operator_contract():
     )
 
     with pytest.raises(ValueError, match="exactly one sensor feature named 'rho_eff'"):
-        DeepONetPoissonHeadTorch.from_cache(
-            deeponet_poisson=generic,
-            sensor_idx=np.arange(8, dtype=np.int64),
-            query_idx=np.arange(64, dtype=np.int64),
-            flatten_order="C",
-            grid_shape=(8, 8),
-        )
+        DeepONetPoissonHeadTorch(generic)
 
 
 def test_deeponet_poisson_head_metadata_preserves_operator_contract():
     require_torch_runtime()
-    head = DeepONetPoissonHeadTorch.from_cache(
-        deeponet_poisson=_poisson_operator(),
-        sensor_idx=np.arange(8, dtype=np.int64),
-        query_idx=np.arange(64, dtype=np.int64),
-        flatten_order="C",
-        grid_shape=(8, 8),
-    )
+    head = DeepONetPoissonHeadTorch(_poisson_operator())
 
     meta = head.to_meta()
     assert meta["sensor_feature_names"] == ["rho_eff"]
@@ -93,15 +75,7 @@ def test_deeponet_poisson_head_checkpoint_preserves_operator_contract(tmp_path):
         grid_shape=(8, 8),
         output_keys=["ne", "rho_eff"],
     )
-    model.attach_poisson_head(
-        DeepONetPoissonHeadTorch.from_cache(
-            deeponet_poisson=_poisson_operator(),
-            sensor_idx=np.arange(8, dtype=np.int64),
-            query_idx=np.arange(64, dtype=np.int64),
-            flatten_order="C",
-            grid_shape=(8, 8),
-        )
-    )
+    model.poisson_head = DeepONetPoissonHeadTorch(_poisson_operator())
 
     checkpoint_dir = tmp_path / "deeponet_poisson_contract"
     save_checkpoint(model, checkpoint_dir)

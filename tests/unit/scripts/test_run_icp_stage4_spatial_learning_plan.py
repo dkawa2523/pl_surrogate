@@ -5,6 +5,8 @@ from pathlib import Path
 
 import yaml
 
+from plasma_surrogate.core.config import read_config
+
 
 SCRIPT = Path("experiments/icp_stage4/scripts/run_icp_stage4_spatial_learning_plan.py")
 
@@ -36,13 +38,13 @@ def test_generate_staged_spatial_learning_configs(tmp_path: Path) -> None:
     )
     assert set(paths) == set(module["VARIANTS"])
 
-    smooth = yaml.safe_load(paths["smooth_structure"].read_text(encoding="utf-8"))["benchmark"]
+    smooth = read_config(paths["smooth_structure"])["benchmark"]
     assert smooth["runtime"]["structure"]["feature_profile"] == "smooth_structure_v1"
     assert smooth["dataset"]["cond_columns"] == module["COND_COLUMNS"]
     assert smooth["train"]["unet"]["selection"]["mode"] == "best_val_loss"
     assert "spatial" not in smooth["train"]["loss"]["supervised"]
 
-    spatial = yaml.safe_load(paths["smooth_spatial_loss"].read_text(encoding="utf-8"))["benchmark"]
+    spatial = read_config(paths["smooth_spatial_loss"])["benchmark"]
     assert spatial["train"]["loss"]["supervised"]["spatial"] == {
         "gradient_weight": 0.10,
         "multiscale_weight": 0.05,
@@ -51,9 +53,7 @@ def test_generate_staged_spatial_learning_configs(tmp_path: Path) -> None:
     for spec in spatial["preprocessing"]["scalers"]["target_transforms"].values():
         assert spec["clip"]["mode"] == "physical_bounds"
 
-    relative = yaml.safe_load(
-        paths["relative_spatial_objective"].read_text(encoding="utf-8")
-    )["benchmark"]
+    relative = read_config(paths["relative_spatial_objective"])["benchmark"]
     relative_loss = relative["train"]["loss"]["supervised"]["spatial"]
     relative_selection = relative["train"]["unet"]["selection"]
     assert relative_loss["gradient_normalization"] == "target_rms"
@@ -90,7 +90,7 @@ def test_generate_uno_config_applies_winning_recipe_without_unet_lane(tmp_path: 
         run_root=tmp_path / "runs",
         variant="smooth_spatial_loss",
     )
-    bench = yaml.safe_load(path.read_text(encoding="utf-8"))["benchmark"]
+    bench = read_config(path)["benchmark"]
     assert "unet" not in bench["train"]
     assert bench["train"]["u_no"]["model_cfg"]["uno_cfg"] == {
         "width": 48,
@@ -122,7 +122,7 @@ def test_generate_uno_config_reuses_relative_spatial_selection(tmp_path: Path) -
         run_root=tmp_path / "runs",
         variant="relative_spatial_objective",
     )
-    bench = yaml.safe_load(path.read_text(encoding="utf-8"))["benchmark"]
+    bench = read_config(path)["benchmark"]
     selection = bench["train"]["u_no"]["selection"]
     assert selection["mode"] == "best_val_spatial_objective"
     assert selection["spatial"]["gradient_normalization"] == "target_rms"

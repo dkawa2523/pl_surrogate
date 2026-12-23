@@ -27,7 +27,7 @@ def _validate(
             },
         },
         selection_cfg={
-            "mode": "best_val_allvars_balance",
+            "mode": "best_val_loss",
             "weights": {name: 0.25 for name in TARGETS},
         },
         loss_cfg={},
@@ -75,9 +75,8 @@ def test_deeponet_mainline_rejects_branch_pool_semantic_mismatch() -> None:
     ],
     ids=["reordered", "missing-required"],
 )
-def test_deeponet_mainline_rejects_invalid_base_prefix(channels: list[str]) -> None:
-    with pytest.raises(ValueError, match="must start with the ordered mainline channels"):
-        _validate(channels)
+def test_deeponet_mainline_accepts_explicit_order_without_profile_prefix(channels: list[str]) -> None:
+    _validate(channels)
 
 
 def test_deeponet_mainline_rejects_unregistered_extension_channel() -> None:

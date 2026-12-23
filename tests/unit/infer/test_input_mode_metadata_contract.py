@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
 from plasma_surrogate.core.input_modes import (
-    INPUT_MODE_EFFECTIVE_KEY,
-    TARGET_SCHEMA_HASH_KEY,
     build_input_mode_effective_metadata,
 )
 from plasma_surrogate.data.geometry_provider import FixedGeometryProvider
-from plasma_surrogate.infer.engine import InferenceEngine
-from plasma_surrogate.models.mlp.global_mlp import GlobalMLP
+from plasma_surrogate.infer import Predictor
 from plasma_surrogate.preprocessing.schema import AxisSchema, CondSchema
 
 
@@ -30,57 +26,36 @@ def _table_only_meta() -> dict[str, object]:
     )
 
 
-def _engine_kwargs(tmp_path: Path, geometry_root: Path, meta: dict[str, object]) -> dict[str, object]:
-    return {
-        "model": GlobalMLP(input_dim=3, grid_shape=(8, 8), seed=0),
-        "cond_schema": CondSchema(order=["c0", "c1", "c2"]),
-        "axis_schema": AxisSchema(mode="steady"),
-        "geometry_provider": FixedGeometryProvider(geometry_root),
-        "output_dir": tmp_path / "infer",
-        "input_mode": "table_only",
-        "input_mode_meta": meta,
+@pytest.mark.torch_runtime
+@pytest.mark.parametrize("model_type", ["cno", "cno_operator_unet", "u_no"])
+def test_grid_models_reject_table_only(tmp_path, geometry_root, model_type):
+    from tests._runtime_requirements import require_torch_runtime
+
+    require_torch_runtime()
+    from plasma_surrogate.models.cno.operator_unet import CNOOperatorUNet
+    from plasma_surrogate.models.cno.simple_cno import CNOBaseline
+    from plasma_surrogate.models.uno.simple_uno import UNOBaseline
+
+    common = {
+        "input_dim": 3, "grid_shape": (8, 8), "backend": "torch",
+        "input_feature_channels": ["x", "y", "mask_plasma", "distance_signed", "distance_any"],
     }
-
-
-def test_inference_engine_accepts_matching_input_mode_metadata(tmp_path: Path, geometry_root: Path) -> None:
-    meta = _table_only_meta()
-    engine = InferenceEngine(
-        **_engine_kwargs(tmp_path, geometry_root, meta),
-        checkpoint_input_mode_meta=dict(meta),
-    )
-    assert engine.input_mode_meta[INPUT_MODE_EFFECTIVE_KEY] == "table_only"
-
-
-def test_inference_engine_rejects_checkpoint_input_mode_mismatch(tmp_path: Path, geometry_root: Path) -> None:
-    request_meta = _table_only_meta()
-    checkpoint_meta = dict(request_meta)
-    checkpoint_meta["structure_adapter_mode_effective"] = "auto"
-    with pytest.raises(ValueError, match="expected='auto'.*got='none'"):
-        InferenceEngine(
-            **_engine_kwargs(tmp_path, geometry_root, request_meta),
-            checkpoint_input_mode_meta=checkpoint_meta,
+    if model_type == "cno":
+        model = CNOBaseline(**common, cno_cfg={"width": 16, "n_layers": 2, "dropout": 0.0, "kernel_size": 3})
+    elif model_type == "cno_operator_unet":
+        model = CNOOperatorUNet(
+            **common,
+            cno_operator_unet_cfg={"width": 8, "depth": 2, "blocks_per_level": 1, "max_width": 16, "dropout": 0.0, "kernel_size": 3},
         )
-
-
-def test_inference_engine_rejects_checkpoint_input_mode_missing_key(tmp_path: Path, geometry_root: Path) -> None:
-    request_meta = _table_only_meta()
-    checkpoint_meta = dict(request_meta)
-    checkpoint_meta.pop(TARGET_SCHEMA_HASH_KEY)
-    with pytest.raises(ValueError, match=TARGET_SCHEMA_HASH_KEY):
-        InferenceEngine(
-            **_engine_kwargs(tmp_path, geometry_root, request_meta),
-            checkpoint_input_mode_meta=checkpoint_meta,
+    else:
+        model = UNOBaseline(**common, n_modes=3, uno_cfg={"width": 16, "n_layers": 2, "dropout": 0.0})
+    with pytest.raises(ValueError, match="table_only"):
+        Predictor(
+            model=model,
+            cond_schema=CondSchema(order=["c0", "c1", "c2"]),
+            axis_schema=AxisSchema(mode="steady"),
+            geometry_provider=FixedGeometryProvider(geometry_root),
+            output_dir=tmp_path / "inference",
+            input_mode="table_only",
+            input_mode_meta=_table_only_meta(),
         )
-
-
-def test_inference_engine_metadata_contains_all_effective_keys(
-    tmp_path: Path,
-    geometry_root: Path,
-    assert_input_mode_metadata_keys,
-) -> None:
-    meta = _table_only_meta()
-    engine = InferenceEngine(
-        **_engine_kwargs(tmp_path, geometry_root, meta),
-        checkpoint_input_mode_meta=dict(meta),
-    )
-    assert_input_mode_metadata_keys(engine.input_mode_meta)

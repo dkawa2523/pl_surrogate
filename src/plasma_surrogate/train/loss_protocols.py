@@ -9,10 +9,8 @@ import math
 from typing import Any
 
 from plasma_surrogate.core.boundary_distance import normalize_boundary_distance_channels
-from plasma_surrogate.train.loss_contract import reject_removed_supervised_keys
 
 
-LOSS_PROTOCOL_PLASMA_SURROGATE_V2 = "plasma_surrogate_v2"
 LOSS_PROTOCOL_PLASMA_SURROGATE_V3 = "plasma_surrogate_v3"
 SUPERVISED_TYPE_MSE = "mse"
 SUPERVISED_TYPE_HUBER = "huber"
@@ -30,10 +28,8 @@ GROUP_WEIGHTING_MODES = (
     GROUP_WEIGHTING_UNIFORM_BY_GROUP,
     GROUP_WEIGHTING_WEIGHTED_BY_GROUP,
 )
-_V2_TOP_LEVEL_KEYS = {"protocol", "protocol_effective", "supervised", "group_weighting"}
-_V2_SUPERVISED_KEYS = {"type", "huber_delta", "mask"}
-_V2_GROUP_WEIGHTING_KEYS = {"mode", "weights"}
-_V3_TOP_LEVEL_KEYS = _V2_TOP_LEVEL_KEYS | {"target_role_schema"}
+_GROUP_WEIGHTING_KEYS = {"mode", "weights"}
+_V3_TOP_LEVEL_KEYS = {"protocol", "protocol_effective", "supervised", "group_weighting", "target_role_schema"}
 _V3_SUPERVISED_KEYS = {
     "type",
     "huber_delta",
@@ -80,7 +76,7 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 
 def _validate_group_weighting(loss_cfg: dict[str, Any]) -> None:
     group_weighting = _dict_or_empty(loss_cfg.get("group_weighting"))
-    unknown_group_weighting = sorted(set(str(key) for key in group_weighting) - _V2_GROUP_WEIGHTING_KEYS)
+    unknown_group_weighting = sorted(set(str(key) for key in group_weighting) - _GROUP_WEIGHTING_KEYS)
     if unknown_group_weighting:
         raise ValueError(
             "train.loss.group_weighting supports only group_weighting.mode and group_weighting.weights; "
@@ -114,46 +110,6 @@ def _supervised_mask_mode(supervised: dict[str, Any], *, default: str = "plasma_
     return mode
 
 
-def _validate_protocol_v2_keys(loss_cfg: dict[str, Any]) -> None:
-    unknown_top = sorted(set(str(key) for key in loss_cfg) - _V2_TOP_LEVEL_KEYS)
-    if unknown_top:
-        raise ValueError(f"train.loss.protocol=plasma_surrogate_v2 does not support keys: {unknown_top}")
-
-    supervised = _dict_or_empty(loss_cfg.get("supervised"))
-    reject_removed_supervised_keys(
-        supervised,
-        message_prefix=(
-            "train.loss.protocol=plasma_surrogate_v2 supports only supervised.type, "
-            "supervised.huber_delta, supervised.mask, and train.loss.group_weighting; "
-            "move research loss extensions out of the product protocol."
-        ),
-    )
-    if "base" in supervised:
-        raise ValueError("train.loss.supervised.base is removed; use supervised.type")
-    if "delta" in supervised:
-        raise ValueError("train.loss.supervised.delta is removed; use supervised.huber_delta")
-
-    unknown_supervised = sorted(set(str(key) for key in supervised) - _V2_SUPERVISED_KEYS)
-    if unknown_supervised:
-        raise ValueError(
-            "train.loss.protocol=plasma_surrogate_v2 supports only supervised.type, "
-            f"supervised.huber_delta, and supervised.mask; got={unknown_supervised}"
-        )
-
-    supervised_type = str(supervised.get("type", SUPERVISED_TYPE_MSE)).strip().lower()
-    if supervised_type not in SUPERVISED_TYPES:
-        raise ValueError(
-            "train.loss.supervised.type must be one of: "
-            f"{', '.join(SUPERVISED_TYPES)}"
-        )
-    if supervised_type == SUPERVISED_TYPE_HUBER or "huber_delta" in supervised:
-        raw_delta = supervised.get("huber_delta", 1.0)
-        delta = float(raw_delta)
-        if not math.isfinite(delta) or delta <= 0.0:
-            raise ValueError("train.loss.supervised.huber_delta must be finite and > 0")
-
-    _supervised_mask_mode(supervised)
-    _validate_group_weighting(loss_cfg)
 
 
 def _finite_non_negative(raw: Any, *, key_name: str) -> float:
@@ -171,16 +127,6 @@ def _validate_protocol_v3_keys(loss_cfg: dict[str, Any]) -> None:
         raise ValueError("train.loss.target_role_schema must be a mapping")
 
     supervised = _dict_or_empty(loss_cfg.get("supervised"))
-    reject_removed_supervised_keys(
-        supervised,
-        message_prefix=(
-            "train.loss.protocol=plasma_surrogate_v3 uses the canonical supervised.spatial contract;"
-        ),
-    )
-    if "base" in supervised:
-        raise ValueError("train.loss.supervised.base is removed; use supervised.type")
-    if "delta" in supervised:
-        raise ValueError("train.loss.supervised.delta is removed; use supervised.huber_delta")
     unknown_supervised = sorted(set(str(key) for key in supervised) - _V3_SUPERVISED_KEYS)
     if unknown_supervised:
         raise ValueError(
@@ -287,18 +233,6 @@ def _validate_protocol_v3_keys(loss_cfg: dict[str, Any]) -> None:
     _validate_group_weighting(loss_cfg)
 
 
-def _v2_defaults(target_role_schema: dict[str, Any] | None) -> dict[str, Any]:
-    _ = target_role_schema
-    supervised: dict[str, Any] = {
-        "type": "mse",
-        "mask": "plasma_only",
-    }
-    return {
-        "protocol": LOSS_PROTOCOL_PLASMA_SURROGATE_V2,
-        "protocol_effective": LOSS_PROTOCOL_PLASMA_SURROGATE_V2,
-        "supervised": supervised,
-        "group_weighting": {"mode": GROUP_WEIGHTING_NONE},
-    }
 
 
 def _v3_defaults(target_role_schema: dict[str, Any] | None) -> dict[str, Any]:
@@ -338,30 +272,26 @@ def resolve_loss_protocol(
         out = copy.deepcopy(raw)
         out.setdefault("protocol_effective", "none")
         return out
-    supported = {LOSS_PROTOCOL_PLASMA_SURROGATE_V2, LOSS_PROTOCOL_PLASMA_SURROGATE_V3}
+    supported = {LOSS_PROTOCOL_PLASMA_SURROGATE_V3}
     if protocol not in supported:
         raise ValueError(
             "train.loss.protocol must be one of: "
             f"{', '.join(sorted(supported))}; got={protocol!r}"
         )
-    if protocol == LOSS_PROTOCOL_PLASMA_SURROGATE_V2:
-        _validate_protocol_v2_keys(raw)
-        merged = _deep_merge(_v2_defaults(target_role_schema), raw)
-    else:
-        _validate_protocol_v3_keys(raw)
-        merged = _deep_merge(_v3_defaults(target_role_schema), raw)
-        merged_spatial = dict(dict(merged["supervised"]).get("spatial", {}) or {})
-        merged_spatial["boundary_distance_channels"] = list(
-            normalize_boundary_distance_channels(
-                merged_spatial.get("boundary_distance_channels"),
-                key="train.loss.supervised.spatial.boundary_distance_channels",
-            )
+    _validate_protocol_v3_keys(raw)
+    merged = _deep_merge(_v3_defaults(target_role_schema), raw)
+    merged_spatial = dict(dict(merged["supervised"]).get("spatial", {}) or {})
+    merged_spatial["boundary_distance_channels"] = list(
+        normalize_boundary_distance_channels(
+            merged_spatial.get("boundary_distance_channels"),
+            key="train.loss.supervised.spatial.boundary_distance_channels",
         )
-        merged["supervised"]["spatial"] = merged_spatial
-        if target_role_schema is not None:
-            # The schema supplied by the dataset contract is authoritative over
-            # a stale schema carried by an already-resolved loss dictionary.
-            merged["target_role_schema"] = copy.deepcopy(dict(target_role_schema))
+    )
+    merged["supervised"]["spatial"] = merged_spatial
+    if target_role_schema is not None:
+        # The schema supplied by the dataset contract is authoritative over
+        # a stale schema carried by an already-resolved loss dictionary.
+        merged["target_role_schema"] = copy.deepcopy(dict(target_role_schema))
     merged["protocol"] = protocol
     merged["protocol_effective"] = protocol
     return merged
@@ -375,7 +305,6 @@ def loss_protocol_metadata(loss_cfg: dict[str, Any] | None) -> dict[str, Any]:
         effective.get("protocol_effective", effective.get("protocol", "none"))
     ).strip().lower() or "none"
     version = {
-        LOSS_PROTOCOL_PLASMA_SURROGATE_V2: 2,
         LOSS_PROTOCOL_PLASMA_SURROGATE_V3: 3,
     }.get(protocol, 0)
     effective_json = json.dumps(
@@ -410,7 +339,6 @@ __all__ = [
     "GROUP_WEIGHTING_UNIFORM_BY_GROUP",
     "GROUP_WEIGHTING_UNIFORM_BY_TARGET",
     "GROUP_WEIGHTING_WEIGHTED_BY_GROUP",
-    "LOSS_PROTOCOL_PLASMA_SURROGATE_V2",
     "LOSS_PROTOCOL_PLASMA_SURROGATE_V3",
     "SUPERVISED_TYPES",
     "SUPERVISED_TYPE_HUBER",

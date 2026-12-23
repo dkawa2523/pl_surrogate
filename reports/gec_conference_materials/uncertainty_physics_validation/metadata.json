@@ -1,0 +1,84 @@
+{
+  "model": "FFNO",
+  "seeds": [
+    411,
+    412,
+    413
+  ],
+  "split": "fixed interp test",
+  "test_cases": 13,
+  "selection_leakage": "none; all 13 cases excluded from training and validation",
+  "uncertainty_definition": "sample standard deviation across three independently trained seeds",
+  "coverage_definition": "pointwise ensemble mean +/- k sample standard deviations",
+  "poisson_definition": "axisymmetric physical-coordinate residual d2phi/dz2+d2phi/dr2+(1/r)dphi/dr+e*(ni-ne)/epsilon0, RMS normalized by COMSOL-truth RMS magnitudes of both terms",
+  "physics_comparator": "same residual computed from COMSOL truth on the stored grid",
+  "calibration_summary": [
+    {
+      "field": "ne",
+      "points": 318240,
+      "pearson_abs_error_vs_std": 0.4081020439908872,
+      "spearman_abs_error_vs_std": 0.3862714784831485,
+      "coverage_1sigma": 0.530517848164907,
+      "coverage_2sigma": 0.7731586224233283,
+      "multiplier_for_68p27pct_coverage": 1.5158416701463129,
+      "multiplier_for_95p45pct_coverage": 5.517748790414704,
+      "mean_normalized_std": 0.009803917771669201,
+      "normalized_rmse": 0.016763806588039977
+    },
+    {
+      "field": "ni",
+      "points": 318240,
+      "pearson_abs_error_vs_std": 0.42061375249868893,
+      "spearman_abs_error_vs_std": 0.406783704376896,
+      "coverage_1sigma": 0.5158025389643037,
+      "coverage_2sigma": 0.7672511312217195,
+      "multiplier_for_68p27pct_coverage": 1.5559554216318048,
+      "multiplier_for_95p45pct_coverage": 5.529876406655388,
+      "mean_normalized_std": 0.009367939504276529,
+      "normalized_rmse": 0.016524672869261715
+    },
+    {
+      "field": "Te",
+      "points": 318240,
+      "pearson_abs_error_vs_std": 0.47850354933467903,
+      "spearman_abs_error_vs_std": 0.283366222355929,
+      "coverage_1sigma": 0.4550402212166918,
+      "coverage_2sigma": 0.7001036953242835,
+      "multiplier_for_68p27pct_coverage": 1.8966977169762613,
+      "multiplier_for_95p45pct_coverage": 6.881046055805733,
+      "mean_normalized_std": 0.006000630418202908,
+      "normalized_rmse": 0.0258419152359933
+    },
+    {
+      "field": "phi",
+      "points": 318240,
+      "pearson_abs_error_vs_std": 0.398214942800686,
+      "spearman_abs_error_vs_std": 0.24981079969264144,
+      "coverage_1sigma": 0.4869626696832579,
+      "coverage_2sigma": 0.7398001508295626,
+      "multiplier_for_68p27pct_coverage": 1.690728997831029,
+      "multiplier_for_95p45pct_coverage": 5.936575908588243,
+      "mean_normalized_std": 0.005419626369371362,
+      "normalized_rmse": 0.010237380371970129
+    }
+  ],
+  "physics_medians": {
+    "prediction_poisson_residual_normalized": 0.18132216974622026,
+    "prediction_quasineutrality_rms": 0.07656757055571606,
+    "prediction_negative_ne_fraction": 0.03537581699346405,
+    "prediction_negative_ni_fraction": 0.0005310457516339869,
+    "prediction_particle_inventory_rel_error": 0.003402378563020647,
+    "prediction_net_charge_inventory_abs_error_normalized": 0.019953612153353607,
+    "truth_poisson_residual_normalized": 0.9165666417448082,
+    "truth_quasineutrality_rms": 0.07681668788479595,
+    "truth_negative_ne_fraction": 0.0,
+    "truth_negative_ni_fraction": 0.0,
+    "truth_particle_inventory_rel_error": 0.0,
+    "truth_net_charge_inventory_abs_error_normalized": 0.0
+  },
+  "limitations": [
+    "three ensemble members only",
+    "epistemic seed spread does not include observation or model-form uncertainty",
+    "finite-difference Poisson residual is grid-sensitive; comparison to COMSOL truth on the same grid is essential"
+  ]
+}

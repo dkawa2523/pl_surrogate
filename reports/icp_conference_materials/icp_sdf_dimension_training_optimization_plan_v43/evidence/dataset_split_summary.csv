@@ -1,0 +1,4 @@
+dataset,train,validation,test,separate_off_state,total_ignited
+legacy ignited,287,36,36,1,359
+v43 ignited,398,100,100,2,598
+combined formal,685,136,136,3,957

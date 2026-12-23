@@ -1,0 +1,22 @@
+{
+  "00": [
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/00_formal_sdf_e1_four_structure_ni_fields.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/00_formal_sdf_e1_four_structure_ni_fields.svg"
+  ],
+  "01": [
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/01_formal_sdf_e1_bohm_profiles.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/01_formal_sdf_e1_bohm_profiles.svg"
+  ],
+  "02": [
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/02_formal_sdf_e1_case_errors.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/02_formal_sdf_e1_case_errors.svg"
+  ],
+  "03": [
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/03_formal_sdf_e1_response_fidelity.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/03_formal_sdf_e1_response_fidelity.svg"
+  ],
+  "04": [
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/04_formal_sdf_e1_learning_history.png",
+    "reports/icp_conference_materials/icp_uno_causal_response_v48/formal_sdf_vs_e1_four_structures_seed1237/04_formal_sdf_e1_learning_history.svg"
+  ]
+}

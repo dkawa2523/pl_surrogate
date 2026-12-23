@@ -1,0 +1,9 @@
+{
+  "analytical_question": "Does current SDF-UNO learn and respond to magnetic fields over the coil-spanning EM domain?",
+  "takeaway_rule": "Use absolute-field accuracy and non-flat left/right response; do not infer plasma accuracy from magnetic accuracy.",
+  "surface": "standalone static SVG/PNG/PDF",
+  "palette": "two-root cap: blue/orange plus neutral; heatmaps use perceptually ordered scientific maps",
+  "non_color_distinction": "hatching, line style, direct labels, and faceting",
+  "scope": "359 existing ignited cases; 60 structure groups; 248,000 valid EM cells per case",
+  "source": "existing COMSOL magnetic CSV and saved solved left/anchor/right MPH files"
+}

@@ -1,0 +1,21 @@
+{
+  "source": "data/outputs_icp_stage4_enriched_360/learning_manifest.csv joined to runs/icp_two_route_accuracy_v25/feature_cache_v1.npz",
+  "split": "train",
+  "training_case_count": 287,
+  "training_structure_count": 48,
+  "height_parameter_cm_quantiles_by_structure": {
+    "min": 0.0705,
+    "p05": 0.2642,
+    "p10": 0.4475,
+    "p25": 1.1845,
+    "p50": 2.4496,
+    "p75": 3.8438,
+    "p90": 4.4620,
+    "p95": 4.7543,
+    "max": 4.9224
+  },
+  "anchor_height_parameter_cm": 3.2936,
+  "selected_offsets_cm": [-0.5, 0.0, 0.5],
+  "selected_effective_height_parameters_cm": [2.7936, 3.2936, 3.7936],
+  "all_selected_inside_structure_iqr": true
+}

@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import Any, Iterable
 
 os.environ.setdefault("MPLBACKEND", "Agg")
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 import matplotlib
 
@@ -414,7 +413,7 @@ def _predict_case(run: RepresentationRun, case_id: str) -> CasePrediction:
     model = load_checkpoint(run.checkpoint_dir)
     checkpoint_meta, _ = load_checkpoint_metadata_with_input_mode(run.checkpoint_dir / "meta.json")
     bundle = RunBundleLoader.load(run.run_root, model=model)
-    transforms = bundle.transform_bundle_for_checkpoint(checkpoint_meta)
+    transforms = bundle.transform_bundle(checkpoint_meta["scaler_fit_split"])
     spatial_artifacts = bundle.spatial_transform_artifacts_for_checkpoint(checkpoint_meta)
 
     cond = build_cond_matrix_with_axis(dataset.cases, bundle.cond_schema_obj(), bundle.axis_schema_obj())
@@ -957,7 +956,6 @@ def _write_index(
         "- [ICP本番採用一覧](../adopted_figures.csv)",
         "",
         "```powershell",
-        "$env:PLASMA_SURROGATE_ENABLE_TORCH='1'",
         ".venv-torch\\Scripts\\python.exe experiments\\conference\\scripts\\plot_gec_icp_representation_model_details.py",
         "```",
         "",

@@ -40,18 +40,6 @@ def test_resolve_physics_terms_rejects_invalid_weight(bad_weight):
         resolve_numpy_terms({"terms": {"poisson": {"enabled": True, "weight": bad_weight}}})
 
 
-def test_resolve_physics_terms_rejects_removed_keys_even_with_resolved_terms():
-    with pytest.raises(ValueError, match="removed physics keys"):
-        resolve_numpy_terms(
-            {
-                "lambda_poisson": 0.1,
-                "resolved_terms": [
-                    {"name": "poisson", "enabled": True, "weight": 0.1, "source_key": "resolved_terms"}
-                ],
-            }
-        )
-
-
 def test_resolve_physics_terms_rejects_unknown_term_name():
     with pytest.raises(ValueError, match="unsupported physics term"):
         resolve_numpy_terms({"terms": {"continuity": {"enabled": True, "weight": 0.1}}})

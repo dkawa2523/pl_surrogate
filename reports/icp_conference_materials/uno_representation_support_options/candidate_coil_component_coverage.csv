@@ -1,0 +1,4 @@
+candidate_coil,r_center_cm,z_center_cm,side_length_cm,r_inside_train_part_range,z_inside_train_part_range,size_inside_train_part_range
+1,5.1792778968811035,19.147802352905273,1.1581847667694092,True,True,True
+2,14.534875869750977,19.06769561767578,1.0790976285934448,True,True,True
+3,16.1342716217041,19.054000854492188,1.0000104904174805,True,True,True

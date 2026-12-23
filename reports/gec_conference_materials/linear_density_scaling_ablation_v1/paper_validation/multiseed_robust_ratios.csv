@@ -1,0 +1,13 @@
+seed,model,model_label,metric,metric_label,metric_symbol,paired_median_ratio,effect_percent,case_wins,case_count,reference_case_median,robust_case_median
+412,ffno,FFNO,density_rel_l2_geomean,Density field,$E_n$,0.96172066943266,-3.827933056734001,9,13,0.0163574626220548,0.0138020872072436
+412,ffno,FFNO,boundary_rel_l2_geomean,Near-wall boundary,"$E_{n,\partial\Omega}$",0.8316062047109629,-16.83937952890371,13,13,0.0375717784306967,0.0312449240649929
+412,ffno,FFNO,charge_error_density_normalized,Space charge (all plasma),$E_\rho$,0.8717949976071705,-12.82050023928295,13,13,0.0128666839803233,0.0108948917693814
+412,ffno,FFNO,deep_charge_error_density_normalized,Interior space charge,"$E_{\rho,\mathrm{int}}$",0.8785520942772829,-12.144790572271713,9,13,0.0086911974136832,0.0083839220591489
+823,ffno,FFNO,density_rel_l2_geomean,Density field,$E_n$,0.8823621888754167,-11.763781112458327,13,13,0.016555669229345538,0.014880451009602547
+823,ffno,FFNO,boundary_rel_l2_geomean,Near-wall boundary,"$E_{n,\partial\Omega}$",0.8215833212577819,-17.841667874221812,13,13,0.03923046626957121,0.030296990876639437
+823,ffno,FFNO,charge_error_density_normalized,Space charge (all plasma),$E_\rho$,0.9262463908194195,-7.37536091805805,13,13,0.01289861793897811,0.010696631691648032
+823,ffno,FFNO,deep_charge_error_density_normalized,Interior space charge,"$E_{\rho,\mathrm{int}}$",0.8636117990437785,-13.638820095622151,13,13,0.008112925344587577,0.007385467267945997
+1237,ffno,FFNO,density_rel_l2_geomean,Density field,$E_n$,0.9083550529250506,-9.164494707494942,12,13,0.017348051253300485,0.014329212703607576
+1237,ffno,FFNO,boundary_rel_l2_geomean,Near-wall boundary,"$E_{n,\partial\Omega}$",0.8766457286658959,-12.335427133410414,12,13,0.03618303344715841,0.030657639249542366
+1237,ffno,FFNO,charge_error_density_normalized,Space charge (all plasma),$E_\rho$,0.8927914347629788,-10.720856523702116,10,13,0.013158672918899054,0.0110361224792222
+1237,ffno,FFNO,deep_charge_error_density_normalized,Interior space charge,"$E_{\rho,\mathrm{int}}$",0.9007267582502173,-9.927324174978269,11,13,0.008549463778350138,0.007700730793850974

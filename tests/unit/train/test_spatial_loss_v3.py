@@ -247,7 +247,7 @@ def test_numpy_boundary_and_gradient_terms_reject_missing_spatial_support() -> N
 
 @pytest.mark.torch_runtime
 def test_torch_ignores_nonfinite_values_outside_mask_and_fails_inside() -> None:
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     pred = torch.zeros((1, 1, 3, 3), dtype=torch.float32, requires_grad=True)
     target = torch.zeros((1, 1, 3, 3), dtype=torch.float32)
@@ -282,7 +282,7 @@ def test_torch_ignores_nonfinite_values_outside_mask_and_fails_inside() -> None:
 
 @pytest.mark.torch_runtime
 def test_torch_spatial_terms_reject_empty_case_and_boundary_support() -> None:
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     field = torch.zeros((2, 1, 2, 2), dtype=torch.float32)
     mask = torch.ones((2, 2, 2), dtype=torch.float32)
@@ -310,7 +310,7 @@ def test_torch_spatial_terms_reject_empty_case_and_boundary_support() -> None:
 
 @pytest.mark.torch_runtime
 def test_numpy_torch_spatial_loss_and_gradients_match() -> None:
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     rng = np.random.default_rng(31)
     pred_np = rng.normal(size=(2, 3, 5)).astype(np.float32)
@@ -371,7 +371,7 @@ def test_numpy_torch_spatial_loss_and_gradients_match() -> None:
 
 @pytest.mark.torch_runtime
 def test_numpy_torch_pool_valid_fractions_match() -> None:
-    require_torch_runtime(enable_backend=True)
+    require_torch_runtime()
     torch = require_torch()
     values = np.zeros((1, 3, 3), dtype=np.float32)
     mask = np.ones_like(values)

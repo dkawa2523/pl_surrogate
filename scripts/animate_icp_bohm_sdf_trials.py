@@ -22,7 +22,6 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 from experiments.icp_stage4.scripts.optimize_bohm_flux_representation_v1 import BohmMetrics
 from experiments.icp_stage4.scripts.optimize_bohm_flux_sdf_500trials_v4 import _sdf_variable_height

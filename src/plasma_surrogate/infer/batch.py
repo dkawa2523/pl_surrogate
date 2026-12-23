@@ -2,61 +2,90 @@
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+if TYPE_CHECKING:
+    from plasma_surrogate.infer.engine import InferenceResult
+
 
 def _is_numeric_scalar(value: Any) -> bool:
-    return isinstance(value, (int, float, np.integer, np.floating))
+    return not isinstance(value, (bool, np.bool_)) and isinstance(value, (int, float, np.integer, np.floating))
 
 
-def aggregate_inference_results(results: list[Any], mode: str) -> Any:
+def _mean_fields(fields: list[dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
+    if any(sample.keys() != fields[0].keys() for sample in fields[1:]):
+        raise ValueError("axis.aggregation=window_mean requires matching fields for every sample")
+    # A sum can exceed the range of float32 even if every field and the mean are finite.
+    return {
+        key: np.mean([sample[key] for sample in fields], axis=0, dtype=np.float64).astype(first.dtype)
+        for key, first in fields[0].items()
+    }
+
+
+def _mean_scalars(samples: list[dict[str, Any]]) -> dict[str, Any]:
+    means = {}
+    for key in samples[0]:
+        values = [sample.get(key) for sample in samples]
+        if all(_is_numeric_scalar(value) and np.isfinite(value) for value in values):
+            means[key] = float(np.mean(values, dtype=np.float64))
+        elif isinstance(values[0], str) and all(value == values[0] for value in values):
+            means[key] = values[0]
+    return means
+
+
+def aggregate_inference_results(results: list[InferenceResult], mode: str) -> InferenceResult:
     if len(results) == 0:
         raise ValueError("No results to aggregate")
-    result_cls = type(results[0])
     if mode == "window_max":
-        best = max(results, key=lambda r: float(r.qoi.get("uniformity", 0.0)))
-        return result_cls(
-            fields_model={k: np.asarray(v, dtype=np.float32) for k, v in best.fields_model.items()},
-            fields_phys={k: np.asarray(v, dtype=np.float32) for k, v in best.fields_phys.items()},
-            derived={k: np.asarray(v, dtype=np.float32) for k, v in best.derived.items()},
-            qoi={k: (float(v) if _is_numeric_scalar(v) else v) for k, v in best.qoi.items()},
-            diagnostics={k: float(v) if _is_numeric_scalar(v) else v for k, v in best.diagnostics.items()},
-            case_key=str(best.case_key),
-        )
+        scores = [result.qoi.get("uniformity") for result in results]
+        if not all(_is_numeric_scalar(score) and np.isfinite(score) for score in scores):
+            raise ValueError("axis.aggregation=window_max requires a finite uniformity QoI for every sample")
+        best = results[int(np.argmax(scores))]
+        return replace(best, metadata=dict(best.metadata), diagnostics=dict(best.diagnostics))
+    if mode != "window_mean":
+        raise ValueError(f"Unsupported axis aggregation: {mode}")
 
-    mean_fields_model = {
-        k: np.mean(np.stack([np.asarray(r.fields_model[k], dtype=np.float32) for r in results], axis=0), axis=0)
-        for k in results[0].fields_model.keys()
-    }
-    mean_fields_phys = {
-        k: np.mean(np.stack([np.asarray(r.fields_phys[k], dtype=np.float32) for r in results], axis=0), axis=0)
-        for k in results[0].fields_phys.keys()
-    }
-    mean_derived = {
-        k: np.mean(np.stack([np.asarray(r.derived[k], dtype=np.float32) for r in results], axis=0), axis=0)
-        for k in results[0].derived.keys()
-    }
-    mean_qoi: dict[str, Any] = {}
-    for key in results[0].qoi.keys():
-        first = results[0].qoi[key]
-        if _is_numeric_scalar(first):
-            mean_qoi[key] = float(np.mean([float(r.qoi[key]) for r in results]))
-        else:
-            mean_qoi[key] = first
-    mean_diag = {
-        k: float(np.mean([float(r.diagnostics[k]) for r in results]))
-        for k in results[0].diagnostics.keys()
-        if _is_numeric_scalar(results[0].diagnostics[k])
-    }
-    return result_cls(
-        fields_model=mean_fields_model,
-        fields_phys=mean_fields_phys,
-        derived=mean_derived,
-        qoi=mean_qoi,
+    geometry = results[0].geometry
+    for result in results[1:]:
+        candidate = result.geometry
+        if set(candidate) != set(geometry) or any(not np.array_equal(candidate[key], value) for key, value in geometry.items()):
+            raise ValueError("axis.aggregation=window_mean requires the same coordinates and domain for every sample")
+    mean_diag = _mean_scalars([r.diagnostics for r in results])
+    mean_diag["statistics_aggregation"] = "mean_of_sample_statistics"
+    physical_keys = ("potential_grid_laplacian_mae", "bc_potential_mae", "boundary_operator_proxy_loss")
+    mean_diag["physics_diagnostics_available"] = any(key in mean_diag for key in physical_keys)
+    unavailable = {}
+    reason_keys = set(physical_keys)
+    reason_keys.update(
+        str(key) for result in results
+        for key in result.diagnostics.get("diagnostic_unavailable_reasons", {})
+        if str(key).startswith("domain_")
+    )
+    for key in sorted(reason_keys):
+        if key in mean_diag:
+            continue
+        reasons = [result.diagnostics.get("diagnostic_unavailable_reasons", {}).get(key) for result in results]
+        if any(reason is not None for reason in reasons):
+            unavailable[key] = reasons[0] if all(reason == reasons[0] for reason in reasons) else "not_available_for_every_axis_sample"
+    if unavailable:
+        mean_diag["diagnostic_unavailable_reasons"] = unavailable
+        mean_diag["axis_sample_unavailable_reasons"] = {
+            str(index): dict(result.diagnostics.get("diagnostic_unavailable_reasons", {}))
+            for index, result in enumerate(results)
+        }
+    return replace(
+        results[0],
+        fields_model=_mean_fields([r.fields_model for r in results]),
+        fields_phys=_mean_fields([r.fields_phys for r in results]),
+        derived=_mean_fields([r.derived for r in results]),
+        qoi=_mean_scalars([r.qoi for r in results]),
         diagnostics=mean_diag,
         case_key="",
+        metadata=dict(results[0].metadata),
+        artifacts={},
     )
 
 

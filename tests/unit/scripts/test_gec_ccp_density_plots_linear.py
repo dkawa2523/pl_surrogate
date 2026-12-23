@@ -26,6 +26,8 @@ def test_method_triplet_density_display_uses_linear_physical_values() -> None:
 
     assert label == "ne"
     np.testing.assert_allclose(display, arr)
+    assert "global_resmlp" in module.MODEL_ORDER
+    assert "global_densemlp" in module.MODEL_ORDER
 
 
 def test_truth_prediction_density_display_uses_linear_physical_values() -> None:

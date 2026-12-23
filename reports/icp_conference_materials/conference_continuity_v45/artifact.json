@@ -1,0 +1,1424 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "ICP unknown-coil-combination retraining and evaluation",
+    "description": "Controlled Dimension/SDF comparison rooted in the conference UNO, with magnetic and structural ablations on 75 frozen COMSOL G4 cases.",
+    "generatedAt": "2026-08-30T16:49:35+09:00",
+    "cards": [
+      {
+        "id": "cases",
+        "description": "Frozen non-regular G4 COMSOL cases.",
+        "dataset": "headline",
+        "sourceId": "headline",
+        "metrics": [
+          {
+            "label": "Unknown cases",
+            "field": "unknown_cases",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "best_ni",
+        "description": "Lowest model median plasma ion-density relative L2.",
+        "dataset": "headline",
+        "sourceId": "headline",
+        "metrics": [
+          {
+            "label": "Best nᵢ error",
+            "field": "best_ni_error_pct",
+            "format": "number",
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "id": "best_bohm",
+        "description": "Lowest model median wafer Bohm-profile relative L2.",
+        "dataset": "headline",
+        "sourceId": "headline",
+        "metrics": [
+          {
+            "label": "Best Bohm error",
+            "field": "best_bohm_error_pct",
+            "format": "number",
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "id": "sdf_vs_dim",
+        "description": "Positive means best SDF has lower nᵢ error than explicit all-coil Dimension.",
+        "dataset": "headline",
+        "sourceId": "headline",
+        "metrics": [
+          {
+            "label": "Best SDF vs explicit Dim.",
+            "field": "best_sdf_vs_explicit_dim_pct",
+            "format": "number",
+            "unit": "%"
+          }
+        ]
+      }
+    ],
+    "charts": [
+      {
+        "id": "overall",
+        "title": "Unknown-combination median ion-density error",
+        "subtitle": "75 frozen G4 cases; lower is better.",
+        "type": "bar",
+        "dataset": "model_summary",
+        "sourceId": "models",
+        "encodings": {
+          "x": {
+            "field": "model",
+            "type": "nominal",
+            "label": "Model"
+          },
+          "y": {
+            "field": "ni_median_rel_l2_pct",
+            "type": "quantitative",
+            "label": "Median relative L2 (%)"
+          }
+        },
+        "yAxisTitle": "Median relative L2 (%)",
+        "valueFormat": "number",
+        "layout": "full"
+      },
+      {
+        "id": "family",
+        "title": "Ion-density error by unknown-structure family",
+        "subtitle": "Family medians; each family contains 25 matched cases.",
+        "type": "bar",
+        "dataset": "family_nonoverall",
+        "sourceId": "families",
+        "encodings": {
+          "x": {
+            "field": "family",
+            "type": "nominal",
+            "label": "Unknown structure"
+          },
+          "y": {
+            "field": "ni_median_rel_l2_pct",
+            "type": "quantitative",
+            "label": "Median relative L2 (%)"
+          },
+          "color": {
+            "field": "model",
+            "type": "nominal",
+            "label": "Model"
+          }
+        },
+        "yAxisTitle": "Median relative L2 (%)",
+        "valueFormat": "number",
+        "layout": "full"
+      },
+      {
+        "id": "incremental",
+        "title": "Controlled SDF input additions",
+        "subtitle": "Same architecture, split, seed, optimizer and 50-epoch budget.",
+        "type": "bar",
+        "dataset": "incremental_effect",
+        "sourceId": "incremental",
+        "encodings": {
+          "x": {
+            "field": "model",
+            "type": "nominal",
+            "label": "SDF rung"
+          },
+          "y": {
+            "field": "ni_median_rel_l2_pct",
+            "type": "quantitative",
+            "label": "Median nᵢ relative L2 (%)"
+          }
+        },
+        "yAxisTitle": "Median nᵢ relative L2 (%)",
+        "valueFormat": "number",
+        "layout": "full"
+      },
+      {
+        "id": "response",
+        "title": "Structural response fidelity",
+        "subtitle": "Unknown layout minus same-count/same-operation regular anchor. Ideal point is (1,1).",
+        "type": "scatter",
+        "dataset": "family_nonoverall",
+        "sourceId": "families",
+        "encodings": {
+          "x": {
+            "field": "response_cosine",
+            "type": "quantitative",
+            "label": "Response direction cosine"
+          },
+          "y": {
+            "field": "response_gain",
+            "type": "quantitative",
+            "label": "Response gain"
+          },
+          "color": {
+            "field": "model",
+            "type": "nominal",
+            "label": "Model"
+          }
+        },
+        "xAxisTitle": "Direction cosine (ideal 1)",
+        "yAxisTitle": "Gain (ideal 1)",
+        "layout": "full"
+      }
+    ],
+    "tables": [
+      {
+        "id": "contract_table",
+        "title": "Controlled model ladder",
+        "dataset": "model_contract",
+        "sourceId": "contract",
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "#",
+            "format": "number"
+          },
+          {
+            "field": "model",
+            "label": "Model",
+            "type": "text"
+          },
+          {
+            "field": "geometry_input",
+            "label": "Geometry input",
+            "type": "text"
+          },
+          {
+            "field": "only_change",
+            "label": "Controlled change",
+            "type": "text"
+          },
+          {
+            "field": "scientific_role",
+            "label": "Role",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "model_table",
+        "title": "Overall frozen-test results",
+        "dataset": "model_summary",
+        "sourceId": "models",
+        "defaultSort": {
+          "field": "ni_median_rel_l2_pct",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "model",
+            "label": "Model",
+            "type": "text"
+          },
+          {
+            "field": "ni_median_rel_l2_pct",
+            "label": "nᵢ L2 (%)",
+            "format": "number"
+          },
+          {
+            "field": "ni_ci_low_pct",
+            "label": "95% CI low",
+            "format": "number"
+          },
+          {
+            "field": "ni_ci_high_pct",
+            "label": "95% CI high",
+            "format": "number"
+          },
+          {
+            "field": "bohm_median_rel_l2_pct",
+            "label": "Bohm L2 (%)",
+            "format": "number"
+          },
+          {
+            "field": "ni_response_cosine",
+            "label": "Response cosine",
+            "format": "number"
+          },
+          {
+            "field": "ni_response_gain",
+            "label": "Response gain",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "incremental_table",
+        "title": "Magnetic and structural ablation",
+        "dataset": "incremental_effect",
+        "sourceId": "incremental",
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "#",
+            "format": "number"
+          },
+          {
+            "field": "model",
+            "label": "Model",
+            "type": "text"
+          },
+          {
+            "field": "ni_median_rel_l2_pct",
+            "label": "nᵢ L2 (%)",
+            "format": "number"
+          },
+          {
+            "field": "bohm_median_rel_l2_pct",
+            "label": "Bohm L2 (%)",
+            "format": "number"
+          },
+          {
+            "field": "ni_paired_win_rate_vs_previous_pct",
+            "label": "nᵢ win rate (%)",
+            "format": "number"
+          },
+          {
+            "field": "bohm_paired_win_rate_vs_previous_pct",
+            "label": "Bohm win rate (%)",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "paired_table",
+        "title": "Case-paired model effects",
+        "dataset": "paired_overall",
+        "sourceId": "paired",
+        "columns": [
+          {
+            "field": "comparison",
+            "label": "Comparison",
+            "type": "text"
+          },
+          {
+            "field": "metric",
+            "label": "Metric",
+            "type": "text"
+          },
+          {
+            "field": "paired_win_rate_pct",
+            "label": "Candidate wins (%)",
+            "format": "number"
+          },
+          {
+            "field": "paired_median_change_pp",
+            "label": "Median change (pp)",
+            "format": "number"
+          },
+          {
+            "field": "paired_median_change_ci_low_pp",
+            "label": "95% CI low",
+            "format": "number"
+          },
+          {
+            "field": "paired_median_change_ci_high_pp",
+            "label": "95% CI high",
+            "format": "number"
+          },
+          {
+            "field": "paired_median_error_ratio",
+            "label": "Median error ratio",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "cost_table",
+        "title": "Observed implementation cost",
+        "dataset": "training_cost",
+        "sourceId": "cost",
+        "defaultSort": {
+          "field": "training_elapsed_min",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "model",
+            "label": "Model",
+            "type": "text"
+          },
+          {
+            "field": "selected_epoch",
+            "label": "Selected epoch",
+            "format": "number"
+          },
+          {
+            "field": "standard_test_primary_metric",
+            "label": "Standard test primary",
+            "format": "number"
+          },
+          {
+            "field": "training_elapsed_min",
+            "label": "Train min",
+            "format": "number"
+          },
+          {
+            "field": "feature_pack_gb",
+            "label": "Case pack GB",
+            "format": "number"
+          },
+          {
+            "field": "feature_profile",
+            "label": "Feature profile",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "headline",
+        "label": "Frozen G4 headline results",
+        "path": "HEADLINE.csv",
+        "query": {
+          "engine": "DuckDB",
+          "language": "sql",
+          "description": "Headline metrics computed from audited model and family summaries.",
+          "sql": "SELECT * FROM read_csv_auto('HEADLINE.csv', header=true)",
+          "tables_used": [
+            "HEADLINE.csv"
+          ]
+        }
+      },
+      {
+        "id": "models",
+        "label": "Model-level unknown-combination metrics",
+        "path": "MODEL_SUMMARY.csv",
+        "query": {
+          "engine": "DuckDB",
+          "language": "sql",
+          "description": "Median physical-space errors and structural-response metrics over 75 frozen G4 cases.",
+          "sql": "SELECT * FROM read_csv_auto('MODEL_SUMMARY.csv', header=true)",
+          "tables_used": [
+            "MODEL_SUMMARY.csv"
+          ]
+        }
+      },
+      {
+        "id": "families",
+        "label": "Family-resolved metrics",
+        "path": "FAMILY_SUMMARY.csv",
+        "query": {
+          "engine": "DuckDB",
+          "language": "sql",
+          "description": "Bootstrap family summaries from case_metrics_unknown75.csv and structural_response_metrics_unknown75.csv.",
+          "sql": "SELECT * FROM read_csv_auto('FAMILY_SUMMARY.csv', header=true)",
+          "tables_used": [
+            "FAMILY_SUMMARY.csv"
+          ]
+        }
+      },
+      {
+        "id": "incremental",
+        "label": "Controlled SDF additions",
+        "path": "INCREMENTAL_EFFECT.csv",
+        "query": {
+          "engine": "DuckDB",
+          "language": "sql",
+          "description": "Paired case effects for formal SDF, vacuum magnetic carrier, and bounded structural maps.",
+          "sql": "SELECT * FROM read_csv_auto('INCREMENTAL_EFFECT.csv', header=true)",
+          "tables_used": [
+            "INCREMENTAL_EFFECT.csv"
+          ]
+        }
+      },
+      {
+        "id": "contract",
+        "label": "Controlled model contract",
+        "path": "MODEL_CONTRACT.csv",
+        "query": {
+          "engine": "DuckDB",
+          "language": "sql",
+          "description": "Pre-declared model ladder and the single controlled change at each rung.",
+          "sql": "SELECT * FROM read_csv_auto('MODEL_CONTRACT.csv', header=true)",
+          "tables_used": [
+            "MODEL_CONTRACT.csv"
+          ]
+        }
+      },
+      {
+        "id": "cost",
+        "label": "Observed training and preprocessing cost",
+        "path": "TRAINING_COST.csv",
+        "query": {
+          "engine": "DuckDB",
+          "language": "sql",
+          "description": "Training progress, selected epoch, feature profile and case-pack size from completed run artifacts.",
+          "sql": "SELECT * FROM read_csv_auto('TRAINING_COST.csv', header=true)",
+          "tables_used": [
+            "TRAINING_COST.csv"
+          ]
+        }
+      },
+      {
+        "id": "paired",
+        "label": "Paired effects on the same unknown cases",
+        "path": "paired_effects_unknown75.csv",
+        "query": {
+          "engine": "DuckDB",
+          "language": "sql",
+          "description": "Case-paired win rates and bootstrap intervals for model differences on the frozen unknown pool.",
+          "sql": "SELECT * FROM read_csv_auto('paired_effects_unknown75.csv', header=true)",
+          "tables_used": [
+            "paired_effects_unknown75.csv"
+          ]
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# ICP unknown-coil-combination retraining and evaluation"
+      },
+      {
+        "id": "summary",
+        "type": "markdown",
+        "sourceId": "models",
+        "body": "## Technical summary\n\nThe best SDF variant outperformed both the formal and full-information Dimension controls on median ion-density error in this frozen test. This supports an accuracy advantage on the tested G4 pool, not unrestricted extrapolation outside the generated coil-design envelope. The best ion-density model was **SDF + vacuum magnetic field** at **6.26%** median relative L2; the best Bohm-profile model was **Formal SDF** at **14.00%**."
+      },
+      {
+        "id": "headline_strip",
+        "type": "metric-strip",
+        "cardIds": [
+          "cases",
+          "best_ni",
+          "best_bohm",
+          "sdf_vs_dim"
+        ]
+      },
+      {
+        "id": "scope",
+        "type": "markdown",
+        "sourceId": "contract",
+        "body": "## Scope and controlled comparison\n\nAll five models use the frozen 957-case dataset, the same 685/136/136 membership, UNO trunk, four targets (ne, ni, Te, phi), optimizer, seed 1237, 50-epoch budget, and validation selection. The formal conference checkpoints initialize common weights; all layers remain trainable. The only intended differences are the geometry inputs listed below."
+      },
+      {
+        "id": "contract",
+        "type": "table",
+        "tableId": "contract_table",
+        "layout": "full"
+      },
+      {
+        "id": "main_intro",
+        "type": "markdown",
+        "sourceId": "models",
+        "body": "## Primary result: physical-space error on frozen unknown combinations\n\nThe primary scalar is plasma-masked physical relative L2 for ion density. It is reported per case and summarized by the median with a 2,000-resample case-bootstrap interval. Static publication figures `00` and `01` in the same folder show the actual COMSOL and prediction distributions and wafer profiles for three representative geometries."
+      },
+      {
+        "id": "overall",
+        "type": "chart",
+        "chartId": "overall",
+        "layout": "full"
+      },
+      {
+        "id": "model_results",
+        "type": "table",
+        "tableId": "model_table",
+        "layout": "full"
+      },
+      {
+        "id": "paired_intro",
+        "type": "markdown",
+        "sourceId": "paired",
+        "body": "## Paired evidence on the same cases\n\nFormal SDF has lower ion-density error than explicit all-coil Dimension in **90.7%** of the 75 cases.  The paired median change is **-18.23 percentage points**, with a 95% bootstrap interval of **[-26.64, -14.76]**.  Negative means the candidate is better."
+      },
+      {
+        "id": "paired_results",
+        "type": "table",
+        "tableId": "paired_table",
+        "layout": "full"
+      },
+      {
+        "id": "family_intro",
+        "type": "markdown",
+        "sourceId": "families",
+        "body": "## The three unknown-structure families are not pooled away\n\nUnknown spacing, unseen height-size ranking, and coupled transformations each contribute 25 cases. A model must improve across families rather than win through one easy subset."
+      },
+      {
+        "id": "family",
+        "type": "chart",
+        "chartId": "family",
+        "layout": "full"
+      },
+      {
+        "id": "ablation_intro",
+        "type": "markdown",
+        "sourceId": "incremental",
+        "body": "## Magnetic and structural effects are paired additions\n\nThe vacuum-field carrier is deterministic from geometry and unit current; no COMSOL response field is used as an input. The structural maps are bounded, order-invariant summaries. Paired win rates show whether a lower median reflects broad case-level improvement."
+      },
+      {
+        "id": "incremental",
+        "type": "chart",
+        "chartId": "incremental",
+        "layout": "full"
+      },
+      {
+        "id": "incremental_results",
+        "type": "table",
+        "tableId": "incremental_table",
+        "layout": "full"
+      },
+      {
+        "id": "response_intro",
+        "type": "markdown",
+        "sourceId": "families",
+        "body": "## Absolute accuracy and geometry sensitivity are different tests\n\nFor every unknown case, the matching regular layout with the same coil count and operating condition is subtracted. Direction cosine measures whether the predicted change points the same way as COMSOL; gain measures whether its magnitude is correct. Both ideally equal 1."
+      },
+      {
+        "id": "response",
+        "type": "chart",
+        "chartId": "response",
+        "layout": "full"
+      },
+      {
+        "id": "fairness",
+        "type": "markdown",
+        "sourceId": "models",
+        "body": "## Interpretation and fairness boundary\n\nThe formal seven-scalar Dimension vector has 160 representation-collision cases in the 957-case dataset because distinct individual coil rectangles can share the same aggregate variables. Explicit Dimension removes this omission by supplying all six coil rectangles. Best-SDF ion-density improvement is **+76.58%** versus formal Dimension and **+78.61%** versus explicit Dimension (positive means SDF is lower error). This supports an accuracy advantage on the tested G4 pool, not unrestricted extrapolation outside the generated coil-design envelope."
+      },
+      {
+        "id": "ablation_interpretation",
+        "type": "markdown",
+        "sourceId": "paired",
+        "body": "## Interpretation of the magnetic and structural additions\n\nKeep Formal SDF as the conference axis.  Vacuum magnetic and structural inputs are useful ablations, but their aggregate Bohm error is not lower and their paired ion-density advantage over Formal SDF is not decisive enough to justify the added data volume.  The paired ion-density change for vacuum B versus Formal SDF is -0.08 points with interval [-0.33, 0.24].  Structural maps versus vacuum B change it by -0.13 points with interval [-0.28, -0.04]."
+      },
+      {
+        "id": "cost_intro",
+        "type": "markdown",
+        "sourceId": "cost",
+        "body": "## Accuracy is judged together with implementation cost\n\nCase-varying magnetic and structural grids increase preprocessing storage and loading cost.  The table reports the completed feature-pack size, observed 50-epoch training time, selected epoch, and standard-test primary metric for every model."
+      },
+      {
+        "id": "cost",
+        "type": "table",
+        "tableId": "cost_table",
+        "layout": "full"
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## Limitations and robustness\n\nThis is one training seed, so bootstrap intervals quantify case variation, not training-seed variation. G4 is frozen and COMSOL-backed but remains inside the generated v43 design envelope; it does not certify arbitrary coil topology. The magnetic carrier is a vacuum unit-current field and does not encode plasma-current feedback. The evaluation contains no new COMSOL cases beyond the frozen dataset. Formal adoption should repeat the strongest and explicit-Dimension models at additional seeds if their paired intervals overlap."
+      },
+      {
+        "id": "next",
+        "type": "markdown",
+        "body": "## Recommended next steps\n\n1. Use figure 00 as the primary visual and figure 02 as the quantitative support.\n2. State the claim at the explicit-Dimension boundary, not only against the seven-scalar baseline.\n3. Keep Formal SDF as the conference axis.  Vacuum magnetic and structural inputs are useful ablations, but their aggregate Bohm error is not lower and their paired ion-density advantage over Formal SDF is not decisive enough to justify the added data volume.\n4. Repeat Formal SDF and the strongest enhanced SDF across two additional seeds before promoting a small ablation effect.\n5. Run equal-budget offline optimization on the existing G4 pool before any continuous optimization claim."
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## Further questions\n\n- Does the winning representation retain its ordering across training seeds?\n- Is Bohm-profile improvement driven by ion density, electron temperature, or both?\n- Does better structural response reduce offline optimization regret under the same candidate budget?"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-30T16:49:35+09:00",
+    "status": "ready",
+    "datasets": {
+      "headline": [
+        {
+          "unknown_cases": 75,
+          "best_ni_model": "SDF + vacuum magnetic field",
+          "best_ni_error_pct": 6.2607,
+          "best_bohm_model": "Formal SDF",
+          "best_bohm_error_pct": 14.0017,
+          "best_sdf_vs_formal_dim_pct": 76.58,
+          "best_sdf_vs_explicit_dim_pct": 78.61
+        }
+      ],
+      "model_summary": [
+        {
+          "order": 1,
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "ni_median_rel_l2_pct": 26.7284,
+          "ni_ci_low_pct": 14.264,
+          "ni_ci_high_pct": 30.4654,
+          "bohm_median_rel_l2_pct": 29.3411,
+          "ni_response_cosine": 0.9596,
+          "ni_response_gain": 0.8184,
+          "ni_response_error_pct": 43.6972
+        },
+        {
+          "order": 2,
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "ni_median_rel_l2_pct": 29.274,
+          "ni_ci_low_pct": 23.02,
+          "ni_ci_high_pct": 32.0118,
+          "bohm_median_rel_l2_pct": 24.3785,
+          "ni_response_cosine": 0.9647,
+          "ni_response_gain": 0.9451,
+          "ni_response_error_pct": 47.975
+        },
+        {
+          "order": 3,
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "ni_median_rel_l2_pct": 7.0697,
+          "ni_ci_low_pct": 5.6289,
+          "ni_ci_high_pct": 8.547,
+          "bohm_median_rel_l2_pct": 14.0017,
+          "ni_response_cosine": 0.9932,
+          "ni_response_gain": 0.9874,
+          "ni_response_error_pct": 14.0985
+        },
+        {
+          "order": 4,
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "ni_median_rel_l2_pct": 6.2607,
+          "ni_ci_low_pct": 5.3926,
+          "ni_ci_high_pct": 8.2452,
+          "bohm_median_rel_l2_pct": 14.2748,
+          "ni_response_cosine": 0.9942,
+          "ni_response_gain": 0.9864,
+          "ni_response_error_pct": 14.8784
+        },
+        {
+          "order": 5,
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "ni_median_rel_l2_pct": 6.3471,
+          "ni_ci_low_pct": 4.7868,
+          "ni_ci_high_pct": 8.5721,
+          "bohm_median_rel_l2_pct": 14.4734,
+          "ni_response_cosine": 0.9948,
+          "ni_response_gain": 0.9965,
+          "ni_response_error_pct": 13.3073
+        }
+      ],
+      "family_summary": [
+        {
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 77.8641,
+          "ni_ci_low_pct": 12.0323,
+          "ni_ci_high_pct": 102.8405,
+          "bohm_median_rel_l2_pct": 55.6277,
+          "response_cosine": 0.7336,
+          "response_gain": 0.2727
+        },
+        {
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 24.3364,
+          "ni_ci_low_pct": 13.9804,
+          "ni_ci_high_pct": 35.1315,
+          "bohm_median_rel_l2_pct": 22.3733,
+          "response_cosine": 0.9613,
+          "response_gain": 0.9574
+        },
+        {
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 19.0398,
+          "ni_ci_low_pct": 13.3891,
+          "ni_ci_high_pct": 29.9598,
+          "bohm_median_rel_l2_pct": 29.6518,
+          "response_cosine": 0.9884,
+          "response_gain": 0.8019
+        },
+        {
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "family_id": "all_unknown",
+          "family": "All unknown combinations",
+          "ni_median_rel_l2_pct": 26.7284,
+          "ni_ci_low_pct": 14.264,
+          "ni_ci_high_pct": 30.4654,
+          "bohm_median_rel_l2_pct": 29.3411,
+          "response_cosine": 0.9596,
+          "response_gain": 0.8184
+        },
+        {
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 39.1455,
+          "ni_ci_low_pct": 32.0118,
+          "ni_ci_high_pct": 56.0214,
+          "bohm_median_rel_l2_pct": 29.1767,
+          "response_cosine": 0.9589,
+          "response_gain": 0.6841
+        },
+        {
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 26.7857,
+          "ni_ci_low_pct": 22.5666,
+          "ni_ci_high_pct": 38.122,
+          "bohm_median_rel_l2_pct": 22.0631,
+          "response_cosine": 0.9513,
+          "response_gain": 1.0308
+        },
+        {
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 20.8622,
+          "ni_ci_low_pct": 17.2436,
+          "ni_ci_high_pct": 23.3122,
+          "bohm_median_rel_l2_pct": 23.2672,
+          "response_cosine": 0.9826,
+          "response_gain": 0.9662
+        },
+        {
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "family_id": "all_unknown",
+          "family": "All unknown combinations",
+          "ni_median_rel_l2_pct": 29.274,
+          "ni_ci_low_pct": 23.02,
+          "ni_ci_high_pct": 32.0118,
+          "bohm_median_rel_l2_pct": 24.3785,
+          "response_cosine": 0.9647,
+          "response_gain": 0.9451
+        },
+        {
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 8.9048,
+          "ni_ci_low_pct": 5.6289,
+          "ni_ci_high_pct": 15.7499,
+          "bohm_median_rel_l2_pct": 17.8812,
+          "response_cosine": 0.9944,
+          "response_gain": 0.97
+        },
+        {
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 5.8369,
+          "ni_ci_low_pct": 5.0858,
+          "ni_ci_high_pct": 8.1034,
+          "bohm_median_rel_l2_pct": 12.7599,
+          "response_cosine": 0.9907,
+          "response_gain": 0.9634
+        },
+        {
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 7.0697,
+          "ni_ci_low_pct": 4.7083,
+          "ni_ci_high_pct": 10.0162,
+          "bohm_median_rel_l2_pct": 13.7045,
+          "response_cosine": 0.9962,
+          "response_gain": 1.0736
+        },
+        {
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "family_id": "all_unknown",
+          "family": "All unknown combinations",
+          "ni_median_rel_l2_pct": 7.0697,
+          "ni_ci_low_pct": 5.6289,
+          "ni_ci_high_pct": 8.547,
+          "bohm_median_rel_l2_pct": 14.0017,
+          "response_cosine": 0.9932,
+          "response_gain": 0.9874
+        },
+        {
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 8.2452,
+          "ni_ci_low_pct": 5.5944,
+          "ni_ci_high_pct": 24.5072,
+          "bohm_median_rel_l2_pct": 16.3397,
+          "response_cosine": 0.9942,
+          "response_gain": 0.9733
+        },
+        {
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 5.0621,
+          "ni_ci_low_pct": 4.1858,
+          "ni_ci_high_pct": 6.2607,
+          "bohm_median_rel_l2_pct": 12.6005,
+          "response_cosine": 0.9934,
+          "response_gain": 0.9693
+        },
+        {
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 6.8313,
+          "ni_ci_low_pct": 4.4116,
+          "ni_ci_high_pct": 11.9159,
+          "bohm_median_rel_l2_pct": 14.2748,
+          "response_cosine": 0.9962,
+          "response_gain": 1.0085
+        },
+        {
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "family_id": "all_unknown",
+          "family": "All unknown combinations",
+          "ni_median_rel_l2_pct": 6.2607,
+          "ni_ci_low_pct": 5.3926,
+          "ni_ci_high_pct": 8.2452,
+          "bohm_median_rel_l2_pct": 14.2748,
+          "response_cosine": 0.9942,
+          "response_gain": 0.9864
+        },
+        {
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 8.2051,
+          "ni_ci_low_pct": 5.5298,
+          "ni_ci_high_pct": 24.3582,
+          "bohm_median_rel_l2_pct": 15.9687,
+          "response_cosine": 0.9944,
+          "response_gain": 0.9725
+        },
+        {
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 4.2878,
+          "ni_ci_low_pct": 3.9049,
+          "ni_ci_high_pct": 5.9271,
+          "bohm_median_rel_l2_pct": 13.0751,
+          "response_cosine": 0.9948,
+          "response_gain": 0.9735
+        },
+        {
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 8.338,
+          "ni_ci_low_pct": 4.7035,
+          "ni_ci_high_pct": 11.4925,
+          "bohm_median_rel_l2_pct": 14.4734,
+          "response_cosine": 0.9963,
+          "response_gain": 1.0788
+        },
+        {
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "family_id": "all_unknown",
+          "family": "All unknown combinations",
+          "ni_median_rel_l2_pct": 6.3471,
+          "ni_ci_low_pct": 4.7868,
+          "ni_ci_high_pct": 8.5721,
+          "bohm_median_rel_l2_pct": 14.4734,
+          "response_cosine": 0.9948,
+          "response_gain": 0.9965
+        }
+      ],
+      "family_nonoverall": [
+        {
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 77.8641,
+          "ni_ci_low_pct": 12.0323,
+          "ni_ci_high_pct": 102.8405,
+          "bohm_median_rel_l2_pct": 55.6277,
+          "response_cosine": 0.7336,
+          "response_gain": 0.2727
+        },
+        {
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 24.3364,
+          "ni_ci_low_pct": 13.9804,
+          "ni_ci_high_pct": 35.1315,
+          "bohm_median_rel_l2_pct": 22.3733,
+          "response_cosine": 0.9613,
+          "response_gain": 0.9574
+        },
+        {
+          "model_id": "conference_dimension",
+          "model": "Formal Dimension (7 scalars)",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 19.0398,
+          "ni_ci_low_pct": 13.3891,
+          "ni_ci_high_pct": 29.9598,
+          "bohm_median_rel_l2_pct": 29.6518,
+          "response_cosine": 0.9884,
+          "response_gain": 0.8019
+        },
+        {
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 39.1455,
+          "ni_ci_low_pct": 32.0118,
+          "ni_ci_high_pct": 56.0214,
+          "bohm_median_rel_l2_pct": 29.1767,
+          "response_cosine": 0.9589,
+          "response_gain": 0.6841
+        },
+        {
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 26.7857,
+          "ni_ci_low_pct": 22.5666,
+          "ni_ci_high_pct": 38.122,
+          "bohm_median_rel_l2_pct": 22.0631,
+          "response_cosine": 0.9513,
+          "response_gain": 1.0308
+        },
+        {
+          "model_id": "explicit_dimension",
+          "model": "Explicit Dimension (all coils)",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 20.8622,
+          "ni_ci_low_pct": 17.2436,
+          "ni_ci_high_pct": 23.3122,
+          "bohm_median_rel_l2_pct": 23.2672,
+          "response_cosine": 0.9826,
+          "response_gain": 0.9662
+        },
+        {
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 8.9048,
+          "ni_ci_low_pct": 5.6289,
+          "ni_ci_high_pct": 15.7499,
+          "bohm_median_rel_l2_pct": 17.8812,
+          "response_cosine": 0.9944,
+          "response_gain": 0.97
+        },
+        {
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 5.8369,
+          "ni_ci_low_pct": 5.0858,
+          "ni_ci_high_pct": 8.1034,
+          "bohm_median_rel_l2_pct": 12.7599,
+          "response_cosine": 0.9907,
+          "response_gain": 0.9634
+        },
+        {
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 7.0697,
+          "ni_ci_low_pct": 4.7083,
+          "ni_ci_high_pct": 10.0162,
+          "bohm_median_rel_l2_pct": 13.7045,
+          "response_cosine": 0.9962,
+          "response_gain": 1.0736
+        },
+        {
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 8.2452,
+          "ni_ci_low_pct": 5.5944,
+          "ni_ci_high_pct": 24.5072,
+          "bohm_median_rel_l2_pct": 16.3397,
+          "response_cosine": 0.9942,
+          "response_gain": 0.9733
+        },
+        {
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 5.0621,
+          "ni_ci_low_pct": 4.1858,
+          "ni_ci_high_pct": 6.2607,
+          "bohm_median_rel_l2_pct": 12.6005,
+          "response_cosine": 0.9934,
+          "response_gain": 0.9693
+        },
+        {
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 6.8313,
+          "ni_ci_low_pct": 4.4116,
+          "ni_ci_high_pct": 11.9159,
+          "bohm_median_rel_l2_pct": 14.2748,
+          "response_cosine": 0.9962,
+          "response_gain": 1.0085
+        },
+        {
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "family_id": "unknown_gap_topology",
+          "family": "Unknown spacing",
+          "ni_median_rel_l2_pct": 8.2051,
+          "ni_ci_low_pct": 5.5298,
+          "ni_ci_high_pct": 24.3582,
+          "bohm_median_rel_l2_pct": 15.9687,
+          "response_cosine": 0.9944,
+          "response_gain": 0.9725
+        },
+        {
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "family_id": "unseen_rank_height_size",
+          "family": "Unknown height + size",
+          "ni_median_rel_l2_pct": 4.2878,
+          "ni_ci_low_pct": 3.9049,
+          "ni_ci_high_pct": 5.9271,
+          "bohm_median_rel_l2_pct": 13.0751,
+          "response_cosine": 0.9948,
+          "response_gain": 0.9735
+        },
+        {
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "family_id": "coupled_transform",
+          "family": "Coupled spacing/height/size",
+          "ni_median_rel_l2_pct": 8.338,
+          "ni_ci_low_pct": 4.7035,
+          "ni_ci_high_pct": 11.4925,
+          "bohm_median_rel_l2_pct": 14.4734,
+          "response_cosine": 0.9963,
+          "response_gain": 1.0788
+        }
+      ],
+      "incremental_effect": [
+        {
+          "order": 1,
+          "model_id": "conference_sdf",
+          "model": "Formal SDF",
+          "ni_median_rel_l2_pct": 7.0697,
+          "bohm_median_rel_l2_pct": 14.0017,
+          "ni_paired_win_rate_vs_previous_pct": "",
+          "bohm_paired_win_rate_vs_previous_pct": ""
+        },
+        {
+          "order": 2,
+          "model_id": "sdf_vacuum",
+          "model": "SDF + vacuum magnetic field",
+          "ni_median_rel_l2_pct": 6.2607,
+          "bohm_median_rel_l2_pct": 14.2748,
+          "ni_paired_win_rate_vs_previous_pct": 54.67,
+          "bohm_paired_win_rate_vs_previous_pct": 58.67
+        },
+        {
+          "order": 3,
+          "model_id": "sdf_vacuum_structure",
+          "model": "SDF + magnetic + structural maps",
+          "ni_median_rel_l2_pct": 6.3471,
+          "bohm_median_rel_l2_pct": 14.4734,
+          "ni_paired_win_rate_vs_previous_pct": 69.33,
+          "bohm_paired_win_rate_vs_previous_pct": 53.33
+        }
+      ],
+      "model_contract": [
+        {
+          "order": 1,
+          "model": "Formal Dimension (7 scalars)",
+          "geometry_input": "llcoil, rrc, nncoil, rrce, zzc",
+          "only_change": "Conference continuity baseline",
+          "scientific_role": "Original seven-scalar Dimension baseline"
+        },
+        {
+          "order": 2,
+          "model": "Explicit Dimension (all coils)",
+          "geometry_input": "6 x (active, r, z, width, height)",
+          "only_change": "Full coil rectangles replace five geometry scalars",
+          "scientific_role": "Strong dimension fairness control"
+        },
+        {
+          "order": 3,
+          "model": "Formal SDF",
+          "geometry_input": "union SDF + count-neutral source mean",
+          "only_change": "Conference SDF representation",
+          "scientific_role": "Conference continuity SDF baseline"
+        },
+        {
+          "order": 4,
+          "model": "SDF + vacuum magnetic field",
+          "geometry_input": "formal SDF + unit-current Aphi/Br/Bz/Bmag",
+          "only_change": "Deterministic vacuum electromagnetic carrier",
+          "scientific_role": "Magnetic-input ablation"
+        },
+        {
+          "order": 5,
+          "model": "SDF + magnetic + structural maps",
+          "geometry_input": "SDF + B + bounded second-nearest/competition/solid proximity",
+          "only_change": "Order-invariant bounded multi-coil summaries",
+          "scientific_role": "Structural-input ablation"
+        }
+      ],
+      "training_cost": [
+        {
+          "model": "Formal Dimension (7 scalars)",
+          "selected_epoch": 19,
+          "training_elapsed_min": 63.07,
+          "standard_test_primary_metric": 0.070258,
+          "input_mode": "table_plus_structure",
+          "case_varying_structure": "False",
+          "feature_profile": "geom_v1_mainline",
+          "feature_pack_gb": 0.0
+        },
+        {
+          "model": "Explicit Dimension (all coils)",
+          "selected_epoch": 43,
+          "training_elapsed_min": 78.11,
+          "standard_test_primary_metric": 0.040615,
+          "input_mode": "table_plus_structure",
+          "case_varying_structure": "False",
+          "feature_profile": "geom_v1_mainline",
+          "feature_pack_gb": 0.0
+        },
+        {
+          "model": "Formal SDF",
+          "selected_epoch": 44,
+          "training_elapsed_min": 75.64,
+          "standard_test_primary_metric": 0.011235,
+          "input_mode": "table_plus_structure",
+          "case_varying_structure": "True",
+          "feature_profile": "icp_coil_sdf_source_mean_v3",
+          "feature_pack_gb": 0.161
+        },
+        {
+          "model": "SDF + vacuum magnetic field",
+          "selected_epoch": 44,
+          "training_elapsed_min": 117.48,
+          "standard_test_primary_metric": 0.012194,
+          "input_mode": "table_plus_structure",
+          "case_varying_structure": "True",
+          "feature_profile": "icp_coil_sdf_source_mean_vacuum_v1",
+          "feature_pack_gb": 3.72
+        },
+        {
+          "model": "SDF + magnetic + structural maps",
+          "selected_epoch": 44,
+          "training_elapsed_min": 167.47,
+          "standard_test_primary_metric": 0.012078,
+          "input_mode": "table_plus_structure",
+          "case_varying_structure": "True",
+          "feature_profile": "icp_coil_sdf_source_mean_vacuum_structure_v1",
+          "feature_pack_gb": 3.751
+        }
+      ],
+      "paired_overall": [
+        {
+          "comparison": "Formal SDF vs formal Dimension",
+          "reference_model": "conference_dimension",
+          "candidate_model": "conference_sdf",
+          "layout_kind": "all_unknown",
+          "metric": "ni_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "26.728438726716004",
+          "candidate_median_pct": "7.069690711733882",
+          "paired_win_rate_pct": "86.66666666666667",
+          "paired_median_change_pp": "-16.584057991446066",
+          "paired_median_change_ci_low_pp": "-27.751253484474148",
+          "paired_median_change_ci_high_pp": "-5.568491652607605",
+          "paired_median_error_ratio": "0.373249172707267",
+          "paired_median_error_ratio_ci_low": "0.24925289163018344",
+          "paired_median_error_ratio_ci_high": "0.4768066086611205"
+        },
+        {
+          "comparison": "Formal SDF vs formal Dimension",
+          "reference_model": "conference_dimension",
+          "candidate_model": "conference_sdf",
+          "layout_kind": "all_unknown",
+          "metric": "bohm_profile_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "29.3410880471147",
+          "candidate_median_pct": "14.001654622264098",
+          "paired_win_rate_pct": "78.66666666666666",
+          "paired_median_change_pp": "-14.049626408683007",
+          "paired_median_change_ci_low_pp": "-22.043724295020645",
+          "paired_median_change_ci_high_pp": "-8.31273147566069",
+          "paired_median_error_ratio": "0.5223017728202738",
+          "paired_median_error_ratio_ci_low": "0.37580181696547554",
+          "paired_median_error_ratio_ci_high": "0.6072049542958475"
+        },
+        {
+          "comparison": "Formal SDF vs explicit Dimension",
+          "reference_model": "explicit_dimension",
+          "candidate_model": "conference_sdf",
+          "layout_kind": "all_unknown",
+          "metric": "ni_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "29.27399639703825",
+          "candidate_median_pct": "7.069690711733882",
+          "paired_win_rate_pct": "90.66666666666666",
+          "paired_median_change_pp": "-18.23056917274931",
+          "paired_median_change_ci_low_pp": "-26.64493676775599",
+          "paired_median_change_ci_high_pp": "-14.761104672894705",
+          "paired_median_error_ratio": "0.2175016606922238",
+          "paired_median_error_ratio_ci_low": "0.1861345453466617",
+          "paired_median_error_ratio_ci_high": "0.3668086010927844"
+        },
+        {
+          "comparison": "Formal SDF vs explicit Dimension",
+          "reference_model": "explicit_dimension",
+          "candidate_model": "conference_sdf",
+          "layout_kind": "all_unknown",
+          "metric": "bohm_profile_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "24.378485226236958",
+          "candidate_median_pct": "14.001654622264098",
+          "paired_win_rate_pct": "82.66666666666667",
+          "paired_median_change_pp": "-10.509335322281546",
+          "paired_median_change_ci_low_pp": "-14.732981364032746",
+          "paired_median_change_ci_high_pp": "-7.902391703105179",
+          "paired_median_error_ratio": "0.5523293456487762",
+          "paired_median_error_ratio_ci_low": "0.4420516095857785",
+          "paired_median_error_ratio_ci_high": "0.6297862947695567"
+        },
+        {
+          "comparison": "Vacuum B addition vs formal SDF",
+          "reference_model": "conference_sdf",
+          "candidate_model": "sdf_vacuum",
+          "layout_kind": "all_unknown",
+          "metric": "ni_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "7.069690711733882",
+          "candidate_median_pct": "6.260742291409674",
+          "paired_win_rate_pct": "54.666666666666664",
+          "paired_median_change_pp": "-0.07853197850942628",
+          "paired_median_change_ci_low_pp": "-0.3301701682133924",
+          "paired_median_change_ci_high_pp": "0.24272813420819261",
+          "paired_median_error_ratio": "0.980929651537965",
+          "paired_median_error_ratio_ci_low": "0.9540230627235512",
+          "paired_median_error_ratio_ci_high": "1.0319209652258994"
+        },
+        {
+          "comparison": "Vacuum B addition vs formal SDF",
+          "reference_model": "conference_sdf",
+          "candidate_model": "sdf_vacuum",
+          "layout_kind": "all_unknown",
+          "metric": "bohm_profile_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "14.001654622264098",
+          "candidate_median_pct": "14.274788591080137",
+          "paired_win_rate_pct": "58.666666666666664",
+          "paired_median_change_pp": "-0.20584776858933296",
+          "paired_median_change_ci_low_pp": "-0.4281627400833514",
+          "paired_median_change_ci_high_pp": "0.06304876027123196",
+          "paired_median_error_ratio": "0.988600931248982",
+          "paired_median_error_ratio_ci_low": "0.9685391306329532",
+          "paired_median_error_ratio_ci_high": "1.0098231308134686"
+        },
+        {
+          "comparison": "Structural addition vs vacuum B",
+          "reference_model": "sdf_vacuum",
+          "candidate_model": "sdf_vacuum_structure",
+          "layout_kind": "all_unknown",
+          "metric": "ni_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "6.260742291409674",
+          "candidate_median_pct": "6.347096199726803",
+          "paired_win_rate_pct": "69.33333333333334",
+          "paired_median_change_pp": "-0.12731761373927597",
+          "paired_median_change_ci_low_pp": "-0.2813858168731517",
+          "paired_median_change_ci_high_pp": "-0.044884591486592296",
+          "paired_median_error_ratio": "0.9853058690888",
+          "paired_median_error_ratio_ci_low": "0.9769591567594514",
+          "paired_median_error_ratio_ci_high": "0.9935445641680091"
+        },
+        {
+          "comparison": "Structural addition vs vacuum B",
+          "reference_model": "sdf_vacuum",
+          "candidate_model": "sdf_vacuum_structure",
+          "layout_kind": "all_unknown",
+          "metric": "bohm_profile_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "14.274788591080137",
+          "candidate_median_pct": "14.47339037359707",
+          "paired_win_rate_pct": "53.333333333333336",
+          "paired_median_change_pp": "-0.058948178421665",
+          "paired_median_change_ci_low_pp": "-0.27070714642739446",
+          "paired_median_change_ci_high_pp": "0.06592594284776965",
+          "paired_median_error_ratio": "0.9967976585734802",
+          "paired_median_error_ratio_ci_low": "0.988211110674265",
+          "paired_median_error_ratio_ci_high": "1.0054380985103473"
+        },
+        {
+          "comparison": "B + structure vs formal SDF",
+          "reference_model": "conference_sdf",
+          "candidate_model": "sdf_vacuum_structure",
+          "layout_kind": "all_unknown",
+          "metric": "ni_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "7.069690711733882",
+          "candidate_median_pct": "6.347096199726803",
+          "paired_win_rate_pct": "56.00000000000001",
+          "paired_median_change_pp": "-0.09909314669751534",
+          "paired_median_change_ci_low_pp": "-0.3603458336702783",
+          "paired_median_change_ci_high_pp": "0.18949776978496669",
+          "paired_median_error_ratio": "0.9823955938826514",
+          "paired_median_error_ratio_ci_low": "0.9590807344993394",
+          "paired_median_error_ratio_ci_high": "1.0158642108728215"
+        },
+        {
+          "comparison": "B + structure vs formal SDF",
+          "reference_model": "conference_sdf",
+          "candidate_model": "sdf_vacuum_structure",
+          "layout_kind": "all_unknown",
+          "metric": "bohm_profile_rel_l2_pct",
+          "n": "75",
+          "reference_median_pct": "14.001654622264098",
+          "candidate_median_pct": "14.47339037359707",
+          "paired_win_rate_pct": "57.333333333333336",
+          "paired_median_change_pp": "-0.14070599497090175",
+          "paired_median_change_ci_low_pp": "-0.4884953277200754",
+          "paired_median_change_ci_high_pp": "0.11349621446258595",
+          "paired_median_error_ratio": "0.9888584516639952",
+          "paired_median_error_ratio_ci_low": "0.9703110305177918",
+          "paired_median_error_ratio_ci_high": "1.0062410671695217"
+        }
+      ]
+    }
+  }
+}

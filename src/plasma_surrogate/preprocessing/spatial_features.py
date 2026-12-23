@@ -10,27 +10,7 @@ import numpy as np
 
 from plasma_surrogate.data.geometry_context import build_signed_distance_fields
 from plasma_surrogate.features.structure_feature_registry import validate_coord_feature_channels
-from plasma_surrogate.preprocessing.scalers import ScalerFactory
-
-
-ICP_STRUCT_STATIC_CHANNELS: tuple[str, ...] = (
-    "x",
-    "y",
-    "mask_plasma",
-    "distance_signed",
-    "distance_any",
-)
-ICP_STRUCT_CASE_CHANNELS: tuple[str, ...] = ("mask_coil", "distance_coil", "coil_proximity")
-ICP_PART_SDF_CHANNELS: tuple[str, ...] = tuple(f"sdf_coil_{i:02d}" for i in range(1, 7))
-PART_SDF_SUMMARY_CHANNELS: tuple[str, ...] = (
-    "part_sdf_nearest",
-    "part_sdf_second",
-    "part_gap_proxy",
-    "solid_proximity",
-)
-PART_SOURCE_CHANNELS: tuple[str, ...] = ("part_sdf_union", "part_source_sum")
-PART_SOURCE_MEAN_CHANNELS: tuple[str, ...] = ("part_sdf_union", "part_source_mean")
-ICP_PART_SDF_LITE_CASE_CHANNELS: tuple[str, ...] = (*ICP_STRUCT_CASE_CHANNELS, *ICP_PART_SDF_CHANNELS)
+from plasma_surrogate.preprocessing.scalers import Scaler
 
 
 def distance_to_mask(mask: np.ndarray) -> np.ndarray:
@@ -39,6 +19,10 @@ def distance_to_mask(mask: np.ndarray) -> np.ndarray:
         return np.full(binary.shape, float(max(binary.shape)), dtype=np.float32)
     signed = build_signed_distance_fields(binary)
     return np.where(binary > 0.5, 0.0, np.abs(signed)).astype(np.float32)
+
+
+def coil_proximity_map(distance_coil: np.ndarray, tau: float) -> np.ndarray:
+    return np.exp(-np.maximum(distance_coil, 0.0) / tau).astype(np.float32)
 
 
 def sdf_from_part_mask(mask: np.ndarray) -> np.ndarray:
@@ -170,12 +154,12 @@ def coord_xy_rows_from_geom(geom_ctx: Any, *, h: int, w: int) -> tuple[np.ndarra
     raise ValueError(f"geom_ctx.coord_grid shape mismatch: got {raw_grid.shape}, expected (2,{h},{w})")
 
 
-def resolve_coord_feature_channels(raw: Any) -> list[str]:
+def resolve_coord_feature_channels(raw: Any, *, case_input_fields: tuple[str, ...] = ()) -> list[str]:
     if raw is None:
         return ["x", "y", "distance_signed", "distance_any", "mask_plasma"]
     channels = [str(v) for v in list(raw)] if isinstance(raw, list) else raw
     try:
-        return list(validate_coord_feature_channels(channels))
+        return list(validate_coord_feature_channels(channels, case_input_fields=case_input_fields))
     except ValueError as exc:
         raise ValueError(f"train.input_features.features is invalid: {exc}") from exc
 
@@ -242,7 +226,7 @@ def apply_coord_feature_scaling(
         payload = ch_scalers.get(name)
         if not isinstance(payload, dict) or len(payload) == 0:
             continue
-        scaler = ScalerFactory.from_dict(payload)
+        scaler = Scaler.from_dict(payload)
         out[:, i : i + 1] = scaler.transform(out[:, i : i + 1]).astype(np.float32)
     return out.astype(np.float32), str(raw.get("mode", "custom")), True
 
@@ -268,63 +252,23 @@ def resolve_distance_transform_cfg(raw: Any) -> dict[str, Any]:
     }
 
 
-def resolve_shared_distance_transform_cfg(
-    *,
-    train_cfg: dict[str, Any] | None,
-    model_names: list[str] | tuple[str, ...],
-    scaling_enabled: bool = True,
-) -> dict[str, Any]:
-    """Resolve the one distance-transform space shared by preprocessing scalers.
-
-    Models without an ``input_features`` contract do not consume the coordinate
-    feature scaler and are ignored.  A single scaler artifact cannot safely be
-    shared by active models that request different distance transforms, so that
-    configuration fails before preprocessing starts.
-    """
-
-    if not bool(scaling_enabled):
-        return resolve_distance_transform_cfg(None)
-
-    train = dict(train_cfg or {})
-    resolved_by_model: list[tuple[str, dict[str, Any]]] = []
-    for raw_name in model_names:
-        model_name = str(raw_name).strip().lower()
-        candidate_keys = [model_name]
-        if model_name == "deeponet_plasma":
-            candidate_keys.append("deeponet")
-        model_cfg: dict[str, Any] | None = None
-        for key in candidate_keys:
-            raw_model_cfg = train.get(key)
-            if isinstance(raw_model_cfg, dict) and isinstance(raw_model_cfg.get("input_features"), dict):
-                model_cfg = dict(raw_model_cfg)
-                break
-        if model_cfg is None:
+def resolve_shared_distance_transform_cfg(models: dict, *, scaling_enabled: bool = True) -> dict:
+    """One fitted coordinate scaler can serve only one distance representation."""
+    default = resolve_distance_transform_cfg(None)
+    if not scaling_enabled:
+        return default
+    shared = None
+    for name, model in models.items():
+        features = model.get("input_features")
+        if features is None:
             continue
-        input_features_cfg = dict(model_cfg["input_features"])
-        resolved_by_model.append(
-            (
-                model_name,
-                resolve_distance_transform_cfg(input_features_cfg.get("distance_transform")),
-            )
-        )
-
-    if not resolved_by_model:
-        return resolve_distance_transform_cfg(None)
-    reference_name, reference_cfg = resolved_by_model[0]
-    conflicts = [
-        (name, cfg)
-        for name, cfg in resolved_by_model[1:]
-        if cfg != reference_cfg
-    ]
-    if conflicts:
-        details = ", ".join(
-            f"{name}={cfg}" for name, cfg in [(reference_name, reference_cfg), *conflicts]
-        )
-        raise ValueError(
-            "active models require different input_features.distance_transform contracts, "
-            f"but preprocessing writes one coord_feature_scaler artifact: {details}"
-        )
-    return reference_cfg
+        if not isinstance(features, dict):
+            raise ValueError(f"models.{name}.input_features must be a mapping")
+        current = resolve_distance_transform_cfg(features.get("distance_transform"))
+        if shared is not None and shared != current:
+            raise ValueError(f"models.{name} requires a different input_features.distance_transform for shared scaling")
+        shared = current
+    return default if shared is None else shared
 
 
 def validate_coord_feature_scaler_distance_transform(
@@ -339,22 +283,14 @@ def validate_coord_feature_scaler_distance_transform(
         return
     contract_version = int(artifact.get("contract_version", 0) or 0)
     input_space = str(artifact.get("input_space", "")).strip().lower()
-    if contract_version < 2:
-        requested = resolve_distance_transform_cfg(distance_transform_cfg)
-        if requested["mode"] != "raw":
-            raise ValueError(
-                "legacy coord_feature_scaler has no reliable distance-transform input-space contract and "
-                f"cannot be used with mode={requested['mode']!r}; rerun preprocessing and training"
-            )
-        return
-    if input_space != "post_distance_transform":
+    if contract_version != 3 or input_space != "post_distance_transform":
         raise ValueError(
             "coord_feature_scaler input-space contract is unsupported; rerun preprocessing "
             "with the current distance-transform configuration"
         )
     stored_raw = artifact.get("distance_transform_effective")
     if not isinstance(stored_raw, dict):
-        raise ValueError("coord_feature_scaler v2 is missing distance_transform_effective")
+        raise ValueError("coord_feature_scaler is missing distance_transform_effective")
     stored = resolve_distance_transform_cfg(stored_raw)
     requested = resolve_distance_transform_cfg(distance_transform_cfg)
     exact_keys = ("mode", "replace_distance_any")
@@ -625,6 +561,7 @@ def build_case_spatial_features(
     coord_feature_scaler_artifact: dict[str, Any] | None = None,
     expected_case_ids: list[str] | tuple[str, ...] | np.ndarray | None = None,
 ) -> tuple[CaseSpatialFeatureSource | None, str]:
+    case_varying_domain = (case_pack or {}).get("case_varying_domain") is True
     if static_pack and case_pack and "data" in static_pack and "data" in case_pack:
         static_data = np.asarray(static_pack.get("data"), dtype=np.float32)
         case_data = np.asarray(case_pack.get("data"), dtype=np.float32)
@@ -673,9 +610,15 @@ def build_case_spatial_features(
                 )
         static_channels = _load_pack_channels(static_pack)
         case_channels = _load_pack_channels(case_pack)
+        if case_varying_domain:
+            duplicated = sorted(set(static_channels) & set(case_channels))
+            if duplicated:
+                raise ValueError(f"case_varying_domain has channels in both static and case spatial packs: {duplicated}")
         available = set(static_channels) | set(case_channels)
         missing = [name for name in channels if name not in available]
         if missing:
+            if case_varying_domain:
+                raise ValueError(f"case_varying_domain compact spatial packs are missing configured channels: {missing}")
             return None, f"missing_channels:{','.join(missing)}"
         if not np.all(np.isfinite(static_data)) or not np.all(np.isfinite(case_data)):
             raise ValueError("compact case spatial feature packs contain non-finite values")
@@ -700,6 +643,8 @@ def build_case_spatial_features(
             "compact_case_spatial_pack",
         )
 
+    if case_varying_domain:
+        raise ValueError("case_varying_domain requires both static_spatial_feature_pack and case_structure_feature_pack data")
     return None, "missing"
 
 

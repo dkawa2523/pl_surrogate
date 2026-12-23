@@ -1,0 +1,50 @@
+{
+  "schema": "icp_uno_bohm_flux_1d_comparison_v23",
+  "source_arrays": "reports/icp_conference_materials/uno_structure_target_retrained_v14/raw_comparison/comparison_arrays.npz",
+  "source_validation": "reports/icp_conference_materials/uno_structure_target_retrained_v14/raw_comparison/validation_summary.json",
+  "comsol_version": "6.4",
+  "comsol_study": {
+    "tag": "std2",
+    "name": "Study 2: Optimization"
+  },
+  "dimension_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_axisymmetric_operator_case_v1\\final\\dimension\\u_no\\seed_1237",
+  "sdf_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_sdf_bohm_retraining_v14\\full\\bohm_s4",
+  "radial_bins": 20,
+  "radial_binning": "equal_area",
+  "wafer_layers": 10,
+  "bohm_definition": "Gamma_B = ni * sqrt(e * Te / m_Ar+)",
+  "metrics": {
+    "left": {
+      "dimension_relative_l2_error_pct": 8.930225202535363,
+      "sdf_relative_l2_error_pct": 12.055096928191603,
+      "dimension_mean_absolute_pointwise_error_pct": 7.177094723690187,
+      "sdf_mean_absolute_pointwise_error_pct": 9.391994891854187
+    },
+    "anchor": {
+      "dimension_relative_l2_error_pct": 1.4398514563880513,
+      "sdf_relative_l2_error_pct": 2.7372155778024085,
+      "dimension_mean_absolute_pointwise_error_pct": 1.2830221899775691,
+      "sdf_mean_absolute_pointwise_error_pct": 2.5060993013593236
+    },
+    "right": {
+      "dimension_relative_l2_error_pct": 13.973395717192084,
+      "sdf_relative_l2_error_pct": 7.952822448390718,
+      "dimension_mean_absolute_pointwise_error_pct": 12.258795265034065,
+      "sdf_mean_absolute_pointwise_error_pct": 6.461378806634893
+    },
+    "three_case_mean": {
+      "dimension_relative_l2_error_pct": 8.1144907920385,
+      "sdf_relative_l2_error_pct": 7.581711651461577
+    }
+  },
+  "required_caveat": "The -2.5 cm and +2.5 cm layouts are two COMSOL validation points, not training data. They validate these points but do not guarantee the entire unequal-spacing path.",
+  "generated_files": [
+    "00_bohm_flux_1d_comsol_vs_uno.png",
+    "00_bohm_flux_1d_comsol_vs_uno.pdf",
+    "00_bohm_flux_1d_comsol_vs_uno.svg",
+    "01_bohm_flux_1d_pointwise_error.png",
+    "01_bohm_flux_1d_pointwise_error.pdf",
+    "01_bohm_flux_1d_pointwise_error.svg",
+    "bohm_flux_1d_profiles.csv"
+  ]
+}

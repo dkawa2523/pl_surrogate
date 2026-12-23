@@ -7,36 +7,18 @@ from typing import Any
 import numpy as np
 
 from plasma_surrogate.core.torch_backend import require_torch
-from plasma_surrogate.models._torch_spatial_common import _resolve_torch_device
+from plasma_surrogate.models._torch_spatial_common import TorchModule
 
 POISSON_POTENTIAL_OUTPUT_KEY = "phi"
 POISSON_SENSOR_FEATURE_NAMES = ("rho_eff",)
 
 
-class DeepONetPoissonHeadTorch:
-    def __init__(
-        self,
-        deeponet_poisson: Any,
-        sensor_indices: np.ndarray,
-        query_indices: np.ndarray,
-        flatten_order: str = "C",
-        grid_shape: tuple[int, int] | None = None,
-        freeze: bool = True,
-    ) -> None:
+class DeepONetPoissonHeadTorch(TorchModule):
+    def __init__(self, deeponet_poisson: Any, *, freeze: bool = True) -> None:
+        super().__init__()
         self._torch = require_torch()
-        self.device = _resolve_torch_device(self._torch)
         self.net = deeponet_poisson
         self._validate_operator_contract()
-        if hasattr(self.net, "to"):
-            self.net.to(self.device)
-        elif hasattr(self.net, "device"):
-            self.net.device = self.device
-            if hasattr(self.net, "_move_modules_to_device"):
-                self.net._move_modules_to_device()
-        self.sensor_indices = np.asarray(sensor_indices, dtype=np.int64).reshape(-1)
-        self.query_indices = np.asarray(query_indices, dtype=np.int64).reshape(-1)
-        self.flatten_order = str(flatten_order)
-        self.grid_shape = None if grid_shape is None else (int(grid_shape[0]), int(grid_shape[1]))
         self.freeze = bool(freeze)
         if self.freeze:
             for p in self.net.parameters():
@@ -70,60 +52,12 @@ class DeepONetPoissonHeadTorch:
                 "branch_mode='cond_only' is not valid"
             )
 
-    @classmethod
-    def from_cache(
-        cls,
-        deeponet_poisson: Any,
-        sensor_idx: np.ndarray,
-        query_idx: np.ndarray,
-        flatten_order: str,
-        grid_shape: tuple[int, int],
-        freeze: bool = True,
-    ) -> "DeepONetPoissonHeadTorch":
-        return cls(
-            deeponet_poisson=deeponet_poisson,
-            sensor_indices=np.asarray(sensor_idx, dtype=np.int64),
-            query_indices=np.asarray(query_idx, dtype=np.int64),
-            flatten_order=flatten_order,
-            grid_shape=grid_shape,
-            freeze=freeze,
-        )
-
-    def parameters(self):
-        return self.net.parameters()
-
-    def to(self, device):
-        self.device = device
-        if hasattr(self.net, "to"):
-            self.net.to(device)
-        elif hasattr(self.net, "device"):
-            self.net.device = device
-            if hasattr(self.net, "_move_modules_to_device"):
-                self.net._move_modules_to_device()
-        return self
-
-    def train(self) -> None:
-        self.net.train()
-
-    def eval(self) -> None:
-        self.net.eval()
+    @property
+    def device(self):
+        return self.net.device
 
     def to_meta(self) -> dict[str, Any]:
-        net_meta = self.net.to_meta() if callable(getattr(self.net, "to_meta", None)) else {}
-        return {
-            **dict(net_meta),
-            "sensor_indices": [int(v) for v in self.sensor_indices.tolist()],
-            "query_indices": [int(v) for v in self.query_indices.tolist()],
-            "flatten_order": self.flatten_order,
-            "grid_shape": list(self.grid_shape) if self.grid_shape is not None else None,
-            "freeze": bool(self.freeze),
-        }
-
-    def state_dict_numpy(self) -> dict[str, np.ndarray]:
-        return self.net.state_dict_numpy()
-
-    def load_state_dict_numpy(self, weights: dict[str, np.ndarray]) -> None:
-        self.net.load_state_dict_numpy(weights)
+        return {**self.net.to_meta(), "freeze": self.freeze}
 
     def _jacobi_refine(self, phi, rho_eff, mask_active, bc_mask, bc_val, iters: int):
         torch = self._torch
@@ -162,8 +96,8 @@ class DeepONetPoissonHeadTorch:
         if rho.shape[0] == 1 and cond_t.shape[0] > 1:
             rho = rho.expand(cond_t.shape[0], -1, -1, -1)
         bsz, _, h, w = rho.shape
-        if self.grid_shape is not None and (h, w) != self.grid_shape:
-            raise ValueError(f"grid_shape mismatch: expected={self.grid_shape}, actual={(h, w)}")
+        if (h, w) != self.net.grid_shape:
+            raise ValueError(f"grid_shape mismatch: expected={self.net.grid_shape}, actual={(h, w)}")
 
         coord_flat = torch.as_tensor(
             np.asarray(geom_ctx.coord_grid, dtype=np.float32).reshape(2, -1).T,
@@ -172,8 +106,8 @@ class DeepONetPoissonHeadTorch:
         )
         rho_flat = rho.reshape(bsz, 1, -1).permute(0, 2, 1)
 
-        s_idx = torch.as_tensor(self.sensor_indices, dtype=torch.int64, device=self.device)
-        q_idx = torch.as_tensor(self.query_indices, dtype=torch.int64, device=self.device)
+        s_idx = torch.as_tensor(self.net.sensor_indices, dtype=torch.int64, device=self.device)
+        q_idx = torch.as_tensor(self.net.query_indices, dtype=torch.int64, device=self.device)
         x_s = coord_flat[s_idx][None, ...].expand(bsz, -1, -1)
         v_s = rho_flat[:, s_idx, :]
         x_q = coord_flat[q_idx][None, ...].expand(bsz, -1, -1)
@@ -182,7 +116,7 @@ class DeepONetPoissonHeadTorch:
             dtype=x_q.dtype,
             device=self.device,
         )
-        pred = self.net.forward(
+        pred = self.net(
             sensors={"x": x_s, "v": v_s},
             query={"x": x_q, "f": query_features},
             cond=cond_t,

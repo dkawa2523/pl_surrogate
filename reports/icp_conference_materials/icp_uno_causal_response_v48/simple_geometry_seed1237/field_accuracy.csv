@@ -1,0 +1,61 @@
+case,case_title,model,field,plasma_masked_relative_l2_pct
+anchor,Original equal layout,Formal Dimension,ne,4.7138371315726575
+anchor,Original equal layout,Formal Dimension,ni,4.79481207710196
+anchor,Original equal layout,Formal Dimension,Te,3.138628380277144
+anchor,Original equal layout,Formal Dimension,phi,2.2778939650596595
+anchor,Original equal layout,Formal SDF,ne,0.9676477783883505
+anchor,Original equal layout,Formal SDF,ni,0.9631605576947158
+anchor,Original equal layout,Formal SDF,Te,0.7618721856774335
+anchor,Original equal layout,Formal SDF,phi,1.0006757703900129
+anchor,Original equal layout,E1 causal EM,ne,0.9247763423545692
+anchor,Original equal layout,E1 causal EM,ni,0.9210915108021647
+anchor,Original equal layout,E1 causal EM,Te,0.8897789468465501
+anchor,Original equal layout,E1 causal EM,phi,1.0112428914182432
+spacing_left,Unequal spacing: middle -2.5 cm,Formal Dimension,ne,17.717996262760824
+spacing_left,Unequal spacing: middle -2.5 cm,Formal Dimension,ni,17.788464071750237
+spacing_left,Unequal spacing: middle -2.5 cm,Formal Dimension,Te,3.738324336333188
+spacing_left,Unequal spacing: middle -2.5 cm,Formal Dimension,phi,3.980006212332802
+spacing_left,Unequal spacing: middle -2.5 cm,Formal SDF,ne,12.158584430160595
+spacing_left,Unequal spacing: middle -2.5 cm,Formal SDF,ni,12.153125832078992
+spacing_left,Unequal spacing: middle -2.5 cm,Formal SDF,Te,1.056741245087541
+spacing_left,Unequal spacing: middle -2.5 cm,Formal SDF,phi,2.4478101416274467
+spacing_left,Unequal spacing: middle -2.5 cm,E1 causal EM,ne,4.9863816919911725
+spacing_left,Unequal spacing: middle -2.5 cm,E1 causal EM,ni,4.9835467889015845
+spacing_left,Unequal spacing: middle -2.5 cm,E1 causal EM,Te,1.226305498383809
+spacing_left,Unequal spacing: middle -2.5 cm,E1 causal EM,phi,1.1658146816966024
+spacing_right,Unequal spacing: middle +2.5 cm,Formal Dimension,ne,15.225199107187061
+spacing_right,Unequal spacing: middle +2.5 cm,Formal Dimension,ni,15.19492171483431
+spacing_right,Unequal spacing: middle +2.5 cm,Formal Dimension,Te,2.4877889449045036
+spacing_right,Unequal spacing: middle +2.5 cm,Formal Dimension,phi,3.120798789013764
+spacing_right,Unequal spacing: middle +2.5 cm,Formal SDF,ne,8.805328335292621
+spacing_right,Unequal spacing: middle +2.5 cm,Formal SDF,ni,8.808657290041632
+spacing_right,Unequal spacing: middle +2.5 cm,Formal SDF,Te,0.8991030849504572
+spacing_right,Unequal spacing: middle +2.5 cm,Formal SDF,phi,1.842709974724227
+spacing_right,Unequal spacing: middle +2.5 cm,E1 causal EM,ne,1.9421695518687263
+spacing_right,Unequal spacing: middle +2.5 cm,E1 causal EM,ni,1.9400712057356622
+spacing_right,Unequal spacing: middle +2.5 cm,E1 causal EM,Te,1.3865997536401253
+spacing_right,Unequal spacing: middle +2.5 cm,E1 causal EM,phi,1.2138331191818168
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal Dimension,ne,4.864717799667461
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal Dimension,ni,4.942300645014144
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal Dimension,Te,3.1425726201851663
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal Dimension,phi,2.2919321471942955
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal SDF,ne,9.135384037287968
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal SDF,ni,9.131134409855042
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal SDF,Te,1.273753766931951
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,Formal SDF,phi,2.132952865388011
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,E1 causal EM,ne,2.9115274235347113
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,E1 causal EM,ni,2.9099041809273234
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,E1 causal EM,Te,1.013146785406474
+size_gradient,Size only: 0.60 / 1.00 / 1.40 cm,E1 causal EM,phi,1.1343396010094176
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal Dimension,ne,7.903546803772484
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal Dimension,ni,7.978808141027263
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal Dimension,Te,3.3540109728119374
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal Dimension,phi,2.6729250546086223
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal SDF,ne,0.8885995615560675
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal SDF,ni,0.8848666425913838
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal SDF,Te,0.8641787462183393
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,Formal SDF,phi,1.0132035809499687
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,E1 causal EM,ne,1.9851474725099774
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,E1 causal EM,ni,1.9821878677884113
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,E1 causal EM,Te,0.9836323481870253
+height_gradient_mild,Height only: -0.25 / 0 / +0.25 cm,E1 causal EM,phi,1.0471475170700923

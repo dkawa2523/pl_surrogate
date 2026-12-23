@@ -27,7 +27,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 from plasma_surrogate.core.run_bundle import RunBundleLoader as _RunBundleLoader  # noqa: F401
 from plasma_surrogate.models.checkpoint import load_checkpoint

@@ -1,16 +1,32 @@
-"""CLI skeleton for category pipeline tasks and benchmark/viz."""
+"""Command-line entry points for Plasma Surrogate."""
 
 from __future__ import annotations
 
 import argparse
 import json
 
-from plasma_surrogate.pipeline.task_runner import TaskRunner
-
 
 def _run_task(args: argparse.Namespace) -> int:
-    result = TaskRunner().run(task_name=str(args.task_name), config_path=args.config)
-    print(json.dumps(result, indent=2))
+    from plasma_surrogate.core.artifact_store import dumps_json
+    from plasma_surrogate.pipeline.workflows import execute
+
+    result = execute(args.command, args.config)
+    print(dumps_json(result, indent=2))
+    return int(result.get("status") in {"invalid", "failed"})
+
+
+def _list_models(args: argparse.Namespace) -> int:
+    from dataclasses import asdict
+    from plasma_surrogate.core.model_specs import MODEL_SPECS
+
+    rows = [asdict(spec) for spec in MODEL_SPECS.values()]
+    if args.json:
+        print(json.dumps(rows, indent=2, allow_nan=False))
+    else:
+        print("Model                          Input                              Backend   Prediction     Status")
+        for row in rows:
+            print(f"{row['name']:<30} {','.join(row['supported_input_modes']):<34} "
+                  f"{row['backend']:<9} {row['prediction_inputs']:<14} {row['product_status']}")
     return 0
 
 
@@ -18,47 +34,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="plasma_surrogate")
     sub = p.add_subparsers(dest="command", required=True)
 
-    preprocess = sub.add_parser("preprocess")
-    preprocess.add_argument("--config", required=True)
-    preprocess.set_defaults(func=_run_task, task_name="preprocess")
+    models = sub.add_parser("models", help="List model capabilities and input requirements")
+    models.add_argument("--json", action="store_true", help="Emit the capability records as JSON")
+    models.set_defaults(func=_list_models)
 
-    cleanse = sub.add_parser("cleanse")
-    cleanse.add_argument("--config", required=True)
-    cleanse.set_defaults(func=_run_task, task_name="cleanse")
-
-    feature = sub.add_parser("feature")
-    feature.add_argument("--config", required=True)
-    feature.set_defaults(func=_run_task, task_name="feature")
-
-    train = sub.add_parser("train")
-    train.add_argument("--config", required=True)
-    train.set_defaults(func=_run_task, task_name="train")
-
-    infer = sub.add_parser("infer")
-    infer.add_argument("--config", required=True)
-    infer.set_defaults(func=_run_task, task_name="infer")
-
-    evaluate = sub.add_parser("evaluate")
-    evaluate.add_argument("--config", required=True)
-    evaluate.set_defaults(func=_run_task, task_name="evaluate")
-
-    pipeline = sub.add_parser("pipeline")
-    pipeline.add_argument("--config", required=True)
-    pipeline.set_defaults(func=_run_task, task_name="pipeline.run")
-
-    viz = sub.add_parser("viz")
-    viz.add_argument("--config", required=True)
-    viz.set_defaults(func=_run_task, task_name="viz")
-
-    benchmark = sub.add_parser("benchmark")
-    bench_sub = benchmark.add_subparsers(dest="benchmark_cmd", required=True)
-    run = bench_sub.add_parser("run")
-    run.add_argument("--config", required=True)
-    run.set_defaults(func=_run_task, task_name="benchmark.run")
-    sweep = bench_sub.add_parser("sweep")
-    sweep.add_argument("--config", required=True)
-    sweep.set_defaults(func=_run_task, task_name="benchmark.sweep")
-
+    from plasma_surrogate.pipeline.workflows import OPERATIONS
+    for name in (*OPERATIONS, "run"):
+        command = sub.add_parser(name)
+        command.add_argument("--config", required=True, help="Path to the YAML configuration")
+        command.set_defaults(func=_run_task)
     return p
 
 

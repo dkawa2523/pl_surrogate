@@ -1,0 +1,10 @@
+{
+  "schema": "icp_v43_formal_plan_evidence_v1",
+  "layout_count": 120,
+  "dimension_exact_layouts": 22,
+  "sdf_exact_layouts": 120,
+  "dimension_exact_coverage": 0.18333333333333332,
+  "sdf_exact_coverage": 1.0,
+  "v43_quality_recheck": "runs/icp_stage4_reeval_v43/v43_compact_quality_recheck.json",
+  "legacy_reevaluation": "runs/icp_stage4_reeval_v43/legacy_common_height_v1/common_summary.json"
+}

@@ -8,7 +8,7 @@ import pytest
 
 from plasma_surrogate.data.geometry_provider import build_geometry_provider
 from plasma_surrogate.infer.cases import parse_batch_cases
-from plasma_surrogate.infer.engine import InferenceEngine
+from plasma_surrogate.infer import Predictor
 from plasma_surrogate.infer.qoi import pick_uniformity_target, uniformity_values_for_region
 from plasma_surrogate.models.mlp.global_mlp import GlobalMLP
 from plasma_surrogate.preprocessing.schema import AxisSchema, CondSchema
@@ -79,14 +79,14 @@ def _write_layout_parts(dataset_root: Path) -> None:
     np.savez(g / "parts_pack.npz", part_ids=np.array(["coil_01"], dtype=object), mask_stack=mask_stack)
 
 
-def _build_engine(tmp_path: Path, provider_mode: str, *, input_mode: str) -> InferenceEngine:
+def _build_engine(tmp_path: Path, provider_mode: str, *, input_mode: str) -> Predictor:
     dataset_root = tmp_path / f"dataset_{provider_mode}_{input_mode}"
     if provider_mode == "parametric_parts":
         _write_parametric_parts(dataset_root)
     else:
         _write_base_geometry(dataset_root)
     provider = build_geometry_provider(dataset_root, provider_mode=provider_mode)
-    return InferenceEngine(
+    return Predictor(
         model=GlobalMLP(input_dim=2, grid_shape=(8, 8), output_keys=["ne", "Te", "phi"], seed=3),
         cond_schema=CondSchema(order=["c0", "c1"]),
         axis_schema=AxisSchema(mode="steady"),
@@ -100,7 +100,7 @@ def _build_engine(tmp_path: Path, provider_mode: str, *, input_mode: str) -> Inf
 def test_table_only_rejects_geom_space(tmp_path: Path) -> None:
     engine = _build_engine(tmp_path, "fixed", input_mode="table_only")
     with pytest.raises(ValueError, match="geom_space"):
-        engine.optimize_run(
+        engine.optimize(
             space={"c0": (0.0, 1.0)},
             geom_space={"part.p0.tx": (-0.2, 0.2)},
             n_trials=3,
@@ -113,7 +113,7 @@ def test_inference_physics_inputs_resolve_from_target_roles(tmp_path: Path) -> N
     dataset_root = tmp_path / "dataset_roles"
     _write_base_geometry(dataset_root)
     provider = build_geometry_provider(dataset_root, provider_mode="fixed")
-    engine = InferenceEngine(
+    engine = Predictor(
         model=GlobalMLP(input_dim=2, grid_shape=(8, 8), output_keys=["ne", "Te", "phi"], seed=3),
         cond_schema=CondSchema(order=["c0", "c1"]),
         axis_schema=AxisSchema(mode="steady"),
@@ -145,7 +145,7 @@ def test_inference_physics_inputs_resolve_from_target_roles(tmp_path: Path) -> N
 def test_table_plus_structure_fixed_provider_rejects_geom_space(tmp_path: Path) -> None:
     engine = _build_engine(tmp_path, "fixed", input_mode="table_plus_structure")
     with pytest.raises(ValueError, match="provider_mode=parametric_parts"):
-        engine.optimize_run(
+        engine.optimize(
             space={"c0": (0.0, 1.0)},
             geom_space={"part.p0.tx": (-0.2, 0.2)},
             n_trials=3,
@@ -156,18 +156,21 @@ def test_table_plus_structure_fixed_provider_rejects_geom_space(tmp_path: Path) 
 
 def test_table_plus_structure_parametric_provider_joint_optimize_smoke(tmp_path: Path) -> None:
     engine = _build_engine(tmp_path, "parametric_parts", input_mode="table_plus_structure")
-    out = engine.optimize_run(
+    out = engine.optimize(
         space={"c0": (0.0, 1.0), "c1": (0.0, 1.0)},
-        geom_space={"part.p0.tx": (-0.2, 0.2)},
+        geom_space={"part.p0.tx": (0.05, 0.2)},
         n_trials=4,
         geom={"geom_id": "default"},
         axis={"mode": "steady", "value": 0.0},
         seed=5,
         backend="random",
+        backend_cfg={"initial_cond": {"c0": 0.25, "c1": 0.75}},
     )
-    assert "best_geom_param" in out
-    assert "part.p0.tx" in out["best_geom_param"]
-    assert out["invalid_trial_count"] >= 0
+    trials = json.loads(Path(out["trials_json"]).read_text())["trials"]
+    assert trials[0]["cond"] == {"c0": 0.25, "c1": 0.75}
+    assert len(trials) == 4
+    assert all(0.05 <= trial["geom_param"]["part.p0.tx"] <= 0.2 for trial in trials)
+    assert 0.05 <= out["best_geom_param"]["part.p0.tx"] <= 0.2
     summary = json.loads((engine.store.root / "optimize" / "summary.json").read_text(encoding="utf-8"))
     assert summary["geom_space_enabled_effective"] is True
     assert summary["geom_param_keys_effective"] == ["part.p0.tx"]
@@ -195,10 +198,12 @@ def test_parametric_batch_cases_run_through_engine(tmp_path: Path) -> None:
         axis_schema=engine.axis_schema,
     )
 
-    for case in cases:
-        result = engine.single_run_aggregated(cond=case.cond, geom=case.geom, axis=case.axis)
-        assert "uniformity" in result.qoi
-        assert np.isfinite(result.fields_model["phi"]).all()
+    rows = engine.predict_batch(cases)
+    assert [row["case_id"] for row in rows] == ["base", "shifted"]
+    for row in rows:
+        assert "uniformity" in row["qoi"]
+        with np.load(engine.store.root / row["artifacts"]["fields_model"]) as saved:
+            assert np.isfinite(saved["phi"]).all()
 
     single_dirs = [p for p in (engine.store.root / "single").iterdir() if p.is_dir()]
     assert len(single_dirs) == 2
@@ -208,7 +213,7 @@ def test_icp_part_sdf_lite_runtime_features_change_with_geom_param(tmp_path: Pat
     dataset_root = tmp_path / "dataset_icp_part_sdf"
     _write_icp_part_sdf_parts(dataset_root)
     provider = build_geometry_provider(dataset_root, provider_mode="parametric_parts")
-    engine = InferenceEngine(
+    engine = Predictor(
         model=GlobalMLP(input_dim=2, grid_shape=(8, 8), output_keys=["ne", "Te", "phi"], seed=3),
         cond_schema=CondSchema(order=["c0", "c1"]),
         axis_schema=AxisSchema(mode="steady"),
@@ -253,14 +258,16 @@ def test_part_lite_runtime_features_change_with_geom_param(tmp_path: Path) -> No
     dataset_root = tmp_path / "dataset_part_lite"
     _write_icp_part_sdf_parts(dataset_root)
     provider = build_geometry_provider(dataset_root, provider_mode="parametric_parts")
-    engine = InferenceEngine(
+    engine = Predictor(
         model=GlobalMLP(input_dim=2, grid_shape=(8, 8), output_keys=["ne", "Te", "phi"], seed=3),
         cond_schema=CondSchema(order=["c0", "c1"]),
         axis_schema=AxisSchema(mode="steady"),
         geometry_provider=provider,
         output_dir=tmp_path / "infer_part_lite",
         input_mode="table_plus_structure",
-        grid_input_features_cfg={"mode": "geom_feature_pack"},
+        grid_input_features_cfg={
+            "distance_transform": {"mode": "bounded", "signed_tanh_tau": 2.0, "proximity_tau": 3.0},
+        },
     )
     channels = [
         "x",
@@ -282,6 +289,8 @@ def test_part_lite_runtime_features_change_with_geom_param(tmp_path: Path) -> No
     rows_base = engine.feature_builder.build_grid_feature_rows(base, channels)
     rows_shifted = engine.feature_builder.build_grid_feature_rows(shifted, channels)
     assert rows_base.shape == (64, 13)
+    np.testing.assert_allclose(rows_base[:, channels.index("distance_signed")], np.tanh(base.distance_signed.ravel() / 2))
+    np.testing.assert_allclose(rows_shifted[:, channels.index("distance_any")], np.exp(-shifted.distance_any.ravel() / 3))
     assert np.allclose(rows_base[:, channels.index("boundary_band")], rows_shifted[:, channels.index("boundary_band")])
     assert not np.allclose(rows_base[:, channels.index("part_sdf_nearest")], rows_shifted[:, channels.index("part_sdf_nearest")])
     assert np.all(np.isfinite(rows_shifted))
@@ -409,11 +418,9 @@ def test_postprocess_positive_fields_clamps_only_configured_vars() -> None:
         "phi": np.array([[[-2.0, np.nan], [1.0, np.inf]]], dtype=np.float32),
     }
 
-    out = InferenceEngine._postprocess_positive_fields(fields, positive_vars=["ne"], floor=0.1)
+    out = Predictor._postprocess_positive_fields(fields, positive_vars=["ne"], floor=0.1)
 
-    assert np.all(np.isfinite(out["ne"]))
-    assert float(out["ne"].min()) >= 0.1
-    np.testing.assert_allclose(out["ne"], np.array([[[0.1, 0.1], [0.1, 2.0]]], dtype=np.float32))
+    np.testing.assert_allclose(out["ne"], np.array([[[np.nan, 0.1], [np.inf, 2.0]]], dtype=np.float32))
     np.testing.assert_allclose(out["phi"], fields["phi"])
 
 
@@ -421,4 +428,4 @@ def test_postprocess_positive_fields_rejects_nonfinite_floor() -> None:
     fields = {"ne": np.ones((1, 1, 1), dtype=np.float32)}
 
     with pytest.raises(ValueError, match="positive_floor must be finite"):
-        InferenceEngine._postprocess_positive_fields(fields, positive_vars=["ne"], floor=float("nan"))
+        Predictor._postprocess_positive_fields(fields, positive_vars=["ne"], floor=float("nan"))

@@ -10,7 +10,8 @@ from typing import Any, Iterable, Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
-import yaml
+
+from plasma_surrogate.core.config import read_config
 
 
 ROOT = Path("reports/icp_stage4_conference_problem_setting")
@@ -22,7 +23,6 @@ MODEL_CSV = ROOT / "multifield_part_sdf_lite_v1_e80_model_comparison.csv"
 RUN_ROOT = Path("runs/icp_stage4_multifield_8field_part_sdf_lite_v1_e80/full")
 CONFIG_ROOT = Path("configs/experimental/icp_stage4/generated_multifield_8field_part_sdf_lite_v1_e80/full")
 sys.path.insert(0, str(Path("src").resolve()))
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 TARGETS = ["ne", "ni", "Te", "phi", "Br", "Bz", "Jelr", "Jelz"]
 TARGET_LABELS = ["$n_e$", "$n_i$", "$T_e$", "$\\phi$", "$B_r$", "$B_z$", "$J_{el,r}$", "$J_{el,z}$"]
@@ -366,15 +366,12 @@ def _selected_visual_cases() -> list[str]:
 
 
 def _load_prediction_bundle(model_name: str, case_ids: Sequence[str]) -> dict[str, Any]:
-    if str(model_name).strip().lower() == "ffno" and not _torch_runtime_available():
-        return _load_ffno_prediction_bundle_numpy(case_ids)
-
     from plasma_surrogate.core.cond_utils import build_cond_matrix_with_axis
     from plasma_surrogate.core.dataset_io import load_dataset
     from plasma_surrogate.core.run_bundle import RunBundleLoader
     from plasma_surrogate.models.checkpoint import load_checkpoint
     from plasma_surrogate.train.grid_training import _predict_features_batched
-    from plasma_surrogate.train.spatial_features import (
+    from plasma_surrogate.preprocessing.spatial_features import (
         build_case_spatial_features,
         resolve_coord_feature_channels,
         resolve_distance_transform_cfg,
@@ -382,13 +379,12 @@ def _load_prediction_bundle(model_name: str, case_ids: Sequence[str]) -> dict[st
     )
 
     cfg_path = CONFIG_ROOT / f"benchmark_icp_stage4_core4_full_{model_name}.yaml"
-    with cfg_path.open("r", encoding="utf-8") as f:
-        cfg = yaml.safe_load(f) or {}
+    cfg = read_config(cfg_path) or {}
     bench = dict(cfg.get("benchmark", {}) or {})
     run_dir = RUN_ROOT / model_name
     dataset = load_dataset({"dataset": bench["dataset"]}, run_dir)
     bundle = RunBundleLoader.load(run_dir)
-    transforms = bundle.transform_bundle()
+    transforms = bundle.transform_bundle("extrap")
     cond = build_cond_matrix_with_axis(dataset.cases, bundle.cond_schema_obj(), bundle.axis_schema_obj())
     cond_scaled = transforms.transform_cond(cond)
     case_to_idx = {str(case["case_id"]): i for i, case in enumerate(dataset.cases)}
@@ -399,19 +395,18 @@ def _load_prediction_bundle(model_name: str, case_ids: Sequence[str]) -> dict[st
     input_cfg = dict(train_cfg.get("input_features", {}) or {})
     channels = resolve_coord_feature_channels(input_cfg.get("features"))
     distance_cfg = resolve_distance_transform_cfg(dict(input_cfg.get("distance_transform") or {}))
+    fitted = bundle.spatial_transform_artifacts_for_checkpoint({"scaler_fit_split": "extrap"})
     distance_cfg, _ = resolve_distance_transform_effective(
-        distance_cfg,
-        stats=dict(bundle.transforms.get("distance_transform_stats", {}) or {}),
+        distance_cfg, stats=fitted["distance_transform_stats"]
     )
     spatial_source, source = build_case_spatial_features(
         channels=channels,
-        pack=bundle.schemas.get("case_spatial_feature_pack"),
         static_pack=bundle.schemas.get("static_spatial_feature_pack"),
         case_pack=bundle.schemas.get("case_structure_feature_pack"),
         h=int(dataset.shape[0]),
         w=int(dataset.shape[1]),
         distance_transform_cfg=distance_cfg,
-        coord_feature_scaler_artifact=dict(bundle.transforms.get("coord_feature_scaler", {}) or {}),
+        coord_feature_scaler_artifact=fitted["coord_feature_scaler"],
     )
     if spatial_source is None:
         raise RuntimeError(f"case spatial feature pack is unavailable for {model_name}: {source}")
@@ -424,139 +419,6 @@ def _load_prediction_bundle(model_name: str, case_ids: Sequence[str]) -> dict[st
     )
     y_order = [str(v) for v in bundle.schemas.get("output_layout", {}).get("vars", TARGETS)]
     pred_phys = transforms.inverse_field_dict({name: np.asarray(pred_scaled[name], dtype=np.float32) for name in y_order})
-    pred = {name: np.asarray(pred_phys[name], dtype=np.float32)[:, 0] for name in y_order}
-    true = {
-        name: np.stack([np.asarray(dataset.cases[int(i)]["y"][name], dtype=np.float32) for i in idx], axis=0)
-        for name in y_order
-    }
-    return {
-        "case_ids": [str(v) for v in case_ids],
-        "true": true,
-        "pred": pred,
-        "mask": _load_plasma_mask(Path(dataset.geometry_root)),
-    }
-
-
-def _gelu(x: np.ndarray) -> np.ndarray:
-    return (0.5 * x * (1.0 + np.tanh(np.sqrt(2.0 / np.pi) * (x + 0.044715 * x * x * x)))).astype(np.float32)
-
-
-def _conv1x1(x: np.ndarray, w: np.ndarray, b: np.ndarray) -> np.ndarray:
-    out = np.einsum("bihw,oi->bohw", x, w[:, :, 0, 0], optimize=True)
-    out += b[None, :, None, None]
-    return out.astype(np.float32)
-
-
-def _depthwise_conv3x3(x: np.ndarray, w: np.ndarray, b: np.ndarray) -> np.ndarray:
-    bsz, channels, h, ww = x.shape
-    padded = np.pad(x, ((0, 0), (0, 0), (1, 1), (1, 1)), mode="constant")
-    out = np.zeros((bsz, channels, h, ww), dtype=np.float32)
-    for dy in range(3):
-        for dx in range(3):
-            out += padded[:, :, dy : dy + h, dx : dx + ww] * w[:, 0, dy, dx][None, :, None, None]
-    out += b[None, :, None, None]
-    return out.astype(np.float32)
-
-
-def _spectral_filter(size: int, modes: int, *, dealias_ratio: float = 0.85, taper_alpha: float = 1.5) -> np.ndarray:
-    freq = np.fft.rfftfreq(int(size), d=1.0).astype(np.float32) / 0.5
-    max_freq = float(np.max(freq[: max(int(modes), 1)]))
-    cutoff = max(float(dealias_ratio) * max_freq, 1.0e-6)
-    ratio = np.clip(freq / cutoff, 0.0, None)
-    mask = (freq <= cutoff).astype(np.float32) * np.exp(-float(taper_alpha) * ratio**4).astype(np.float32)
-    return mask
-
-
-def _spectral_axis(x: np.ndarray, weight_pair: np.ndarray, *, axis: str, modes: int) -> np.ndarray:
-    weight = (weight_pair[..., 0] + 1j * weight_pair[..., 1]).astype(np.complex64)
-    if axis == "h":
-        size = int(x.shape[-2])
-        x_ft = np.fft.rfft(x, axis=-2, norm="ortho").astype(np.complex64)
-        m = min(int(modes), int(x_ft.shape[-2]))
-        out_ft = np.zeros((x.shape[0], weight.shape[1], x_ft.shape[-2], x.shape[-1]), dtype=np.complex64)
-        out_ft[:, :, :m, :] = np.einsum("bimw,iom->bomw", x_ft[:, :, :m, :], weight[:, :, :m], optimize=True)
-        out_ft *= _spectral_filter(size, m)[None, None, :, None]
-        return np.fft.irfft(out_ft, n=size, axis=-2, norm="ortho").astype(np.float32)
-    size = int(x.shape[-1])
-    x_ft = np.fft.rfft(x, axis=-1, norm="ortho").astype(np.complex64)
-    m = min(int(modes), int(x_ft.shape[-1]))
-    out_ft = np.zeros((x.shape[0], weight.shape[1], x.shape[-2], x_ft.shape[-1]), dtype=np.complex64)
-    out_ft[:, :, :, :m] = np.einsum("bihm,iom->bohm", x_ft[:, :, :, :m], weight[:, :, :m], optimize=True)
-    out_ft *= _spectral_filter(size, m)[None, None, None, :]
-    return np.fft.irfft(out_ft, n=size, axis=-1, norm="ortho").astype(np.float32)
-
-
-def _manual_ffno_forward_scaled(feature_map: np.ndarray, weights: dict[str, np.ndarray]) -> np.ndarray:
-    x = np.moveaxis(np.asarray(feature_map, dtype=np.float32), -1, 1)
-    h = _conv1x1(x, weights["torch::in_proj.weight"], weights["torch::in_proj.bias"])
-    for layer in range(4):
-        prefix = f"torch::blocks.{layer}"
-        spec_h = _spectral_axis(h, weights[f"{prefix}.spec.weight_h"], axis="h", modes=16)
-        spec_w = _spectral_axis(h, weights[f"{prefix}.spec.weight_w"], axis="w", modes=16)
-        skip = _conv1x1(h, weights[f"{prefix}.skip.weight"], weights[f"{prefix}.skip.bias"])
-        local = _depthwise_conv3x3(skip, weights[f"{prefix}.local_skip.weight"], weights[f"{prefix}.local_skip.bias"])
-        alpha = float(np.asarray(weights[f"{prefix}.local_skip_alpha"]))
-        h = _gelu(spec_h + spec_w + skip + alpha * local)
-    h = _gelu(_conv1x1(h, weights["torch::post.0.weight"], weights["torch::post.0.bias"]))
-    return _conv1x1(h, weights["torch::post.3.weight"], weights["torch::post.3.bias"])
-
-
-def _load_ffno_prediction_bundle_numpy(case_ids: Sequence[str]) -> dict[str, Any]:
-    from plasma_surrogate.core.cond_utils import build_cond_matrix_with_axis
-    from plasma_surrogate.core.dataset_io import load_dataset
-    from plasma_surrogate.core.run_bundle import RunBundleLoader
-    from plasma_surrogate.train.spatial_features import (
-        build_case_spatial_features,
-        resolve_coord_feature_channels,
-        resolve_distance_transform_cfg,
-        resolve_distance_transform_effective,
-    )
-
-    model_name = "ffno"
-    cfg_path = CONFIG_ROOT / "benchmark_icp_stage4_core4_full_ffno.yaml"
-    with cfg_path.open("r", encoding="utf-8") as f:
-        cfg = yaml.safe_load(f) or {}
-    bench = dict(cfg.get("benchmark", {}) or {})
-    run_dir = RUN_ROOT / model_name
-    dataset = load_dataset({"dataset": bench["dataset"]}, run_dir)
-    bundle = RunBundleLoader.load(run_dir)
-    transforms = bundle.transform_bundle()
-    cond = build_cond_matrix_with_axis(dataset.cases, bundle.cond_schema_obj(), bundle.axis_schema_obj())
-    cond_scaled = transforms.transform_cond(cond)
-    case_to_idx = {str(case["case_id"]): i for i, case in enumerate(dataset.cases)}
-    idx = np.asarray([case_to_idx[str(case_id)] for case_id in case_ids], dtype=np.int64)
-    train_cfg = dict(dict(bench.get("train", {}) or {}).get(model_name, {}) or {})
-    input_cfg = dict(train_cfg.get("input_features", {}) or {})
-    channels = resolve_coord_feature_channels(input_cfg.get("features"))
-    distance_cfg = resolve_distance_transform_cfg(dict(input_cfg.get("distance_transform") or {}))
-    distance_cfg, _ = resolve_distance_transform_effective(
-        distance_cfg,
-        stats=dict(bundle.transforms.get("distance_transform_stats", {}) or {}),
-    )
-    spatial_source, source = build_case_spatial_features(
-        channels=channels,
-        pack=bundle.schemas.get("case_spatial_feature_pack"),
-        static_pack=bundle.schemas.get("static_spatial_feature_pack"),
-        case_pack=bundle.schemas.get("case_structure_feature_pack"),
-        h=int(dataset.shape[0]),
-        w=int(dataset.shape[1]),
-        distance_transform_cfg=distance_cfg,
-        coord_feature_scaler_artifact=dict(bundle.transforms.get("coord_feature_scaler", {}) or {}),
-    )
-    if spatial_source is None:
-        raise RuntimeError(f"case spatial feature pack is unavailable for ffno: {source}")
-    spatial = spatial_source.subset(idx).batch(np.arange(len(idx), dtype=np.int64))
-    h, w = int(dataset.shape[0]), int(dataset.shape[1])
-    cond_map = np.repeat(cond_scaled[idx, None, None, :], h, axis=1)
-    cond_map = np.repeat(cond_map, w, axis=2)
-    feature_map = np.concatenate([cond_map, spatial], axis=-1).astype(np.float32)
-    ckpt = run_dir / "models" / model_name / "eval_protocol" / "extrap" / "checkpoints" / "weights.npz"
-    with np.load(ckpt) as raw:
-        weights = {k: np.asarray(raw[k], dtype=np.float32) for k in raw.files}
-    raw_pred = _manual_ffno_forward_scaled(feature_map, weights)
-    y_order = [str(v) for v in bundle.schemas.get("output_layout", {}).get("vars", TARGETS)]
-    pred_scaled = {name: raw_pred[:, i : i + 1] for i, name in enumerate(y_order)}
-    pred_phys = transforms.inverse_field_dict(pred_scaled)
     pred = {name: np.asarray(pred_phys[name], dtype=np.float32)[:, 0] for name in y_order}
     true = {
         name: np.stack([np.asarray(dataset.cases[int(i)]["y"][name], dtype=np.float32) for i in idx], axis=0)

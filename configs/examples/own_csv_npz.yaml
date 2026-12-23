@@ -1,0 +1,50 @@
+run_dir: ../../runs/examples/temperature
+runtime:
+  input_mode: table_only
+  structure:
+    adapter_mode: none
+    provider_mode: fixed
+dataset:
+  type: csv_npz
+  root: ../../data/foundation_example_temperature
+  index_csv: index.csv
+  cond_columns:
+  - power
+  targets:
+  - id: temperature
+    source_key: temperature
+    units: K
+task_spec:
+  grid_spec:
+    coord_units:
+      x: '1'
+      y: '1'
+preprocessing:
+  coord_grid_source: normalized
+  coord_features:
+    enabled: false
+  split:
+    seed: 7
+    ratios:
+    - 0.7
+    - 0.15
+    - 0.15
+  scalers:
+    target_transforms:
+      temperature:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: all
+        clip:
+          mode: none
+inference:
+  single:
+    cond:
+      power: 250.0
+  qoi:
+    enabled: false
+seed: 7
+models:
+  global_mlp:
+    epochs: 100
+    lr: 0.01

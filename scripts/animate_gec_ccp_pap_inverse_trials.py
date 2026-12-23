@@ -5,7 +5,11 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
+import sys
 from pathlib import Path
+
+os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 
 import matplotlib
 
@@ -16,9 +20,15 @@ from matplotlib.colors import LogNorm
 import numpy as np
 from PIL import Image
 import torch
-import yaml
 
-import run_gec_ccp_ffno_pap_inverse_example as pap
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from experiments.gec_ccp.assimilation import (
+    case_inputs,
+    load_cases,
+    load_interpolation_predictor,
+    sample_profile,
+)
+
 from plot_gec_ccp_pap_pca_trajectory import (
     RESPONSE_COLOR_FLOOR_PERCENT,
     _project,
@@ -32,64 +42,25 @@ def _read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(stream))
 
 
-def _load_or_predict_profiles(
-    run: Path,
-    summary: dict,
-    trial_rows: list[dict[str, str]],
-    r_m: np.ndarray,
-    observed: np.ndarray,
-) -> np.ndarray:
-    cache = run / "trial_profiles_ne.npz"
+def _predict_profiles(summary: dict, trial_rows: list[dict[str, str]], r_m: np.ndarray) -> np.ndarray:
     variables = list(summary["search_space"])
-    conditions = np.asarray(
-        [[float(row[key]) for key in variables] for row in trial_rows], dtype=np.float64
-    )
-    if cache.exists():
-        with np.load(cache) as stored:
-            cached_conditions = np.asarray(stored["conditions"], dtype=np.float64)
-            profiles = np.asarray(stored["profiles_ne_m3"], dtype=np.float64)
-        if profiles.shape == (len(trial_rows), r_m.size) and np.array_equal(
-            cached_conditions, conditions
-        ):
-            print(f"reusing profile cache: {cache}", flush=True)
-            return profiles
-
     run_root = Path(summary["run_root"])
-    cfg = yaml.safe_load((run_root / "resolved_config.yaml").read_text(encoding="utf-8"))
-    dataset = pap.load_dataset(cfg, run_root)
-    case = {str(item["case_id"]): item for item in dataset.cases}[summary["case_id"]]
-    engine = pap._load_ffno_engine(run_root, cfg, Path(dataset.geometry_root), run)
-    geom = pap._geom(case)
-    axis = pap._axis(case)
-    geom_ctx = engine._get_geom_ctx(engine._validate_geom_ref(geom), axis=axis)
+    case = load_cases(run_root)[summary["case_id"]]
+    engine = load_interpolation_predictor(run_root, "ffno")
+    if engine.result_metadata["weights_sha256"] != summary["weights_sha256"]:
+        raise ValueError("Saved trial history was generated with different model weights")
+    geom, axis = case_inputs(case)
+    geom_ctx = engine.geometry(geom, axis=axis)
     z_m = 1.0e-3 * float(summary["z_mm"])
-    observation = pap.LinearNeProfileObservation(
-        r_m=r_m,
-        z_m=z_m,
-        ne_obs=observed,
-        density_scale=float(np.sqrt(np.mean(observed * observed))),
-        covariance_scaled=np.eye(r_m.size, dtype=np.float64),
-        case_id=summary["case_id"],
-    )
     fixed = dict(summary["fixed_conditions"])
     fixed.pop("geometry", None)
-    assimilation = pap.LinearNeProfileAssimilationEngine(
-        engine,
-        observation=observation,
-        fixed_cond=fixed,
-        setpoints={},
-        nuisance_rel_sigma={},
-    )
     profiles = np.empty((len(trial_rows), r_m.size), dtype=np.float64)
     for index, row in enumerate(trial_rows):
         cond = {key: float(row[key]) for key in variables}
-        result = assimilation.single_run_aggregated(
-            cond=cond, geom=geom, axis=axis, save_outputs=False
-        )
-        profiles[index] = pap._profile(result.fields_phys["ne"], geom_ctx, z_m, r_m)
+        result = engine.predict({**fixed, **cond}, geom=geom, axis=axis)
+        profiles[index] = sample_profile(engine, result.fields_phys["ne"], geom_ctx, z_m, r_m)
         if (index + 1) % 50 == 0 or index == 0:
             print(f"predicted profiles: {index + 1}/{len(trial_rows)}", flush=True)
-    np.savez_compressed(cache, conditions=conditions, profiles_ne_m3=profiles)
     return profiles
 
 
@@ -103,6 +74,8 @@ def main() -> None:
 
     torch.set_num_threads(max(1, int(args.cpu_threads)))
     summary = json.loads((args.run / "summary.json").read_text(encoding="utf-8"))
+    if "pca_response_surface" not in summary:
+        raise ValueError("The PCA animation requires a PAP run with --include-gamma")
     trial_rows = _read_csv(args.run / "trials.csv")
     observation_rows = _read_csv(args.run / "pap_observation.csv")
     r_mm = np.asarray([float(row["r_mm"]) for row in observation_rows], dtype=np.float64)
@@ -113,7 +86,7 @@ def main() -> None:
     observed = np.asarray(
         [float(row["observed_ne_m-3"]) for row in observation_rows], dtype=np.float64
     )
-    profiles = _load_or_predict_profiles(args.run, summary, trial_rows, r_m, observed)
+    profiles = _predict_profiles(summary, trial_rows, r_m)
 
     variables = list(summary["pca_response_surface"]["variables"])
     search_space = summary["search_space"]
@@ -273,7 +246,7 @@ def main() -> None:
         map_path.set_data(scores[:upto, 0], scores[:upto, 1])
         map_history.set_offsets(scores[:upto])
         map_current.set_offsets([scores[index]])
-        title.set_text(f"CMA-ES trial summary — T{upto}/{len(losses)}")
+        title.set_text(f"{summary['optimizer']} trial summary — T{upto}/{len(losses)}")
 
     frame_paths: list[Path] = []
     for index in range(len(losses)):

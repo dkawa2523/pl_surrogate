@@ -12,6 +12,7 @@ if (-not (Test-Path $RequirementsFile)) {
 
 if (-not (Test-Path $EnvDir)) {
     py -$PythonVersion -m venv $EnvDir
+    if ($LASTEXITCODE) { throw "Failed to create $EnvDir" }
 }
 
 $python = Join-Path $EnvDir "Scripts\python.exe"
@@ -20,10 +21,11 @@ if (-not (Test-Path $python)) {
 }
 
 & $python -m pip install --upgrade pip setuptools wheel
+if ($LASTEXITCODE) { throw "pip failed" }
 & $python -m pip install -r $RequirementsFile
+if ($LASTEXITCODE) { throw "pip failed" }
 & $python -m pip install -e ".[dev]"
-
-$env:PLASMA_SURROGATE_ENABLE_TORCH = "1"
+if ($LASTEXITCODE) { throw "pip failed" }
 
 @'
 import sys
@@ -32,12 +34,13 @@ print(f"python={sys.version.split()[0]}")
 print(f"torch={torch.__version__}")
 print(f"torch_cuda={torch.version.cuda}")
 print(f"cuda_available={torch.cuda.is_available()}")
-if torch.cuda.is_available():
-    print(f"device_name={torch.cuda.get_device_name(0)}")
+if not torch.cuda.is_available():
+    sys.exit("CUDA is unavailable. Check the driver and installed torch build.")
+print(f"device_name={torch.cuda.get_device_name(0)}")
 '@ | & $python -
+if ($LASTEXITCODE) { throw "CUDA verification failed" }
 
 Write-Host ""
 Write-Host "CUDA environment is ready."
 Write-Host "Use:"
-Write-Host "  `$env:PLASMA_SURROGATE_ENABLE_TORCH='1'"
 Write-Host "  .\$EnvDir\Scripts\plasma-surrogate.exe train --config <config>"

@@ -6,9 +6,30 @@ from typing import Any
 
 import numpy as np
 
+from plasma_surrogate.models._config import checked_config
+
+
+def normalize_global_mlp_cfg(raw: dict[str, Any] | None) -> dict[str, Any]:
+    cfg = checked_config(raw, path="models.global_mlp.model_cfg",
+                         allowed={"backend", "hidden", "dropout", "weight_decay"})
+    if str(cfg.get("backend", "numpy")).strip().lower() != "numpy":
+        raise ValueError("models.global_mlp.model_cfg.backend must be numpy")
+    hidden = [int(value) for value in cfg.get("hidden", [128, 128])]
+    if any(value < 1 for value in hidden):
+        raise ValueError("models.global_mlp.model_cfg.hidden must contain positive integers")
+    dropout = float(cfg.get("dropout", 0.1))
+    weight_decay = float(cfg.get("weight_decay", 0.0))
+    if not np.isfinite(dropout) or not np.isfinite(weight_decay):
+        raise ValueError("models.global_mlp.model_cfg dropout and weight_decay must be finite")
+    return {"backend": "numpy", "hidden": hidden,
+            "dropout": float(np.clip(dropout, 0.0, 0.9)), "weight_decay": max(weight_decay, 0.0)}
+
 
 class GlobalMLP:
     """Condition-to-field model with optional hidden layers."""
+
+    model_type = "global_mlp"
+    backend = "numpy"
 
     requires_spatial_features = False
     requires_scaled_spatial_features = False
@@ -35,7 +56,8 @@ class GlobalMLP:
         self.hidden = list(hidden if hidden is not None else [128, 128])
         self.dropout = float(np.clip(float(dropout), 0.0, 0.9))
         self.weight_decay = float(max(weight_decay, 0.0))
-        self.arch_version = "mlp_v2"
+        self.impl_version = "mlp_v2"
+        self.model_cfg = {"hidden": self.hidden, "dropout": self.dropout, "weight_decay": self.weight_decay}
 
         dims = [self.input_dim, *self.hidden, self.output_dim]
         rng = np.random.default_rng(seed)
@@ -107,11 +129,11 @@ class GlobalMLP:
         n_layers = len(self.weights)
         for i in range(len(self.weights) - 1, -1, -1):
             a_prev = acts[i]
-            w_prev = self.weights[i].copy()
+            w_prev = self.weights[i]
             grad_w = a_prev.T @ grad
             grad_b = np.sum(grad, axis=0)
             if wd > 0.0:
-                grad_w = grad_w + wd * w_prev
+                grad_w += wd * w_prev
             lr_mult = output_mult if i == n_layers - 1 else hidden_mult
             lr_eff = float(lr) * float(lr_mult)
             step_rel = lr_eff * float(np.linalg.norm(grad_w)) / max(float(np.linalg.norm(w_prev)), 1e-12)
@@ -119,8 +141,11 @@ class GlobalMLP:
                 output_step_rel = float(step_rel)
             else:
                 hidden_step_rels.append(float(step_rel))
-            self.weights[i] = self.weights[i] - lr_eff * grad_w.astype(np.float32)
-            self.biases[i] = self.biases[i] - lr_eff * grad_b.astype(np.float32)
+            # Reuse the large gradient buffer. The old weights still feed backprop.
+            grad_w *= lr_eff
+            np.subtract(w_prev, grad_w, out=grad_w)
+            self.weights[i] = grad_w
+            self.biases[i] = self.biases[i] - lr_eff * grad_b
             if i > 0:
                 # Backprop must use pre-update weights for this layer.
                 grad = grad @ w_prev.T
@@ -201,19 +226,17 @@ class GlobalMLP:
     def state_dict_numpy(self) -> dict[str, np.ndarray]:
         out: dict[str, np.ndarray] = {}
         for i, (w, b) in enumerate(zip(self.weights, self.biases)):
-            out[f"layer{i}.W"] = np.asarray(w, dtype=np.float32)
-            out[f"layer{i}.b"] = np.asarray(b, dtype=np.float32)
+            out[f"layer{i}.W"] = w.copy()
+            out[f"layer{i}.b"] = b.copy()
         return out
 
     def load_state_dict_numpy(self, state: dict[str, np.ndarray]) -> None:
-        loaded_w: list[np.ndarray] = []
-        loaded_b: list[np.ndarray] = []
-        i = 0
-        while f"layer{i}.W" in state and f"layer{i}.b" in state:
-            loaded_w.append(np.asarray(state[f"layer{i}.W"], dtype=np.float32))
-            loaded_b.append(np.asarray(state[f"layer{i}.b"], dtype=np.float32))
-            i += 1
-        if len(loaded_w) == 0:
-            raise ValueError("GlobalMLP state dict does not contain layer*.W/layer*.b")
-        self.weights = loaded_w
-        self.biases = loaded_b
+        expected = self.state_dict_numpy()
+        if state.keys() != expected.keys():
+            raise ValueError("GlobalMLP checkpoint layer keys do not match its model configuration")
+        for key, value in state.items():
+            if np.shape(value) != expected[key].shape:
+                raise ValueError(f"GlobalMLP checkpoint {key} shape must be {expected[key].shape}")
+        for i, (weights, bias) in enumerate(zip(self.weights, self.biases)):
+            weights[:] = state[f"layer{i}.W"]
+            bias[:] = state[f"layer{i}.b"]

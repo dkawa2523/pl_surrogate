@@ -1,0 +1,151 @@
+{
+  "schema": "icp_uno_three_geometry_comsol_comparison_v1",
+  "source_manifest": "C:\\Users\\user\\Desktop\\pl_surrogate\\artifacts\\comsol_validation\\uno_three_geometry_v1\\run_manifest.json",
+  "comsol_version": "6.4",
+  "study": {
+    "tag": "std2",
+    "name": "Study 2: Optimization"
+  },
+  "anchor_parameters": {
+    "llcoil": 0.9982,
+    "rrc": 7.949,
+    "nncoil": 3,
+    "rrce": 20.9332,
+    "zzc": 3.2936,
+    "pp": 1467.423,
+    "pp0": 0.05646
+  },
+  "anchor_reproduction": {
+    "ne": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.5229089057216344e-06,
+      "max_abs_difference": 68713791744.0
+    },
+    "ni": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.5189278326418755e-06,
+      "max_abs_difference": 68717558016.0
+    },
+    "Te": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.236299265111777e-06,
+      "max_abs_difference": 1.1916573683379283e-07
+    },
+    "phi": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.6848772638377627e-06,
+      "max_abs_difference": 4.7682709336527296e-07
+    }
+  },
+  "valid_plasma_cells": 128000,
+  "grid_shape": [
+    440,
+    600
+  ],
+  "grid_spacing_cm": [
+    0.050000000000000266,
+    0.05000000000000071
+  ],
+  "density_response": {
+    "unequal_spacing": {
+      "case": "unequal_spacing",
+      "field": "ne",
+      "comsol_change_rel_anchor_pct": 16.230822960547478,
+      "sdf_change_rel_anchor_pct": 5.5564134639346765,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "sdf_delta_cosine_with_comsol": 0.9757684862752656,
+      "sdf_to_comsol_change_norm_ratio": 0.33899806779245223,
+      "sdf_delta_error_rel_comsol_delta_pct": 67.33145082699868
+    },
+    "individual_size": {
+      "case": "individual_size",
+      "field": "ne",
+      "comsol_change_rel_anchor_pct": 1.0776241019089021,
+      "sdf_change_rel_anchor_pct": 2.4250476410390043,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "sdf_delta_cosine_with_comsol": 0.8581311626555037,
+      "sdf_to_comsol_change_norm_ratio": 2.228415585536243,
+      "sdf_delta_error_rel_comsol_delta_pct": 146.3314835320518
+    },
+    "individual_height": {
+      "case": "individual_height",
+      "field": "ne",
+      "comsol_change_rel_anchor_pct": 3.7569951292175925,
+      "sdf_change_rel_anchor_pct": 4.7298109678351805,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "sdf_delta_cosine_with_comsol": 0.9863636780725951,
+      "sdf_to_comsol_change_norm_ratio": 1.2466552218773066,
+      "sdf_delta_error_rel_comsol_delta_pct": 30.795841010653014
+    }
+  },
+  "wafer_response": {
+    "unequal_spacing": {
+      "case": "unequal_spacing",
+      "comsol_profile_rel_l2_vs_anchor_pct": 12.003239432662907,
+      "sdf_absolute_profile_error_pct": 6.944660920329044,
+      "dimension_absolute_profile_error_pct": 13.973395625786784,
+      "comsol_uniformity_max_deviation_pct": 23.29613494873047,
+      "sdf_uniformity_max_deviation_pct": 26.11934471130371,
+      "dimension_uniformity_max_deviation_pct": 34.16092300415039,
+      "comsol_largest_abs_bin_change_pct": 23.402550058973073,
+      "sdf_largest_abs_bin_change_pct": 8.808021057573,
+      "dimension_largest_abs_bin_change_pct": 0.0,
+      "change_profile_rmse_percentage_points": 9.784316573189015,
+      "change_profile_correlation": 0.6063299309068227
+    },
+    "individual_size": {
+      "case": "individual_size",
+      "comsol_profile_rel_l2_vs_anchor_pct": 0.8197643806887955,
+      "sdf_absolute_profile_error_pct": 11.377844881423373,
+      "dimension_absolute_profile_error_pct": 1.140562123214098,
+      "comsol_uniformity_max_deviation_pct": 31.682514190673828,
+      "sdf_uniformity_max_deviation_pct": 30.755966186523438,
+      "dimension_uniformity_max_deviation_pct": 34.16092300415039,
+      "comsol_largest_abs_bin_change_pct": 1.6488893584010473,
+      "sdf_largest_abs_bin_change_pct": 4.08270942088732,
+      "dimension_largest_abs_bin_change_pct": 0.0,
+      "change_profile_rmse_percentage_points": 1.7015192996161776,
+      "change_profile_correlation": 0.5817700840024139
+    },
+    "individual_height": {
+      "case": "individual_height",
+      "comsol_profile_rel_l2_vs_anchor_pct": 3.291404316585606,
+      "sdf_absolute_profile_error_pct": 11.875982867343513,
+      "dimension_absolute_profile_error_pct": 4.420279720280175,
+      "comsol_uniformity_max_deviation_pct": 28.49612808227539,
+      "sdf_uniformity_max_deviation_pct": 27.600086212158203,
+      "dimension_uniformity_max_deviation_pct": 34.16092300415039,
+      "comsol_largest_abs_bin_change_pct": 4.336142500103773,
+      "sdf_largest_abs_bin_change_pct": 7.956036416753476,
+      "dimension_largest_abs_bin_change_pct": 0.0,
+      "change_profile_rmse_percentage_points": 2.9151278066075754,
+      "change_profile_correlation": 0.735680395262178
+    }
+  },
+  "verdict": {
+    "representation_claim": "validated",
+    "quantitative_accuracy_claim": "mixed; share with caveats",
+    "reason": "COMSOL confirms non-zero physical response for all three deformations and SDF-UNO responds in all three, whereas Dimension-UNO is identical. SDF captures the full-field density change direction, but response magnitude and wafer-profile calibration are not quantitatively exact for every deformation."
+  },
+  "generated_files": [
+    "00_comsol_validated_structural_response.png",
+    "00_comsol_validated_structural_response.pdf",
+    "00_comsol_validated_structural_response.svg",
+    "01_wafer_response_magnitude.png",
+    "01_wafer_response_magnitude.pdf",
+    "01_wafer_response_magnitude.svg",
+    "02_electron_density_change_maps.png",
+    "02_electron_density_change_maps.pdf",
+    "02_electron_density_change_maps.svg",
+    "03_absolute_field_accuracy.png",
+    "03_absolute_field_accuracy.pdf",
+    "03_absolute_field_accuracy.svg",
+    "04_density_response_magnitude.png",
+    "04_density_response_magnitude.pdf",
+    "04_density_response_magnitude.svg"
+  ]
+}

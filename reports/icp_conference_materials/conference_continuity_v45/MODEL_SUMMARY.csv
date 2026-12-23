@@ -1,0 +1,6 @@
+order,model_id,model,ni_median_rel_l2_pct,ni_ci_low_pct,ni_ci_high_pct,bohm_median_rel_l2_pct,ni_response_cosine,ni_response_gain,ni_response_error_pct
+1,conference_dimension,Formal Dimension (7 scalars),26.7284,14.264,30.4654,29.3411,0.9596,0.8184,43.6972
+2,explicit_dimension,Explicit Dimension (all coils),29.274,23.02,32.0118,24.3785,0.9647,0.9451,47.975
+3,conference_sdf,Formal SDF,7.0697,5.6289,8.547,14.0017,0.9932,0.9874,14.0985
+4,sdf_vacuum,SDF + vacuum magnetic field,6.2607,5.3926,8.2452,14.2748,0.9942,0.9864,14.8784
+5,sdf_vacuum_structure,SDF + magnetic + structural maps,6.3471,4.7868,8.5721,14.4734,0.9948,0.9965,13.3073

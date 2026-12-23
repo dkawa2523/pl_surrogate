@@ -1,0 +1,18 @@
+{
+  "case_id": "ICP-UNO-Bohm-Conference-Adopted-v1",
+  "source_run": "runs/icp_axisymmetric_operator_case_v1/optimization_size_min1_uno_train1237_optseed8191",
+  "figures": [
+    "optimization_problem_flow",
+    "optimization_design_variables",
+    "objective_evaluation_region",
+    "bohm_dmax_objective_definition",
+    "optimization_constraints",
+    "adopted_case_scorecard"
+  ],
+  "formats": [
+    "png",
+    "pdf",
+    "svg"
+  ],
+  "validation_status": "surrogate_only_pending_high_fidelity_icp"
+}

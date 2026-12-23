@@ -3,7 +3,6 @@ from __future__ import annotations
 import numpy as np
 
 from plasma_surrogate.models.mlp.global_mlp import GlobalMLP
-from plasma_surrogate.train.trainer import train_one_epoch_global
 
 
 def test_global_mlp_one_step_reduces_loss():
@@ -21,8 +20,10 @@ def test_global_mlp_one_step_reduces_loss():
         dropout=0.0,
     )
 
-    loss0 = train_one_epoch_global(model, x, y_target, lr=5e-3)
-    loss1 = train_one_epoch_global(model, x, y_target, lr=5e-3)
+    error = model.forward(x, training=True) - y_target
+    loss0 = np.mean(error**2)
+    model.backward(2.0 * error / error.size, lr=5e-3)
+    loss1 = np.mean((model.forward(x) - y_target)**2)
     assert loss1 < loss0
 
 
@@ -67,3 +68,33 @@ def test_global_mlp_fit_output_layer_ridge_reduces_loss():
     loss1 = float(np.mean((pred1 - y_target) ** 2))
     assert np.isfinite(cond)
     assert loss1 < loss0
+
+
+def test_global_mlp_dropout_is_reproducible_from_model_seed():
+    cond = np.asarray(
+        [[0.1, -0.2, 0.3], [0.4, 0.5, -0.6]],
+        dtype=np.float32,
+    )
+    first = GlobalMLP(
+        input_dim=3,
+        grid_shape=(2, 2),
+        out_channels=1,
+        seed=17,
+        hidden=[8, 8],
+        dropout=0.25,
+    )
+    second = GlobalMLP(
+        input_dim=3,
+        grid_shape=(2, 2),
+        out_channels=1,
+        seed=17,
+        hidden=[8, 8],
+        dropout=0.25,
+    )
+
+    np.random.seed(1)
+    first_output = first.forward(cond, training=True)
+    np.random.seed(999)
+    second_output = second.forward(cond, training=True)
+
+    np.testing.assert_array_equal(first_output, second_output)

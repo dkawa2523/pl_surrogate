@@ -3,12 +3,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import runpy
+from pathlib import Path
 import subprocess
 import sys
 import time
-from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from experiments.icp_stage4.scripts.run_icp_stage4_core4_benchmarks import add_run_arguments, run
 
 
 DEFAULT_MODELS = ("unet", "unetpp", "unetpp_attn", "fno", "ffno", "cno")
@@ -16,12 +18,8 @@ DEFAULT_MODELS = ("unet", "unetpp", "unetpp_attn", "fno", "ffno", "cno")
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Wait for local GPU/process idle, then run ICP Stage4 benchmarks.")
-    parser.add_argument("--sizes", nargs="+", default=["full"])
-    parser.add_argument("--models", nargs="+", default=list(DEFAULT_MODELS))
-    parser.add_argument("--config-root", required=True)
-    parser.add_argument("--run-root", required=True)
-    parser.add_argument("--status-csv", required=True)
-    parser.add_argument("--runner-script", default="experiments/icp_stage4/scripts/run_icp_stage4_core4_benchmarks.py")
+    add_run_arguments(parser)
+    parser.set_defaults(sizes=["full"], models=list(DEFAULT_MODELS))
     parser.add_argument("--poll-seconds", type=int, default=60)
     parser.add_argument("--idle-checks", type=int, default=3)
     parser.add_argument("--max-gpu-util", type=float, default=10.0)
@@ -32,34 +30,7 @@ def _parse_args() -> argparse.Namespace:
         default=[],
         help="Do not start while any process command line contains this text.",
     )
-    parser.add_argument("--load-profile", choices=("low", "normal"), default="low")
-    parser.add_argument("--stop-on-failure", action="store_true")
     return parser.parse_args()
-
-
-def _set_below_normal_priority() -> None:
-    if os.name != "nt":
-        return
-    try:
-        import ctypes
-
-        below_normal = 0x00004000
-        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), below_normal)
-    except Exception:
-        pass
-
-
-def _limit_threads() -> None:
-    os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
-    for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
-        os.environ.setdefault(key, "1")
-    try:
-        import torch
-
-        torch.set_num_threads(1)
-        torch.set_num_interop_threads(1)
-    except Exception:
-        pass
 
 
 def _gpu_state() -> tuple[float, float]:
@@ -90,14 +61,14 @@ def _process_rows() -> list[dict[str, Any]]:
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-    except Exception:
-        return []
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError("Could not check the requested Windows process wait conditions") from exc
     if not out:
         return []
     try:
         raw = json.loads(out)
-    except json.JSONDecodeError:
-        return []
+    except json.JSONDecodeError as exc:
+        raise ValueError("Invalid Windows process list while checking wait conditions") from exc
     if isinstance(raw, dict):
         raw = [raw]
     return [dict(row) for row in raw if isinstance(row, dict)]
@@ -149,54 +120,11 @@ def _wait_until_idle(args: argparse.Namespace) -> None:
             time.sleep(poll)
 
 
-def _run_benchmarks(args: argparse.Namespace) -> int:
-    runner = Path(args.runner_script)
-    if not runner.exists():
-        raise FileNotFoundError(f"runner script not found: {runner}")
-    argv = [
-        str(runner),
-        "--sizes",
-        *[str(v) for v in args.sizes],
-        "--models",
-        *[str(v) for v in args.models],
-        "--config-root",
-        str(args.config_root),
-        "--run-root",
-        str(args.run_root),
-        "--status-csv",
-        str(args.status_csv),
-        "--load-profile",
-        str(args.load_profile),
-    ]
-    if bool(args.stop_on_failure):
-        argv.append("--stop-on-failure")
-    old_argv = sys.argv[:]
-    try:
-        sys.argv = argv
-        try:
-            runpy.run_path(str(runner), run_name="__main__")
-        except SystemExit as exc:
-            code = exc.code
-            if code is None:
-                return 0
-            return int(code)
-    finally:
-        sys.argv = old_argv
-
-
 def main() -> int:
     args = _parse_args()
-    root = Path.cwd()
-    for path in (root / "src", root):
-        raw = str(path)
-        if raw not in sys.path:
-            sys.path.insert(0, raw)
-    if str(args.load_profile) == "low":
-        _set_below_normal_priority()
-        _limit_threads()
     _wait_until_idle(args)
     print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] starting ICP benchmarks", flush=True)
-    return _run_benchmarks(args)
+    return run(args)
 
 
 if __name__ == "__main__":

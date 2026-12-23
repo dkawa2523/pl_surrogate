@@ -1,0 +1,33 @@
+{
+  "study": "icp_formal_sdf_dimension_200epoch_v47",
+  "seed": 1237,
+  "dataset": "data\\outputs_icp_stage4_plus_v43_vacuum_q3_v45",
+  "models": [
+    "formal_dimension",
+    "formal_sdf"
+  ],
+  "selected_case_count": 100,
+  "unknown_case_count": 75,
+  "unknown_family_counts": {
+    "unknown_gap_topology": 25,
+    "unseen_rank_height_size": 25,
+    "coupled_transform": 25
+  },
+  "metrics": {
+    "field_error": "plasma-masked physical relative L2",
+    "bohm_profile": "10-layer wafer band, 20 equal-area radial bins",
+    "response_anchor": "same coil count and operating condition regular_anchor",
+    "uncertainty": "case-bootstrap 95% CI of family median, 2000 resamples"
+  },
+  "response_leakage": false,
+  "magnetic_feature": "none_for_evaluated_variants",
+  "model_inputs": {
+    "formal_dimension": "seven scalar geometry/operation conditions; fixed spatial geometry channels",
+    "formal_sdf": "operation conditions plus case-varying coil union-SDF and count-neutral source map"
+  },
+  "representative_cases": [
+    "v43_te_n4_variant_1__center",
+    "v43_te_n4_variant_2__center",
+    "v43_te_n4_variant_3__center"
+  ]
+}

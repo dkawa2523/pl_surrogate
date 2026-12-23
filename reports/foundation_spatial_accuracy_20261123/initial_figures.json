@@ -1,0 +1,23 @@
+{
+  "producer": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\foundation_spatial_accuracy_20261123\\plot_sources\\plot_initial_results.py",
+  "producer_sha256": "5c16f9ab686374c258ffb57921ca8a986165ef595d76deebdcf7e1b6222bac77",
+  "figures": [
+    {
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\foundation_spatial_accuracy_20261123\\gec_density_comparison.png",
+      "sha256": "45ef59b8ce7cf35cb627c8fe769d410d0eb90e73e182032ef22b170e235a9fb8",
+      "inputs": {
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_spatial_accuracy_20261123\\gec_baseline_test\\test_predictions.npz": "316e1423b115bc52d40a040ee63d77c7687e61f73db5148954c894e356fa33e2",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_spatial_accuracy_20261123\\gec\\winner_test\\test_predictions.npz": "78627e59e24b917de4a2808ee8bc9d7d8934b06f2631a936119ff868d29e191b"
+      }
+    },
+    {
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\foundation_spatial_accuracy_20261123\\icp_new_geometries.png",
+      "sha256": "38d284051f219c45904b8186bbc5631e9b48ae8e3f75916a87c9d21256c9dc3e",
+      "inputs": {
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\index_table.csv": "ef21a209661618151205fb9d32f4c1e566effa34963214ac604ec851fc607acf",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\split_membership.json": "4f4b6693ec51c56a97f117da464fe4beb969e991bda7292a4aa6bc74e7676864",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_spatial_accuracy_20261123\\icp_reference\\coordinates_and_domain.npz": "508bc46505e48c9ee87d9efe55626334cda861df28cc85cd5fcac517f7047f1b"
+      }
+    }
+  ]
+}

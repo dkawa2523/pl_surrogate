@@ -13,13 +13,13 @@ from plasma_surrogate.core.target_groups import (
 )
 from plasma_surrogate.core.target_roles import resolve_physics_symbol_keys
 from plasma_surrogate.core.torch_backend import require_torch
-from plasma_surrogate.train.loss_contract import removed_supervised_keys
+from plasma_surrogate.train.loss_contract import validate_supervised_keys
 from plasma_surrogate.train.loss_protocols import (
     GROUP_WEIGHTING_MODES,
     GROUP_WEIGHTING_NONE,
 )
 from plasma_surrogate.train.losses import physics_loss_and_grad
-from plasma_surrogate.train.physics_terms import resolve_numpy_terms, resolve_torch_terms
+from plasma_surrogate.train.physics_terms import active_physics_weights
 from plasma_surrogate.train.torch_losses import physics_terms_torch
 
 
@@ -45,16 +45,7 @@ def _resolve_supervised_cfg(loss_cfg: dict[str, Any] | None) -> dict[str, Any]:
     cfg = _dict_or_empty(loss_cfg)
     sup = _dict_or_empty(cfg.get("supervised"))
     mt = _dict_or_empty(cfg.get("multitask"))
-    found_removed = removed_supervised_keys(sup)
-    if found_removed:
-        raise ValueError(
-            "product supervised loss supports only the standard data-loss path; "
-            f"removed supervised keys={found_removed}"
-        )
-    if "coord_objective" in sup:
-        raise ValueError("supervised.coord_objective is removed")
-    if "sample_mean_group_scale" in sup:
-        raise ValueError("supervised.sample_mean_group_scale is removed")
+    validate_supervised_keys(sup)
 
     nan_region_policy = str(sup.get("nan_region_policy", "mask_only")).strip().lower()
     if nan_region_policy != "mask_only":
@@ -64,11 +55,6 @@ def _resolve_supervised_cfg(loss_cfg: dict[str, Any] | None) -> dict[str, Any]:
     target_weights = _dict_or_empty(sup.get("target_weights"))
     if target_weights and not fixed_weights_by_var:
         fixed_weights_by_var = target_weights
-
-    if "base" in sup:
-        raise ValueError("supervised.base is removed; use supervised.type")
-    if "delta" in sup:
-        raise ValueError("supervised.delta is removed; use supervised.huber_delta")
 
     supervised_type = str(sup.get("type", "mse")).strip().lower()
     if supervised_type not in {"mse", "huber"}:
@@ -968,6 +954,8 @@ def compose_supervised_numpy(
 
 def _as_bchw(x: Any, *, key: str, device: Any | None = None):
     torch = require_torch()
+    if isinstance(x, np.ndarray) and not x.flags.writeable:
+        x = x.copy()
     tensor = torch.as_tensor(x, dtype=torch.float32, device=device)
     if tensor.ndim == 2:
         tensor = tensor[None, None, ...]
@@ -1513,30 +1501,24 @@ def _as_bhw(arr: Any, *, key: str) -> np.ndarray:
     return out.astype(np.float32)
 
 
-def _resolve_physics_symbol_keys(pred_fields: dict[str, Any], physics_cfg: dict[str, Any] | None) -> tuple[str, str, str]:
+def _resolve_physics_symbol_keys(
+    pred_fields: dict[str, Any],
+    physics_cfg: dict[str, Any] | None,
+    *,
+    boundary_operator: bool,
+) -> dict[str, str]:
     keys = [str(key) for key in pred_fields.keys()]
     cfg = dict(physics_cfg or {})
     role_schema = cfg.get("target_role_schema")
     if role_schema is None:
         role_schema = cfg.get("target_roles")
-    resolved = resolve_physics_symbol_keys(
+    return resolve_physics_symbol_keys(
         keys,
         symbols=dict(cfg.get("symbols", {}) or {}),
         target_role_schema=dict(role_schema or {}),
+        required=("potential", "density", "temperature") if boundary_operator else ("potential",),
         context="training physics",
     )
-    return resolved["density"], resolved["temperature"], resolved["potential"]
-
-
-def _resolve_numpy_physics_fields(
-    pred_fields: dict[str, Any],
-    physics_cfg: dict[str, Any] | None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    density_key, temperature_key, potential_key = _resolve_physics_symbol_keys(pred_fields, physics_cfg)
-    density = _as_bhw(pred_fields[density_key], key=density_key)
-    temperature = _as_bhw(pred_fields[temperature_key], key=temperature_key)
-    potential = _as_bhw(pred_fields[potential_key], key=potential_key)
-    return density, temperature, potential
 
 
 def compose_numpy(
@@ -1544,35 +1526,36 @@ def compose_numpy(
     physics_cfg: dict[str, Any] | None,
     resolved_terms: list[dict[str, Any]] | None = None,
 ) -> tuple[float, np.ndarray, dict[str, float]]:
-    """Compose numpy physics terms using the finite-difference implementation."""
+    """Compose grid terms that contribute a potential gradient."""
 
-    if not physics_cfg or not bool(physics_cfg.get("enabled", False)):
-        if pred_fields:
-            first_key = str(next(iter(pred_fields.keys())))
-            ref = _as_bhw(pred_fields[first_key], key=first_key)
-        else:
+    weights = active_physics_weights(physics_cfg, resolved_terms)
+    weights.pop("rho", None)  # The auxiliary-head error is computed by the spatial trainer.
+    if not weights:
+        if not pred_fields:
             raise ValueError("compose_numpy requires at least one prediction field")
+        first_key = next(iter(pred_fields))
+        ref = _as_bhw(pred_fields[first_key], key=first_key)
         return 0.0, np.zeros_like(ref, dtype=np.float32), _empty_components()
 
-    density, temperature, potential = _resolve_numpy_physics_fields(pred_fields, physics_cfg)
-    eff_cfg = dict(physics_cfg)
-    if resolved_terms is not None:
-        eff_cfg["resolved_terms"] = resolved_terms
-    term_map = {term.name: term for term in resolve_numpy_terms(eff_cfg)}
-    eff_cfg["poisson_weight"] = (
-        float(term_map["poisson"].weight) if bool(term_map["poisson"].enabled) else 0.0
-    )
-    eff_cfg["boundary_weight"] = (
-        float(term_map["boundary"].weight) if bool(term_map["boundary"].enabled) else 0.0
-    )
-    bo_cfg = dict(eff_cfg.get("boundary_operator", {}))
-    bo_cfg["weight"] = (
-        float(term_map["boundary_operator"].weight) if bool(term_map["boundary_operator"].enabled) else 0.0
-    )
-    bo_cfg["enabled"] = bool(bo_cfg.get("enabled", False)) and bool(term_map["boundary_operator"].enabled)
-    eff_cfg["boundary_operator"] = bo_cfg
+    bo_enabled = "boundary_operator" in weights
+    keys = _resolve_physics_symbol_keys(pred_fields, physics_cfg, boundary_operator=bo_enabled)
+    fields = {name: _as_bhw(pred_fields[key], key=key) for name, key in keys.items()}
+    eff_cfg = dict(physics_cfg or {})
+    eff_cfg["enabled"] = True
+    eff_cfg["poisson_weight"] = weights.get("poisson", 0.0)
+    eff_cfg["boundary_weight"] = weights.get("boundary", 0.0)
+    if "boundary" in weights and (
+        eff_cfg.get("bc_value") is None or not np.any(np.asarray(eff_cfg.get("bc_mask"), dtype=np.float32) > 0.5)
+    ):
+        raise ValueError("train.physics.terms.boundary requires values on a nonempty Dirichlet mask")
+    bo_cfg = dict(eff_cfg.get("boundary_operator", {}) or {})
+    eff_cfg["boundary_operator"] = {**bo_cfg, "enabled": bo_enabled, "weight": weights.get("boundary_operator", 0.0)}
+    if bo_enabled and bo_cfg.get("mode") == "supervised":
+        raise ValueError("supervised boundary_operator loss requires the coupled Torch DeepONet trainer")
 
-    phys_loss, grad_phi, terms = physics_loss_and_grad(phi=potential, cfg=eff_cfg, density=density, te=temperature)
+    phys_loss, grad_phi, terms = physics_loss_and_grad(
+        phi=fields["potential"], cfg=eff_cfg, density=fields.get("density"), te=fields.get("temperature")
+    )
     comps = _empty_components()
     comps["physics"] = float(phys_loss)
     comps["poisson"] = float(terms.get("poisson", 0.0))
@@ -1599,40 +1582,28 @@ def compose_torch(
         ref = torch.as_tensor(pred_fields[first_key], dtype=torch.float32)
     else:
         raise ValueError("compose_torch requires at least one prediction field")
-    if not physics_cfg or not bool(physics_cfg.get("enabled", False)):
+    weights = active_physics_weights(physics_cfg, resolved_terms)
+    if not weights:
         return torch.zeros((), dtype=torch.float32, device=ref.device), _empty_components()
 
-    density_key, temperature_key, potential_key = _resolve_physics_symbol_keys(pred_fields, physics_cfg)
-    ref = torch.as_tensor(pred_fields[potential_key], dtype=torch.float32, device=ref.device)
-    eff_cfg = dict(physics_cfg)
-    if resolved_terms is not None:
-        eff_cfg["resolved_terms"] = resolved_terms
-    term_map = {term.name: term for term in resolve_torch_terms(eff_cfg)}
-    unsupported = [
-        name
-        for name in ("boundary", "rho")
-        if bool(term_map[name].enabled) and float(term_map[name].weight) > 0.0
-    ]
+    unsupported = [name for name in ("boundary", "rho") if name in weights]
     if unsupported:
         raise ValueError(
             "Torch physics loss currently supports only poisson and boundary_operator terms; "
             f"unsupported enabled terms: {unsupported}"
         )
-    eff_cfg["poisson_weight"] = (
-        float(term_map["poisson"].weight) if bool(term_map["poisson"].enabled) else 0.0
-    )
-    bo_cfg = dict(eff_cfg.get("boundary_operator", {}))
-    bo_cfg["weight"] = (
-        float(term_map["boundary_operator"].weight) if bool(term_map["boundary_operator"].enabled) else 0.0
-    )
-    bo_cfg["enabled"] = bool(bo_cfg.get("enabled", False)) and bool(term_map["boundary_operator"].enabled)
-    eff_cfg["boundary_operator"] = bo_cfg
+    bo_enabled = "boundary_operator" in weights
+    keys = _resolve_physics_symbol_keys(pred_fields, physics_cfg, boundary_operator=bo_enabled)
+    eff_cfg = dict(physics_cfg or {})
+    eff_cfg["enabled"] = True
+    eff_cfg["poisson_weight"] = weights.get("poisson", 0.0)
+    bo_cfg = dict(eff_cfg.get("boundary_operator", {}) or {})
+    eff_cfg["boundary_operator"] = {**bo_cfg, "enabled": bo_enabled, "weight": weights.get("boundary_operator", 0.0)}
 
-    density_t = torch.as_tensor(pred_fields[density_key], dtype=torch.float32, device=ref.device)
     physics_pred_fields = dict(pred_fields)
-    physics_pred_fields["density"] = density_t
-    physics_pred_fields["temperature"] = torch.as_tensor(pred_fields[temperature_key], dtype=torch.float32, device=ref.device)
-    physics_pred_fields["potential"] = ref
+    physics_pred_fields.update(
+        {name: torch.as_tensor(pred_fields[key], dtype=torch.float32, device=ref.device) for name, key in keys.items()}
+    )
     total, terms = physics_terms_torch(
         pred_fields=physics_pred_fields,
         cond_vec=cond_vec,

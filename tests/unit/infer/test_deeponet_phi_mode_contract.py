@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from plasma_surrogate.data.geometry_provider import FixedGeometryProvider
-from plasma_surrogate.infer.engine import InferenceEngine
+from plasma_surrogate.infer import Predictor
 from plasma_surrogate.models.mlp.global_mlp import GlobalMLP
 from plasma_surrogate.preprocessing.schema import AxisSchema, CondSchema
 
@@ -18,7 +18,7 @@ def test_inference_engine_deeponet_poisson_not_implemented(tmp_path: Path, geome
             {"id": "plasma_potential", "role": "potential", "field_family": "electrostatic"},
         ],
     }
-    engine = InferenceEngine(
+    engine = Predictor(
         model=GlobalMLP(
             input_dim=3,
             grid_shape=(8, 8),
@@ -33,7 +33,7 @@ def test_inference_engine_deeponet_poisson_not_implemented(tmp_path: Path, geome
         target_role_schema=target_role_schema,
     )
     with pytest.raises(NotImplementedError, match="deeponet_poisson head requires deeponet_head"):
-        engine.single_run(
+        engine.predict(
             cond={"c0": 0.1, "c1": 0.2, "c2": 0.3},
             geom={"geom_id": "default"},
             axis={"mode": "steady", "value": 0.0},

@@ -6,7 +6,9 @@ from typing import Any
 
 import numpy as np
 
-from plasma_surrogate.models.fno._torch_grid_base import _TorchGridFieldBaseline
+from plasma_surrogate.models._config import checked_config
+
+from plasma_surrogate.models._torch_grid_base import _TorchGridFieldBaseline
 from plasma_surrogate.models.heads.role_grouped import (
     build_role_grouped_conv2d_head,
     is_grouped_output_head_mode,
@@ -15,7 +17,9 @@ from plasma_surrogate.models.operator_response import apply_operator_response_ad
 
 
 def normalize_cno_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
-    cfg = dict(raw_cfg or {})
+    cfg = checked_config(raw_cfg, path="models.cno.model_cfg.cno_cfg", allowed={
+        "width", "n_layers", "dropout", "kernel_size", "dilation_cycle", "multiresolution",
+    })
     width = int(cfg.get("width", 64))
     n_layers = int(cfg.get("n_layers", 4))
     dropout = float(cfg.get("dropout", 0.0))
@@ -23,17 +27,17 @@ def normalize_cno_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
     dilation_cycle = [int(v) for v in list(cfg.get("dilation_cycle", [1]))]
     multiresolution = bool(cfg.get("multiresolution", False))
     if width < 1:
-        raise ValueError("train.cno.model_cfg.cno_cfg.width must be >= 1")
+        raise ValueError("models.cno.model_cfg.cno_cfg.width must be >= 1")
     if n_layers < 1:
-        raise ValueError("train.cno.model_cfg.cno_cfg.n_layers must be >= 1")
+        raise ValueError("models.cno.model_cfg.cno_cfg.n_layers must be >= 1")
     if not np.isfinite(dropout) or dropout < 0.0 or dropout >= 1.0:
-        raise ValueError("train.cno.model_cfg.cno_cfg.dropout must be finite and in [0, 1)")
+        raise ValueError("models.cno.model_cfg.cno_cfg.dropout must be finite and in [0, 1)")
     if kernel_size < 1:
-        raise ValueError("train.cno.model_cfg.cno_cfg.kernel_size must be >= 1")
+        raise ValueError("models.cno.model_cfg.cno_cfg.kernel_size must be >= 1")
     if kernel_size % 2 == 0:
-        raise ValueError("train.cno.model_cfg.cno_cfg.kernel_size must be odd")
+        raise ValueError("models.cno.model_cfg.cno_cfg.kernel_size must be odd")
     if not dilation_cycle or any(v < 1 for v in dilation_cycle):
-        raise ValueError("train.cno.model_cfg.cno_cfg.dilation_cycle must contain positive integers")
+        raise ValueError("models.cno.model_cfg.cno_cfg.dilation_cycle must contain positive integers")
     return {
         "width": int(width),
         "n_layers": int(n_layers),
@@ -47,6 +51,8 @@ def normalize_cno_cfg(raw_cfg: dict[str, Any] | None) -> dict[str, Any]:
 class CNOBaseline(_TorchGridFieldBaseline):
     """CNO-lite baseline with local convolutional mixing."""
 
+    model_type = "cno"
+
     def __init__(
         self,
         input_dim: int,
@@ -55,7 +61,6 @@ class CNOBaseline(_TorchGridFieldBaseline):
         output_keys: list[str] | None = None,
         seed: int = 0,
         with_rho_eff_head: bool = False,
-        head_mlp: dict[str, object] | None = None,
         input_feature_channels: list[str] | None = None,
         cno_cfg: dict[str, Any] | None = None,
         backend: str = "torch",
@@ -70,13 +75,11 @@ class CNOBaseline(_TorchGridFieldBaseline):
             output_keys=output_keys,
             seed=seed,
             with_rho_eff_head=with_rho_eff_head,
-            head_mlp=head_mlp,
             input_feature_channels=input_feature_channels,
             backend=backend,
-            cfg_prefix="train.cno",
+            cfg_prefix="models.cno",
             default_output_keys=[],
             impl_version="cno_lite_v1",
-            head_arch_version="linear_v1",
             output_heads=output_heads,
             target_role_schema=target_role_schema,
         )
@@ -190,8 +193,6 @@ class CNOBaseline(_TorchGridFieldBaseline):
             output_keys=list(self.output_keys),
             target_groups=dict(self.target_groups),
             with_rho_eff_head=bool(self.with_rho_eff_head),
-        )
-        self._torch_width = int(width)
-        self._torch_layers = int(n_layers)
+        ).to(self.device)
         self._torch_kernel_size = int(kernel_size)
         apply_operator_response_adapter(self, operator_response_cfg)

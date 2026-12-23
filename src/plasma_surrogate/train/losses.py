@@ -210,6 +210,24 @@ def _as_batch(arr: np.ndarray, ref: np.ndarray) -> np.ndarray:
     return a.astype(np.float32)
 
 
+def validate_numpy_boundary_operator_gradient(
+    *,
+    mode: str = "proxy",
+    prior_coeffs: dict[str, float] | None = None,
+    operator_handle: Any | None = None,
+) -> None:
+    """Reject targets whose potential derivative is unavailable in this loss path."""
+    if operator_handle is not None or (
+        str(mode).strip().lower() == "operator_prior"
+        and float(dict(prior_coeffs or {}).get("E_n", 0.04)) != 0.0
+    ):
+        raise ValueError(
+            "train.physics.boundary_operator.mode uses the NumPy loss-gradient path, "
+            "which does not support phi-dependent operator_prior targets or operator_handle derivatives. "
+            "Use proxy, or operator_prior with prior_coeffs.E_n=0 and no operator_handle."
+        )
+
+
 def boundary_operator_grad(
     phi: np.ndarray,
     density: np.ndarray,
@@ -221,6 +239,9 @@ def boundary_operator_grad(
     operator_handle: Any | None = None,
     target_clamp: tuple[float, float] | None = None,
 ) -> np.ndarray:
+    validate_numpy_boundary_operator_gradient(
+        mode=mode, prior_coeffs=prior_coeffs, operator_handle=operator_handle,
+    )
     p = np.asarray(phi, dtype=np.float32)
     dens = _as_batch(np.asarray(density, dtype=np.float32), p)
     tt = _as_batch(np.asarray(te, dtype=np.float32), p)
@@ -264,8 +285,17 @@ def physics_loss_and_grad(
     boundary_operator_term = 0.0
 
     if poisson_weight > 0.0:
-        p_loss = poisson_residual_loss(phi, rhs=rhs)
-        p_grad = poisson_residual_grad(phi, rhs=rhs)
+        poisson_mask = cfg.get("poisson_mask")
+        if poisson_mask is None:
+            p_loss = poisson_residual_loss(phi, rhs=rhs)
+            p_grad = poisson_residual_grad(phi, rhs=rhs)
+        else:
+            if poisson_mask.shape != phi.shape[-2:]:
+                raise ValueError("train.physics.terms.poisson plasma mask must match the prediction grid")
+            residual = laplacian2d(phi)
+            active = residual[:, poisson_mask]
+            p_loss = float(np.mean(active**2))
+            p_grad = (2.0 / active.size) * laplacian2d(np.where(poisson_mask, residual, 0.0))
         poisson_term = poisson_weight * p_loss
         grad += poisson_weight * p_grad
 

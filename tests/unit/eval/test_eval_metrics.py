@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import math
 from pathlib import Path
@@ -7,56 +8,192 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from plasma_surrogate.eval.core_metrics import build_benchmark_eval_row, build_region_metrics
-from plasma_surrogate.eval.payloads import build_eval_metrics_payload, build_viz_tables_payload
-from plasma_surrogate.eval.physics_metrics import build_single_case_physics_metrics
+from plasma_surrogate.eval.core_metrics import (
+    _continuity_ratios,
+    build_benchmark_eval_row,
+    build_region_metrics,
+)
+from plasma_surrogate.eval.payloads import build_eval_metrics_payload
+from plasma_surrogate.viz.runner import VizRunner
+from plasma_surrogate.eval.positive_diagnostics import positive_diagnostic_columns
 from plasma_surrogate.eval.quality_score import (
     build_spatial_huber_quality_components,
     resolve_quality_score_protocol,
 )
+from plasma_surrogate.eval.spatial_geometry import resolve_evaluation_spatial_geometry
 from plasma_surrogate.eval.spatial_metrics import (
+    build_spatial_error_rows,
     build_spatial_distribution_by_case_rows,
+    build_spatial_distribution_summary_rows,
     build_structure_residual_correlation_rows,
 )
 
 
-def test_quality_protocol_resolves_pool_scale_alias_and_hashes_effective_defaults() -> None:
-    legacy_alias = resolve_quality_score_protocol({"mode": "spatial_huber", "pool_scale": 3})
+@pytest.mark.parametrize("signed", [False, True])
+def test_case_boundary_metrics_share_the_pooled_mask_and_keep_actual_case_ids(signed):
+    # Each case selects a different boundary point on a shared grid.
+    prediction = np.array([[[3, 7], [8, 9]], [[8, 9], [4, 7]]], dtype=np.float32)
+    distance = np.ones((2, 2), dtype=np.float32)
+    config = dict(
+        pred_eval={"f": prediction}, true_eval={"f": np.zeros_like(prediction)},
+        mask_plasma=np.ones_like(distance), distance_signed=distance if signed else None,
+        distance_any=None if signed else distance, boundary_type_breakdown=True,
+        bc_dir_mask=np.array([[[1, 0], [0, 0]], [[0, 0], [1, 0]]]),
+    )
+    summary, rows = build_spatial_error_rows(**config, case_ids=["b", "a"])
+    pooled = next(row for row in summary if row["boundary_type"] == "bc_dir")
+    assert pooled["n_points"] == 2
+    assert pooled["rmse"] == pytest.approx(np.sqrt((3**2 + 4**2) / 2))
+    by_case = [(r["case_id"], r["rmse"]) for r in rows if r["boundary_type"] == "bc_dir"]
+    assert by_case == [("b", 3), ("a", 4)]
+    with pytest.raises(ValueError, match="case_ids"):
+        build_spatial_error_rows(**config, case_ids=["b"])
+
+
+def test_boundary_types_use_the_selected_quantile_for_each_case():
+    distance = np.arange(1, 17, dtype=np.float32).reshape(4, 4)
+    signed = np.stack([distance, 10 * distance[::-1]])
+    data = dict(
+        true_eval={"f": np.zeros_like(signed)}, pred_eval={"f": signed},
+        mask_plasma=np.ones_like(distance), distance_signed=signed,
+        region_band_cfg={"mode": "signed_quantile", "boundary_q": 0.5, "deep_q": 0.8},
+    )
+    _, cases = build_spatial_error_rows(**data, boundary_type_breakdown=True)
+    interface = [row for row in cases if row["boundary_type"] == "interface"]
+    assert [row["n_points"] for row in interface] == [8, 8]
+    expected = np.sqrt(np.mean(np.arange(1, 9) ** 2))
+    np.testing.assert_allclose([row["rmse"] for row in interface], [expected, 10 * expected])
+    with pytest.raises(ValueError, match="wafer_mask grid mismatch"):
+        build_spatial_error_rows(**data, boundary_type_breakdown=True, wafer_mask=np.ones((1, 4)))
+
+
+def test_continuity_ratios_keep_large_density_gradients_finite() -> None:
+    true = (np.arange(16, dtype=np.float64).reshape(1, 4, 4) ** 2 * 1e18 + 1e18).astype(np.float32)
+    pred = true * np.float32(1.1)
+    mask = np.ones((4, 4), dtype=bool)
+
+    grad_ratio, lap_ratio, support = _continuity_ratios(pred=pred, true=true, mask=mask)
+
+    assert np.isfinite(grad_ratio)
+    assert np.isfinite(lap_ratio)
+    assert grad_ratio == pytest.approx(1.1, rel=1.0e-5)
+    assert support["gradient_n_eligible"] == 16
+
+
+@pytest.mark.parametrize("outside", [10000.0, np.nan])
+def test_composite_continuity_and_primary_score_ignore_excluded_neighbors(outside):
+    mask = np.zeros((2, 7, 7), dtype=bool)
+    mask[:, 2:5, 2:5] = True
+    true = np.arange(49, dtype=np.float32).reshape(1, 7, 7) ** 2
+    true = np.stack([true, true + 10]).reshape(2, 1, 7, 7)
+    changed = true.copy()
+    changed[:, 0][~mask] = outside
+    kwargs = dict(model_id="support", metrics={}, r2_scores=None, true_eval={"f": true},
+                  mask_plasma=mask, target_vars_for_score=["f"], output_vars=["f"], single_diagnostics={})
+    good = build_benchmark_eval_row(pred_eval={"f": true}, **kwargs)
+    actual = build_benchmark_eval_row(pred_eval={"f": changed}, **kwargs)
+    assert actual["surrogate_quality_score"] == good["surrogate_quality_score"] == 0.0
+    assert actual["_diagnostics"]["continuity_grad_ratio_all_plasma"] == 1.0
+    assert actual["_diagnostics"]["continuity_lap_ratio_all_plasma"] == 1.0
+    support = json.loads(actual["_diagnostics"]["continuity_support"])["f"]
+    assert support["gradient_n_eligible"] == support["laplacian_n_eligible"] == 2
+
+
+def test_composite_reports_no_eligible_stencils_instead_of_perfect_continuity():
+    mask = np.indices((7, 7)).sum(axis=0) % 2 == 0
+    true = (np.arange(49, dtype=np.float32).reshape(1, 1, 7, 7) + 1) ** 2
+    row = build_benchmark_eval_row(
+        model_id="no_stencil", metrics={}, r2_scores=None, pred_eval={"f": true}, true_eval={"f": true},
+        mask_plasma=mask, target_vars_for_score=["f"], single_diagnostics={},
+    )
+    assert row["target_metrics_valid"] is True
+    assert math.isinf(row["surrogate_quality_score"])
+    diagnostics = row["_diagnostics"]
+    support = json.loads(diagnostics["continuity_support"])["f"]
+    assert support["gradient_n_eligible"] == support["laplacian_n_eligible"] == 0
+    assert support["unavailable_reasons"] == {
+        "gradient": "no_in_region_stencil", "laplacian": "no_in_region_stencil",
+    }
+    assert diagnostics["continuity_gradient_n_valid_targets"] == 0
+    assert diagnostics["continuity_laplacian_n_valid_targets"] == 0
+
+
+def test_composite_requires_continuity_for_every_scored_target_and_reports_zero_norm():
+    affine = np.arange(49, dtype=np.float32).reshape(1, 1, 7, 7)
+    fields = {"curved": affine ** 2, "affine": affine}
+    row = build_benchmark_eval_row(
+        model_id="partial_continuity", metrics={}, r2_scores=None, pred_eval=fields, true_eval=fields,
+        target_vars_for_score=list(fields), single_diagnostics={},
+    )
+    assert row["target_metrics_valid"] is True
+    assert math.isinf(row["surrogate_quality_score"])
+    diagnostics = row["_diagnostics"]
+    assert diagnostics["continuity_target_count"] == diagnostics["continuity_gradient_n_valid_targets"] == 2
+    assert diagnostics["continuity_laplacian_n_valid_targets"] == 1
+    support = json.loads(diagnostics["continuity_support"])
+    assert support["affine"]["unavailable_reasons"]["laplacian"] == "zero_reference_norm"
+    assert math.isnan(diagnostics["continuity_lap_ratio_all_plasma"])
+
+
+@pytest.mark.parametrize("outside", [-1000.0, np.nan])
+def test_positive_diagnostics_use_selected_region_and_do_not_drop_active_nonfinite_values(outside):
+    mask = np.zeros((7, 7), dtype=bool)
+    mask[2:5, 2:5] = True
+    true = (np.arange(49, dtype=np.float32).reshape(1, 1, 7, 7) + 1) ** 2
+    pred = true.copy()
+    pred[:, :, ~mask] = outside
+    schema = {"targets": [{"id": "f", "positive": True}]}
+    row = build_benchmark_eval_row(
+        model_id="positive_mask", metrics={}, r2_scores=None, pred_eval={"f": pred}, true_eval={"f": true},
+        mask_plasma=mask, target_role_schema=schema, target_vars_for_score=["f"], single_diagnostics={},
+        extended_diagnostics_enabled=True,
+    )
+    assert row["positive_violation_rate_f"] == 0.0
+    assert row["negative_min_f"] == float(np.min(true[:, :, mask]))
+    assert row["_diagnostics"]["positive_active_count_f"] == 9
+    assert row["_diagnostics"]["score_sign_component"] == 0.0
+    columns, rates, minima = positive_diagnostic_columns(
+        pred_eval={"f": np.array([[np.nan, 1.0]])}, target_role_schema=schema,
+    )
+    assert math.isnan(rates["f"]) and math.isnan(minima["f"])
+    assert columns["positive_active_count_f"] == 2
+    assert columns["positive_nonfinite_count_f"] == 1
+    assert columns["positive_diagnostic_unavailable_reason_f"] == "nonfinite_active_prediction"
+
+
+def test_quality_protocol_records_effective_defaults_and_aggregation() -> None:
     canonical = resolve_quality_score_protocol(
         {"mode": "spatial_huber", "multiscale_scales": [3]}
     )
-
-    assert legacy_alias["protocol"] == "spatial_huber_case_balanced_v2"
-    assert legacy_alias["version"] == 2
-    assert legacy_alias["effective_config"]["multiscale_scales"] == [3]
-    assert legacy_alias["effective_config"]["gradient_lambda"] == 0.1
-    assert legacy_alias["effective_config"]["p90_weight"] == 0.25
-    assert legacy_alias["effective_config"]["worst_weight"] == 0.1
-    assert legacy_alias["effective_config"]["target_aggregation"] == "uniform_by_group"
-    assert "pool_scale" not in legacy_alias["effective_config"]
-    assert legacy_alias["definition_hash"] == canonical["definition_hash"]
-    assert len(legacy_alias["definition_hash"]) == 64
-
+    assert canonical["protocol"] == "spatial_huber_case_balanced_v2"
+    assert canonical["version"] == 2
+    assert canonical["effective_config"]["multiscale_scales"] == [3]
+    assert canonical["effective_config"]["gradient_lambda"] == 0.1
+    assert canonical["effective_config"]["p90_weight"] == 0.25
+    assert canonical["effective_config"]["worst_weight"] == 0.1
+    assert canonical["effective_config"]["target_aggregation"] == "uniform_by_group"
+    assert len(canonical["definition_hash"]) == 64
     uniform_by_target = resolve_quality_score_protocol(
         {"mode": "spatial_huber", "multiscale_scales": [3], "target_aggregation": "uniform_by_target"}
     )
     assert uniform_by_target["definition_hash"] != canonical["definition_hash"]
-
-    legacy_composite = resolve_quality_score_protocol(None)
-    assert legacy_composite["protocol"] == "legacy_composite_v1"
-    assert legacy_composite["version"] == 1
+    composite = resolve_quality_score_protocol(None)
+    assert composite["protocol"] == "composite_v3"
+    assert composite["version"] == 3
+    assert "physics" not in composite["effective_config"]["weights"]
+    with pytest.raises(ValueError, match="unsupported keys.*physics"):
+        resolve_quality_score_protocol({"weights": {"physics": 0.15}})
 
 
 @pytest.mark.parametrize(
     "cfg",
     [
-        {"mode": "spatial_huber", "pool_scale": 2.5},
-        {"mode": "spatial_huber", "multiscale_scales": [2, 3.5]},
-        {"mode": "spatial_huber", "pool_scale": 2, "pool_kernel": 2},
+                {"mode": "spatial_huber", "multiscale_scales": [2, 3.5]},
+        {"mode": "spatial_huber", "multiscale_scales": [2, 2]},
         {"mode": "spatial_huber", "target_aggregation": "unknown"},
     ],
 )
-def test_quality_protocol_rejects_ambiguous_or_fractional_pool_scales(
+def test_quality_protocol_rejects_invalid_scale_and_aggregation(
     cfg: dict[str, object],
 ) -> None:
     with pytest.raises(ValueError):
@@ -75,7 +212,7 @@ def test_benchmark_row_records_quality_protocol_metadata_in_core_and_diagnostics
         mask_plasma=np.ones((4, 4), dtype=np.float32),
         distance_any=np.zeros((4, 4), dtype=np.float32),
         target_vars_for_score=["field"],
-        quality_score_cfg={"mode": "spatial_huber", "pool_scale": 3},
+        quality_score_cfg={"mode": "spatial_huber", "multiscale_scales": [3]},
         target_role_schema={"targets": [{"id": "field", "field_family": "custom_field"}]},
         target_scalers={"field": {"type": "zscore", "mean": 0.0, "std": 1.0}},
         single_diagnostics={},
@@ -387,6 +524,38 @@ def test_distribution_metrics_report_relative_gradient_multiscale_and_bounds():
     assert rows[0]["transformed_huber"] > 0.0
 
 
+def test_distribution_and_quality_gradient_metrics_support_large_density_fields():
+    base = np.linspace(1.0e19, 1.0e20, 16, dtype=np.float64).reshape(1, 4, 4).astype(np.float32)
+    pred = base * np.float32(1.01)
+    mask = np.ones((4, 4), dtype=np.float32)
+
+    rows = build_spatial_distribution_by_case_rows(
+        pred_eval={"ne": pred},
+        true_eval={"ne": base},
+        mask_plasma=mask,
+        vars_for_summary=["ne"],
+        target_transforms={"ne": {"value_transform": "identity", "clip": {"mode": "none"}}},
+        target_scalers={"ne": {"type": "zscore", "mean": 0.0, "std": 1.0e19}},
+    )
+    quality = build_spatial_huber_quality_components(
+        true_eval={"ne": base},
+        pred_eval={"ne": pred},
+        mask_plasma=mask,
+        distance_any=None,
+        target_vars=["ne"],
+        target_scalers={"ne": {"type": "zscore", "mean": 0.0, "std": 1.0e19}},
+        cfg={
+            "mode": "spatial_huber",
+            "target_aggregation": "uniform_by_target",
+            "boundary_alpha": 0.0,
+        },
+    )
+
+    assert np.isfinite(float(rows[0]["physical_rel_l2"]))
+    assert np.isfinite(float(rows[0]["gradient_rel_l2"]))
+    assert np.isfinite(float(quality["score_physical_gradient_rel_l2_median_ne"]))
+
+
 def test_structure_residual_correlation_detects_imprinted_line():
     feature = np.zeros((1, 8, 8), dtype=np.float32)
     feature[:, :, 4:] = 1.0
@@ -403,29 +572,36 @@ def test_structure_residual_correlation_detects_imprinted_line():
     assert rows[0]["absolute_correlation"] > 0.99
 
 
-def test_build_single_case_physics_metrics_reads_scalar_diagnostics(tmp_path: Path):
-    case_dir = tmp_path / "abc123"
-    case_dir.mkdir(parents=True)
-    with (case_dir / "diagnostics.json").open("w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "physics_diagnostics_available": True,
-                "poisson_residual_norm": 1.5,
-                "bc_potential_mae": 0.25,
-                "poisson_residual_map_l2": 0.75,
-                "boundary_operator_residual_map_l2": 1.25,
-            },
-            f,
-        )
-    with (case_dir / "qoi.json").open("w", encoding="utf-8") as f:
-        json.dump({"uniformity": 0.12}, f)
-    row = build_single_case_physics_metrics(case_dir)
-    assert row["case_key"] == "abc123"
-    assert row["physics_diagnostics_available"] is True
-    assert float(row["poisson_residual_norm"]) == 1.5
-    assert float(row["bc_potential_mae"]) == 0.25
-    assert float(row["poisson_residual_map_l2"]) == 0.75
-    assert float(row["boundary_residual_map_l2"]) == 1.25
+def test_saved_diagnostic_table_retains_maps_and_missing_values(tmp_path: Path):
+    cases = [
+        {
+            "case_key": "abc", "physics_diagnostics_available": True,
+            "potential_grid_laplacian_mae": 1.5, "bc_potential_mae": 0.25, "uniformity": 0.12,
+            "diagnostics": {"potential_grid_laplacian_map_l2": 0.75, "boundary_operator_residual_map_l2": 1.25},
+        },
+        {
+            "case_key": "zero_mean", "physics_diagnostics_available": False,
+            "potential_grid_laplacian_mae": None, "bc_potential_mae": None, "uniformity": None,
+            "diagnostics": {},
+        },
+    ]
+    viz = VizRunner(tmp_path)
+    regions = [{"case_key": "abc", "plasma_mean_density": 1.0, "boundary_mean_density": None}]
+    viz.save_case_tables(cases, regions)
+    with (tmp_path / "tables/physics_diagnostics.csv").open() as stream:
+        first, second = list(csv.DictReader(stream))
+    assert first["case_key"] == "abc"
+    assert first["potential_grid_laplacian_mae"] == "1.5"
+    assert first["bc_potential_mae"] == "0.25"
+    assert first["potential_grid_laplacian_map_l2"] == "0.75"
+    assert first["boundary_operator_residual_map_l2"] == "1.25"
+    assert second["physics_diagnostics_available"] == "False"
+    assert second["uniformity"] == second["potential_grid_laplacian_map_l2"] == ""
+    region_path = tmp_path / "tables/region_metrics.csv"
+    with region_path.open() as stream:
+        assert next(csv.DictReader(stream))["boundary_mean_density"] == ""
+    viz.save_case_tables(cases, [])
+    assert not region_path.exists()
 
 
 def test_build_region_metrics_and_benchmark_row():
@@ -445,7 +621,7 @@ def test_build_region_metrics_and_benchmark_row():
     assert region["case_key"] == "k1"
     assert float(region["bulk_mean_density"]) == 2.5
 
-    pred = np.arange(32, dtype=np.float32).reshape(2, 1, 4, 4) / 32.0
+    pred = np.arange(32, dtype=np.float32).reshape(2, 1, 4, 4) ** 2 / 1024.0
     row = build_benchmark_eval_row(
         model_id="global_mlp",
         metrics={
@@ -473,7 +649,7 @@ def test_build_region_metrics_and_benchmark_row():
             "electron_temperature": pred + 2.5,
         },
         mask_plasma=np.ones((4, 4), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.6, "boundary_operator_proxy_loss": 0.7},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.6, "boundary_operator_proxy_loss": 0.7},
         target_vars_for_score=["electron_density", "ion_density"],
     )
     assert row["model_id"] == "global_mlp"
@@ -538,7 +714,7 @@ def test_quality_score_uses_unitless_normalized_rmse():
         pred_eval={"small": pred_small, "large": pred_large},
         true_eval={"small": true_small, "large": true_large},
         mask_plasma=mask,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["small", "large"],
     )
 
@@ -547,10 +723,11 @@ def test_quality_score_uses_unitless_normalized_rmse():
     assert np.isclose(float(diagnostics["score_nrmse_component"]), 1.0)
 
 
-def test_quality_score_ignores_map_diagnostics_on_default_path():
-    mask = np.ones((2, 2), dtype=np.float32)
-    true = np.ones((1, 1, 2, 2), dtype=np.float32)
-    pred = true.copy()
+@pytest.mark.parametrize("use_mask", [True, False])
+def test_quality_score_ignores_single_case_diagnostics(use_mask: bool):
+    mask = np.ones((3, 3), dtype=np.float32) if use_mask else None
+    true = np.arange(9, dtype=np.float32).reshape(1, 1, 3, 3) ** 2
+    pred = true + 0.25
     base = {
         "model_id": "map_diag",
         "metrics": {"density": 0.0},
@@ -562,19 +739,22 @@ def test_quality_score_ignores_map_diagnostics_on_default_path():
     }
     scalar = build_benchmark_eval_row(
         **base,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={},
     )
     with_maps = build_benchmark_eval_row(
         **base,
         single_diagnostics={
-            "poisson_residual_norm": 0.0,
-            "boundary_operator_proxy_loss": 0.0,
-            "poisson_residual_map_l2": 999.0,
+            "potential_grid_laplacian_mae": 20.0,
+            "boundary_operator_proxy_loss": 30.0,
+            "potential_grid_laplacian_map_l2": 999.0,
             "boundary_operator_residual_map_l2": 999.0,
         },
     )
 
-    assert float(with_maps["surrogate_quality_score"]) == float(scalar["surrogate_quality_score"])
+    assert np.isfinite(scalar["surrogate_quality_score"])
+    assert with_maps["surrogate_quality_score"] == scalar["surrogate_quality_score"]
+    assert scalar["_diagnostics"]["probe_potential_grid_laplacian_mae"] is None
+    assert with_maps["_diagnostics"]["probe_potential_grid_laplacian_mae"] == 20.0
 
 
 def test_build_benchmark_eval_row_supports_dynamic_target_names():
@@ -586,7 +766,7 @@ def test_build_benchmark_eval_row_supports_dynamic_target_names():
         pred_eval={"density_main": pred + 1.0, "temp_main": pred + 2.0},
         true_eval={"density_main": pred + 1.5, "temp_main": pred + 2.5},
         mask_plasma=np.ones((4, 4), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density_main", "temp_main"],
     )
     assert "test_rmse_density_main" in row
@@ -626,7 +806,7 @@ def test_build_benchmark_eval_row_adds_group_metrics_from_target_role_schema():
         pred_eval=pred_eval,
         true_eval=true_eval,
         mask_plasma=np.ones((2, 2), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["electron_density", "ion_density"],
         output_vars=[
             "electron_density",
@@ -673,7 +853,7 @@ def test_build_benchmark_eval_row_skips_group_metrics_without_target_role_schema
         pred_eval={"density": pred + 1.0},
         true_eval={"density": pred},
         mask_plasma=np.ones((2, 2), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density"],
         output_vars=["density"],
         target_role_schema={},
@@ -712,7 +892,7 @@ def test_build_benchmark_eval_row_adds_region_and_group_region_metrics():
         true_eval={"electron_temperature": true_temperature},
         mask_plasma=mask_plasma,
         distance_signed=distance_signed,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["electron_temperature"],
         output_vars=["electron_temperature"],
         target_role_schema={
@@ -731,7 +911,8 @@ def test_build_benchmark_eval_row_adds_region_and_group_region_metrics():
     assert np.isclose(float(row["_diagnostics"]["test_rmse_electron_temperature_plasma_deep"]), 1.0)
 
 
-def test_build_benchmark_eval_row_builds_region_metrics_from_mask_and_distance_any():
+@pytest.mark.parametrize("boundary_type_breakdown", [True, False])
+def test_build_benchmark_eval_row_builds_region_metrics_from_mask_and_distance_any(boundary_type_breakdown):
     mask_plasma = np.array(
         [
             [1.0, 1.0, 1.0, 1.0],
@@ -768,14 +949,44 @@ def test_build_benchmark_eval_row_builds_region_metrics_from_mask_and_distance_a
         mask_plasma=None,
         region_mask_plasma=mask_plasma,
         distance_any=distance_any,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density"],
         extended_diagnostics_enabled=True,
+        boundary_type_breakdown=boundary_type_breakdown,
     )
 
     assert np.isclose(float(row["test_rmse_density_boundary_band"]), 2.0)
     assert np.isclose(float(row["test_rmse_density_deep_plasma"]), 1.0)
     assert np.isclose(float(row["test_rmse_density_outside"]), 3.0)
+    interface_rmse = float(row["_diagnostics"]["test_rmse_density_boundary_in_interface"])
+    if boundary_type_breakdown:
+        assert interface_rmse == pytest.approx(2.0)
+    else:
+        assert math.isnan(interface_rmse)
+
+
+def test_case_varying_evaluation_does_not_fall_back_to_reference_boundary_distance() -> None:
+    case_pack = {
+        "case_varying_domain": True,
+        "case_ids": np.array(["varied"]),
+        "channels": np.array(["mask_plasma", "distance_any"]),
+        "data": np.array([[[[0, 1], [1, 0]], [[1, 0], [0, 1]]]], dtype=np.float32),
+    }
+    static_pack = {
+        "channels": np.array(["wafer_sdf"]),
+        "data": np.ones((1, 2, 2), dtype=np.float32),
+    }
+    with pytest.raises(ValueError, match="case-aligned evaluation boundary distance 'wafer_sdf'"):
+        resolve_evaluation_spatial_geometry(
+            dataset_case_ids=("varied",),
+            spatial_shape=(2, 2),
+            geom_ctx=None,
+            eval_indices=np.array([0]),
+            metric_mask_enabled=True,
+            case_structure_feature_pack=case_pack,
+            static_spatial_feature_pack=static_pack,
+            boundary_distance_channels=["wafer_sdf"],
+        )
 
 
 def test_build_benchmark_eval_row_skips_region_columns_without_region_masks():
@@ -787,7 +998,7 @@ def test_build_benchmark_eval_row_skips_region_columns_without_region_masks():
         pred_eval={"density": pred + 1.0},
         true_eval={"density": pred},
         mask_plasma=np.ones((2, 2), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density"],
     )
 
@@ -811,7 +1022,7 @@ def test_build_benchmark_eval_row_keeps_extended_region_columns_out_of_default_r
         true_eval={"density": true_density},
         mask_plasma=mask_plasma,
         distance_signed=distance_signed,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density"],
         output_vars=["density"],
         target_role_schema={"targets": [{"id": "density", "field_family": "density"}]},
@@ -837,7 +1048,7 @@ def test_build_benchmark_eval_row_adds_positive_diagnostics_from_schema():
         pred_eval={"density_main": density_pred, "temperature_main": temperature_pred},
         true_eval={"density_main": true, "temperature_main": true},
         mask_plasma=np.ones((2, 2), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density_main"],
         output_vars=["density_main", "temperature_main"],
         target_role_schema={
@@ -866,7 +1077,7 @@ def test_build_benchmark_eval_row_keeps_positive_diagnostics_out_of_default_row(
         pred_eval={"density": pred},
         true_eval={"density": np.zeros_like(pred)},
         mask_plasma=np.ones((2, 2), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density"],
         output_vars=["density"],
         target_role_schema={
@@ -890,7 +1101,7 @@ def test_build_benchmark_eval_row_skips_positive_diagnostics_without_positive_ta
         pred_eval={"density": pred},
         true_eval={"density": np.zeros_like(pred)},
         mask_plasma=np.ones((2, 2), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density"],
         output_vars=["density"],
         target_role_schema={"targets": [{"id": "density", "field_family": "density"}]},
@@ -910,7 +1121,7 @@ def test_benchmark_eval_row_marks_empty_plasma_mask_invalid() -> None:
         pred_eval={"density": pred},
         true_eval={"density": pred},
         mask_plasma=np.zeros((2, 2), dtype=np.float32),
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["density"],
     )
 
@@ -936,7 +1147,7 @@ def test_surrogate_quality_score_increases_for_worse_prediction():
         pred_eval={"electron_density": pred_good},
         true_eval={"electron_density": true},
         mask_plasma=mask,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["electron_density"],
     )
     bad = build_benchmark_eval_row(
@@ -946,10 +1157,21 @@ def test_surrogate_quality_score_increases_for_worse_prediction():
         pred_eval={"electron_density": pred_bad},
         true_eval={"electron_density": true},
         mask_plasma=mask,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["electron_density"],
     )
 
+    flat = build_benchmark_eval_row(
+        model_id="flat",
+        metrics={"electron_density": 0.0},
+        r2_scores={"electron_density": 0.0},
+        pred_eval={"electron_density": np.zeros_like(true)},
+        true_eval={"electron_density": true},
+        mask_plasma=mask,
+        single_diagnostics={},
+        target_vars_for_score=["electron_density"],
+    )
+    assert flat["_diagnostics"]["score_continuity_component"] > good["_diagnostics"]["score_continuity_component"]
     assert np.isfinite(float(good["surrogate_quality_score"]))
     assert np.isfinite(float(bad["surrogate_quality_score"]))
     assert float(bad["surrogate_quality_score"]) > float(good["surrogate_quality_score"])
@@ -957,7 +1179,7 @@ def test_surrogate_quality_score_increases_for_worse_prediction():
 
 def test_surrogate_quality_score_uses_positive_role_sign_penalty():
     mask = np.ones((4, 4), dtype=np.float32)
-    true = np.arange(16, dtype=np.float32).reshape(1, 1, 4, 4) + 1.0
+    true = np.arange(16, dtype=np.float32).reshape(1, 1, 4, 4) ** 2 + 1.0
     pred = true.copy()
     pred[:, :, :2, :] = -1.0
     base_kwargs = {
@@ -967,7 +1189,7 @@ def test_surrogate_quality_score_uses_positive_role_sign_penalty():
         "pred_eval": {"electron_density": pred},
         "true_eval": {"electron_density": true},
         "mask_plasma": mask,
-        "single_diagnostics": {"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        "single_diagnostics": {"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         "target_vars_for_score": ["electron_density"],
     }
 
@@ -1009,7 +1231,7 @@ def test_build_benchmark_eval_row_adds_sdf_boundary_deep_contrast():
         true_eval={"temperature": true_temperature},
         mask_plasma=mask_plasma,
         distance_signed=distance_signed,
-        single_diagnostics={"poisson_residual_norm": 0.0, "boundary_operator_proxy_loss": 0.0},
+        single_diagnostics={"potential_grid_laplacian_mae": 0.0, "boundary_operator_proxy_loss": 0.0},
         target_vars_for_score=["temperature"],
     )
 
@@ -1043,9 +1265,132 @@ def test_build_eval_and_viz_payload_helpers():
     assert "rmse_plasma" in payload_masked
     assert "r2_plasma" in payload_masked
 
-    tables = build_viz_tables_payload(
-        diag_rows=[{"case_key": "a", "poisson_residual_norm": 1.0}],
-        region_rows=[{"case_key": "a", "plasma_mean_density": 1.0}],
+
+def test_eval_and_benchmark_reject_missing_or_nonfinite_requested_targets():
+    truth = np.arange(4, dtype=np.float32).reshape(1, 1, 2, 2)
+    fields = {"density": truth, "temperature": truth}
+    predictions = {"density": np.full_like(truth, np.nan)}
+    payload = build_eval_metrics_payload(
+        true_eval=fields,
+        pred_eval=predictions,
+        expected_targets=["density", "temperature", "absent"],
     )
-    assert "diag_header" in tables and "diag_rows" in tables
-    assert "region_header" in tables and "region_rows" in tables
+    flags = payload["validity_flags"]
+    assert flags["target_metrics_valid"] is False
+    assert flags["invalid_reasons"]["density"][0] == "nonfinite_values"
+    assert flags["invalid_reasons"]["temperature"] == ["missing_prediction"]
+    assert flags["invalid_reasons"]["absent"] == ["missing_truth", "missing_prediction"]
+
+    benchmark = build_benchmark_eval_row(
+        model_id="incomplete",
+        metrics={"density": 0.0},
+        r2_scores={"density": 1.0},
+        pred_eval=predictions,
+        true_eval=fields,
+        single_diagnostics={},
+        output_vars=list(fields),
+    )
+    assert benchmark["target_metrics_valid"] is False
+    assert not np.isfinite(benchmark["surrogate_quality_score"])
+
+
+def test_constant_truth_keeps_rmse_and_reports_undefined_r2():
+    truth = np.ones((1, 1, 2, 2), dtype=np.float32)
+    payload = build_eval_metrics_payload(true_eval={"density": truth}, pred_eval={"density": truth + 2.0})
+
+    assert payload["rmse"]["density"] == 2.0
+    assert np.isnan(payload["r2"]["density"])
+    assert payload["validity_flags"]["target_metrics_valid"] is True
+    assert payload["validity_flags"]["undefined_r2_target_vars"] == ["density"]
+
+    nonfinite_outside = truth.copy()
+    nonfinite_outside[:, :, 0, :] = np.nan
+    masked_payload = build_eval_metrics_payload(
+        true_eval={"density": truth},
+        pred_eval={"density": nonfinite_outside},
+        mask_plasma=np.array([[0, 0], [1, 1]], dtype=np.float32),
+    )
+    assert masked_payload["rmse_plasma"]["density"] == 0.0
+    assert masked_payload["validity_flags"]["target_metrics_valid"] is True
+    assert masked_payload["validity_flags_all"]["target_metrics_valid"] is False
+
+
+@pytest.mark.parametrize("true_value,pred_value", [(0.0, 0.0), (0.0, 1.0), (2.0, 2.0)])
+def test_distribution_undefined_ratios_are_missing_with_reasons(true_value, pred_value):
+    true = np.full((1, 4, 4), true_value, dtype=np.float32)
+    pred = np.full_like(true, pred_value)
+    row = build_spatial_distribution_by_case_rows(
+        true_eval={"field": true}, pred_eval={"field": pred}, mask_plasma=np.ones((4, 4))
+    )[0]
+    reasons = json.loads(row["metric_unavailable_reasons"])
+    assert np.isnan(row["gradient_rel_l2"])
+    assert "zero_truth_gradient" in reasons["gradient_rel_l2"]
+    assert np.isnan(row["physical_bound_fraction"])
+    assert reasons["physical_bound_fraction"] == "physical_bounds_not_configured"
+    if true_value == 0.0:
+        assert np.isnan(row["physical_rel_l2"])
+        assert reasons["physical_rel_l2"] == "zero_truth_norm"
+    else:
+        assert row["physical_rel_l2"] == 0.0
+
+
+def test_distribution_preserves_active_support_and_reports_eligible_case_counts():
+    true = np.ones((2, 4, 4), dtype=np.float32)
+    pred = true.copy()
+    pred[0, 1, 1] = np.nan
+    pred[1, 0, 0] = np.nan
+    mask = np.ones((4, 4), dtype=np.float32)
+    mask[0, 0] = 0.0
+    rows = build_spatial_distribution_by_case_rows(
+        true_eval={"field": true}, pred_eval={"field": pred}, mask_plasma=mask
+    )
+    assert rows[0]["n_points"] == 15
+    assert rows[0]["unavailable_reason"] == "nonfinite_active_values"
+    assert np.isnan(rows[0]["physical_rel_l2"])
+    assert rows[1]["physical_rel_l2"] == 0.0
+    assert rows[1]["multiscale_rel_l2_s2"] == 0.0
+    assert rows[1]["multiscale_rel_l2_s4"] == 0.0
+    assert rows[1]["grad_rmse"] == 0.0
+    summary = build_spatial_distribution_summary_rows(rows)[0]
+    assert summary["n_cases"] == 2
+    assert summary["physical_rel_l2_n_valid"] == 1
+    assert summary["physical_rel_l2_mean"] == 0.0
+
+
+def test_quality_keeps_score_and_undefined_optional_diagnostics_distinct():
+    field = np.full((1, 4, 4), 2.0, dtype=np.float32)
+    result = build_spatial_huber_quality_components(
+        true_eval={"field": field}, pred_eval={"field": field},
+        mask_plasma=np.ones((4, 4)), distance_any=None, target_vars=["field"],
+        target_scalers={"field": {"type": "none"}},
+        target_transforms={"field": {"value_transform": "identity", "clip": {"mode": "none"}}},
+        cfg={"mode": "spatial_huber", "boundary_alpha": 0.0, "target_aggregation": "uniform_by_target"},
+    )
+    assert result["surrogate_quality_score"] == 0.0
+    assert np.isnan(result["score_physical_gradient_rel_l2_median_field"])
+    assert result["score_physical_gradient_rel_l2_n_valid_field"] == 0
+    assert result["score_n_cases_field"] == 1
+    reasons = json.loads(result["score_diagnostic_unavailable_reasons_field"])
+    assert reasons["physical_bound_fraction"] == "physical_bounds_not_configured"
+
+
+def test_distribution_relative_shape_metrics_are_invariant_to_physical_unit_scale():
+    field = np.arange(1, 17, dtype=np.float32).reshape(1, 4, 4)
+    results = []
+    for scale in (1.0, 1.0e-20):
+        results.append(build_spatial_distribution_by_case_rows(
+            true_eval={"field": field * scale}, pred_eval={"field": field * (1.1 * scale)},
+            mask_plasma=np.ones((4, 4)),
+        )[0])
+    for key in ("physical_rel_l2", "gradient_rel_l2", "shape_corr", "center_of_mass_error_px"):
+        assert results[1][key] == pytest.approx(results[0][key], abs=2e-6)
+
+
+def test_distribution_does_not_ignore_additional_field_channels():
+    truth = np.ones((1, 2, 4, 4), dtype=np.float32)
+    prediction = truth.copy()
+    prediction[:, 1] = 100.0
+    with pytest.raises(ValueError, match="one scalar field channel"):
+        build_spatial_distribution_by_case_rows(
+            true_eval={"field": truth}, pred_eval={"field": prediction}, mask_plasma=np.ones((4, 4))
+        )

@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="886.058208pt" height="527.4pt" viewBox="0 0 886.058208 527.4" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-08-23T01:59:37.133075</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.8, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 527.4 
+L 886.058208 527.4 
+L 886.058208 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 21.820434 343.215 
+L 206.366221 343.215 
+Q 216.618764 343.215 216.618764 339.003 
+L 216.618764 143.847 
+Q 216.618764 139.635 206.366221 139.635 
+L 21.820434 139.635 
+Q 11.567891 139.635 11.567891 143.847 
+L 11.567891 339.003 
+Q 11.567891 343.215 21.820434 343.215 
+z
+" clip-path="url(#p1370bd299f)" style="fill: #ffffff; stroke: #d55e00; stroke-width: 2.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 239.686988 343.215 
+L 424.232774 343.215 
+Q 434.485318 343.215 434.485318 339.003 
+L 434.485318 143.847 
+Q 434.485318 139.635 424.232774 139.635 
+L 239.686988 139.635 
+Q 229.434444 139.635 229.434444 143.847 
+L 229.434444 339.003 
+Q 229.434444 343.215 239.686988 343.215 
+z
+" clip-path="url(#p1370bd299f)" style="fill: #ffffff; stroke: #0072b2; stroke-width: 2.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 457.553541 343.215 
+L 642.099327 343.215 
+Q 652.351871 343.215 652.351871 339.003 
+L 652.351871 143.847 
+Q 652.351871 139.635 642.099327 139.635 
+L 457.553541 139.635 
+Q 447.300997 139.635 447.300997 143.847 
+L 447.300997 339.003 
+Q 447.300997 343.215 457.553541 343.215 
+z
+" clip-path="url(#p1370bd299f)" style="fill: #ffffff; stroke: #d55e00; stroke-width: 2.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 675.420094 343.215 
+L 859.96588 343.215 
+Q 870.218424 343.215 870.218424 339.003 
+L 870.218424 143.847 
+Q 870.218424 139.635 859.96588 139.635 
+L 675.420094 139.635 
+Q 665.16755 139.635 665.16755 143.847 
+L 665.16755 339.003 
+Q 665.16755 343.215 675.420094 343.215 
+z
+" clip-path="url(#p1370bd299f)" style="fill: url(#h58fd2a383b); stroke: #657086; stroke-width: 2.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #d55e00" x="41.471143" y="171.225" transform="rotate(-0 41.471143 171.225)">1  Input contract</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(93.528093 239.104387)">Verified</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(36.416218 253.67875)">SDF receives union geometry</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(68.724929 268.253113)">and source fields</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #d55e00" x="114.093328" y="323.218086" transform="rotate(-0 114.093328 323.218086)">ESTABLISHED</text>
+   </g>
+   <g id="patch_6">
+    <path d="M 216.057453 241.425 
+Q 223.029313 241.425 227.988711 241.425 
+" style="fill: none; stroke: #657086; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 223.188711 239.025 
+L 227.988711 241.425 
+L 223.188711 243.825 
+z
+" style="fill: #657086; stroke: #657086; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #0072b2" x="259.337696" y="171.225" transform="rotate(-0 259.337696 171.225)">2  Regular-layout test</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(250.627928 239.104387)">Measured on 36 holdout cases</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(273.519217 253.67875)">Dimension UNO  5.6%</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(289.54824 268.253113)">SDF-UNO  4.7%</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #0072b2" x="331.959881" y="323.218086" transform="rotate(-0 331.959881 323.218086)">ESTABLISHED</text>
+   </g>
+   <g id="patch_7">
+    <path d="M 433.924006 241.425 
+Q 440.895866 241.425 445.855264 241.425 
+" style="fill: none; stroke: #657086; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 441.055264 239.025 
+L 445.855264 241.425 
+L 441.055264 243.825 
+z
+" style="fill: #657086; stroke: #657086; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #d55e00" x="477.20425" y="171.225" transform="rotate(-0 477.20425 171.225)">3  Flexible inference</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(489.289715 239.104387)">Executed by SDF-UNO</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(493.960692 253.67875)">Best surrogate Dmax</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(530.943973 268.253113)">5.118%</text>
+   </g>
+   <g id="text_9">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #d55e00" x="549.826434" y="323.218086" transform="rotate(-0 549.826434 323.218086)">SURROGATE RESULT</text>
+   </g>
+   <g id="patch_8">
+    <path d="M 651.790559 241.425 
+Q 658.762419 241.425 663.721818 241.425 
+" style="fill: none; stroke: #657086; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 658.921818 239.025 
+L 663.721818 241.425 
+L 658.921818 243.825 
+z
+" style="fill: #657086; stroke: #657086; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="text_10">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #657086" x="695.070803" y="171.225" transform="rotate(-0 695.070803 171.225)">4  Flexible-layout accuracy</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(723.975917 239.104387)">High-fidelity ICP</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(691.919667 253.67875)">error and optimization regret</text>
+    <text style="font-size: 11.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(724.258026 268.253113)">not yet available</text>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 9.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #657086" x="767.692987" y="323.218086" transform="rotate(-0 767.692987 323.218086)">PENDING</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 13px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #657086" x="443.029104" y="390.6" transform="rotate(-0 443.029104 390.6)">Representation capability  →  surrogate evidence  →  physical validation</text>
+   </g>
+  </g>
+  <g id="patch_9">
+   <path d="M 14.879808 520.2 
+L 871.1784 520.2 
+Q 878.858208 520.2 878.858208 515.88 
+L 878.858208 458.1 
+Q 878.858208 453.78 871.1784 453.78 
+L 14.879808 453.78 
+Q 7.2 453.78 7.2 458.1 
+L 7.2 515.88 
+Q 7.2 520.2 14.879808 520.2 
+z
+" style="fill: #f3f5f8; stroke: #d9dee8; stroke-linejoin: miter"/>
+  </g>
+  <g id="text_14">
+   <text style="font-weight: 700; font-size: 23px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #172033" x="15.839784" y="25.326875" transform="rotate(-0 15.839784 25.326875)">What the current evidence establishes—and what remains pending</text>
+  </g>
+  <g id="text_15">
+   <text style="font-size: 12.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #657086" x="15.839784" y="43.752734" transform="rotate(-0 15.839784 43.752734)">Validated test evidence comes from regular-layout structure holdout; the flexible optimum is currently surrogate-only.</text>
+  </g>
+  <g id="text_16">
+   <text style="font-weight: 700; font-size: 9.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #172033" x="35.039304" y="476.46" transform="rotate(-0 35.039304 476.46)">WHAT THIS FIGURE SHOWS</text>
+  </g>
+  <g id="text_17">
+   <text style="font-size: 9.6px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(35.039304 494.0565)">The evidence supports broader representation and completed</text>
+   <text style="font-size: 9.6px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #172033" transform="translate(35.039304 503.875245)">surrogate inference on flexible layouts.</text>
+  </g>
+  <g id="text_18">
+   <text style="font-weight: 700; font-size: 9.5px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #172033" x="500.627664" y="476.46" transform="rotate(-0 500.627664 476.46)">IT DOES NOT PROVE</text>
+  </g>
+  <g id="text_19">
+   <text style="font-size: 9.6px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #657086" transform="translate(500.627664 494.0565)">Physical superiority or flexible-layout prediction</text>
+   <text style="font-size: 9.6px; font-family: 'Yu Gothic', 'Meiryo', 'Arial', 'DejaVu Sans', sans-serif; fill: #657086" transform="translate(500.627664 503.875245)">accuracy before ICP reanalysis.</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p1370bd299f">
+   <rect x="15.839784" y="74.7" width="854.37864" height="351"/>
+  </clipPath>
+ </defs>
+ <defs>
+  <pattern id="h58fd2a383b" patternUnits="userSpaceOnUse" x="0" y="0" width="72" height="72">
+   <rect x="0" y="0" width="73" height="73" fill="#f3f5f8"/>
+   <path d="M -36 36 
+L 36 -36 
+M -32 40 
+L 40 -32 
+M -28 44 
+L 44 -28 
+M -24 48 
+L 48 -24 
+M -20 52 
+L 52 -20 
+M -16 56 
+L 56 -16 
+M -12 60 
+L 60 -12 
+M -8 64 
+L 64 -8 
+M -4 68 
+L 68 -4 
+M 0 72 
+L 72 0 
+M 4 76 
+L 76 4 
+M 8 80 
+L 80 8 
+M 12 84 
+L 84 12 
+M 16 88 
+L 88 16 
+M 20 92 
+L 92 20 
+M 24 96 
+L 96 24 
+M 28 100 
+L 100 28 
+M 32 104 
+L 104 32 
+M 36 108 
+L 108 36 
+" style="fill: #657086; stroke: #657086; stroke-width: 1.0; stroke-linecap: butt; stroke-linejoin: miter"/>
+  </pattern>
+ </defs>
+</svg>

@@ -5,13 +5,14 @@ import pytest
 
 from plasma_surrogate.core.target_groups import TargetGroup
 from plasma_surrogate.models.unet.simple_unet import UNetBaseline
-from plasma_surrogate.train import trainer as trainer_module
+from plasma_surrogate.train import selection
 from plasma_surrogate.train.selection import (
     SPATIAL_SELECTION_OBJECTIVE_VERSION,
     case_macro_spatial_objective,
     resolve_spatial_selection_config,
 )
 from plasma_surrogate.train.trainer import Trainer
+from tests._runtime_requirements import require_torch_runtime
 
 
 def _point_only_cfg() -> dict:
@@ -163,6 +164,84 @@ def test_spatial_selection_averages_target_families_not_family_size() -> None:
     assert score == pytest.approx(3.5)
 
 
+def test_spatial_selection_honors_target_weights_within_each_group() -> None:
+    target = np.zeros((1, 3, 1, 1), dtype=np.float32)
+    pred = np.array([[[[1.0]], [[5.0]], [[9.0]]]], dtype=np.float32)
+    groups = {
+        "transport": TargetGroup("transport", ("u", "v"), "test"),
+        "thermal": TargetGroup("thermal", ("t",), "test"),
+    }
+    score, parts = case_macro_spatial_objective(
+        pred=pred, target=target, y_vars=["u", "v", "t"],
+        plasma_mask=np.ones((1, 1), dtype=bool), distance_any=None,
+        cfg=_point_only_cfg(), groups=groups,
+        target_weights={"u": 1.0, "v": 3.0, "t": 7.0},
+        group_weights={"transport": 2.0, "thermal": 1.0},
+    )
+    assert parts["spatial_group_transport"] == pytest.approx(4.0)
+    assert score == pytest.approx(17.0 / 3.0)
+    effective = [parts[f"spatial_effective_weight_{name}"] for name in ("u", "v", "t")]
+    assert effective == pytest.approx([1.0 / 6.0, 0.5, 1.0 / 3.0])
+    assert score == pytest.approx(np.dot(effective, [1.0, 5.0, 9.0]))
+
+
+def test_spatial_selection_equal_target_weights_preserve_equal_family_objective() -> None:
+    target = np.zeros((1, 4, 1, 1), dtype=np.float32)
+    pred = np.array([1.0, 3.0, 5.0, 7.0], dtype=np.float32).reshape(1, 4, 1, 1)
+    groups = {
+        "pair": TargetGroup("pair", ("a", "b"), "test"),
+        "c": TargetGroup("c", ("c",), "test"),
+        "d": TargetGroup("d", ("d",), "test"),
+    }
+    kwargs = dict(pred=pred, target=target, y_vars=["a", "b", "c", "d"],
+                  plasma_mask=np.ones((1, 1), dtype=bool), distance_any=None,
+                  cfg=_point_only_cfg(), groups=groups)
+    baseline, _ = case_macro_spatial_objective(**kwargs)
+    score, parts = case_macro_spatial_objective(
+        **kwargs, target_weights={name: 0.25 for name in kwargs["y_vars"]}
+    )
+    assert score == pytest.approx(((1.0 + 3.0) / 2.0 + 5.0 + 7.0) / 3.0)
+    assert score == baseline
+    assert [parts[f"spatial_effective_weight_{name}"] for name in kwargs["y_vars"]] == pytest.approx(
+        [1.0 / 6.0, 1.0 / 6.0, 1.0 / 3.0, 1.0 / 3.0]
+    )
+
+
+@pytest.mark.parametrize(("weights", "match"), [
+    ({"u": 1.0, "typo": 2.0}, "unknown targets"),
+    ({"u": float("nan"), "v": 1.0}, "finite"),
+    ({"u": -1.0, "v": 1.0}, ">= 0"),
+    ({"u": 0.0, "v": 0.0}, "positive weight in active group"),
+])
+def test_spatial_selection_rejects_ineffective_or_invalid_group_target_weights(weights, match) -> None:
+    with pytest.raises(ValueError, match=match):
+        case_macro_spatial_objective(
+            pred=np.ones((1, 2, 1, 1), dtype=np.float32),
+            target=np.zeros((1, 2, 1, 1), dtype=np.float32), y_vars=["u", "v"],
+            plasma_mask=np.ones((1, 1), dtype=bool), distance_any=None,
+            cfg=_point_only_cfg(), groups={"pair": TargetGroup("pair", ("u", "v"), "test")},
+            target_weights=weights,
+        )
+
+
+def test_disabled_group_is_not_a_fake_zero_observation() -> None:
+    score, parts = case_macro_spatial_objective(
+        pred=np.array([1.0, 9.0], dtype=np.float32).reshape(1, 2, 1, 1),
+        target=np.zeros((1, 2, 1, 1), dtype=np.float32), y_vars=["u", "t"],
+        plasma_mask=np.ones((1, 1), dtype=bool), distance_any=None,
+        cfg=_point_only_cfg(),
+        groups={"transport": TargetGroup("transport", ("u",), "test"),
+                "thermal": TargetGroup("thermal", ("t",), "test")},
+        target_weights={"u": 0.0, "t": 1.0},
+        group_weights={"transport": 0.0, "thermal": 1.0},
+    )
+    assert score == 9.0
+    assert np.isnan(parts["spatial_group_transport"])
+    assert parts["spatial_group_unavailable_reason_transport"] == "zero_target_weight"
+    assert parts["spatial_effective_weight_u"] == 0.0
+    assert parts["spatial_effective_weight_t"] == 1.0
+
+
 def test_spatial_selection_default_requires_distance_for_boundary_score() -> None:
     with pytest.raises(ValueError, match="requires distance_any"):
         case_macro_spatial_objective(
@@ -211,13 +290,16 @@ def test_spatial_selection_rejects_nonfinite_values_inside_active_mask() -> None
         )
 
 
+@pytest.mark.torch_runtime
 def test_unet_spatial_selection_minimizes_with_equal_family_weights(tmp_path, monkeypatch) -> None:
+    require_torch_runtime()
     model = UNetBaseline(
         input_dim=2,
         grid_shape=(3, 3),
         out_channels=2,
         output_keys=["density", "potential"],
         seed=5,
+        conv_cfg={"base_channels": 4, "depth": 1},
     )
     yy, xx = np.meshgrid(
         np.linspace(0.0, 1.0, 3, dtype=np.float32),
@@ -238,7 +320,7 @@ def test_unet_spatial_selection_minimizes_with_equal_family_weights(tmp_path, mo
             "spatial_group_electrostatic": score + 0.2,
         }
 
-    monkeypatch.setattr(trainer_module, "case_macro_spatial_objective", fake_spatial_objective)
+    monkeypatch.setattr(selection, "case_macro_spatial_objective", fake_spatial_objective)
     cond = np.zeros((4, 2), dtype=np.float32)
     target = np.ones((4, 2, 3, 3), dtype=np.float32)
     out = Trainer(tmp_path / "unet_spatial").run_unet(
@@ -271,6 +353,26 @@ def test_unet_spatial_selection_minimizes_with_equal_family_weights(tmp_path, mo
         {"density": 0.5, "electrostatic": 0.5},
     ]
     assert out.history[1]["selected_epoch_flag"] == 1.0
-    assert out.history[-1]["selected_epoch_score"] == 1.0
+    selected_rows = [row for row in out.history if row["selected_epoch_flag"]]
+    assert len(selected_rows) == 1
+    assert selected_rows[0]["selected_epoch_score"] == 1.0
+    assert all(np.isnan(row["selected_epoch_score"]) for row in out.history if not row["selected_epoch_flag"])
     assert out.history[1]["selection_score_density"] == 1.1
     assert out.history[1]["selection_score_group_electrostatic"] == 1.2
+
+
+@pytest.mark.parametrize("settings, error", [
+    ({"warmup_epochs": 1}, "selection.mode=.*no finite.*warmup_epochs"),
+    ({"group_weights": {"thermal": 1}}, "selection.group_weights requires target_role_schema"),
+])
+def test_spatial_selection_rejects_unusable_objective(tmp_path, settings, error):
+    from plasma_surrogate.models.mlp.global_mlp import GlobalMLP
+
+    model = GlobalMLP(input_dim=2, grid_shape=(3, 3), out_channels=1, hidden=[4])
+    cond = np.ones((2, 2), dtype=np.float32)
+    targets = np.ones((2, 9), dtype=np.float32)
+    with pytest.raises(ValueError, match=error):
+        Trainer(tmp_path).run_global(
+            model, cond, targets, cond, targets, epochs=1,
+            selection_cfg={"mode": "best_val_spatial_objective", **settings},
+        )

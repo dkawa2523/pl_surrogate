@@ -4,10 +4,15 @@ import numpy as np
 import pytest
 
 from plasma_surrogate.train.deeponet_contracts import (
-    resolve_pod_descriptor_and_latent_contract,
-    validate_pod_deeponet_experimental_contract,
+    resolve_pod_descriptor_contract,
 )
-from plasma_surrogate.train.model_dispatch import _resolve_pod_descriptor_splits
+from plasma_surrogate.models.deeponet.pod_deeponet_torch import (
+    normalize_pod_deeponet_model_cfg,
+)
+from plasma_surrogate.train.model_dispatch import (
+    _resolve_pod_descriptor_splits,
+    _validate_pod_descriptor_branch,
+)
 
 
 def _descriptor_pack() -> dict[str, np.ndarray]:
@@ -21,13 +26,11 @@ def _descriptor_pack() -> dict[str, np.ndarray]:
 
 
 def test_pod_descriptor_contract_loads_case_matrix() -> None:
-    descriptor_input, meta = resolve_pod_descriptor_and_latent_contract(
+    descriptor_input, meta = resolve_pod_descriptor_contract(
         input_mode="table_plus_structure",
         adapter_mode="descriptor_branch",
         descriptor_profile="struct_desc_v2",
-        latent_profile="none",
         descriptor_pack=_descriptor_pack(),
-        latent_pack=None,
     )
 
     assert descriptor_input is not None
@@ -107,17 +110,48 @@ def test_pod_descriptor_rejects_repeated_static_vector_for_varying_cases() -> No
         )
 
 
-def test_pod_deeponet_contract_accepts_spatial_selection() -> None:
-    resolved = validate_pod_deeponet_experimental_contract(
-        model_name="deeponet_pod",
-        y_vars=["density", "potential"],
-        target_family="allvars",
-        target_vars=["density", "potential"],
-        model_cfg={},
-        selection_cfg={
-            "mode": "best_val_spatial_objective",
-            "spatial": {"boundary_weight": 0.0},
-        },
+def _validate_branch(raw_model_cfg: dict, desc_train: np.ndarray | None) -> None:
+    _validate_pod_descriptor_branch(
+        normalized_model_cfg=normalize_pod_deeponet_model_cfg(raw_model_cfg),
+        desc_train=desc_train,
+        condition_feature_dim=4,
+        cfg_prefix="models.deeponet_pod",
     )
 
-    assert resolved["fit_scope"] == "train_only"
+
+def test_explicit_pod_descriptor_branch_validates_for_non_zscore_mode() -> None:
+    raw = {
+        "branch": {
+            "descriptor": {
+                "mode": "raw",
+                "dim": 3,
+                "condition_dim": 4,
+                "normalization": "none",
+            }
+        }
+    }
+    _validate_branch(raw, np.zeros((5, 3), dtype=np.float32))
+
+    with pytest.raises(ValueError, match="requires an active structure descriptor"):
+        _validate_branch(raw, None)
+    with pytest.raises(ValueError, match="descriptor.dim mismatch"):
+        _validate_branch(raw, np.zeros((5, 2), dtype=np.float32))
+
+
+def test_explicit_pod_descriptor_branch_rejects_condition_dim_mismatch() -> None:
+    raw = {
+        "branch": {
+            "descriptor": {
+                "mode": "drop",
+                "dim": 3,
+                "condition_dim": 5,
+            }
+        }
+    }
+    with pytest.raises(ValueError, match="condition_dim mismatch"):
+        _validate_branch(raw, np.zeros((5, 3), dtype=np.float32))
+
+
+def test_pod_table_branch_resolves_zero_descriptor_dimensions() -> None:
+    _validate_branch({}, None)
+    _validate_branch({"branch": {"activation": "gelu"}}, None)

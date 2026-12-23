@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "status": "conference_adopted",
+  "case_id": "ICP-UNO-Bohm-Conference-Adopted-v1",
+  "entry": "reports/icp_conference_materials/adopted_optimization/sdf_explanation/index.md",
+  "recommended_order": [
+    {
+      "role": "sdf_definition",
+      "asset": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_explainer_uno_model_case.png"
+    },
+    {
+      "role": "representation_range",
+      "asset": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/dimension_vs_sdf_geometry_expression_range.png"
+    },
+    {
+      "role": "actual_model_input",
+      "asset": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_coil_union_model_input_sdf.png"
+    },
+    {
+      "role": "noncoil_examples",
+      "asset": "reports/icp_conference_materials/axisymmetric_dimension_sdf_bohm_optimization_model_case_v1/sdf_component_distributions/sdf_best_candidate_noncoil_part_sdf_distributions.png"
+    },
+    {
+      "role": "adopted_optimization_constraints",
+      "asset": "reports/icp_conference_materials/adopted_optimization/icp_uno_adopted_optimization_constraints.png",
+      "notes": "reports/icp_conference_materials/adopted_optimization/optimization_constraints.md"
+    }
+  ],
+  "interpretation": {
+    "actual_case_dependent_sdf_input": "part_sdf_union",
+    "actual_case_dependent_non_sdf_input": "part_source_mean",
+    "noncoil_sdfs": "explanatory derived fields, not extra model inputs",
+    "representation_capacity_is_not_accuracy_guarantee": true,
+    "validation_status": "surrogate_only_pending_high_fidelity_icp"
+  }
+}

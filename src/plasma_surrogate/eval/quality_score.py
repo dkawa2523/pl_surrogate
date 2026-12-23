@@ -12,19 +12,18 @@ import numpy as np
 from plasma_surrogate.core.target_groups import TargetGroup, resolve_target_groups
 from plasma_surrogate.preprocessing.scalers import transform_target_with_artifact
 
-from plasma_surrogate.eval.spatial_metrics import _field_as_nhw, _mask_as_nhw
+from plasma_surrogate.core.spatial_regions import to_bhw
+from plasma_surrogate.eval.spatial_metrics import _mask_as_nhw, _relative_l2, _safe_rel_abs
 
 
 QUALITY_SCORE_DEFAULT_WEIGHTS: dict[str, float] = {
     "nrmse": 0.45,
     "boundary": 0.20,
     "continuity": 0.15,
-    "physics": 0.15,
     "sign": 0.05,
 }
 
-QUALITY_PROTOCOL_LEGACY_COMPOSITE_V1 = "legacy_composite_v1"
-QUALITY_PROTOCOL_SPATIAL_HUBER_V1 = "spatial_huber_case_balanced_v1"
+QUALITY_PROTOCOL_COMPOSITE = "composite_v3"
 QUALITY_PROTOCOL_SPATIAL_HUBER_V2 = "spatial_huber_case_balanced_v2"
 
 _SPATIAL_HUBER_DEFAULTS: dict[str, Any] = {
@@ -40,7 +39,6 @@ _SPATIAL_HUBER_DEFAULTS: dict[str, Any] = {
     "target_aggregation": "uniform_by_group",
 }
 _SPATIAL_HUBER_KEYS = set(_SPATIAL_HUBER_DEFAULTS)
-_SPATIAL_HUBER_SCALE_ALIASES = ("pool_scale", "pool_kernel")
 _SPATIAL_HUBER_TARGET_AGGREGATIONS = {"uniform_by_group", "uniform_by_target"}
 
 
@@ -64,16 +62,11 @@ def _quality_scale(value: Any, *, field: str) -> int:
 
 
 def resolve_quality_score_protocol(cfg: dict[str, Any] | None) -> dict[str, Any]:
-    """Resolve one versioned, hashable quality-score definition.
-
-    The returned ``effective_config`` contains every formula-affecting default.
-    Historical ``pool_scale``/``pool_kernel`` inputs are accepted only as
-    explicit aliases for a one-element ``multiscale_scales`` list.
-    """
+    """Resolve all formula-affecting defaults for a reproducible score."""
 
     raw = dict(cfg or {})
-    mode = str(raw.get("mode", "")).strip().lower()
-    if mode in {"", "legacy_composite"}:
+    mode = str(raw.get("mode", "composite")).strip().lower()
+    if mode == "composite":
         unknown = sorted(set(raw) - {"mode", "weights"})
         if unknown:
             raise ValueError(f"benchmark.eval.quality_score has unsupported keys: {unknown}")
@@ -88,22 +81,11 @@ def resolve_quality_score_protocol(cfg: dict[str, Any] | None) -> dict[str, Any]
         weights.update({str(key): float(value) for key, value in raw_weights.items()})
         if any(not math.isfinite(value) or value < 0.0 for value in weights.values()):
             raise ValueError("benchmark.eval.quality_score.weights must be finite and >= 0")
-        protocol = QUALITY_PROTOCOL_LEGACY_COMPOSITE_V1
-        version = 1
-        effective: dict[str, Any] = {"mode": "legacy_composite", "weights": weights}
+        protocol = QUALITY_PROTOCOL_COMPOSITE
+        version = 3
+        effective: dict[str, Any] = {"mode": "composite", "weights": weights}
     elif mode == "spatial_huber":
-        alias_keys = [key for key in _SPATIAL_HUBER_SCALE_ALIASES if key in raw]
-        if len(alias_keys) > 1:
-            raise ValueError(
-                "benchmark.eval.quality_score accepts only one legacy scale alias; "
-                f"received {alias_keys}"
-            )
-        if alias_keys and "multiscale_scales" in raw:
-            raise ValueError(
-                "benchmark.eval.quality_score cannot combine multiscale_scales with "
-                f"legacy aliases {alias_keys}"
-            )
-        unknown = sorted(set(raw) - _SPATIAL_HUBER_KEYS - set(_SPATIAL_HUBER_SCALE_ALIASES))
+        unknown = sorted(set(raw) - _SPATIAL_HUBER_KEYS)
         if unknown:
             raise ValueError(f"benchmark.eval.quality_score spatial_huber has unsupported keys: {unknown}")
         effective = dict(_SPATIAL_HUBER_DEFAULTS)
@@ -117,10 +99,7 @@ def resolve_quality_score_protocol(cfg: dict[str, Any] | None) -> dict[str, Any]
                 "uniform_by_group, uniform_by_target"
             )
         effective["target_aggregation"] = target_aggregation
-        if alias_keys:
-            alias = alias_keys[0]
-            effective["multiscale_scales"] = [_quality_scale(raw[alias], field=alias)]
-        elif "multiscale_scales" in raw:
+        if "multiscale_scales" in raw:
             scales_raw = raw["multiscale_scales"]
             if not isinstance(scales_raw, (list, tuple)) or not scales_raw:
                 raise ValueError(
@@ -160,7 +139,7 @@ def resolve_quality_score_protocol(cfg: dict[str, Any] | None) -> dict[str, Any]
         version = 2
     else:
         raise ValueError(
-            "benchmark.eval.quality_score.mode must be one of: legacy_composite, spatial_huber"
+            "benchmark.eval.quality_score.mode must be one of: composite, spatial_huber"
         )
 
     definition = {
@@ -192,15 +171,6 @@ def finite_mean(values: list[float], *, default: float = float("nan")) -> float:
     return float(np.mean(arr))
 
 
-def zero_if_nonfinite(value: float | None) -> float:
-    if value is None:
-        return 0.0
-    value_f = float(value)
-    if not np.isfinite(value_f):
-        return 0.0
-    return value_f
-
-
 def inf_if_nonfinite(value: float | None) -> float:
     if value is None:
         return float("inf")
@@ -214,8 +184,8 @@ def abs_log_ratio(value: float | None) -> float:
     value_f = inf_if_nonfinite(value)
     if not np.isfinite(value_f):
         return float("inf")
-    if value_f <= 0.0:
-        return 0.0
+    if value_f < 0.0:
+        return float("inf")
     return float(abs(np.log(max(value_f, 1.0e-12))))
 
 
@@ -234,39 +204,33 @@ def build_surrogate_quality_components(
     boundary_to_deep_rmse_ratio_mean: float,
     continuity_grad_ratio: float,
     continuity_lap_ratio: float,
-    poisson_residual_penalty: float,
-    boundary_residual_penalty: float,
     positive_target_negative_ratio_penalty: float,
     quality_score_cfg: dict[str, Any] | None,
 ) -> dict[str, float]:
     weights = _quality_score_weights(quality_score_cfg)
     nrmse_component = inf_if_nonfinite(mean_nrmse_plasma_by_target)
-    boundary_ratio = zero_if_nonfinite(boundary_to_deep_rmse_ratio_mean)
-    boundary_component = float(max(0.0, boundary_ratio - 1.0)) if boundary_ratio > 0.0 else 0.0
+    boundary_ratio = boundary_to_deep_rmse_ratio_mean
+    boundary_component = float(max(0.0, boundary_ratio - 1.0)) if np.isfinite(boundary_ratio) else float("nan")
     continuity_component = float(
         0.5 * (abs_log_ratio(continuity_grad_ratio) + abs_log_ratio(continuity_lap_ratio))
     )
-    physics_component = float(
-        0.5
-        * (
-            np.log1p(abs(inf_if_nonfinite(poisson_residual_penalty)))
-            + np.log1p(abs(inf_if_nonfinite(boundary_residual_penalty)))
-        )
-    )
     sign_component = inf_if_nonfinite(positive_target_negative_ratio_penalty)
-    total = float(
-        weights["nrmse"] * nrmse_component
-        + weights["boundary"] * boundary_component
-        + weights["continuity"] * continuity_component
-        + weights["physics"] * physics_component
-        + weights["sign"] * sign_component
+    components = {
+        "nrmse": nrmse_component,
+        "boundary": boundary_component,
+        "continuity": continuity_component,
+        "sign": sign_component,
+    }
+    total = sum(
+        weights[name] * value
+        for name, value in components.items()
+        if weights[name] > 0.0 and (name != "boundary" or np.isfinite(value))
     )
     return {
         "surrogate_quality_score": total,
         "score_nrmse_component": nrmse_component,
         "score_boundary_component": boundary_component,
         "score_continuity_component": continuity_component,
-        "score_physics_component": physics_component,
         "score_sign_component": sign_component,
     }
 
@@ -407,7 +371,7 @@ def build_spatial_huber_quality_components(
     target_transforms: dict[str, Any] | None = None,
     target_role_schema: dict[str, Any] | None = None,
     cfg: dict[str, Any] | None = None,
-) -> dict[str, float]:
+) -> dict[str, float | str]:
     if true_eval is None:
         return {}
     protocol = resolve_quality_score_protocol(cfg)
@@ -440,20 +404,22 @@ def build_spatial_huber_quality_components(
                 "benchmark.eval.quality_score spatial_huber with boundary_alpha>0 "
                 "requires distance_any"
             )
-        distance_nhw = _field_as_nhw(distance_any, key="distance_any")
+        distance_nhw = to_bhw(distance_any, key="distance_any")
     base_by_var: dict[str, float] = {}
     pool_by_var: dict[str, float] = {}
     gradient_by_var: dict[str, float] = {}
     total_by_var: dict[str, float] = {}
     summaries_by_var: dict[str, dict[str, tuple[float, float, float]]] = {}
+    diagnostic_counts: dict[str, dict[str, int]] = {}
+    diagnostic_reasons: dict[str, dict[str, str]] = {}
     for name in target_names:
         if name not in true_eval or name not in pred_eval:
             raise ValueError(
                 "benchmark.eval.quality_score is missing a configured target in true_eval or pred_eval: "
                 f"target={name}"
             )
-        true_arr = _field_as_nhw(true_eval[name], key=f"true_eval[{name}]")
-        pred_arr = _field_as_nhw(pred_eval[name], key=f"pred_eval[{name}]")
+        true_arr = to_bhw(true_eval[name], key=f"true_eval[{name}]")
+        pred_arr = to_bhw(pred_eval[name], key=f"pred_eval[{name}]")
         if true_arr.shape != pred_arr.shape:
             raise ValueError(
                 "benchmark.eval.quality_score prediction/target shape mismatch: "
@@ -614,19 +580,20 @@ def build_spatial_huber_quality_components(
             total_case = float(base + avgpool_lambda * pool + gradient_lambda * gradient)
             true_values = true_arr[case_idx][active].astype(np.float64)
             pred_values = pred_arr[case_idx][active].astype(np.float64)
-            l2_den = max(float(np.linalg.norm(true_values)), 1.0e-12)
-            physical_l2 = float(np.linalg.norm(pred_values - true_values) / l2_den)
-            physical_gradient = float(np.sqrt(physical_grad_num) / max(np.sqrt(physical_grad_den), 1.0e-12))
+            physical_l2 = _relative_l2(true_values, pred_values)
+            physical_gradient = (
+                float(np.sqrt(physical_grad_num / physical_grad_den)) if physical_grad_den > 0.0 else float("nan")
+            )
             true_mean = float(np.mean(true_values)) if true_values.size else 0.0
             pred_mean = float(np.mean(pred_values)) if pred_values.size else 0.0
-            mean_error = abs(pred_mean - true_mean) / max(abs(true_mean), 1.0e-12)
+            mean_error = _safe_rel_abs(pred_mean, true_mean)
             clip = dict(transform_spec.get("clip", {}) or {})
             if str(clip.get("mode", "none")) == "physical_bounds" and pred_values.size:
                 lo, hi = float(clip["min"]), float(clip["max"])
-                tol = max(abs(hi - lo) * 1.0e-6, 1.0e-12)
+                tol = abs(hi - lo) * 1.0e-6
                 bound_fraction = float(np.mean((pred_values <= lo + tol) | (pred_values >= hi - tol)))
             else:
-                bound_fraction = 0.0
+                bound_fraction = float("nan")
             case_base.append(base)
             case_pool.append(pool)
             case_gradient.append(gradient)
@@ -643,6 +610,20 @@ def build_spatial_huber_quality_components(
         pool_by_var[name] = pool_stats[0]
         gradient_by_var[name] = gradient_stats[0]
         total_by_var[name] = float(total_stats[0] + p90_weight * total_stats[1] + worst_weight * total_stats[2])
+        diagnostics = {
+            "physical_rel_l2": case_physical_l2,
+            "physical_gradient_rel_l2": case_physical_gradient,
+            "physical_mean_rel_error": case_mean_error,
+            "physical_bound_fraction": case_bound_fraction,
+        }
+        diagnostic_counts[name] = {key: int(np.count_nonzero(np.isfinite(values))) for key, values in diagnostics.items()}
+        diagnostic_counts[name]["n_cases"] = len(case_total)
+        diagnostic_reasons[name] = {
+            key: (
+                "physical_bounds_not_configured" if key == "physical_bound_fraction" else "zero_truth_reference_in_cases"
+            )
+            for key, values in diagnostics.items() if diagnostic_counts[name][key] < len(values)
+        }
         summaries_by_var[name] = {
             "total": total_stats,
             "physical_rel_l2": _case_percentiles(case_physical_l2),
@@ -679,11 +660,6 @@ def build_spatial_huber_quality_components(
         "score_spatial_huber_component": base_mean,
         "score_avgpool_huber_component": pool_mean,
         "score_gradient_huber_component": gradient_mean,
-        "score_nrmse_component": base_mean,
-        "score_boundary_component": 0.0,
-        "score_continuity_component": pool_mean,
-        "score_physics_component": 0.0,
-        "score_sign_component": 0.0,
     }
     for name in sorted(total_by_var):
         out[f"score_spatial_huber_{name}"] = float(base_by_var[name])
@@ -694,6 +670,11 @@ def build_spatial_huber_quality_components(
             out[f"score_{metric_name}_median_{name}"] = float(stats[0])
             out[f"score_{metric_name}_p90_{name}"] = float(stats[1])
             out[f"score_{metric_name}_worst_{name}"] = float(stats[2])
+        out[f"score_n_cases_{name}"] = float(diagnostic_counts[name]["n_cases"])
+        for metric_name, count in diagnostic_counts[name].items():
+            if metric_name != "n_cases":
+                out[f"score_{metric_name}_n_valid_{name}"] = float(count)
+        out[f"score_diagnostic_unavailable_reasons_{name}"] = json.dumps(diagnostic_reasons[name], sort_keys=True)
     for group_name in target_groups:
         out[f"score_spatial_huber_group_{group_name}"] = float(base_by_group[group_name])
         out[f"score_avgpool_huber_group_{group_name}"] = float(pool_by_group[group_name])
@@ -720,14 +701,13 @@ def target_std_for_score(values: np.ndarray, mask: np.ndarray | None) -> float:
     if vals.size < 2:
         return float("nan")
     std = float(np.std(vals))
-    if not np.isfinite(std) or std <= 1.0e-12:
+    if not np.isfinite(std) or std == 0.0:
         return float("nan")
     return std
 
 
 __all__ = [
-    "QUALITY_PROTOCOL_LEGACY_COMPOSITE_V1",
-    "QUALITY_PROTOCOL_SPATIAL_HUBER_V1",
+    "QUALITY_PROTOCOL_COMPOSITE",
     "QUALITY_PROTOCOL_SPATIAL_HUBER_V2",
     "abs_log_ratio",
     "build_spatial_huber_quality_components",
@@ -737,5 +717,4 @@ __all__ = [
     "quality_score_protocol_metadata",
     "resolve_quality_score_protocol",
     "target_std_for_score",
-    "zero_if_nonfinite",
 ]

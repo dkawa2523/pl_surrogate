@@ -1,0 +1,72 @@
+dataset:
+  type: synthetic
+  n_cases: 12
+  height: 8
+  width: 8
+  cond_dim: 2
+  seed: 7
+runtime:
+  input_mode: table_only
+  structure:
+    adapter_mode: none
+    provider_mode: fixed
+preprocessing:
+  axis_schema:
+    mode: steady
+  coord_grid_source: normalized
+  scalers:
+    target_transforms:
+      ne:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      ni:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      Te:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      phi:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: all
+        clip:
+          mode: none
+    fit_split: interp
+  split:
+    seed: 7
+    ratios:
+    - 0.6
+    - 0.2
+    - 0.2
+seed: 7
+eval_protocol:
+  mode: primary_axis
+  primary_split: interp
+eval:
+  primary_metric: surrogate_quality_score
+  mask_metrics: plasma_only
+  save_test_predictions: true
+inference:
+  benchmark_probe:
+    enabled: false
+sweep:
+  params:
+    models.global_mlp.lr:
+    - 0.01
+    - 0.02
+  objective:
+    model_id: global_mlp
+run_dir: ../../../runs/examples/sweep_public
+models:
+  global_mlp:
+    epochs: 2
+    lr: 0.01

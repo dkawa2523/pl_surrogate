@@ -1,0 +1,1936 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "isolated v41-CVJ-U 試験結果",
+    "description": "v38を固定基準に、条件付きVolterra–Jacobian作用素を359既存ケースだけで学習・評価した技術報告。",
+    "generatedAt": "2026-08-29T17:20:00+09:00",
+    "cards": [],
+    "charts": [
+      {
+        "id": "external_gain",
+        "title": "外部高さ変化の応答量比",
+        "subtitle": "Mild/Strong、理想1.00。3 seed ensemble。",
+        "type": "bar",
+        "dataset": "external_gain",
+        "sourceId": "v41_evaluation",
+        "palette": {
+          "kind": "categorical"
+        },
+        "encodings": {
+          "x": {
+            "field": "case",
+            "type": "nominal",
+            "label": "高さケース"
+          },
+          "y": {
+            "field": "response_gain",
+            "type": "quantitative",
+            "label": "予測変化量 / COMSOL変化量"
+          },
+          "color": {
+            "field": "model",
+            "type": "nominal",
+            "label": "モデル"
+          }
+        },
+        "yAxisTitle": "応答量比（理想1.00）"
+      },
+      {
+        "id": "internal_gain",
+        "title": "内部family holdoutの構造応答量比",
+        "subtitle": "各seed内の全構造pair中央値を3 seed平均。",
+        "type": "bar",
+        "dataset": "internal_gain",
+        "sourceId": "v41_evaluation",
+        "palette": {
+          "kind": "categorical"
+        },
+        "encodings": {
+          "x": {
+            "field": "split",
+            "type": "nominal",
+            "label": "split"
+          },
+          "y": {
+            "field": "pair_response_gain",
+            "type": "quantitative",
+            "label": "予測pair変化量 / 正解pair変化量"
+          },
+          "color": {
+            "field": "model",
+            "type": "nominal",
+            "label": "モデル"
+          }
+        },
+        "yAxisTitle": "構造pair応答量比"
+      },
+      {
+        "id": "mild_profile",
+        "title": "Mild高さ変化のBohmフラックス",
+        "subtitle": "コイル高さoffset −0.25 / 0 / +0.25 cm、20半径点。",
+        "type": "line",
+        "dataset": "mild_profile",
+        "sourceId": "v41_profiles",
+        "palette": {
+          "kind": "categorical"
+        },
+        "encodings": {
+          "x": {
+            "field": "radius_cm",
+            "type": "quantitative",
+            "label": "wafer radius r (cm)"
+          },
+          "y": {
+            "field": "bohm_flux",
+            "type": "quantitative",
+            "label": "Bohm flux (m^-2 s^-1)"
+          },
+          "color": {
+            "field": "model",
+            "type": "nominal",
+            "label": "モデル"
+          }
+        }
+      },
+      {
+        "id": "strong_profile",
+        "title": "Strong高さ変化のBohmフラックス",
+        "subtitle": "コイル高さoffset −0.50 / 0 / +0.50 cm、20半径点。",
+        "type": "line",
+        "dataset": "strong_profile",
+        "sourceId": "v41_profiles",
+        "palette": {
+          "kind": "categorical"
+        },
+        "encodings": {
+          "x": {
+            "field": "radius_cm",
+            "type": "quantitative",
+            "label": "wafer radius r (cm)"
+          },
+          "y": {
+            "field": "bohm_flux",
+            "type": "quantitative",
+            "label": "Bohm flux (m^-2 s^-1)"
+          },
+          "color": {
+            "field": "model",
+            "type": "nominal",
+            "label": "モデル"
+          }
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "gates",
+        "title": "事前固定した合格・停止条件",
+        "subtitle": "外部stress testによるcheckpoint・seed・係数選択は行っていない。",
+        "dataset": "gates",
+        "sourceId": "v41_evaluation",
+        "defaultSort": {
+          "field": "gate_order",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "gate_order",
+            "label": "順",
+            "format": "number"
+          },
+          {
+            "field": "gate",
+            "label": "評価",
+            "type": "text"
+          },
+          {
+            "field": "required",
+            "label": "合格条件",
+            "type": "text"
+          },
+          {
+            "field": "observed",
+            "label": "観測結果",
+            "type": "text"
+          },
+          {
+            "field": "result",
+            "label": "判定",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "crossfit",
+        "title": "運転条件cross-fit診断",
+        "subtitle": "各foldでheld structure内変動を予測。1−RMSE/RMSは0付近で、条件効果は安定に分離できていない。",
+        "dataset": "crossfit",
+        "sourceId": "v41_evaluation",
+        "defaultSort": {
+          "field": "fold",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "fold",
+            "label": "fold",
+            "format": "number"
+          },
+          {
+            "field": "held_structures",
+            "label": "held構造数",
+            "format": "number"
+          },
+          {
+            "field": "within_rmse",
+            "label": "within RMSE",
+            "format": "number"
+          },
+          {
+            "field": "within_truth_rms",
+            "label": "truth RMS",
+            "format": "number"
+          },
+          {
+            "field": "explained_fraction_proxy",
+            "label": "1−RMSE/RMS",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "uncertainty",
+        "title": "構造null-spaceと予測区間",
+        "subtitle": "区間半幅が対象構造差より広いため、coverageだけでは合格としない。",
+        "dataset": "uncertainty",
+        "sourceId": "v41_evaluation",
+        "defaultSort": {
+          "field": "case",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "case",
+            "label": "ケース",
+            "type": "text"
+          },
+          {
+            "field": "design_coverage",
+            "label": "設計空間被覆",
+            "format": "number"
+          },
+          {
+            "field": "nullspace_fraction",
+            "label": "null-space比率",
+            "format": "number"
+          },
+          {
+            "field": "pointwise_comsol_coverage",
+            "label": "20点coverage",
+            "format": "number"
+          },
+          {
+            "field": "median_relative_half_width_pct",
+            "label": "区間半幅中央値(%)",
+            "format": "number"
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "v41_evaluation",
+        "label": "isolated v41 evaluation summary",
+        "path": "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "isolated v41 evaluation summary",
+          "sql": "SELECT 'Mild' AS case,'SDF v38' AS model,0.4295778168276937 AS response_gain,1.0 AS ideal\nUNION ALL SELECT 'Mild','K1-only',0.41804297196567025,1.0\nUNION ALL SELECT 'Mild','CVJ v41',0.415851497881919,1.0\nUNION ALL SELECT 'Strong','SDF v38',0.4279977077534263,1.0\nUNION ALL SELECT 'Strong','K1-only',0.41932638926064525,1.0\nUNION ALL SELECT 'Strong','CVJ v41',0.4178911418643584,1.0",
+          "executed_at": "2026-08-29T17:20:00+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+            "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/k1_ablation/evaluation_summary.json",
+            "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/evaluation_summary.json"
+          ]
+        }
+      },
+      {
+        "id": "v41_profiles",
+        "label": "saved COMSOL, v38, and v41 Bohm profiles",
+        "path": "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/comparison_arrays.npz",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "saved COMSOL, v38, and v41 Bohm profiles",
+          "sql": "SELECT 'Mild' AS case,3.158421277999878 AS radius_cm,'COMSOL' AS model,1.8241703930508293e+20 AS bohm_flux,1.6804831011082247e+20 AS v41_lower,1.8365019627587876e+20 AS v41_upper\nUNION ALL SELECT 'Mild',3.158421277999878,'Dimension-UNO',1.7627368657286228e+20,1.6804831011082247e+20,1.8365019627587876e+20\nUNION ALL SELECT 'Mild',3.158421277999878,'SDF v38',1.7576341274098362e+20,1.6804831011082247e+20,1.8365019627587876e+20\nUNION ALL SELECT 'Mild',3.158421277999878,'CVJ v41',1.7567618750745625e+20,1.6804831011082247e+20,1.8365019627587876e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'COMSOL',2.0126211770353572e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'Dimension-UNO',1.9344249906793336e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'SDF v38',1.9694580084922047e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'CVJ v41',1.9680186030759795e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'COMSOL',2.142788380604779e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'Dimension-UNO',2.0859392762836104e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'SDF v38',2.106938156670824e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'CVJ v41',2.105458340531687e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'COMSOL',2.2280406015970692e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'Dimension-UNO',2.1828150467836982e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'SDF v38',2.2046708476943965e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'CVJ v41',2.2030419008416698e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'COMSOL',2.2671891609079988e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'Dimension-UNO',2.220227293313195e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'SDF v38',2.2527868325868706e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'CVJ v41',2.251064033863193e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'COMSOL',2.2725237530387402e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'Dimension-UNO',2.2313371106439646e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'SDF v38',2.267031496841082e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'CVJ v41',2.2654855131741877e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'COMSOL',2.244828242865471e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'Dimension-UNO',2.2217864887623116e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'SDF v38',2.250464985283799e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'CVJ v41',2.2490590669566788e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'COMSOL',2.1870465932854778e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'Dimension-UNO',2.1828972022925256e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'SDF v38',2.204059512353709e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'CVJ v41',2.202954700678728e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'COMSOL',2.1109863034639778e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'Dimension-UNO',2.0992108214355178e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'SDF v38',2.134069498758924e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'CVJ v41',2.1332086098038145e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'COMSOL',2.0299784806940246e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'Dimension-UNO',2.0236502713124258e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'SDF v38',2.0572459330998354e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'CVJ v41',2.0565299253185387e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'COMSOL',1.9329753836581405e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'Dimension-UNO',1.962970423598724e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'SDF v38',1.9635918524029426e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'CVJ v41',1.962909462136788e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'COMSOL',1.83215399047922e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'Dimension-UNO',1.843109406500444e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'SDF v38',1.8620399197058236e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'CVJ v41',1.8613709118704907e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'COMSOL',1.7248058553094957e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'Dimension-UNO',1.723439264620746e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'SDF v38',1.753986235167662e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'CVJ v41',1.7535386118208094e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'COMSOL',1.615552998078746e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'Dimension-UNO',1.638563476065275e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'SDF v38',1.651563878720191e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'CVJ v41',1.6512185966981022e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'COMSOL',1.512039636995689e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'Dimension-UNO',1.518438224332608e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'SDF v38',1.5525404061547178e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'CVJ v41',1.552276797080468e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'COMSOL',1.4137434546635342e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'Dimension-UNO',1.3983975030538843e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'SDF v38',1.4549946684687583e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'CVJ v41',1.454892389728722e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'COMSOL',1.3232142650763698e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'Dimension-UNO',1.3601920248556447e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'SDF v38',1.3620492692398655e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'CVJ v41',1.3620280196504058e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'COMSOL',1.2457125051022872e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'Dimension-UNO',1.2888397895171677e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'SDF v38',1.2854791556524717e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'CVJ v41',1.2853869861367305e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'COMSOL',1.2002024421460332e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'Dimension-UNO',1.1886960065765389e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'SDF v38',1.2440958865685663e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'CVJ v41',1.2438606886845568e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'COMSOL',1.2676853158447324e+20,1.1958615505775121e+20,1.4365450067246568e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'Dimension-UNO',1.2771684296078603e+20,1.1958615505775121e+20,1.4365450067246568e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'SDF v38',1.3115527526270855e+20,1.1958615505775121e+20,1.4365450067246568e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'CVJ v41',1.3106912259889603e+20,1.1958615505775121e+20,1.4365450067246568e+20",
+          "executed_at": "2026-08-29T17:20:00+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/comparison_arrays.npz"
+          ]
+        }
+      },
+      {
+        "id": "v41_diagnostics",
+        "label": "v38 structural identifiability audit",
+        "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+        "query": {
+          "language": "sql",
+          "engine": "sqlite",
+          "description": "v38 structural identifiability audit",
+          "sql": "SELECT 60 AS structures, 0 AS individual_height_teacher_rank, 0.8575725960799588 AS mild_single_coil_field_coverage, 0.9260145741455195 AS strong_single_coil_field_coverage",
+          "executed_at": "2026-08-29T17:20:00+09:00",
+          "tables_used": [
+            "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json"
+          ]
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# isolated v41-CVJ-U 試験結果"
+      },
+      {
+        "id": "summary",
+        "type": "markdown",
+        "body": "## 技術要約\n\n**判定は停止です。** v41はv38 anchorを保持しましたが、外部応答量比はMild 0.416、Strong 0.418で、v38の0.430/0.428を超えず、事前条件0.60にも届きませんでした。K1-onlyも0.418/0.419で同じplateauです。一次和、二体項、条件gateを追加しても個別高さ応答を同定できないため、同系列の容量・loss調整は続けません。",
+        "sourceId": "v41_evaluation"
+      },
+      {
+        "id": "external_intro",
+        "type": "markdown",
+        "body": "## 外部応答はv38を上回らなかった\n\nCVJはv37が持つ構造応答を保持し、その上へ学習補正を加えています。それでも応答量比はv38よりMildで0.014、Strongで0.010低下しました。direction cosineは0.991/0.993と方向は維持しましたが、問題だった振幅は改善していません。",
+        "sourceId": "v41_evaluation"
+      },
+      {
+        "id": "external_chart",
+        "type": "chart",
+        "chartId": "external_gain"
+      },
+      {
+        "id": "profile_intro",
+        "type": "markdown",
+        "body": "## 空間分布でも差はほぼ見えない\n\nMild/Strongともv41はv38に重なり、COMSOLへの距離を縮めていません。二つのline chartは変形強度が異なるため分けています。上段の00静的図では同じ比較にコイル配置と90%区間も重ねています。",
+        "sourceId": "v41_profiles"
+      },
+      {
+        "id": "mild_chart",
+        "type": "chart",
+        "chartId": "mild_profile"
+      },
+      {
+        "id": "strong_chart",
+        "type": "chart",
+        "chartId": "strong_profile"
+      },
+      {
+        "id": "internal_intro",
+        "type": "markdown",
+        "body": "## 内部改善はsplit間で再現しなかった\n\nCVJの構造pair gainはvalで0.219→0.261へ19%改善しましたが、事前条件25%未満です。testでは0.369→0.348へ低下しました。K1-onlyもval改善・test悪化で、共有単コイルkernelが未知差動modeへ安定して移っていません。",
+        "sourceId": "v41_evaluation"
+      },
+      {
+        "id": "internal_chart",
+        "type": "chart",
+        "chartId": "internal_gain"
+      },
+      {
+        "id": "scope",
+        "type": "markdown",
+        "body": "## 評価範囲と指標\n\n教師は359 COMSOLケース・60構造、train/val/test構造数は48/6/6です。応答量比はanchorからの予測差分normをCOMSOL差分normで割った値、理想は1.00です。外部高さ3ケースは学習・checkpoint・seed・校正に使っていませんが、過去に繰り返し観察済みのdevelopment stress testであり、未使用最終testではありません。",
+        "sourceId": "v41_diagnostics"
+      },
+      {
+        "id": "method",
+        "type": "markdown",
+        "body": "## 実装した作用素\n\n入力は各コイルの全領域解析場 (Aφ, Br, Bz) から得たtrain-only PCA score 96成分と、符号・位置・広がりmoment 21成分です。作用素は共有一次項 ΣK₁[φᵢ,p] と低rank対称二体項 ΣK₂[φᵢ,φⱼ,p] にhard factorizationし、コイル順序不変です。359ケースを平均せず、運転条件効果をstructure-group 5-fold cross-fitで除去しました。外部ではv38 anchor＋v37構造差分＋v41補正差分として復元しています。"
+      },
+      {
+        "id": "crossfit_intro",
+        "type": "markdown",
+        "body": "## 条件効果も構造から安定分離できなかった\n\n5-fold中4 foldでwithin RMSEはtruth RMSの91–100%、1 foldでは106%でした。359/359のraw条件が一意で、構造間の同一条件対がないため、case-level化だけでは条件依存Jacobianを識別できません。",
+        "sourceId": "v41_evaluation"
+      },
+      {
+        "id": "crossfit_table",
+        "type": "table",
+        "tableId": "crossfit"
+      },
+      {
+        "id": "uncertainty_intro",
+        "type": "markdown",
+        "body": "## 不確かさは失敗を正しく広く示したが、点予測には使えない\n\n外部設計被覆は0.65–0.67、null-space比率は0.74–0.76でした。split-conformal区間はMildの20/20点、Strongの18/20点を包含しましたが、相対半幅中央値は約8%で、COMSOLの構造差2.9%/5.9%より広いです。したがってcoverageを成功とは数えません。",
+        "sourceId": "v41_evaluation"
+      },
+      {
+        "id": "uncertainty_table",
+        "type": "table",
+        "tableId": "uncertainty"
+      },
+      {
+        "id": "gates_intro",
+        "type": "markdown",
+        "body": "## 事前ゲートはanchor以外不合格\n\n外部値に合わせたgain係数、seed選択、head補正は行っていません。停止判定は事前に固定した閾値をそのまま適用しています。",
+        "sourceId": "v41_evaluation"
+      },
+      {
+        "id": "gates_table",
+        "type": "table",
+        "tableId": "gates"
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## 結論が示す範囲\n\nこの結果はVolterra表現一般やSDFの記述能力を否定しません。否定されたのは、全60教師構造で個別高さmode rankが0のまま、共有一次kernelと低rank二体kernelだけから外部振幅を一意に回復できるという仮説です。入力単コイル場と出力応答形状は表現可能でも、その間の差動Jacobianは教師損失から識別できません。",
+        "sourceId": "v41_diagnostics"
+      },
+      {
+        "id": "next",
+        "type": "markdown",
+        "body": "## 推奨する次の判断\n\n- v41の層数、rank、loss重み、外部gainを調整しない。\n- v38を現時点の点精度baselineとして保持する。\n- 学会主張は『SDFは未知構造を入力として区別・記述できる』と『その応答振幅が教師から同定されている』を分離する。\n- 追加教師・PDE制約を使わない条件を維持するなら、点予測改善ではなく構造mode coverageと不確かさを主評価に切り替える。"
+      },
+      {
+        "id": "questions",
+        "type": "markdown",
+        "body": "## 残る問い\n\n- 個別変形教師rank 0の条件で、振幅を一意化できる追加仮定は何か。\n- 学会では点精度ではなく、入力表現可能範囲と応答同定可能範囲を二層で示すべきか。\n- 物理式制約を将来導入するとき、差動Jacobianのどのnull-spaceを縮められるか。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "status": "ready",
+    "generatedAt": "2026-08-29T17:20:00+09:00",
+    "datasets": {
+      "external_gain": [
+        {
+          "case": "Mild",
+          "model": "SDF v38",
+          "response_gain": 0.4295778168276937,
+          "ideal": 1.0
+        },
+        {
+          "case": "Mild",
+          "model": "K1-only",
+          "response_gain": 0.41804297196567025,
+          "ideal": 1.0
+        },
+        {
+          "case": "Mild",
+          "model": "CVJ v41",
+          "response_gain": 0.415851497881919,
+          "ideal": 1.0
+        },
+        {
+          "case": "Strong",
+          "model": "SDF v38",
+          "response_gain": 0.4279977077534263,
+          "ideal": 1.0
+        },
+        {
+          "case": "Strong",
+          "model": "K1-only",
+          "response_gain": 0.41932638926064525,
+          "ideal": 1.0
+        },
+        {
+          "case": "Strong",
+          "model": "CVJ v41",
+          "response_gain": 0.4178911418643584,
+          "ideal": 1.0
+        }
+      ],
+      "external_l2": [
+        {
+          "case": "Mild",
+          "model": "SDF v38",
+          "relative_l2_pct": 1.8741224784731005
+        },
+        {
+          "case": "Mild",
+          "model": "K1-only",
+          "relative_l2_pct": 1.8779774678624754
+        },
+        {
+          "case": "Mild",
+          "model": "CVJ v41",
+          "relative_l2_pct": 1.8783267404751842
+        },
+        {
+          "case": "Strong",
+          "model": "SDF v38",
+          "relative_l2_pct": 3.320157978974597
+        },
+        {
+          "case": "Strong",
+          "model": "K1-only",
+          "relative_l2_pct": 3.359162093750106
+        },
+        {
+          "case": "Strong",
+          "model": "CVJ v41",
+          "relative_l2_pct": 3.3670677024920974
+        }
+      ],
+      "internal_gain": [
+        {
+          "split": "val",
+          "model": "SDF v38",
+          "pair_response_gain": 0.2187501257943395
+        },
+        {
+          "split": "val",
+          "model": "K1-only",
+          "pair_response_gain": 0.270944144006169
+        },
+        {
+          "split": "val",
+          "model": "CVJ v41",
+          "pair_response_gain": 0.26094878730758725
+        },
+        {
+          "split": "test",
+          "model": "SDF v38",
+          "pair_response_gain": 0.36935627717912517
+        },
+        {
+          "split": "test",
+          "model": "K1-only",
+          "pair_response_gain": 0.3187075532130264
+        },
+        {
+          "split": "test",
+          "model": "CVJ v41",
+          "pair_response_gain": 0.3481092408037314
+        }
+      ],
+      "mild_profile": [
+        {
+          "case": "Mild",
+          "radius_cm": 3.158421277999878,
+          "model": "COMSOL",
+          "bohm_flux": 1.8241703930508293e+20,
+          "v41_lower": 1.6804831011082247e+20,
+          "v41_upper": 1.8365019627587876e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 3.158421277999878,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.7627368657286228e+20,
+          "v41_lower": 1.6804831011082247e+20,
+          "v41_upper": 1.8365019627587876e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 3.158421277999878,
+          "model": "SDF v38",
+          "bohm_flux": 1.7576341274098362e+20,
+          "v41_lower": 1.6804831011082247e+20,
+          "v41_upper": 1.8365019627587876e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 3.158421277999878,
+          "model": "CVJ v41",
+          "bohm_flux": 1.7567618750745625e+20,
+          "v41_lower": 1.6804831011082247e+20,
+          "v41_upper": 1.8365019627587876e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 5.470431804656982,
+          "model": "COMSOL",
+          "bohm_flux": 2.0126211770353572e+20,
+          "v41_lower": 1.8704922201697157e+20,
+          "v41_upper": 2.070627688469468e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 5.470431804656982,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.9344249906793336e+20,
+          "v41_lower": 1.8704922201697157e+20,
+          "v41_upper": 2.070627688469468e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 5.470431804656982,
+          "model": "SDF v38",
+          "bohm_flux": 1.9694580084922047e+20,
+          "v41_lower": 1.8704922201697157e+20,
+          "v41_upper": 2.070627688469468e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 5.470431804656982,
+          "model": "CVJ v41",
+          "bohm_flux": 1.9680186030759795e+20,
+          "v41_lower": 1.8704922201697157e+20,
+          "v41_upper": 2.070627688469468e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 7.062267780303955,
+          "model": "COMSOL",
+          "bohm_flux": 2.142788380604779e+20,
+          "v41_lower": 1.8725607170125346e+20,
+          "v41_upper": 2.367319940752317e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 7.062267780303955,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.0859392762836104e+20,
+          "v41_lower": 1.8725607170125346e+20,
+          "v41_upper": 2.367319940752317e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 7.062267780303955,
+          "model": "SDF v38",
+          "bohm_flux": 2.106938156670824e+20,
+          "v41_lower": 1.8725607170125346e+20,
+          "v41_upper": 2.367319940752317e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 7.062267780303955,
+          "model": "CVJ v41",
+          "bohm_flux": 2.105458340531687e+20,
+          "v41_lower": 1.8725607170125346e+20,
+          "v41_upper": 2.367319940752317e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 8.356172561645508,
+          "model": "COMSOL",
+          "bohm_flux": 2.2280406015970692e+20,
+          "v41_lower": 1.9776931315619863e+20,
+          "v41_upper": 2.4540658587749165e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 8.356172561645508,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.1828150467836982e+20,
+          "v41_lower": 1.9776931315619863e+20,
+          "v41_upper": 2.4540658587749165e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 8.356172561645508,
+          "model": "SDF v38",
+          "bohm_flux": 2.2046708476943965e+20,
+          "v41_lower": 1.9776931315619863e+20,
+          "v41_upper": 2.4540658587749165e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 8.356172561645508,
+          "model": "CVJ v41",
+          "bohm_flux": 2.2030419008416698e+20,
+          "v41_lower": 1.9776931315619863e+20,
+          "v41_upper": 2.4540658587749165e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 9.475000381469727,
+          "model": "COMSOL",
+          "bohm_flux": 2.2671891609079988e+20,
+          "v41_lower": 2.0725870740907855e+20,
+          "v41_upper": 2.4449084276431795e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 9.475000381469727,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.220227293313195e+20,
+          "v41_lower": 2.0725870740907855e+20,
+          "v41_upper": 2.4449084276431795e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 9.475000381469727,
+          "model": "SDF v38",
+          "bohm_flux": 2.2527868325868706e+20,
+          "v41_lower": 2.0725870740907855e+20,
+          "v41_upper": 2.4449084276431795e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 9.475000381469727,
+          "model": "CVJ v41",
+          "bohm_flux": 2.251064033863193e+20,
+          "v41_lower": 2.0725870740907855e+20,
+          "v41_upper": 2.4449084276431795e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 10.475000381469727,
+          "model": "COMSOL",
+          "bohm_flux": 2.2725237530387402e+20,
+          "v41_lower": 2.1360459301856536e+20,
+          "v41_upper": 2.4027679394248003e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 10.475000381469727,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.2313371106439646e+20,
+          "v41_lower": 2.1360459301856536e+20,
+          "v41_upper": 2.4027679394248003e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 10.475000381469727,
+          "model": "SDF v38",
+          "bohm_flux": 2.267031496841082e+20,
+          "v41_lower": 2.1360459301856536e+20,
+          "v41_upper": 2.4027679394248003e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 10.475000381469727,
+          "model": "CVJ v41",
+          "bohm_flux": 2.2654855131741877e+20,
+          "v41_lower": 2.1360459301856536e+20,
+          "v41_upper": 2.4027679394248003e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 11.387520790100098,
+          "model": "COMSOL",
+          "bohm_flux": 2.244828242865471e+20,
+          "v41_lower": 2.113913263257891e+20,
+          "v41_upper": 2.3928444950837828e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 11.387520790100098,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.2217864887623116e+20,
+          "v41_lower": 2.113913263257891e+20,
+          "v41_upper": 2.3928444950837828e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 11.387520790100098,
+          "model": "SDF v38",
+          "bohm_flux": 2.250464985283799e+20,
+          "v41_lower": 2.113913263257891e+20,
+          "v41_upper": 2.3928444950837828e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 11.387520790100098,
+          "model": "CVJ v41",
+          "bohm_flux": 2.2490590669566788e+20,
+          "v41_lower": 2.113913263257891e+20,
+          "v41_upper": 2.3928444950837828e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 12.232155799865723,
+          "model": "COMSOL",
+          "bohm_flux": 2.1870465932854778e+20,
+          "v41_lower": 2.050576240530747e+20,
+          "v41_upper": 2.366656277544736e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 12.232155799865723,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.1828972022925256e+20,
+          "v41_lower": 2.050576240530747e+20,
+          "v41_upper": 2.366656277544736e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 12.232155799865723,
+          "model": "SDF v38",
+          "bohm_flux": 2.204059512353709e+20,
+          "v41_lower": 2.050576240530747e+20,
+          "v41_upper": 2.366656277544736e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 12.232155799865723,
+          "model": "CVJ v41",
+          "bohm_flux": 2.202954700678728e+20,
+          "v41_lower": 2.050576240530747e+20,
+          "v41_upper": 2.366656277544736e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.022120475769043,
+          "model": "COMSOL",
+          "bohm_flux": 2.1109863034639778e+20,
+          "v41_lower": 1.9825156075299383e+20,
+          "v41_upper": 2.295355892139759e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.022120475769043,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.0992108214355178e+20,
+          "v41_lower": 1.9825156075299383e+20,
+          "v41_upper": 2.295355892139759e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.022120475769043,
+          "model": "SDF v38",
+          "bohm_flux": 2.134069498758924e+20,
+          "v41_lower": 1.9825156075299383e+20,
+          "v41_upper": 2.295355892139759e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.022120475769043,
+          "model": "CVJ v41",
+          "bohm_flux": 2.1332086098038145e+20,
+          "v41_lower": 1.9825156075299383e+20,
+          "v41_upper": 2.295355892139759e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.766830444335938,
+          "model": "COMSOL",
+          "bohm_flux": 2.0299784806940246e+20,
+          "v41_lower": 1.9030651794187407e+20,
+          "v41_upper": 2.2223701426301547e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.766830444335938,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.0236502713124258e+20,
+          "v41_lower": 1.9030651794187407e+20,
+          "v41_upper": 2.2223701426301547e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.766830444335938,
+          "model": "SDF v38",
+          "bohm_flux": 2.0572459330998354e+20,
+          "v41_lower": 1.9030651794187407e+20,
+          "v41_upper": 2.2223701426301547e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 13.766830444335938,
+          "model": "CVJ v41",
+          "bohm_flux": 2.0565299253185387e+20,
+          "v41_lower": 1.9030651794187407e+20,
+          "v41_upper": 2.2223701426301547e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 14.473273277282715,
+          "model": "COMSOL",
+          "bohm_flux": 1.9329753836581405e+20,
+          "v41_lower": 1.8172658759649388e+20,
+          "v41_upper": 2.1202254467427038e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 14.473273277282715,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.962970423598724e+20,
+          "v41_lower": 1.8172658759649388e+20,
+          "v41_upper": 2.1202254467427038e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 14.473273277282715,
+          "model": "SDF v38",
+          "bohm_flux": 1.9635918524029426e+20,
+          "v41_lower": 1.8172658759649388e+20,
+          "v41_upper": 2.1202254467427038e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 14.473273277282715,
+          "model": "CVJ v41",
+          "bohm_flux": 1.962909462136788e+20,
+          "v41_lower": 1.8172658759649388e+20,
+          "v41_upper": 2.1202254467427038e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.14680290222168,
+          "model": "COMSOL",
+          "bohm_flux": 1.83215399047922e+20,
+          "v41_lower": 1.7237153331372648e+20,
+          "v41_upper": 2.0100194409522718e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.14680290222168,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.843109406500444e+20,
+          "v41_lower": 1.7237153331372648e+20,
+          "v41_upper": 2.0100194409522718e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.14680290222168,
+          "model": "SDF v38",
+          "bohm_flux": 1.8620399197058236e+20,
+          "v41_lower": 1.7237153331372648e+20,
+          "v41_upper": 2.0100194409522718e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.14680290222168,
+          "model": "CVJ v41",
+          "bohm_flux": 1.8613709118704907e+20,
+          "v41_lower": 1.7237153331372648e+20,
+          "v41_upper": 2.0100194409522718e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.791631698608398,
+          "model": "COMSOL",
+          "bohm_flux": 1.7248058553094957e+20,
+          "v41_lower": 1.6208267344889312e+20,
+          "v41_upper": 1.8971166844374296e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.791631698608398,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.723439264620746e+20,
+          "v41_lower": 1.6208267344889312e+20,
+          "v41_upper": 1.8971166844374296e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.791631698608398,
+          "model": "SDF v38",
+          "bohm_flux": 1.753986235167662e+20,
+          "v41_lower": 1.6208267344889312e+20,
+          "v41_upper": 1.8971166844374296e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 15.791631698608398,
+          "model": "CVJ v41",
+          "bohm_flux": 1.7535386118208094e+20,
+          "v41_lower": 1.6208267344889312e+20,
+          "v41_upper": 1.8971166844374296e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 16.411144256591797,
+          "model": "COMSOL",
+          "bohm_flux": 1.615552998078746e+20,
+          "v41_lower": 1.5073712846095457e+20,
+          "v41_upper": 1.808793012045252e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 16.411144256591797,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.638563476065275e+20,
+          "v41_lower": 1.5073712846095457e+20,
+          "v41_upper": 1.808793012045252e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 16.411144256591797,
+          "model": "SDF v38",
+          "bohm_flux": 1.651563878720191e+20,
+          "v41_lower": 1.5073712846095457e+20,
+          "v41_upper": 1.808793012045252e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 16.411144256591797,
+          "model": "CVJ v41",
+          "bohm_flux": 1.6512185966981022e+20,
+          "v41_lower": 1.5073712846095457e+20,
+          "v41_upper": 1.808793012045252e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.00810432434082,
+          "model": "COMSOL",
+          "bohm_flux": 1.512039636995689e+20,
+          "v41_lower": 1.3688194795372757e+20,
+          "v41_upper": 1.7603218743653142e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.00810432434082,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.518438224332608e+20,
+          "v41_lower": 1.3688194795372757e+20,
+          "v41_upper": 1.7603218743653142e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.00810432434082,
+          "model": "SDF v38",
+          "bohm_flux": 1.5525404061547178e+20,
+          "v41_lower": 1.3688194795372757e+20,
+          "v41_upper": 1.7603218743653142e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.00810432434082,
+          "model": "CVJ v41",
+          "bohm_flux": 1.552276797080468e+20,
+          "v41_lower": 1.3688194795372757e+20,
+          "v41_upper": 1.7603218743653142e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.58481216430664,
+          "model": "COMSOL",
+          "bohm_flux": 1.4137434546635342e+20,
+          "v41_lower": 1.252750705607179e+20,
+          "v41_upper": 1.6896509034332373e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.58481216430664,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.3983975030538843e+20,
+          "v41_lower": 1.252750705607179e+20,
+          "v41_upper": 1.6896509034332373e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.58481216430664,
+          "model": "SDF v38",
+          "bohm_flux": 1.4549946684687583e+20,
+          "v41_lower": 1.252750705607179e+20,
+          "v41_upper": 1.6896509034332373e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 17.58481216430664,
+          "model": "CVJ v41",
+          "bohm_flux": 1.454892389728722e+20,
+          "v41_lower": 1.252750705607179e+20,
+          "v41_upper": 1.6896509034332373e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.143198013305664,
+          "model": "COMSOL",
+          "bohm_flux": 1.3232142650763698e+20,
+          "v41_lower": 1.1493184871591168e+20,
+          "v41_upper": 1.6141040928242906e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.143198013305664,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.3601920248556447e+20,
+          "v41_lower": 1.1493184871591168e+20,
+          "v41_upper": 1.6141040928242906e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.143198013305664,
+          "model": "SDF v38",
+          "bohm_flux": 1.3620492692398655e+20,
+          "v41_lower": 1.1493184871591168e+20,
+          "v41_upper": 1.6141040928242906e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.143198013305664,
+          "model": "CVJ v41",
+          "bohm_flux": 1.3620280196504058e+20,
+          "v41_lower": 1.1493184871591168e+20,
+          "v41_upper": 1.6141040928242906e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.684904098510742,
+          "model": "COMSOL",
+          "bohm_flux": 1.2457125051022872e+20,
+          "v41_lower": 1.0711652237375167e+20,
+          "v41_upper": 1.542450052803713e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.684904098510742,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.2888397895171677e+20,
+          "v41_lower": 1.0711652237375167e+20,
+          "v41_upper": 1.542450052803713e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.684904098510742,
+          "model": "SDF v38",
+          "bohm_flux": 1.2854791556524717e+20,
+          "v41_lower": 1.0711652237375167e+20,
+          "v41_upper": 1.542450052803713e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 18.684904098510742,
+          "model": "CVJ v41",
+          "bohm_flux": 1.2853869861367305e+20,
+          "v41_lower": 1.0711652237375167e+20,
+          "v41_upper": 1.542450052803713e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.211341857910156,
+          "model": "COMSOL",
+          "bohm_flux": 1.2002024421460332e+20,
+          "v41_lower": 1.0593740279813158e+20,
+          "v41_upper": 1.4604743521653404e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.211341857910156,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.1886960065765389e+20,
+          "v41_lower": 1.0593740279813158e+20,
+          "v41_upper": 1.4604743521653404e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.211341857910156,
+          "model": "SDF v38",
+          "bohm_flux": 1.2440958865685663e+20,
+          "v41_lower": 1.0593740279813158e+20,
+          "v41_upper": 1.4604743521653404e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.211341857910156,
+          "model": "CVJ v41",
+          "bohm_flux": 1.2438606886845568e+20,
+          "v41_lower": 1.0593740279813158e+20,
+          "v41_upper": 1.4604743521653404e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.723731994628906,
+          "model": "COMSOL",
+          "bohm_flux": 1.2676853158447324e+20,
+          "v41_lower": 1.1958615505775121e+20,
+          "v41_upper": 1.4365450067246568e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.723731994628906,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.2771684296078603e+20,
+          "v41_lower": 1.1958615505775121e+20,
+          "v41_upper": 1.4365450067246568e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.723731994628906,
+          "model": "SDF v38",
+          "bohm_flux": 1.3115527526270855e+20,
+          "v41_lower": 1.1958615505775121e+20,
+          "v41_upper": 1.4365450067246568e+20
+        },
+        {
+          "case": "Mild",
+          "radius_cm": 19.723731994628906,
+          "model": "CVJ v41",
+          "bohm_flux": 1.3106912259889603e+20,
+          "v41_lower": 1.1958615505775121e+20,
+          "v41_upper": 1.4365450067246568e+20
+        }
+      ],
+      "strong_profile": [
+        {
+          "case": "Strong",
+          "radius_cm": 3.158421277999878,
+          "model": "COMSOL",
+          "bohm_flux": 1.9376000545966113e+20,
+          "v41_lower": 1.7211147648404842e+20,
+          "v41_upper": 1.8788772860939662e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 3.158421277999878,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.7627368657286228e+20,
+          "v41_lower": 1.7211147648404842e+20,
+          "v41_upper": 1.8788772860939662e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 3.158421277999878,
+          "model": "SDF v38",
+          "bohm_flux": 1.798779158675609e+20,
+          "v41_lower": 1.7211147648404842e+20,
+          "v41_upper": 1.8788772860939662e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 3.158421277999878,
+          "model": "CVJ v41",
+          "bohm_flux": 1.798268424939996e+20,
+          "v41_lower": 1.7211147648404842e+20,
+          "v41_upper": 1.8788772860939662e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 5.470431804656982,
+          "model": "COMSOL",
+          "bohm_flux": 2.120540543059631e+20,
+          "v41_lower": 1.9137484019118257e+20,
+          "v41_upper": 2.1159371548115557e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 5.470431804656982,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.9344249906793336e+20,
+          "v41_lower": 1.9137484019118257e+20,
+          "v41_upper": 2.1159371548115557e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 5.470431804656982,
+          "model": "SDF v38",
+          "bohm_flux": 2.0149036842740574e+20,
+          "v41_lower": 1.9137484019118257e+20,
+          "v41_upper": 2.1159371548115557e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 5.470431804656982,
+          "model": "CVJ v41",
+          "bohm_flux": 2.0123055401712917e+20,
+          "v41_lower": 1.9137484019118257e+20,
+          "v41_upper": 2.1159371548115557e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 7.062267780303955,
+          "model": "COMSOL",
+          "bohm_flux": 2.2402531406342852e+20,
+          "v41_lower": 1.9114938484853778e+20,
+          "v41_upper": 2.4100232095586815e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 7.062267780303955,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.0859392762836104e+20,
+          "v41_lower": 1.9114938484853778e+20,
+          "v41_upper": 2.4100232095586815e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 7.062267780303955,
+          "model": "SDF v38",
+          "bohm_flux": 2.1487068450705038e+20,
+          "v41_lower": 1.9114938484853778e+20,
+          "v41_upper": 2.4100232095586815e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 7.062267780303955,
+          "model": "CVJ v41",
+          "bohm_flux": 2.146333165003748e+20,
+          "v41_lower": 1.9114938484853778e+20,
+          "v41_upper": 2.4100232095586815e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 8.356172561645508,
+          "model": "COMSOL",
+          "bohm_flux": 2.3122184559444387e+20,
+          "v41_lower": 2.0143687010449896e+20,
+          "v41_upper": 2.49326420633015e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 8.356172561645508,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.1828150467836982e+20,
+          "v41_lower": 2.0143687010449896e+20,
+          "v41_upper": 2.49326420633015e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 8.356172561645508,
+          "model": "SDF v38",
+          "bohm_flux": 2.243462780551945e+20,
+          "v41_lower": 2.0143687010449896e+20,
+          "v41_upper": 2.49326420633015e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 8.356172561645508,
+          "model": "CVJ v41",
+          "bohm_flux": 2.24106105868189e+20,
+          "v41_lower": 2.0143687010449896e+20,
+          "v41_upper": 2.49326420633015e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 9.475000381469727,
+          "model": "COMSOL",
+          "bohm_flux": 2.3365488483797146e+20,
+          "v41_lower": 2.1044840075000204e+20,
+          "v41_upper": 2.4775480272817013e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 9.475000381469727,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.220227293313195e+20,
+          "v41_lower": 2.1044840075000204e+20,
+          "v41_upper": 2.4775480272817013e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 9.475000381469727,
+          "model": "SDF v38",
+          "bohm_flux": 2.2856909096854936e+20,
+          "v41_lower": 2.1044840075000204e+20,
+          "v41_upper": 2.4775480272817013e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 9.475000381469727,
+          "model": "CVJ v41",
+          "bohm_flux": 2.2834101030171066e+20,
+          "v41_lower": 2.1044840075000204e+20,
+          "v41_upper": 2.4775480272817013e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 10.475000381469727,
+          "model": "COMSOL",
+          "bohm_flux": 2.326734821803614e+20,
+          "v41_lower": 2.161739132751822e+20,
+          "v41_upper": 2.428009259939692e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 10.475000381469727,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.2313371106439646e+20,
+          "v41_lower": 2.161739132751822e+20,
+          "v41_upper": 2.428009259939692e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 10.475000381469727,
+          "model": "SDF v38",
+          "bohm_flux": 2.2926721799382922e+20,
+          "v41_lower": 2.161739132751822e+20,
+          "v41_upper": 2.428009259939692e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 10.475000381469727,
+          "model": "CVJ v41",
+          "bohm_flux": 2.2910094148822185e+20,
+          "v41_lower": 2.161739132751822e+20,
+          "v41_upper": 2.428009259939692e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 11.387520790100098,
+          "model": "COMSOL",
+          "bohm_flux": 2.2843466619029412e+20,
+          "v41_lower": 2.1333782325538193e+20,
+          "v41_upper": 2.4110398621073215e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 11.387520790100098,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.2217864887623116e+20,
+          "v41_lower": 2.1333782325538193e+20,
+          "v41_upper": 2.4110398621073215e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 11.387520790100098,
+          "model": "SDF v38",
+          "bohm_flux": 2.2691073779096905e+20,
+          "v41_lower": 2.1333782325538193e+20,
+          "v41_upper": 2.4110398621073215e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 11.387520790100098,
+          "model": "CVJ v41",
+          "bohm_flux": 2.2679640647198746e+20,
+          "v41_lower": 2.1333782325538193e+20,
+          "v41_upper": 2.4110398621073215e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 12.232155799865723,
+          "model": "COMSOL",
+          "bohm_flux": 2.2124723854529937e+20,
+          "v41_lower": 2.063733121296807e+20,
+          "v41_upper": 2.377636179646192e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 12.232155799865723,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.1828972022925256e+20,
+          "v41_lower": 2.063733121296807e+20,
+          "v41_upper": 2.377636179646192e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 12.232155799865723,
+          "model": "SDF v38",
+          "bohm_flux": 2.2154369191948442e+20,
+          "v41_lower": 2.063733121296807e+20,
+          "v41_upper": 2.377636179646192e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 12.232155799865723,
+          "model": "CVJ v41",
+          "bohm_flux": 2.2151313719915446e+20,
+          "v41_lower": 2.063733121296807e+20,
+          "v41_upper": 2.377636179646192e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.022120475769043,
+          "model": "COMSOL",
+          "bohm_flux": 2.12367031805029e+20,
+          "v41_lower": 1.989224246058886e+20,
+          "v41_upper": 2.2990887015485915e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.022120475769043,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.0992108214355178e+20,
+          "v41_lower": 1.989224246058886e+20,
+          "v41_upper": 2.2990887015485915e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.022120475769043,
+          "model": "SDF v38",
+          "bohm_flux": 2.1382030156283435e+20,
+          "v41_lower": 1.989224246058886e+20,
+          "v41_upper": 2.2990887015485915e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.022120475769043,
+          "model": "CVJ v41",
+          "bohm_flux": 2.1385516642080457e+20,
+          "v41_lower": 1.989224246058886e+20,
+          "v41_upper": 2.2990887015485915e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.766830444335938,
+          "model": "COMSOL",
+          "bohm_flux": 2.0319533349351188e+20,
+          "v41_lower": 1.9045978500308042e+20,
+          "v41_upper": 2.2201316954004305e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.766830444335938,
+          "model": "Dimension-UNO",
+          "bohm_flux": 2.0236502713124258e+20,
+          "v41_lower": 1.9045978500308042e+20,
+          "v41_upper": 2.2201316954004305e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.766830444335938,
+          "model": "SDF v38",
+          "bohm_flux": 2.055630899680624e+20,
+          "v41_lower": 1.9045978500308042e+20,
+          "v41_upper": 2.2201316954004305e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 13.766830444335938,
+          "model": "CVJ v41",
+          "bohm_flux": 2.056321526112758e+20,
+          "v41_lower": 1.9045978500308042e+20,
+          "v41_upper": 2.2201316954004305e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 14.473273277282715,
+          "model": "COMSOL",
+          "bohm_flux": 1.925641625078711e+20,
+          "v41_lower": 1.8141484612412126e+20,
+          "v41_upper": 2.1127778951511412e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 14.473273277282715,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.962970423598724e+20,
+          "v41_lower": 1.8141484612412126e+20,
+          "v41_upper": 2.1127778951511412e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 14.473273277282715,
+          "model": "SDF v38",
+          "bohm_flux": 1.957202870114942e+20,
+          "v41_lower": 1.8141484612412126e+20,
+          "v41_upper": 2.1127778951511412e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 14.473273277282715,
+          "model": "CVJ v41",
+          "bohm_flux": 1.9577776155154956e+20,
+          "v41_lower": 1.8141484612412126e+20,
+          "v41_upper": 2.1127778951511412e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.14680290222168,
+          "model": "COMSOL",
+          "bohm_flux": 1.8169767519385023e+20,
+          "v41_lower": 1.71713156373012e+20,
+          "v41_upper": 1.9987393215641092e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.14680290222168,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.843109406500444e+20,
+          "v41_lower": 1.71713156373012e+20,
+          "v41_upper": 1.9987393215641092e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.14680290222168,
+          "model": "SDF v38",
+          "bohm_flux": 1.852313451208254e+20,
+          "v41_lower": 1.71713156373012e+20,
+          "v41_upper": 1.9987393215641092e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.14680290222168,
+          "model": "CVJ v41",
+          "bohm_flux": 1.8525925042300463e+20,
+          "v41_lower": 1.71713156373012e+20,
+          "v41_upper": 1.9987393215641092e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.791631698608398,
+          "model": "COMSOL",
+          "bohm_flux": 1.703299141229545e+20,
+          "v41_lower": 1.6119863801028615e+20,
+          "v41_upper": 1.8833816080673564e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.791631698608398,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.723439264620746e+20,
+          "v41_lower": 1.6119863801028615e+20,
+          "v41_upper": 1.8833816080673564e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.791631698608398,
+          "model": "SDF v38",
+          "bohm_flux": 1.7420695711657492e+20,
+          "v41_lower": 1.6119863801028615e+20,
+          "v41_upper": 1.8833816080673564e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 15.791631698608398,
+          "model": "CVJ v41",
+          "bohm_flux": 1.7424080146408695e+20,
+          "v41_lower": 1.6119863801028615e+20,
+          "v41_upper": 1.8833816080673564e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 16.411144256591797,
+          "model": "COMSOL",
+          "bohm_flux": 1.5891338964469632e+20,
+          "v41_lower": 1.497467370177537e+20,
+          "v41_upper": 1.7932287036504523e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 16.411144256591797,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.638563476065275e+20,
+          "v41_lower": 1.497467370177537e+20,
+          "v41_upper": 1.7932287036504523e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 16.411144256591797,
+          "model": "SDF v38",
+          "bohm_flux": 1.638280748028293e+20,
+          "v41_lower": 1.497467370177537e+20,
+          "v41_upper": 1.7932287036504523e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 16.411144256591797,
+          "model": "CVJ v41",
+          "bohm_flux": 1.6386890070675826e+20,
+          "v41_lower": 1.497467370177537e+20,
+          "v41_upper": 1.7932287036504523e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.00810432434082,
+          "model": "COMSOL",
+          "bohm_flux": 1.4818878717696826e+20,
+          "v41_lower": 1.3589266057878576e+20,
+          "v41_upper": 1.7427449852647794e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.00810432434082,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.518438224332608e+20,
+          "v41_lower": 1.3589266057878576e+20,
+          "v41_upper": 1.7427449852647794e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.00810432434082,
+          "model": "SDF v38",
+          "bohm_flux": 1.5384568606454527e+20,
+          "v41_lower": 1.3589266057878576e+20,
+          "v41_upper": 1.7427449852647794e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.00810432434082,
+          "model": "CVJ v41",
+          "bohm_flux": 1.5389162712825433e+20,
+          "v41_lower": 1.3589266057878576e+20,
+          "v41_upper": 1.7427449852647794e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.58481216430664,
+          "model": "COMSOL",
+          "bohm_flux": 1.3808665483493145e+20,
+          "v41_lower": 1.2423207120577235e+20,
+          "v41_upper": 1.670142722397786e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.58481216430664,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.3983975030538843e+20,
+          "v41_lower": 1.2423207120577235e+20,
+          "v41_upper": 1.670142722397786e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.58481216430664,
+          "model": "SDF v38",
+          "bohm_flux": 1.4397175057163785e+20,
+          "v41_lower": 1.2423207120577235e+20,
+          "v41_upper": 1.670142722397786e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 17.58481216430664,
+          "model": "CVJ v41",
+          "bohm_flux": 1.440435512331463e+20,
+          "v41_lower": 1.2423207120577235e+20,
+          "v41_upper": 1.670142722397786e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.143198013305664,
+          "model": "COMSOL",
+          "bohm_flux": 1.2883947773370529e+20,
+          "v41_lower": 1.1399750979252303e+20,
+          "v41_upper": 1.5951325700508294e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.143198013305664,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.3601920248556447e+20,
+          "v41_lower": 1.1399750979252303e+20,
+          "v41_upper": 1.5951325700508294e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.143198013305664,
+          "model": "SDF v38",
+          "bohm_flux": 1.3477714281601455e+20,
+          "v41_lower": 1.1399750979252303e+20,
+          "v41_upper": 1.5951325700508294e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.143198013305664,
+          "model": "CVJ v41",
+          "bohm_flux": 1.3484857199770062e+20,
+          "v41_lower": 1.1399750979252303e+20,
+          "v41_upper": 1.5951325700508294e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.684904098510742,
+          "model": "COMSOL",
+          "bohm_flux": 1.2092161688092023e+20,
+          "v41_lower": 1.062354804147547e+20,
+          "v41_upper": 1.523745442547545e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.684904098510742,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.2888397895171677e+20,
+          "v41_lower": 1.062354804147547e+20,
+          "v41_upper": 1.523745442547545e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.684904098510742,
+          "model": "SDF v38",
+          "bohm_flux": 1.2719200013048899e+20,
+          "v41_lower": 1.062354804147547e+20,
+          "v41_upper": 1.523745442547545e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 18.684904098510742,
+          "model": "CVJ v41",
+          "bohm_flux": 1.2723052737392864e+20,
+          "v41_lower": 1.062354804147547e+20,
+          "v41_upper": 1.523745442547545e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.211341857910156,
+          "model": "COMSOL",
+          "bohm_flux": 1.1616422714581747e+20,
+          "v41_lower": 1.0485496789281985e+20,
+          "v41_upper": 1.4404409570056082e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.211341857910156,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.1886960065765389e+20,
+          "v41_lower": 1.0485496789281985e+20,
+          "v41_upper": 1.4404409570056082e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.211341857910156,
+          "model": "SDF v38",
+          "bohm_flux": 1.228979802873586e+20,
+          "v41_lower": 1.0485496789281985e+20,
+          "v41_upper": 1.4404409570056082e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.211341857910156,
+          "model": "CVJ v41",
+          "bohm_flux": 1.2289732800899326e+20,
+          "v41_lower": 1.0485496789281985e+20,
+          "v41_upper": 1.4404409570056082e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.723731994628906,
+          "model": "COMSOL",
+          "bohm_flux": 1.2231374232397586e+20,
+          "v41_lower": 1.1804389775028635e+20,
+          "v41_upper": 1.4149034617779605e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.723731994628906,
+          "model": "Dimension-UNO",
+          "bohm_flux": 1.2771684296078603e+20,
+          "v41_lower": 1.1804389775028635e+20,
+          "v41_upper": 1.4149034617779605e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.723731994628906,
+          "model": "SDF v38",
+          "bohm_flux": 1.2929360989282116e+20,
+          "v41_lower": 1.1804389775028635e+20,
+          "v41_upper": 1.4149034617779605e+20
+        },
+        {
+          "case": "Strong",
+          "radius_cm": 19.723731994628906,
+          "model": "CVJ v41",
+          "bohm_flux": 1.2923680220698301e+20,
+          "v41_lower": 1.1804389775028635e+20,
+          "v41_upper": 1.4149034617779605e+20
+        }
+      ],
+      "uncertainty": [
+        {
+          "case": "Mild",
+          "design_coverage": 0.650160199021075,
+          "nullspace_fraction": 0.7597971542516306,
+          "pointwise_comsol_coverage": 1.0,
+          "median_relative_half_width_pct": 8.110192027829891
+        },
+        {
+          "case": "Strong",
+          "design_coverage": 0.6729723076668326,
+          "nullspace_fraction": 0.7396676774833263,
+          "pointwise_comsol_coverage": 0.9,
+          "median_relative_half_width_pct": 7.974989613389005
+        }
+      ],
+      "gates": [
+        {
+          "gate_order": 1,
+          "gate": "Anchor preservation",
+          "required": "v38を数式上固定",
+          "observed": "L2 1.1856% = v38 1.1856%",
+          "result": "PASS"
+        },
+        {
+          "gate_order": 2,
+          "gate": "Internal family holdout",
+          "required": "v38から25%以上改善",
+          "observed": "val +19%、test -6%（pair gain中央値）",
+          "result": "FAIL"
+        },
+        {
+          "gate_order": 3,
+          "gate": "External response",
+          "required": "Mild/Strongともgain 0.60以上",
+          "observed": "0.416 / 0.418",
+          "result": "FAIL"
+        },
+        {
+          "gate_order": 4,
+          "gate": "External L2",
+          "required": "各ケースでv38から20%以上低減",
+          "observed": "両ケースで僅かに悪化",
+          "result": "FAIL"
+        },
+        {
+          "gate_order": 5,
+          "gate": "Useful uncertainty",
+          "required": "校正され、構造差より十分狭い",
+          "observed": "半幅約8%、真値構造差2.9%/5.9%より広い",
+          "result": "FAIL"
+        }
+      ],
+      "crossfit": [
+        {
+          "fold": 0,
+          "held_structures": 10,
+          "within_rmse": 1.0472516891178107,
+          "within_truth_rms": 1.0493038570542874,
+          "explained_fraction_proxy": 0.001955742297791385
+        },
+        {
+          "fold": 1,
+          "held_structures": 10,
+          "within_rmse": 1.0559397658394187,
+          "within_truth_rms": 1.1569725027094049,
+          "explained_fraction_proxy": 0.08732509772996944
+        },
+        {
+          "fold": 2,
+          "held_structures": 10,
+          "within_rmse": 1.5104822001479632,
+          "within_truth_rms": 1.5913563505611086,
+          "explained_fraction_proxy": 0.05082089274638535
+        },
+        {
+          "fold": 3,
+          "held_structures": 9,
+          "within_rmse": 1.7109777804228388,
+          "within_truth_rms": 1.6063940119310383,
+          "explained_fraction_proxy": -0.06510468024347338
+        },
+        {
+          "fold": 4,
+          "held_structures": 9,
+          "within_rmse": 1.0446170866047566,
+          "within_truth_rms": 1.0698439229676717,
+          "explained_fraction_proxy": 0.02357992210016735
+        }
+      ]
+    },
+    "access_issues": []
+  },
+  "sources": [
+    {
+      "id": "v41_evaluation",
+      "label": "isolated v41 evaluation summary",
+      "path": "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "isolated v41 evaluation summary",
+        "sql": "SELECT 'Mild' AS case,'SDF v38' AS model,0.4295778168276937 AS response_gain,1.0 AS ideal\nUNION ALL SELECT 'Mild','K1-only',0.41804297196567025,1.0\nUNION ALL SELECT 'Mild','CVJ v41',0.415851497881919,1.0\nUNION ALL SELECT 'Strong','SDF v38',0.4279977077534263,1.0\nUNION ALL SELECT 'Strong','K1-only',0.41932638926064525,1.0\nUNION ALL SELECT 'Strong','CVJ v41',0.4178911418643584,1.0",
+        "executed_at": "2026-08-29T17:20:00+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/evaluation_summary.json",
+          "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/k1_ablation/evaluation_summary.json",
+          "reports/icp_conference_materials/uno_shared_coil_lowrank_v38/evaluation_summary.json"
+        ]
+      }
+    },
+    {
+      "id": "v41_profiles",
+      "label": "saved COMSOL, v38, and v41 Bohm profiles",
+      "path": "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/comparison_arrays.npz",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "saved COMSOL, v38, and v41 Bohm profiles",
+        "sql": "SELECT 'Mild' AS case,3.158421277999878 AS radius_cm,'COMSOL' AS model,1.8241703930508293e+20 AS bohm_flux,1.6804831011082247e+20 AS v41_lower,1.8365019627587876e+20 AS v41_upper\nUNION ALL SELECT 'Mild',3.158421277999878,'Dimension-UNO',1.7627368657286228e+20,1.6804831011082247e+20,1.8365019627587876e+20\nUNION ALL SELECT 'Mild',3.158421277999878,'SDF v38',1.7576341274098362e+20,1.6804831011082247e+20,1.8365019627587876e+20\nUNION ALL SELECT 'Mild',3.158421277999878,'CVJ v41',1.7567618750745625e+20,1.6804831011082247e+20,1.8365019627587876e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'COMSOL',2.0126211770353572e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'Dimension-UNO',1.9344249906793336e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'SDF v38',1.9694580084922047e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',5.470431804656982,'CVJ v41',1.9680186030759795e+20,1.8704922201697157e+20,2.070627688469468e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'COMSOL',2.142788380604779e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'Dimension-UNO',2.0859392762836104e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'SDF v38',2.106938156670824e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',7.062267780303955,'CVJ v41',2.105458340531687e+20,1.8725607170125346e+20,2.367319940752317e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'COMSOL',2.2280406015970692e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'Dimension-UNO',2.1828150467836982e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'SDF v38',2.2046708476943965e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',8.356172561645508,'CVJ v41',2.2030419008416698e+20,1.9776931315619863e+20,2.4540658587749165e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'COMSOL',2.2671891609079988e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'Dimension-UNO',2.220227293313195e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'SDF v38',2.2527868325868706e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',9.475000381469727,'CVJ v41',2.251064033863193e+20,2.0725870740907855e+20,2.4449084276431795e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'COMSOL',2.2725237530387402e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'Dimension-UNO',2.2313371106439646e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'SDF v38',2.267031496841082e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',10.475000381469727,'CVJ v41',2.2654855131741877e+20,2.1360459301856536e+20,2.4027679394248003e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'COMSOL',2.244828242865471e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'Dimension-UNO',2.2217864887623116e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'SDF v38',2.250464985283799e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',11.387520790100098,'CVJ v41',2.2490590669566788e+20,2.113913263257891e+20,2.3928444950837828e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'COMSOL',2.1870465932854778e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'Dimension-UNO',2.1828972022925256e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'SDF v38',2.204059512353709e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',12.232155799865723,'CVJ v41',2.202954700678728e+20,2.050576240530747e+20,2.366656277544736e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'COMSOL',2.1109863034639778e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'Dimension-UNO',2.0992108214355178e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'SDF v38',2.134069498758924e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.022120475769043,'CVJ v41',2.1332086098038145e+20,1.9825156075299383e+20,2.295355892139759e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'COMSOL',2.0299784806940246e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'Dimension-UNO',2.0236502713124258e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'SDF v38',2.0572459330998354e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',13.766830444335938,'CVJ v41',2.0565299253185387e+20,1.9030651794187407e+20,2.2223701426301547e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'COMSOL',1.9329753836581405e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'Dimension-UNO',1.962970423598724e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'SDF v38',1.9635918524029426e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',14.473273277282715,'CVJ v41',1.962909462136788e+20,1.8172658759649388e+20,2.1202254467427038e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'COMSOL',1.83215399047922e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'Dimension-UNO',1.843109406500444e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'SDF v38',1.8620399197058236e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.14680290222168,'CVJ v41',1.8613709118704907e+20,1.7237153331372648e+20,2.0100194409522718e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'COMSOL',1.7248058553094957e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'Dimension-UNO',1.723439264620746e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'SDF v38',1.753986235167662e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',15.791631698608398,'CVJ v41',1.7535386118208094e+20,1.6208267344889312e+20,1.8971166844374296e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'COMSOL',1.615552998078746e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'Dimension-UNO',1.638563476065275e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'SDF v38',1.651563878720191e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',16.411144256591797,'CVJ v41',1.6512185966981022e+20,1.5073712846095457e+20,1.808793012045252e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'COMSOL',1.512039636995689e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'Dimension-UNO',1.518438224332608e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'SDF v38',1.5525404061547178e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.00810432434082,'CVJ v41',1.552276797080468e+20,1.3688194795372757e+20,1.7603218743653142e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'COMSOL',1.4137434546635342e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'Dimension-UNO',1.3983975030538843e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'SDF v38',1.4549946684687583e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',17.58481216430664,'CVJ v41',1.454892389728722e+20,1.252750705607179e+20,1.6896509034332373e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'COMSOL',1.3232142650763698e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'Dimension-UNO',1.3601920248556447e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'SDF v38',1.3620492692398655e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.143198013305664,'CVJ v41',1.3620280196504058e+20,1.1493184871591168e+20,1.6141040928242906e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'COMSOL',1.2457125051022872e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'Dimension-UNO',1.2888397895171677e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'SDF v38',1.2854791556524717e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',18.684904098510742,'CVJ v41',1.2853869861367305e+20,1.0711652237375167e+20,1.542450052803713e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'COMSOL',1.2002024421460332e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'Dimension-UNO',1.1886960065765389e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'SDF v38',1.2440958865685663e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.211341857910156,'CVJ v41',1.2438606886845568e+20,1.0593740279813158e+20,1.4604743521653404e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'COMSOL',1.2676853158447324e+20,1.1958615505775121e+20,1.4365450067246568e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'Dimension-UNO',1.2771684296078603e+20,1.1958615505775121e+20,1.4365450067246568e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'SDF v38',1.3115527526270855e+20,1.1958615505775121e+20,1.4365450067246568e+20\nUNION ALL SELECT 'Mild',19.723731994628906,'CVJ v41',1.3106912259889603e+20,1.1958615505775121e+20,1.4365450067246568e+20",
+        "executed_at": "2026-08-29T17:20:00+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_conditional_volterra_jacobian_v41/comparison_arrays.npz"
+        ]
+      }
+    },
+    {
+      "id": "v41_diagnostics",
+      "label": "v38 structural identifiability audit",
+      "path": "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json",
+      "query": {
+        "language": "sql",
+        "engine": "sqlite",
+        "description": "v38 structural identifiability audit",
+        "sql": "SELECT 60 AS structures, 0 AS individual_height_teacher_rank, 0.8575725960799588 AS mild_single_coil_field_coverage, 0.9260145741455195 AS strong_single_coil_field_coverage",
+        "executed_at": "2026-08-29T17:20:00+09:00",
+        "tables_used": [
+          "reports/icp_conference_materials/uno_v38_radical_design_v41/diagnostics.json"
+        ]
+      }
+    }
+  ]
+}

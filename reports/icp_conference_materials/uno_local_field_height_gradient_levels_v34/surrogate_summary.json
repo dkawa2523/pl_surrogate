@@ -1,0 +1,58 @@
+{
+  "schema": "icp_uno_height_gradient_levels_inference_v34",
+  "inference_only": true,
+  "comsol_truth_available": false,
+  "cases": {
+    "height_gradient_mild": {
+      "side_lengths_cm": [
+        0.9982,
+        0.9982,
+        0.9982
+      ],
+      "axial_offsets_cm": [
+        -0.25,
+        0.0,
+        0.25
+      ]
+    },
+    "height_gradient": {
+      "side_lengths_cm": [
+        0.9982,
+        0.9982,
+        0.9982
+      ],
+      "axial_offsets_cm": [
+        -0.5,
+        0.0,
+        0.5
+      ]
+    }
+  },
+  "training_ranges": {
+    "coil_side_length_cm": [
+      0.5085,
+      1.4815
+    ],
+    "common_height_parameter_cm": [
+      0.0705,
+      4.9224
+    ],
+    "common_height_parameter_central_50pct_cm": [
+      1.1845,
+      3.8438
+    ]
+  },
+  "v29_anchor_reproduction_relative_l2_pct": 0.0,
+  "surrogate_response": [
+    {
+      "case": "height_gradient_mild",
+      "local_field_sdf_v29_change_rel_anchor_pct": 1.182784722160141,
+      "dimension_uno_change_rel_anchor_pct": 0.0
+    },
+    {
+      "case": "height_gradient",
+      "local_field_sdf_v29_change_rel_anchor_pct": 2.2883858930168732,
+      "dimension_uno_change_rel_anchor_pct": 0.0
+    }
+  ]
+}

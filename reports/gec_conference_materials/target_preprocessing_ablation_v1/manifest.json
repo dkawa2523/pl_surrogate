@@ -1,0 +1,29 @@
+{
+  "experiment": "gec_ccp_target_preprocessing_ablation_v1",
+  "run_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\gec_ccp_target_preprocessing_ablation_v1\\seed_412",
+  "output_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\gec_conference_materials\\target_preprocessing_ablation_v1",
+  "schemes": [
+    "linear",
+    "density_log",
+    "temperature_log",
+    "potential_slog",
+    "physics_hybrid"
+  ],
+  "models": [
+    "ffno",
+    "deeponet_pod",
+    "global_densemlp"
+  ],
+  "targets": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "completed_runs": 15,
+  "expected_runs": 15,
+  "comparison_space": "inverse-transformed physical units",
+  "primary_display_metric": "case-median relative L2 error",
+  "test_cases": 13,
+  "seed": 412
+}

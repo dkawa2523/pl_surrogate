@@ -1,6 +1,9 @@
 __pycache__/
 *.pyc
 *.egg-info/
+/build/
+*.class
+*.class.status
 
 # Local Python environments and caches
 .venv-torch/
@@ -33,6 +36,12 @@ external_tools/ext0520/generated_configs/
 !reports/
 reports/*
 !reports/index.md
+!reports/foundation_spatial_accuracy_20261123/
+reports/foundation_spatial_accuracy_20261123/*
+!reports/foundation_spatial_accuracy_20261123/index.md
+!reports/foundation_spatial_accuracy_20261123/plot_sources/
+reports/foundation_spatial_accuracy_20261123/plot_sources/*
+!reports/foundation_spatial_accuracy_20261123/plot_sources/*.py
 !reports/gec_conference_materials/
 reports/gec_conference_materials/*
 !reports/gec_conference_materials/README.md
@@ -61,6 +70,5 @@ reports/gec_conference_materials/training_size_ablation/*
 !reports/icp_conference_materials/**
 
 # Local datasets and generated conversion outputs
-data/
-data/outputs_merged_td_csv*/
-data/outputs_merged_td_converted*/
+# Keep source and tests in nested data/ packages visible to Git.
+/data/

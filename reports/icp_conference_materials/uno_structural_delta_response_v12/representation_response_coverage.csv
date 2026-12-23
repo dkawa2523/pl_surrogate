@@ -1,0 +1,3 @@
+metric,denominator,dimension_count,sdf_count,dimension_pct,sdf_pct
+different_geometry_pairs_encoded_differently,3,0,3,0.0,100.0
+shifted_layouts_with_nonzero_model_response,2,0,2,0.0,100.0

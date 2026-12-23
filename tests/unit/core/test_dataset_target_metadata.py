@@ -55,7 +55,6 @@ def test_csv_npz_dataset_preserves_target_role_metadata(tmp_path: Path) -> None:
                 },
             ],
         },
-        run_dir=tmp_path,
     )
 
     assert [target["id"] for target in dataset.target_metadata] == [

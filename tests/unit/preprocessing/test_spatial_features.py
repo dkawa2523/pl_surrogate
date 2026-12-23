@@ -47,6 +47,17 @@ def test_part_summary_uses_safe_fill_when_fewer_than_two_parts_are_active() -> N
     )
 
 
+def test_bounded_part_summary_maps_are_order_invariant_and_in_unit_interval() -> None:
+    stack = _two_active_parts()
+    expected = part_sdf_summary_maps_from_stack(stack, proximity_tau=2.0)
+    actual = part_sdf_summary_maps_from_stack(stack[::-1], proximity_tau=2.0)
+
+    for name in ("part_second_proximity", "part_competition", "solid_proximity"):
+        np.testing.assert_allclose(actual[name], expected[name])
+        assert float(np.min(actual[name])) >= 0.0
+        assert float(np.max(actual[name])) <= 1.0
+
+
 def test_empty_part_slots_use_grid_diameter_upper_bound_fill() -> None:
     empty = np.zeros((9, 13), dtype=np.float32)
     fill = float(9 + 13 + 1)
@@ -71,7 +82,20 @@ def test_part_source_maps_are_order_invariant_and_additive() -> None:
     assert float(expected["part_source_sum"][0, 3]) > 1.0
 
 
+def test_part_source_mean_is_invariant_to_duplicate_active_count() -> None:
+    single = np.zeros((1, 9, 13), dtype=np.float32)
+    single[0, 2:4, 5:7] = 1.0
+    duplicated = np.repeat(single, 4, axis=0)
+
+    one = part_source_maps_from_stack(single, source_tau=2.0)
+    four = part_source_maps_from_stack(duplicated, source_tau=2.0)
+
+    np.testing.assert_allclose(four["part_source_sum"], 4.0 * one["part_source_sum"])
+    np.testing.assert_allclose(four["part_source_mean"], one["part_source_mean"])
+
+
 def test_empty_part_source_maps_are_finite() -> None:
     maps = part_source_maps_from_stack(np.zeros((6, 9, 13), dtype=np.float32))
     assert np.isfinite(maps["part_sdf_union"]).all()
     np.testing.assert_array_equal(maps["part_source_sum"], np.zeros((9, 13), dtype=np.float32))
+    np.testing.assert_array_equal(maps["part_source_mean"], np.zeros((9, 13), dtype=np.float32))

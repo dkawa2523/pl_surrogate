@@ -1,0 +1,92 @@
+{
+  "scope": {
+    "anchor_case": "case_g023_op03",
+    "training_unique_structures": 48,
+    "training_three_coil_structures": 10,
+    "controlled_layouts": 26,
+    "maximum_middle_coil_shift_cm": 2.5000035762786865,
+    "support_z_min_cm": 13.0,
+    "near_boundary_cm": 5.0,
+    "near_boundary_cell_count": 105589
+  },
+  "representation_states": {
+    "physical_layouts": 26,
+    "dimension_uno_distinct_inputs": 1,
+    "sdf_uno_distinct_inputs": 26
+  },
+  "endpoint_multiscale_sdf_distance_cm": {
+    "mean": 0.2478389664731531,
+    "p95": 1.8000047206878662,
+    "maximum": 2.5000065565109253,
+    "not_more_novel_than_training_loo_max": [
+      true,
+      true,
+      true
+    ]
+  },
+  "endpoint_pointwise_coverage_pct": {
+    "sdf_all_roi": 99.8425925925926,
+    "sdf_near_coil": 99.83899838051312,
+    "source_all_roi": 99.43148148148147,
+    "source_near_coil": 99.4185000331474,
+    "sdf_near_coil_outside_pct": 0.16100161948687836
+  },
+  "physical_gap_cm": {
+    "training_left_min_max": [
+      3.3499995470046997,
+      7.2000004053115845
+    ],
+    "training_right_min_max": [
+      3.300000309944153,
+      7.199999928474426
+    ],
+    "endpoint_left": 5.8499995470047,
+    "endpoint_right": 0.8000003099441528
+  },
+  "endpoint_predicted_bohm_decomposition_pct": {
+    "ion_density_log_rms": 8.917301826796704,
+    "electron_temperature_half_log_rms": 0.4097841284006707,
+    "bohm_flux_log_rms": 9.020248675370109,
+    "maximum_identity_residual_percentage_points": 2.410474615288649e-05
+  },
+  "endpoint_predicted_wafer_response_pct": {
+    "center_radius_max_cm": 8.071241322125777,
+    "center_mean_radial_bin_change": -4.386396701557602,
+    "edge_radius_min_cm": 13.896676475959165,
+    "edge_mean_radial_bin_change": -1.9271542484016528,
+    "dimension_uno_all_regions": 0.0
+  },
+  "data_quality": {
+    "index_rows": 359,
+    "unique_case_ids": 359,
+    "duplicate_case_ids": 0,
+    "critical_missing_cells": 0,
+    "matched_train_rows": 287,
+    "missing_train_structure_files": 0
+  },
+  "anchor_feature_reconstruction_max_abs_error": {
+    "part_sdf_union": 0.0,
+    "part_source_mean": 0.0
+  },
+  "required_caveat": "No simulation truth exists for the deformed layouts. Representation support and checkpoint response do not establish accuracy.",
+  "generated_files": [
+    "option_m_multiscale_sdf_novelty.png",
+    "option_m_multiscale_sdf_novelty.pdf",
+    "option_m_multiscale_sdf_novelty.svg",
+    "option_n_pointwise_input_coverage.png",
+    "option_n_pointwise_input_coverage.pdf",
+    "option_n_pointwise_input_coverage.svg",
+    "option_o_sdf_envelope_violation_map.png",
+    "option_o_sdf_envelope_violation_map.pdf",
+    "option_o_sdf_envelope_violation_map.svg",
+    "option_p_physical_gap_space.png",
+    "option_p_physical_gap_space.pdf",
+    "option_p_physical_gap_space.svg",
+    "option_q_bohm_physics_decomposition.png",
+    "option_q_bohm_physics_decomposition.pdf",
+    "option_q_bohm_physics_decomposition.svg",
+    "option_r_wafer_regional_response.png",
+    "option_r_wafer_regional_response.pdf",
+    "option_r_wafer_regional_response.svg"
+  ]
+}

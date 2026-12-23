@@ -1,0 +1,20 @@
+run_dir: ../../../runs/rebuild_20261221/production/foundation/unet_comparison
+checkpoint_dir: candidates/C/checkpoints
+evaluation:
+  predictions_path: ../../../runs/rebuild_20261221/production/foundation/unet_comparison/winner_test/test_predictions.npz
+inference:
+  single:
+    case_id: case_td003_pp0_3_gamma_004__steady
+    cond:
+      PP0: 3.0
+      Td: 0.03
+      gamma: 0.04
+      PA: 0.1
+    axis:
+      mode: steady
+      value: 0.0
+    geom:
+      structure_npz: ../../../data/outputs_merged_td_csv_periodic_ext0520_v2/structure_features/base4.npz
+  qoi:
+    enabled: false
+  derived_fields: []

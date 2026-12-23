@@ -1,0 +1,30 @@
+{
+  "joint_run": "runs/gec_ccp_nn_operator_comparison_v1/seed_412/n78/ffno",
+  "independent_runs": {
+    "ne": "runs/gec_ccp_ffno_joint_vs_independent_v1/ne",
+    "ni": "runs/gec_ccp_ffno_joint_vs_independent_v1/ni",
+    "Te": "runs/gec_ccp_ffno_joint_vs_independent_v1/Te",
+    "phi": "runs/gec_ccp_ffno_joint_vs_independent_v1/phi"
+  },
+  "test_case_ids": [
+    "case_td003_pa200_pp0_5_gamma_004__steady",
+    "case_td016_pa200_pp0_1_gamma_004__steady",
+    "case_td003_pa200_pp0_1_gamma_010__steady",
+    "case_td030_pp0_1_gamma_004__steady",
+    "case_td016_pp0_1_gamma_007__steady",
+    "case_td030_pa050_pp0_1_gamma_007__steady",
+    "case_td003_pp0_3_gamma_004__steady",
+    "case_td016_pa200_pp0_5_gamma_010__steady",
+    "case_td016_pa200_pp0_3_gamma_010__steady",
+    "case_td030_pa200_pp0_1_gamma_004__steady",
+    "case_td030_pa200_pp0_5_gamma_004__steady",
+    "case_td003_pa050_pp0_3_gamma_010__steady",
+    "case_td003_pp0_5_gamma_007__steady"
+  ],
+  "adopted_case_id": "case_td003_pp0_3_gamma_004__steady",
+  "seed": 412,
+  "training_count": 54,
+  "validation_count": 11,
+  "test_count": 13,
+  "bootstrap_draws": 20000
+}

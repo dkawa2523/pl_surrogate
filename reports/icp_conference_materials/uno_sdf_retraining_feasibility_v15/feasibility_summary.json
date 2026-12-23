@@ -1,0 +1,147 @@
+{
+  "schema": "icp_sdf_retraining_feasibility_v15",
+  "dataset_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_causal_em_pabs_v1",
+  "index_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_causal_em_pabs_v1\\index_ignited.csv",
+  "dataset": {
+    "cases": 359,
+    "structures": 60,
+    "operations": 6,
+    "unique_pp": 359,
+    "unique_pp0": 359,
+    "duplicate_case_ids": 0,
+    "missing_referenced_files": 0,
+    "cases_by_split": {
+      "test": 36,
+      "train": 287,
+      "val": 36
+    },
+    "structures_by_split": {
+      "test": 6,
+      "train": 48,
+      "val": 6
+    },
+    "structures_by_coil_count": {
+      "2": 12,
+      "3": 12,
+      "4": 12,
+      "5": 12,
+      "6": 12
+    },
+    "train_structures_by_coil_count": {
+      "2": 11,
+      "3": 8,
+      "4": 10,
+      "5": 9,
+      "6": 10
+    },
+    "regular_layout_structures": 60,
+    "individual_spacing_teacher_structures": 0,
+    "individual_height_teacher_structures": 0,
+    "individual_size_teacher_structures": 0
+  },
+  "pair_coverage": {
+    "train_cases": 287,
+    "nearest_cross_geometry_condition_gap_pct": {
+      "min": 0.5274971941638629,
+      "p25": 3.6869284003508094,
+      "median": 6.013530137305479,
+      "p75": 8.875285772781165,
+      "p90": 12.92020019213263,
+      "max": 27.24077328646748
+    },
+    "nearest_same_coil_count_condition_gap_pct": {
+      "min": 0.6805967243895753,
+      "p25": 9.023301933564706,
+      "median": 13.767810045000608,
+      "p75": 22.030335202645954,
+      "p90": 35.43709748368144,
+      "max": 107.23050541080279
+    }
+  },
+  "evaluation_anchor": {
+    "case_id": "case_g023_op03",
+    "base_case_id": "case_g023",
+    "split_group": "case_g023",
+    "source_split": "test",
+    "operation_id": "op03",
+    "axis": "0.0",
+    "pp": "1467.423",
+    "pp0": "0.05646",
+    "llcoil": "0.9982",
+    "rrc": "7.949",
+    "nncoil": "3.0",
+    "rrce": "20.9332",
+    "zzc": "3.2936",
+    "fields_npz": "fields/case_g023_op03.npz",
+    "structure_npz": "structure_features/case_g023_op03.npz"
+  },
+  "current_v14": {
+    "absolute_profile_errors": [
+      {
+        "case": "left",
+        "label": "Left -2.5 cm",
+        "old_sdf_pct": "20.42433846887101",
+        "retrained_sdf_pct": "12.055096928191603",
+        "dimension_pct": "8.930225202535363"
+      },
+      {
+        "case": "anchor",
+        "label": "Equal",
+        "old_sdf_pct": "11.712292822722869",
+        "retrained_sdf_pct": "2.7372155778024085",
+        "dimension_pct": "1.4398514563880513"
+      },
+      {
+        "case": "right",
+        "label": "Right +2.5 cm",
+        "old_sdf_pct": "6.944661129777225",
+        "retrained_sdf_pct": "7.952822448390718",
+        "dimension_pct": "13.973395717192084"
+      },
+      {
+        "case": "mean",
+        "label": "3-case mean",
+        "old_sdf_pct": "13.027097473790368",
+        "retrained_sdf_pct": "7.581711651461577",
+        "dimension_pct": "8.1144907920385"
+      }
+    ],
+    "structural_change_errors": [
+      {
+        "case": "Left -2.5 cm",
+        "old_sdf_change_error_pct": "109.30068250732981",
+        "retrained_sdf_change_error_pct": "112.65165819385929",
+        "no_response_reference_pct": "100.0"
+      },
+      {
+        "case": "Right +2.5 cm",
+        "old_sdf_change_error_pct": "80.55158834073356",
+        "retrained_sdf_change_error_pct": "70.04351825954028",
+        "no_response_reference_pct": "100.0"
+      }
+    ],
+    "left_right_response_components": [
+      {
+        "component": "odd_left_right",
+        "definition": "(right-left)/2",
+        "relative_error_pct": 89.64869507774512,
+        "cosine_similarity": 0.7317819660151847,
+        "predicted_to_truth_norm_ratio": 0.14937858458672762
+      },
+      {
+        "component": "even_curvature",
+        "definition": "(right+left)/2-equal",
+        "relative_error_pct": 117.94867704812609,
+        "cosine_similarity": 0.8194684366971865,
+        "predicted_to_truth_norm_ratio": 1.8503503700354544
+      }
+    ]
+  },
+  "verified_interpretation": [
+    "The current input representation can distinguish different coil masks.",
+    "All teacher geometries are regular layouts with common height, common size, and equal radial spacing.",
+    "No exact same-(pp, pp0) cross-geometry pairs exist because both process inputs are unique per case.",
+    "The 3-coil target family has only eight training geometries under the locked structure split.",
+    "The v14 absolute-profile loss improved mean accuracy but did not learn the left structural response."
+  ]
+}

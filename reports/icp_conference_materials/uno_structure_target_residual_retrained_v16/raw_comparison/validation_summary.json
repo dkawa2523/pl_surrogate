@@ -1,0 +1,204 @@
+{
+  "schema": "icp_uno_left_equal_right_comsol_comparison_v2",
+  "anchor_case": "case_g023_op03",
+  "radial_shift_cm": 2.5,
+  "training_changed": true,
+  "dimension_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_axisymmetric_operator_case_v1\\final\\dimension\\u_no\\seed_1237",
+  "sdf_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_sdf_condition_residual_v16\\screen\\warm_point",
+  "sdf_condition_baseline": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\derived_icp_sdf_condition_residual_v16\\condition_baseline.npz",
+  "comsol_version": "6.4",
+  "study": {
+    "tag": "std2",
+    "name": "Study 2: Optimization"
+  },
+  "source_model_sha256": "30ec22010f0317fcad5567d1682bc5ab42443cc6461facf2e17dd27cd672fa36",
+  "anchor_parameters": {
+    "llcoil": 0.9982,
+    "rrc": 7.949,
+    "nncoil": 3,
+    "rrce": 20.9332,
+    "zzc": 3.2936,
+    "pp": 1467.423,
+    "pp0": 0.05646
+  },
+  "valid_plasma_cells": 128000,
+  "anchor_reproduction": {
+    "ne": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.5229089057216344e-06,
+      "max_abs_difference": 68713791744.0
+    },
+    "ni": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.5189278326418755e-06,
+      "max_abs_difference": 68717558016.0
+    },
+    "Te": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.236299265111777e-06,
+      "max_abs_difference": 1.1916573683379283e-07
+    },
+    "phi": {
+      "valid_cells": 128000,
+      "mask_mismatch_cells": 0,
+      "relative_l2_pct": 2.6848772638377627e-06,
+      "max_abs_difference": 4.7682709336527296e-07
+    }
+  },
+  "geometry_bounds_qa": {
+    "left": {
+      "coil_r_bounds_cm": [
+        [
+          7.949,
+          8.9472
+        ],
+        [
+          9.777066666666666,
+          10.775266666666667
+        ],
+        [
+          16.605133333333335,
+          17.603333333333335
+        ]
+      ],
+      "coil_z_bounds_cm": [
+        17.2936,
+        18.291800000000002
+      ],
+      "maximum_expected_vertex_distance_cm": 3.552713678800501e-15
+    },
+    "anchor": {
+      "coil_r_bounds_cm": [
+        [
+          7.949,
+          8.9472
+        ],
+        [
+          12.277066666666666,
+          13.275266666666667
+        ],
+        [
+          16.605133333333335,
+          17.603333333333335
+        ]
+      ],
+      "coil_z_bounds_cm": [
+        17.2936,
+        18.291800000000002
+      ],
+      "maximum_expected_vertex_distance_cm": 3.552713678800501e-15
+    },
+    "right": {
+      "coil_r_bounds_cm": [
+        [
+          7.949,
+          8.9472
+        ],
+        [
+          14.777066666666666,
+          15.775266666666667
+        ],
+        [
+          16.605133333333335,
+          17.603333333333335
+        ]
+      ],
+      "coil_z_bounds_cm": [
+        17.2936,
+        18.291800000000002
+      ],
+      "maximum_expected_vertex_distance_cm": 3.552713678800501e-15
+    }
+  },
+  "comsol_sdf_coil_raster_iou": {
+    "left": 1.0,
+    "anchor": 1.0,
+    "right": 1.0
+  },
+  "sdf_distinct_inputs": 3,
+  "dimension_distinct_inputs": 1,
+  "wafer_response": {
+    "left": {
+      "case": "left",
+      "comsol_profile_rel_l2_vs_anchor_pct": 10.333902570845623,
+      "sdf_absolute_profile_error_pct": 19.771962109558316,
+      "dimension_absolute_profile_error_pct": 8.930225483911249,
+      "comsol_uniformity_max_deviation_pct": 39.423431396484375,
+      "sdf_uniformity_max_deviation_pct": 17.56652069091797,
+      "dimension_uniformity_max_deviation_pct": 34.16092300415039,
+      "comsol_largest_abs_bin_change_pct": 25.08328004360041,
+      "sdf_largest_abs_bin_change_pct": 0.3006384586357842,
+      "dimension_largest_abs_bin_change_pct": 0.0,
+      "change_profile_rmse_percentage_points": 10.551448243296631,
+      "change_profile_correlation": -0.12475982797184765
+    },
+    "anchor": {
+      "case": "anchor",
+      "comsol_profile_rel_l2_vs_anchor_pct": 0.0,
+      "sdf_absolute_profile_error_pct": 10.756124186688611,
+      "dimension_absolute_profile_error_pct": 1.4398491246496923,
+      "comsol_uniformity_max_deviation_pct": 31.3262939453125,
+      "sdf_uniformity_max_deviation_pct": 17.574644088745117,
+      "dimension_uniformity_max_deviation_pct": 34.16092300415039
+    },
+    "right": {
+      "case": "right",
+      "comsol_profile_rel_l2_vs_anchor_pct": 12.003238812190101,
+      "sdf_absolute_profile_error_pct": 3.55954278801806,
+      "dimension_absolute_profile_error_pct": 13.97339491743857,
+      "comsol_uniformity_max_deviation_pct": 23.29613494873047,
+      "sdf_uniformity_max_deviation_pct": 17.566102981567383,
+      "dimension_uniformity_max_deviation_pct": 34.16092300415039,
+      "comsol_largest_abs_bin_change_pct": 23.402565755910036,
+      "sdf_largest_abs_bin_change_pct": 0.32213193598849693,
+      "dimension_largest_abs_bin_change_pct": 0.0,
+      "change_profile_rmse_percentage_points": 11.81161831468941,
+      "change_profile_correlation": 0.21289015673431413
+    }
+  },
+  "electron_density_response": {
+    "left": {
+      "case": "left",
+      "field": "ne",
+      "comsol_change_rel_anchor_pct": 15.55512471155899,
+      "sdf_change_rel_anchor_pct": 0.14104726996060576,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "sdf_delta_cosine_with_comsol": -0.0311491722502041,
+      "sdf_to_comsol_change_norm_ratio": 0.008198618212888984,
+      "sdf_delta_error_rel_comsol_delta_pct": 100.02889470960152
+    },
+    "right": {
+      "case": "right",
+      "field": "ne",
+      "comsol_change_rel_anchor_pct": 16.230822960547478,
+      "sdf_change_rel_anchor_pct": 0.1417815810490611,
+      "dimension_change_rel_anchor_pct": 0.0,
+      "sdf_delta_cosine_with_comsol": 0.47871830281230726,
+      "sdf_to_comsol_change_norm_ratio": 0.007898211334597314,
+      "sdf_delta_error_rel_comsol_delta_pct": 99.62431154550495
+    }
+  },
+  "sdf_lower_full_field_error_count": {
+    "left": "0/4",
+    "anchor": "0/4",
+    "right": "3/4"
+  },
+  "required_caveat": "The -2.5 cm and +2.5 cm layouts are two COMSOL validation points, not training data. They validate these points but do not guarantee the entire unequal-spacing path.",
+  "generated_files": [
+    "00_left_equal_right_direct_comparison.png",
+    "00_left_equal_right_direct_comparison.pdf",
+    "00_left_equal_right_direct_comparison.svg",
+    "01_left_right_response_from_equal.png",
+    "01_left_right_response_from_equal.pdf",
+    "01_left_right_response_from_equal.svg",
+    "02_left_equal_right_full_field_accuracy.png",
+    "02_left_equal_right_full_field_accuracy.pdf",
+    "02_left_equal_right_full_field_accuracy.svg",
+    "03_left_right_electron_density_change_maps.png",
+    "03_left_right_electron_density_change_maps.pdf",
+    "03_left_right_electron_density_change_maps.svg"
+  ]
+}

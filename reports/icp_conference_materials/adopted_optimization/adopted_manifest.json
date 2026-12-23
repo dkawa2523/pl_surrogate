@@ -1,0 +1,46 @@
+{
+  "case_id": "ICP-UNO-Bohm-Conference-Adopted-v1",
+  "status": "conference_adopted_surrogate_optimization",
+  "training_checkpoint_seed": 1237,
+  "optimizer_seed": 8191,
+  "coil_counts": [2, 3, 4, 5, 6],
+  "coil_side_bounds": [1.0, 1.44492],
+  "minimum_edge_gap_size_fraction": 0.5,
+  "objective": {
+    "name": "maximum local deviation of wafer-near Bohm flux",
+    "radial_range": [0.0, 20.0],
+    "radial_bins": 200,
+    "radial_binning": "uniform_radius",
+    "wafer_layers": 10,
+    "density_threshold_m-3": 1e17
+  },
+  "budgets": {
+    "dimension_global_trials": 7040,
+    "sdf_global_trials": 56320
+  },
+  "best": {
+    "dimension": {
+      "nncoil": 2,
+      "dmax": 0.082816481590271,
+      "mean_bohm_flux": 6.070416011481527e20,
+      "mean_density": 3.465105397377925e17,
+      "minimum_coil_side": 1.2885810136795044
+    },
+    "union_sdf": {
+      "nncoil": 3,
+      "dmax": 0.051177144050598145,
+      "mean_bohm_flux": 5.081840357057893e20,
+      "mean_density": 2.887825371472855e17,
+      "minimum_coil_side": 1.0000104904174805
+    }
+  },
+  "animation": {
+    "profile_definition": "100 * (Bohm_flux / area_weighted_mean - 1)",
+    "fixed_y_range_percent": [-30.0, 30.0],
+    "frames": 300,
+    "fps": 12
+  },
+  "source_run": "runs/icp_axisymmetric_operator_case_v1/optimization_size_min1_uno_train1237_optseed8191",
+  "asset_root": "reports/icp_conference_materials/uno_train1237_sdf8x_conference/seed8191_size_min1",
+  "validation_status": "surrogate_only_pending_high_fidelity_icp"
+}

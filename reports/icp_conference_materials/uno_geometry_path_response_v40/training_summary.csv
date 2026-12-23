@@ -1,0 +1,4 @@
+seed,best_epoch,best_validation_selection_score,elapsed_seconds,train_directed_pairs,validation_directed_pairs,frozen_v38_base,external_height_used_for_gradient_updates,external_height_used_for_checkpoint_or_seed_selection,external_height_used_for_calibration
+411,2,134.04363535312544,68.35592889785767,2256,30,True,False,False,False
+823,4,138.303130750215,69.07199692726135,2256,30,True,False,False,False
+1237,3,132.6574128172305,68.2544891834259,2256,30,True,False,False,False

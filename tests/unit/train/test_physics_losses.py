@@ -111,7 +111,7 @@ def test_physics_loss_includes_boundary_operator_term():
     assert terms["boundary_operator"] > 0.0
 
 
-def test_boundary_operator_mode_operator_prior_runs():
+def test_boundary_operator_mode_phi_independent_operator_prior_runs():
     rng = np.random.default_rng(1)
     b, h, w = 2, 6, 6
     phi = rng.normal(size=(b, h, w)).astype(np.float32)
@@ -128,7 +128,7 @@ def test_boundary_operator_mode_operator_prior_runs():
             "weight": 0.5,
             "mode": "operator_prior",
             "mask_band": mask_band,
-            "prior_coeffs": {"density": 0.08, "temperature": 0.06, "E_n": 0.04, "bias": 0.0},
+            "prior_coeffs": {"density": 0.08, "temperature": 0.06, "E_n": 0.0, "bias": 0.0},
         },
     }
     loss, grad, terms = physics_loss_and_grad(phi, cfg=cfg, density=density, te=te)
@@ -137,7 +137,7 @@ def test_boundary_operator_mode_operator_prior_runs():
     assert terms["boundary_operator"] > 0.0
 
 
-def test_boundary_operator_mode_operator_prior_with_handle_runs():
+def test_boundary_operator_mode_operator_prior_with_handle_rejects_unavailable_derivative():
     rng = np.random.default_rng(11)
     b, h, w = 2, 6, 6
     phi = rng.normal(size=(b, h, w)).astype(np.float32)
@@ -158,13 +158,35 @@ def test_boundary_operator_mode_operator_prior_with_handle_runs():
             "operator_handle": op,
         },
     }
-    loss, grad, terms = physics_loss_and_grad(phi, cfg=cfg, density=density, te=te)
-    assert loss > 0.0
-    assert grad.shape == phi.shape
-    assert terms["boundary_operator"] > 0.0
+    with pytest.raises(ValueError, match="NumPy loss-gradient path.*phi-dependent"):
+        physics_loss_and_grad(phi, cfg=cfg, density=density, te=te)
 
 
-def test_boundary_operator_mode_external_operator_is_removed():
+def test_boundary_operator_phi_dependent_prior_rejects_incorrect_gradient():
+    phi = np.random.default_rng(72).normal(size=(1, 5, 6)).astype(np.float32)
+    with pytest.raises(ValueError, match="prior_coeffs.E_n=0"):
+        boundary_operator_grad(
+            phi=phi, density=np.ones_like(phi), te=np.ones_like(phi), mask_band=np.ones((5, 6)),
+            mode="operator_prior", prior_coeffs={"density": 0, "temperature": 0, "E_n": 0.8},
+        )
+
+
+@pytest.mark.parametrize("mode", ["proxy", "operator_prior"])
+def test_supported_numpy_boundary_operator_gradient_matches_directional_difference(mode):
+    rng = np.random.default_rng(72)
+    phi = rng.normal(size=(1, 5, 6)).astype(np.float32)
+    direction = rng.normal(size=phi.shape).astype(np.float32)
+    direction /= np.linalg.norm(direction)
+    kwargs = dict(density=np.ones_like(phi), te=np.ones_like(phi), mask_band=np.ones((5, 6)),
+                  mode=mode, prior_coeffs={"density": 0.08, "temperature": 0.06, "E_n": 0.0})
+    gradient = boundary_operator_grad(phi=phi, **kwargs)
+    step = 0.01
+    numerical = (boundary_operator_loss(phi=phi + step * direction, **kwargs)
+                 - boundary_operator_loss(phi=phi - step * direction, **kwargs)) / (2 * step)
+    assert float(np.sum(gradient * direction)) == pytest.approx(numerical, abs=1e-5)
+
+
+def test_boundary_operator_target_rejects_unknown_mode():
     rng = np.random.default_rng(2)
     b, h, w = 2, 6, 6
     phi = rng.normal(size=(b, h, w)).astype(np.float32)
@@ -172,7 +194,7 @@ def test_boundary_operator_mode_external_operator_is_removed():
     te = np.abs(rng.normal(size=(b, h, w)).astype(np.float32))
 
     with pytest.raises(ValueError, match="Unknown boundary operator mode"):
-        boundary_operator_target(density=density, te=te, phi=phi, mode="external_operator")
+        boundary_operator_target(density=density, te=te, phi=phi, mode="not_registered")
 
 
 def test_masked_huber_loss_respects_mask():

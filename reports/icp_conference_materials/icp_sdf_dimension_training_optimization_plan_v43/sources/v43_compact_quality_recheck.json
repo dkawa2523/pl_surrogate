@@ -1,0 +1,38 @@
+{
+  "schema": "icp_v43_compact_quality_v1",
+  "created_at_utc": "2026-08-29T20:16:45.937196+00:00",
+  "dataset_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1",
+  "index": "index_ignited.csv",
+  "case_count": 598,
+  "split_counts": {
+    "train": 398,
+    "validation": 100,
+    "test": 100
+  },
+  "operation_counts": {
+    "center": 120,
+    "low_low": 118,
+    "high_low": 120,
+    "low_high": 120,
+    "high_high": 120
+  },
+  "active_coil_case_counts": {
+    "2": 119,
+    "3": 119,
+    "4": 120,
+    "5": 120,
+    "6": 120
+  },
+  "coordinate_signature_count": 1,
+  "split_group_leakage_count": 0,
+  "failure_count": 0,
+  "failures": [],
+  "warning_count": 1,
+  "warnings": [
+    {
+      "case_id": "<dataset>",
+      "reason": "design_metadata rows=600 index rows=598"
+    }
+  ],
+  "trust_status": "accepted"
+}

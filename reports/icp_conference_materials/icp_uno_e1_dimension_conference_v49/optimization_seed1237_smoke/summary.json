@@ -1,0 +1,171 @@
+{
+  "schema": "icp-uno-e1-dimension-conference-optimization-v49",
+  "seed": 1237,
+  "dataset": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_plus_v43_vacuum_q3_v45",
+  "dataset_case_count": 957,
+  "checkpoint_sha256": {
+    "dimension": "1de9d859f57981e725a773e0872688e3a0c5e89f072537bc9e64ebc5609f64e3",
+    "e1": "c0b5aca937faad445d9ab1d75f00bd273be457712bcdbec8021fbcc7e7923f3c"
+  },
+  "objective": {
+    "metric": "maximum absolute local deviation of equal-area-binned wafer-near Bohm flux",
+    "radial_range_cm": [
+      0.0,
+      20.0
+    ],
+    "radial_bins": 32,
+    "wafer_layers": 10,
+    "density_threshold_m3": 1e+17
+  },
+  "search": {
+    "optimizer": "scrambled Sobol screening plus bounded CMA-ES; no gradient polish",
+    "coil_counts": [
+      3
+    ],
+    "sobol_candidates_per_count": 4,
+    "cma_restarts_per_count": 1,
+    "cma_generations_per_restart": 1,
+    "population_size": 4,
+    "evaluations": {
+      "dimension": 8,
+      "e1": 8
+    },
+    "equal_budget": true
+  },
+  "layout_contract": {
+    "dimension": "regular spacing, common height, common size encoded by seven scalars",
+    "e1": "ordered unequal spacing plus bounded linear height and size trends",
+    "height_offset_limit_cm": 0.5,
+    "minimum_edge_gap_fraction_of_larger_adjacent_size": 0.5,
+    "all_scalar_and_size_bounds": "inside observed training bounds"
+  },
+  "input_validation": {
+    "case_id": "case_g023_op03",
+    "generated_vs_training_feature_relative_l2_pct": {
+      "vacuum_aphi_unit": 0.00034614013704812273,
+      "vacuum_br_unit": 0.00011594922611894553,
+      "vacuum_bz_unit": 8.187754499485938e-05,
+      "vacuum_bmag_unit": 6.692172172358128e-05,
+      "sdf_coil_01": 0.28862251009342504,
+      "sdf_coil_02": 0.3647151428084713,
+      "sdf_coil_03": 0.3181426783409306
+    },
+    "torch_vs_production_numpy_vacuum_relative_l2_pct": {
+      "vacuum_aphi_unit": 0.00034547659572224725,
+      "vacuum_br_unit": 0.00010382920396070836,
+      "vacuum_bz_unit": 8.731195155140094e-05,
+      "vacuum_bmag_unit": 6.618260287971292e-05
+    },
+    "passed": true
+  },
+  "best": {
+    "dimension": {
+      "representation": "dimension",
+      "nncoil": 3,
+      "rank": 0.17379522323608398,
+      "bohm_max_deviation": 0.17379522323608398,
+      "mean_bohm_flux": 7.273314805578235e+20,
+      "mean_density": 4.043242355157893e+17,
+      "density_feasible": true,
+      "geometry_feasible": true,
+      "geometry_margin_cm": 0.0,
+      "spacing_std_cm": 2.384185791015625e-07,
+      "height_span_cm": 0.0,
+      "size_span_cm": 0.0,
+      "llcoil": 1.4302699565887451,
+      "rrc": 5.244828224182129,
+      "rrce": 21.142349243164062,
+      "zzc": 3.783937692642212,
+      "pp": 2849.12646484375,
+      "pp0": 0.08132480829954147,
+      "r_center_01": 5.959963321685791,
+      "z_center_01": 18.499073028564453,
+      "coil_size_01": 1.4302699565887451,
+      "r_center_02": 11.259137153625488,
+      "z_center_02": 18.499073028564453,
+      "coil_size_02": 1.4302699565887451,
+      "r_center_03": 16.558311462402344,
+      "z_center_03": 18.499073028564453,
+      "coil_size_03": 1.4302699565887451,
+      "r_center_04": NaN,
+      "z_center_04": NaN,
+      "coil_size_04": NaN,
+      "r_center_05": NaN,
+      "z_center_05": NaN,
+      "coil_size_05": NaN,
+      "r_center_06": NaN,
+      "z_center_06": NaN,
+      "coil_size_06": NaN,
+      "stage": "cmaes",
+      "restart": 0,
+      "generation": 0,
+      "evaluation": 5
+    },
+    "e1": {
+      "representation": "e1",
+      "nncoil": 3,
+      "rank": 0.32891881465911865,
+      "bohm_max_deviation": 0.32891881465911865,
+      "mean_bohm_flux": 4.061413346113403e+20,
+      "mean_density": 2.227570700577669e+17,
+      "density_feasible": true,
+      "geometry_feasible": true,
+      "geometry_margin_cm": 0.118449866771698,
+      "spacing_std_cm": 0.2458019256591797,
+      "height_span_cm": 0.8174915313720703,
+      "size_span_cm": 0.4267287254333496,
+      "llcoil": 1.164772629737854,
+      "rrc": 5.164841651916504,
+      "rrce": 22.693431854248047,
+      "zzc": 3.6926522254943848,
+      "pp": 2323.205078125,
+      "pp0": 0.08139767497777939,
+      "r_center_01": 13.112663269042969,
+      "z_center_01": 17.882997512817383,
+      "coil_size_01": 0.9514082670211792,
+      "r_center_02": 14.871589660644531,
+      "z_center_02": 18.241626739501953,
+      "coil_size_02": 1.164772629737854,
+      "r_center_03": 17.122119903564453,
+      "z_center_03": 18.700489044189453,
+      "coil_size_03": 1.3781369924545288,
+      "r_center_04": NaN,
+      "z_center_04": NaN,
+      "coil_size_04": NaN,
+      "r_center_05": NaN,
+      "z_center_05": NaN,
+      "coil_size_05": NaN,
+      "r_center_06": NaN,
+      "z_center_06": NaN,
+      "coil_size_06": NaN,
+      "stage": "cmaes",
+      "restart": 0,
+      "generation": 0,
+      "evaluation": 4
+    }
+  },
+  "predicted_e1_dmax_improvement_pct": -89.25653336991563,
+  "elapsed_seconds": {
+    "dimension": 0.38025410007685423,
+    "e1": 0.3409148999489844
+  },
+  "generated_files": [
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/10_optimized_design_comparison.png",
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/10_optimized_design_comparison.svg",
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/11_coil_count_comparison.png",
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/11_coil_count_comparison.svg",
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/12_optimization_convergence.png",
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/12_optimization_convergence.svg",
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/13_e1_dimension_optimization_animation.gif",
+    "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/13_e1_dimension_optimization_animation_final.png"
+  ],
+  "animation": {
+    "gif": "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/13_e1_dimension_optimization_animation.gif",
+    "final_png": "reports/icp_conference_materials/icp_uno_e1_dimension_conference_v49/optimization_seed1237_smoke/13_e1_dimension_optimization_animation_final.png",
+    "frame_count": 30,
+    "fps": 12.0,
+    "final_hold_frames": 18
+  },
+  "validation_status": "surrogate_only_pending_COMSOL_validation",
+  "validation_passed": true
+}

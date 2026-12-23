@@ -1,0 +1,116 @@
+{
+  "source": "runs\\icp_two_route_accuracy_v25\\feature_cache_v1.npz",
+  "rows": 359,
+  "structures": 60,
+  "split_group_counts": {
+    "test": 6,
+    "train": 48,
+    "val": 6
+  },
+  "cases_per_structure": {
+    "min": 5.0,
+    "p25": 6.0,
+    "median": 6.0,
+    "p75": 6.0,
+    "max": 6.0
+  },
+  "unique_raw_conditions": 359,
+  "max_exact_raw_condition_repeats": 1,
+  "nearest_other_structure_condition_distance": {
+    "min": 0.02763607872696402,
+    "p25": 0.28043648359551565,
+    "median": 0.4511835055475075,
+    "p75": 0.6665262403156684,
+    "max": 1.1879468539752283
+  },
+  "condition_residual_structure_share": 0.8093096466753319,
+  "condition_residual_structure_icc": 0.7748903986645108,
+  "response_group_mean_pod_cumulative": {
+    "1": 0.8179416621478044,
+    "2": 0.9939842847013327,
+    "3": 0.9998827726658582,
+    "5": 0.9999998155573686,
+    "10": 0.9999999999078243
+  },
+  "field_pod": {
+    "k95": 24,
+    "k99": 38,
+    "rank": 47,
+    "cumulative_at_1": 0.42117702313268174,
+    "cumulative_at_3": 0.7105035622305605,
+    "cumulative_at_5": 0.7856249989660712
+  },
+  "external_height_field_coverage": {
+    "mild_height": {
+      "field_delta_norm": 4.436629508762742,
+      "coverage_k95": 0.2939261766297107,
+      "coverage_k99": 0.39164568305132375,
+      "coverage_full": 0.4000250090087021,
+      "training_pair_distance_percentile": 0.0
+    },
+    "strong_height": {
+      "field_delta_norm": 7.432394733293469,
+      "coverage_k95": 0.39373695308627177,
+      "coverage_k99": 0.4754464379457258,
+      "coverage_full": 0.4853445712902514,
+      "training_pair_distance_percentile": 0.0
+    }
+  },
+  "same_three_coil_field_pod": {
+    "training_structures": 8,
+    "k95": 5,
+    "rank": 7,
+    "external_height_field_coverage": {
+      "mild_height": {
+        "coverage_k95": 0.048747088127283685,
+        "coverage_full": 0.11414321067730601
+      },
+      "strong_height": {
+        "coverage_k95": 0.039902487271971314,
+        "coverage_full": 0.1305338828804459
+      }
+    }
+  },
+  "same_three_coil_per_coil_field_pod": {
+    "training_structures": 8,
+    "k95": 5,
+    "rank": 7,
+    "external_height_field_coverage": {
+      "mild_height": {
+        "coverage_k95": 0.13864329633004602,
+        "coverage_full": 0.15818125506028866
+      },
+      "strong_height": {
+        "coverage_k95": 0.14828408218057332,
+        "coverage_full": 0.16942426364953195
+      }
+    }
+  },
+  "shared_single_coil_field_pod_all_counts": {
+    "training_single_coils": 191,
+    "k95": 34,
+    "rank": 190,
+    "mild_height": {
+      "coverage_k95": 0.6206950400651643,
+      "coverage_full": 0.8575725960799588
+    },
+    "strong_height": {
+      "coverage_k95": 0.7289209048726278,
+      "coverage_full": 0.9260145741455195
+    }
+  },
+  "shared_single_coil_field_pod_three_coil_only": {
+    "training_single_coils": 24,
+    "k95": 13,
+    "rank": 23,
+    "mild_height": {
+      "coverage_k95": 0.42033946420360696,
+      "coverage_full": 0.4400628331451894
+    },
+    "strong_height": {
+      "coverage_k95": 0.4857333673240733,
+      "coverage_full": 0.5127710352360068
+    }
+  },
+  "interpretation_guardrail": "Input-field coverage is necessary but does not prove that the output-response amplitude is identifiable."
+}

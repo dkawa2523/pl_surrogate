@@ -1,0 +1,4 @@
+dataset,cases,train,validation,test,payload
+Legacy Stage-4,359,287,36,36,hard-linked NPZ
+v43 explicit structure,598,398,100,100,hard-linked NPZ
+Combined,957,685,136,136,canonical index

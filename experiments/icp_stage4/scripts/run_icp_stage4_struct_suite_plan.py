@@ -16,7 +16,6 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 from icp_stage4_protocol_reliability import (
     assess_protocol_reliability,
@@ -24,6 +23,10 @@ from icp_stage4_protocol_reliability import (
     read_validation_selection,
     validation_row_is_selectable,
 )
+
+from plasma_surrogate.core.config import read_config, write_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 GPU_MODELS = ("deeponet_pod", "unet", "unetpp", "unetpp_attn", "fno", "ffno", "cno")
@@ -106,7 +109,6 @@ def _set_below_normal_priority() -> None:
 
 
 def _limit_threads() -> None:
-    os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
     for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
         os.environ.setdefault(key, "1")
     try:
@@ -234,8 +236,7 @@ def _upsert_status(path: Path, row: dict[str, str]) -> None:
 
 
 def _leaderboard_for_config(cfg_path: Path) -> Path:
-    with cfg_path.open("r", encoding="utf-8") as f:
-        cfg = yaml.safe_load(f) or {}
+    cfg = read_config(cfg_path) or {}
     output_dir = Path(str(dict(cfg.get("benchmark", {})).get("output_dir", "")))
     return output_dir / "leaderboard.csv"
 
@@ -252,8 +253,7 @@ def _run_config(
 ) -> bool:
     from plasma_surrogate.benchmark.runner import BenchmarkRunner
 
-    with cfg_path.open("r", encoding="utf-8") as f:
-        cfg = yaml.safe_load(f) or {}
+    cfg = read_config(cfg_path) or {}
     output_dir = Path(str(dict(cfg.get("benchmark", {})).get("output_dir", "")))
     leaderboard = output_dir / "leaderboard.csv"
     log = log_dir / f"{stage}_{model}{('__' + recipe) if recipe else ''}.log"
@@ -436,7 +436,6 @@ def _apply_recipe(cfg: dict[str, Any], *, model: str, recipe: dict[str, Any]) ->
     elif model in {"fno", "ffno"}:
         if "n_modes" in recipe:
             model_cfg["n_modes"] = int(recipe["n_modes"])
-            model_cfg["fno_n_modes"] = int(recipe["n_modes"])
         spectral = model_cfg.setdefault("spectral_cfg", {})
         if "width" in recipe:
             spectral["width"] = int(recipe["width"])
@@ -459,8 +458,7 @@ def _make_tuning_configs(args: argparse.Namespace, *, selected_models: list[str]
         if not base_path.exists():
             print(f"[TUNE SKIP] missing base config for {model}: {base_path}", flush=True)
             continue
-        with base_path.open("r", encoding="utf-8") as f:
-            base_cfg = yaml.safe_load(f) or {}
+        base_cfg = read_config(base_path) or {}
         for recipe in TUNING_RECIPES.get(model, []):
             recipe_name = str(recipe["recipe"])
             cfg = deepcopy(base_cfg)
@@ -471,8 +469,7 @@ def _make_tuning_configs(args: argparse.Namespace, *, selected_models: list[str]
             _set_epochs(cfg, model, int(args.tuning_epochs))
             _apply_recipe(cfg, model=model, recipe=recipe)
             out_path = out_dir / f"benchmark_icp_stage4_tuning_{model}__{recipe_name}.yaml"
-            with out_path.open("w", encoding="utf-8", newline="\n") as f:
-                yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=False)
+            write_config(out_path, cfg, base_dir=ROOT)
             generated.append((model, recipe_name, out_path))
             print(f"[TUNE CONFIG] {out_path}", flush=True)
     return generated
@@ -481,8 +478,7 @@ def _make_tuning_configs(args: argparse.Namespace, *, selected_models: list[str]
 def _collect_tuning_summary(items: list[tuple[str, str, Path]], *, out_path: Path) -> None:
     rows: list[dict[str, str]] = []
     for model, recipe, cfg_path in items:
-        with cfg_path.open("r", encoding="utf-8") as f:
-            cfg = yaml.safe_load(f) or {}
+        cfg = read_config(cfg_path) or {}
         output_dir = Path(str(dict(cfg.get("benchmark", {})).get("output_dir", "")))
         leaderboard = output_dir / "leaderboard.csv"
         if not leaderboard.exists():

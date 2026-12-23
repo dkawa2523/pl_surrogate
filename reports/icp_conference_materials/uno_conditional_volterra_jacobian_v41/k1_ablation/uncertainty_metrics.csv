@@ -1,0 +1,4 @@
+case,design_coverage,nullspace_fraction,pointwise_comsol_coverage,all_20_points_covered,median_relative_half_width_pct
+anchor,1.0,0.0,0.0,False,0.0
+height_gradient_mild,0.650160199021075,0.7597971542516306,1.0,True,8.047804348887992
+height_gradient,0.6729723076668326,0.7396676774833263,0.9,False,7.914639427202386

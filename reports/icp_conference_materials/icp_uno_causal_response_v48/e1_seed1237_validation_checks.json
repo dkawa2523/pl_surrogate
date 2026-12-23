@@ -1,0 +1,38 @@
+{
+  "case_rows": 225,
+  "response_rows": 225,
+  "models": [
+    "D0_formal_dimension",
+    "E0_formal_sdf",
+    "E1_causal_em"
+  ],
+  "case_count_by_model": {
+    "D0_formal_dimension": 75,
+    "E0_formal_sdf": 75,
+    "E1_causal_em": 75
+  },
+  "aligned_case_ids": true,
+  "family_counts_e1": {
+    "unknown_gap_topology": 25,
+    "unseen_rank_height_size": 25,
+    "coupled_transform": 25
+  },
+  "all_numeric_finite": true,
+  "representative_truth_identical_across_models": true,
+  "representative_metrics_recomputed_match_csv": true,
+  "representative_recomputed": {
+    "v43_te_n4_variant_1__center": {
+      "ni_rel_l2_pct": 49.6164764477969,
+      "bohm_profile_rel_l2_pct": 41.423608254428345
+    },
+    "v43_te_n4_variant_2__center": {
+      "ni_rel_l2_pct": 2.626610636464217,
+      "bohm_profile_rel_l2_pct": 7.1251867971742815
+    },
+    "v43_te_n4_variant_3__center": {
+      "ni_rel_l2_pct": 3.9908753992804193,
+      "bohm_profile_rel_l2_pct": 7.374768491426892
+    }
+  },
+  "ready_for_single_seed_interim_evaluation": true
+}

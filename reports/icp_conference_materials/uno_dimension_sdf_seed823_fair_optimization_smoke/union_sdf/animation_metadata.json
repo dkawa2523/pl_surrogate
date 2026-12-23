@@ -1,0 +1,23 @@
+{
+  "model_case": "ICP Axisymmetric Dimension-SDF Bohm Optimization Model Case v1",
+  "representation": "union_sdf",
+  "source_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\icp_axisymmetric_operator_case_v1\\final\\union_sdf\\u_no\\seed_823",
+  "optimization_run": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_dimension_sdf_seed823_fair_optimization_smoke",
+  "total_cma_candidates": 7040,
+  "sampled_cma_frames": 9,
+  "final_frame": "L-BFGS best candidate",
+  "frame_count": 10,
+  "fps": 8.0,
+  "fixed_shared_profile_ylim_scaled_1e20": [
+    0.0,
+    12.084670728234862
+  ],
+  "radial_range": [
+    0.0,
+    20.0
+  ],
+  "radial_bins": 200,
+  "wafer_layers": 10,
+  "density_threshold": 1e+17,
+  "interpretation_limit": "variable-height SDF candidates are outside the common-height training manifold"
+}

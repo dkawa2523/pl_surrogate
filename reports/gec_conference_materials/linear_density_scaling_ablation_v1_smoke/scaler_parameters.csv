@@ -1,0 +1,3 @@
+scheme,model,target,scaler_type,mean,std,median,iqr,min,max
+zscore_plasma,global_densemlp,ne,zscore,1291523868075286.8,1871264003629447.2,,,,
+zscore_plasma,global_densemlp,ni,zscore,1343296054818665.0,1851959921362414.5,,,,

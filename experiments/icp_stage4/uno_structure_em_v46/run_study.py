@@ -15,7 +15,6 @@ from typing import Any
 import numpy as np
 import yaml
 
-os.environ.setdefault("PLASMA_SURROGATE_ENABLE_TORCH", "1")
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -356,7 +355,7 @@ def _config_for(variant: str, spec: dict[str, Any], source: dict[str, Any], epoc
             ),
         }
     )
-    return {"benchmark": cfg, "runtime": deepcopy(cfg["runtime"])}
+    return {"benchmark": cfg}
 
 
 def generate(epochs: int, smoke: bool) -> list[dict[str, Any]]:
@@ -391,7 +390,7 @@ def generate(epochs: int, smoke: bool) -> list[dict[str, Any]]:
 
 
 def run(manifest: list[dict[str, Any]], selected: set[str]) -> None:
-    env = dict(os.environ, PLASMA_SURROGATE_ENABLE_TORCH="1", PYTHONPATH=str(ROOT / "src"))
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
     python = ROOT / ".venv-torch/Scripts/python.exe"
     entry = HERE / "run_entry.py"
     for item in manifest:

@@ -11,7 +11,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import yaml
+
+from plasma_surrogate.core.config import read_config, write_config
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -50,10 +51,7 @@ REFERENCE_COND = {
 
 
 def _load(name: str) -> dict[str, Any]:
-    with (SOURCE / f"benchmark_icp_stage4_axisymmetric_energy_weighted_v1_{name}.yaml").open(
-        "r", encoding="utf-8"
-    ) as stream:
-        return yaml.safe_load(stream)
+    return read_config(SOURCE / f"benchmark_icp_stage4_axisymmetric_energy_weighted_v1_{name}.yaml")
 
 
 def _dimension_inputs(cfg: dict[str, Any], *, model: str) -> None:
@@ -89,17 +87,14 @@ def _dimension_inputs(cfg: dict[str, Any], *, model: str) -> None:
 
     runtime = {
         "input_mode": "table_plus_structure",
-        "strict_input_mode": "error",
         "structure": {
             "feature_profile": STATIC_PROFILE,
             "descriptor_profile": "none",
-            "latent_profile": "none",
             "adapter_mode": "auto",
             "provider_mode": "fixed",
         },
     }
     bench["runtime"] = runtime
-    cfg["runtime"] = deepcopy(runtime)
 
 
 def _metadata(cfg: dict[str, Any], *, model: str) -> None:
@@ -170,7 +165,7 @@ def _optimization_config(train_cfg: dict[str, Any], *, model: str) -> dict[str, 
             "region": "wafer_near",
             "mid_height_band_px": 2,
         },
-        "bohm_flux": {"density_target": "ni", "temperature_target": "Te"},
+        "bohm_flux_proxy": {"density_target": "ni", "temperature_target": "Te"},
     }
     infer["optimize"] = {
         "enabled": True,
@@ -182,9 +177,9 @@ def _optimization_config(train_cfg: dict[str, Any], *, model: str) -> dict[str, 
         "backend_cfg": {"sampler": "tpe", "n_startup_trials": 32, "multivariate": False},
         "objective": {
             "mode": "weighted_sum",
-            "terms": [{"key": "bohm_flux_area_cv", "direction": "min", "weight": 1.0}],
+            "terms": [{"key": "bohm_flux_proxy_area_cv", "direction": "min", "weight": 1.0}],
         },
-        "constraints": [{"key": "bohm_flux_area_mean", "lower": 6.0249874e16}],
+        "constraints": [{"key": "bohm_flux_proxy_area_mean", "lower": 6.0249874e16}],
         "output": {"save_fields": "top_k", "top_k": 5},
     }
     infer["single"] = {
@@ -201,8 +196,8 @@ def _optimization_config(train_cfg: dict[str, Any], *, model: str) -> dict[str, 
             "optimization_case_name": f"{OPT_STUDY}_{model}",
             "optimization_variables": "four_continuous_coil_dimensions_and_pp_pp0",
             "fixed_nncoil": 4,
-            "optimization_objective": "wafer_near_axisymmetric_bohm_flux_cv",
-            "minimum_bohm_flux_area_mean_ratio": 0.8,
+            "optimization_objective": "wafer_near_axisymmetric_bohm_flux_proxy_cv",
+            "minimum_bohm_flux_proxy_area_mean_ratio": 0.8,
         }
     )
     return cfg
@@ -210,8 +205,7 @@ def _optimization_config(train_cfg: dict[str, Any], *, model: str) -> dict[str, 
 
 def _dump(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as stream:
-        yaml.safe_dump(payload, stream, sort_keys=False, allow_unicode=False)
+    write_config(path, payload, base_dir=ROOT)
 
 
 def main() -> None:

@@ -21,6 +21,8 @@ class GeometryContext:
     bc_dir_mask: np.ndarray | None = None
     bc_dir_value: np.ndarray | None = None
     coord_source: str = "normalized_fallback"
+    domain_kind: str = "plasma"
+    permittivity_source: str = "provided"
 
 
 def _boundary_mask(mask_plasma: np.ndarray) -> np.ndarray:
@@ -128,4 +130,6 @@ def to_dict(ctx: GeometryContext) -> dict[str, Any]:
         "bc_dir_mask": ctx.bc_dir_mask,
         "bc_dir_value": ctx.bc_dir_value,
         "coord_source": ctx.coord_source,
+        "domain_kind": ctx.domain_kind,
+        "permittivity_source": ctx.permittivity_source,
     }

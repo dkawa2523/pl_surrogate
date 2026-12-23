@@ -15,10 +15,14 @@ import csv
 import json
 import math
 import statistics
+import sys
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from experiments.foundation.run_frozen_task import execution_seconds
 
 
 DEFAULT_MODELS = (
@@ -48,7 +52,6 @@ DATASET_INDEX = "index_78.csv"
 LOSS_PROTOCOL = "plasma_surrogate_v3"
 QUALITY_PROTOCOL = "spatial_huber_case_balanced_v2"
 SELECTION_MODE = "best_val_spatial_objective"
-SELECTION_OBJECTIVE_VERSION = "case_macro_spatial_rmse_v2"
 BOUNDARY_CHANNELS = ("distance_any", "part_sdf_nearest")
 
 
@@ -87,6 +90,7 @@ VALIDATION_MANIFEST_FIELDS = (
     "family",
     "seed",
     "validation_selection_metric",
+    "validation_selection_objective_version",
     "validation_selection_value",
     "validation_selection_mode",
     "validation_selection_reliable",
@@ -209,8 +213,8 @@ def _audit_resolved_config(
     _require_equal(targets, TARGETS, field="dataset.targets", context=context)
     for item in _nested(cfg, "dataset", "targets") or []:
         _require_equal(item.get("value_transform"), "identity", field="target.value_transform", context=context)
-    _require_equal(int(_nested(cfg, "split", "seed") or -1), 7, field="split.seed", context=context)
-    ratios = tuple(float(v) for v in (_nested(cfg, "split", "ratios") or []))
+    _require_equal(int(_nested(cfg, "preprocessing", "split", "seed") or -1), 7, field="split.seed", context=context)
+    ratios = tuple(float(v) for v in (_nested(cfg, "preprocessing", "split", "ratios") or []))
     _require_equal(ratios, (0.7, 0.15, 0.15), field="split.ratios", context=context)
     _require_equal(_nested(cfg, "eval_protocol", "mode"), "primary_axis", field="eval_protocol.mode", context=context)
     _require_equal(
@@ -220,9 +224,9 @@ def _audit_resolved_config(
         context=context,
     )
     _require_equal(
-        _nested(cfg, "eval_protocol", "interp_mode"),
+        _nested(cfg, "preprocessing", "split", "interp_mode"),
         "marginal",
-        field="eval_protocol.interp_mode",
+        field="preprocessing.split.interp_mode",
         context=context,
     )
     _require_equal(
@@ -285,8 +289,8 @@ def _audit_resolved_config(
         field="loss.group_weighting",
         context=context,
     )
-    selection = _nested(cfg, "train", model, "selection") or {}
-    _require_equal(selection.get("mode"), SELECTION_MODE, field=f"train.{model}.selection.mode", context=context)
+    selection = _nested(cfg, "models", model, "selection") or {}
+    _require_equal(selection.get("mode"), SELECTION_MODE, field=f"models.{model}.selection.mode", context=context)
     _require_equal(
         {str(key): float(value) for key, value in dict(selection.get("weights", {}) or {}).items()},
         {target: 0.25 for target in TARGETS},
@@ -295,31 +299,23 @@ def _audit_resolved_config(
     )
 
 
-def _status_for_model(path: Path, *, size: int, model: str) -> dict[str, str]:
-    rows = _read_csv(path)
-    matches = [
-        row
-        for row in rows
-        if str(row.get("dataset_size", "")) == str(size)
-        and str(row.get("model_id", "")).strip() == model
-    ]
-    if len(matches) != 1:
-        raise ValueError(f"run status must contain one row for n={size}, model={model}: {path}")
-    status = str(matches[0].get("status", "")).strip()
-    if status not in {"passed", "skipped_existing"}:
-        raise ValueError(f"run did not pass: model={model}, status={status!r}, path={path}")
-    _finite_float(matches[0], "seconds", context=f"status model={model}")
-    return matches[0]
+def validation_version(rows: Sequence[Mapping[str, Any]], *, split: str) -> str:
+    """Check a single definition before ranking validation scores."""
+    metric = "weighted_dual_validation_selection" if split == "dual_axis" else "selected_epoch_score"
+    for row in rows:
+        context = f"{row.get('model_id', 'model')} {split}"
+        _require_true(row, "validation_selection_reliable", context=context)
+        _require_equal(row.get("selection_split"), split, field="selection_split", context=context)
+        _require_equal(row.get("validation_selection_mode"), "min", field="validation_selection_mode", context=context)
+        _require_equal(row.get("validation_selection_metric"), metric, field="validation_selection_metric", context=context)
+        _finite_float(row, "validation_selection_value", context=context)
+    return _same(rows, "validation_selection_objective_version", scope=split)
 
 
 def _seed_row(*, run_root: Path, seed: int, size: int, model: str) -> dict[str, Any]:
     model_root = run_root / f"seed_{seed}" / f"n{size}" / model
     context = f"seed={seed}, model={model}"
-    status = _status_for_model(
-        run_root / f"seed_{seed}" / "run_status.csv",
-        size=size,
-        model=model,
-    )
+    seconds = execution_seconds(model_root)
     cfg = _read_yaml(model_root / "resolved_config.yaml")
     _audit_resolved_config(cfg, seed=seed, model=model, size=size, context=context)
 
@@ -332,31 +328,12 @@ def _seed_row(*, run_root: Path, seed: int, size: int, model: str) -> dict[str, 
     for field in (
         "target_metrics_valid",
         "primary_metric_reliable",
-        "validation_selection_reliable",
         "scaler_train_only",
         "evaluation_geometry_case_aligned",
     ):
         _require_true(leaderboard, field, context=context)
-    _require_equal(leaderboard.get("selection_split"), "interp", field="selection_split", context=context)
     _require_equal(leaderboard.get("scaler_fit_split"), "interp", field="scaler_fit_split", context=context)
-    _require_equal(
-        leaderboard.get("validation_selection_mode"),
-        "min",
-        field="validation_selection_mode",
-        context=context,
-    )
-    _require_equal(
-        leaderboard.get("validation_selection_metric"),
-        "selected_epoch_score",
-        field="validation_selection_metric",
-        context=context,
-    )
-    _require_equal(
-        leaderboard.get("validation_selection_objective_version"),
-        SELECTION_OBJECTIVE_VERSION,
-        field="validation_selection_objective_version",
-        context=context,
-    )
+    objective_version = validation_version([leaderboard], split="interp")
     validation_value = _finite_float(leaderboard, "validation_selection_value", context=context)
     quality = _finite_float(leaderboard, "surrogate_quality_score", context=context)
     _require_equal(
@@ -392,7 +369,7 @@ def _seed_row(*, run_root: Path, seed: int, size: int, model: str) -> dict[str, 
         context=context,
     )
     split_hash = _required_text(
-        dict(_nested(manifest, "artifacts", "artifact_hashes") or {}),
+        _read_json(model_root / "preprocessing" / "validation" / "repro_hashes.json"),
         "split_hash",
         context=context,
     )
@@ -421,12 +398,13 @@ def _seed_row(*, run_root: Path, seed: int, size: int, model: str) -> dict[str, 
         "dataset_size": int(size),
         "model_id": model,
         "family": MODEL_FAMILIES.get(model, "neural_model"),
-        "status": str(status["status"]),
-        "seconds": _finite_float(status, "seconds", context=context),
+        "status": "succeeded",
+        "seconds": seconds,
         "leaderboard": leaderboard_path.as_posix(),
         "diagnostics": (model_root / "diagnostics" / "diagnostics.csv").as_posix(),
         "run_root": model_root.as_posix(),
         "validation_selection_metric": "selected_epoch_score",
+        "validation_selection_objective_version": objective_version,
         "validation_selection_value": validation_value,
         "validation_selection_mode": "min",
         "validation_selection_reliable": True,
@@ -470,6 +448,7 @@ def _audit_matrix(
         "target_schema_hash",
         "loss_protocol_definition_hash",
         "quality_score_definition_hash",
+        "validation_selection_objective_version",
     ):
         _same(rows, field, scope="all comparison-v1 runs")
     for model in models:
@@ -496,6 +475,7 @@ def _aggregate(
             "family": str(selected["family"]),
             "n_seeds": len(model_rows),
             "validation_selected_seed": int(selected["seed"]),
+            "validation_selection_objective_version": str(selected["validation_selection_objective_version"]),
         }
         for field in ("seconds", "validation_selection_value", *METRIC_FIELDS):
             values = [float(row[field]) for row in model_rows]
@@ -509,6 +489,7 @@ def _aggregate(
                 "family": str(selected["family"]),
                 "seed": int(selected["seed"]),
                 "validation_selection_metric": str(selected["validation_selection_metric"]),
+                "validation_selection_objective_version": str(selected["validation_selection_objective_version"]),
                 "validation_selection_value": float(selected["validation_selection_value"]),
                 "validation_selection_mode": "min",
                 "validation_selection_reliable": True,
@@ -558,6 +539,7 @@ def _report(
         f"n={size}; interpolation split 54/11/13; {n_seeds} independent training seeds.",
         f"All requested {n_models} x {n_seeds} artifacts passed the common-contract audit before aggregation.",
         "Representative plotting seeds use only the minimum finite validation objective.",
+        f"Validation selection objective: `{rows[0]['validation_selection_objective_version']}` (identical across all seeds and models).",
         "",
         "## Three-seed aggregate",
         "",

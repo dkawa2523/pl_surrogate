@@ -17,7 +17,6 @@ def coefficient_aux_loss_diagnostics(
 ) -> dict[str, float]:
     """Return the common flat diagnostics contract for a coefficient loss.
 
-    ``coeff_loss`` is retained as a compatibility alias for existing callers.
     ``loss_aux_total`` is the weighted contribution added to the optimization
     objective; it is intentionally separate from the unweighted diagnostic.
     """
@@ -25,7 +24,6 @@ def coefficient_aux_loss_diagnostics(
     raw = float(coeff_loss)
     weighted = float(coeff_loss_weight) * raw
     out = {
-        "coeff_loss": raw,
         "loss_aux_coeff": raw,
         "loss_aux_coeff_weighted": weighted,
         "loss_aux_total": weighted,
@@ -47,8 +45,7 @@ def coefficient_aux_loss_tensor(
 ) -> tuple[Any, dict[str, Any], dict[str, Any]]:
     """Aggregate coefficient MSE without rank- or family-count bias.
 
-    Legacy ``group_weighting.mode=none`` preserves the historical flat
-    coefficient mean.  Explicit target/group-balanced modes first average the
+    Flat weighting averages all coefficients. Target/group-balanced modes average the
     coefficients within each target and then reuse the field-loss target
     multipliers, so a larger POD rank cannot silently dominate optimization.
     """

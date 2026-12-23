@@ -10,7 +10,6 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import yaml
 
 from icp_stage4_protocol_reliability import (
     assess_protocol_reliability,
@@ -27,6 +26,10 @@ from run_icp_stage4_struct_suite_plan import (
     _set_lr,
     _wait_until_idle,
 )
+
+from plasma_surrogate.core.config import read_config, write_config
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 RUN_ROOT_DEFAULT = Path("runs/icp_stage4_struct_model_suite_part_sdf_lite_v1_e80")
@@ -175,7 +178,7 @@ def _apply_density_objective(cfg: dict[str, Any], model: str, recipe: dict[str, 
     train_cfg = cfg.setdefault("benchmark", {}).setdefault("train", {})
     family_cfg = train_cfg.setdefault(model, {})
     selection = family_cfg.setdefault("selection", {})
-    selection["mode"] = "best_val_allvars_balance"
+    selection["mode"] = "best_val_spatial_objective"
     selection["weights"] = dict(recipe.get("selection_weights") or stage.get("selection_weights") or DENSITY_SELECTION)
 
     loss_cfg = train_cfg.setdefault("loss", {})
@@ -237,8 +240,7 @@ def _make_followup_configs(args: argparse.Namespace) -> list[dict[str, Any]]:
             if not base_path.exists():
                 print(f"[FOLLOWUP CONFIG SKIP] missing base config for {model}: {base_path}", flush=True)
                 continue
-            with base_path.open("r", encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
+            cfg = read_config(base_path) or {}
             bench = cfg.setdefault("benchmark", {})
             bench["output_dir"] = str(run_root / "followup_tuning" / f"{model}__{recipe_name}").replace("\\", "/")
             eval_cfg = bench.setdefault("eval", {})
@@ -263,8 +265,7 @@ def _make_followup_configs(args: argparse.Namespace) -> list[dict[str, Any]]:
             _set_epochs(cfg, model, int(args.epochs))
             _apply_followup_recipe(cfg, model=model, recipe=recipe, stage=stage)
             out_path = out_root / f"benchmark_icp_stage4_followup_{model}__{recipe_name}.yaml"
-            with out_path.open("w", encoding="utf-8", newline="\n") as f:
-                yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=False)
+            write_config(out_path, cfg, base_dir=ROOT)
             generated.append(
                 {
                     "order": order,
@@ -425,7 +426,7 @@ def _collect_followup_summary(items: list[dict[str, Any]], *, out_csv: Path, rep
     validation_ranked = sorted(
         ok_rows,
         key=lambda row: _as_float(row.get("validation_selection_score")),
-        reverse=True,
+        reverse=False,
     )
     lines = [
         "# ICP Stage4 Follow-Up Tuning Report",

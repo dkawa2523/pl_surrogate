@@ -1,0 +1,42 @@
+{
+  "schema": "icp_uno_unequal_spacing_direct_comparison_v9",
+  "anchor_case": "case_g023_op03",
+  "radial_shift_cm": 2.5,
+  "training_changed": false,
+  "comparison_source": "C:\\Users\\user\\Desktop\\pl_surrogate\\reports\\icp_conference_materials\\uno_three_geometry_comsol_validation_v1\\comparison_arrays.npz",
+  "profile_relative_l2_error_pct": {
+    "original_equal_spacing": {
+      "dimension_uno": 1.4398496936102914,
+      "sdf_uno": 11.71229490855653
+    },
+    "unequal_spacing_middle_right": {
+      "dimension_uno": 13.973395625786784,
+      "sdf_uno": 6.944660920329044,
+      "sdf_error_reduction_vs_dimension_pct": 50.30083519918932
+    }
+  },
+  "unequal_spacing_response": {
+    "comsol_largest_abs_profile_change_pct": 23.402550058973073,
+    "sdf_largest_abs_profile_change_pct": 8.808021057573,
+    "dimension_largest_abs_profile_change_pct": 0.0,
+    "sdf_profile_change_correlation": 0.6063299309068227,
+    "sdf_full_field_ne_direction_cosine": 0.9757684862752656
+  },
+  "sdf_lower_full_field_error_count": {
+    "original_equal_spacing": "3/4",
+    "unequal_spacing_middle_right": "4/4"
+  },
+  "interpretation": "Dimension-UNO is very accurate at the original layout but cannot react to the unrepresented middle-coil shift. SDF-UNO reacts in the correct broad direction and has lower absolute error at the validated unequal-spacing point, while underestimating the response magnitude.",
+  "required_caveat": "The shifted layout is one COMSOL validation point and is not training data. It does not establish accuracy throughout the surrounding SDF design space.",
+  "generated_files": [
+    "00_original_vs_unequal_spacing_direct.png",
+    "00_original_vs_unequal_spacing_direct.pdf",
+    "00_original_vs_unequal_spacing_direct.svg",
+    "01_unequal_spacing_response_from_original.png",
+    "01_unequal_spacing_response_from_original.pdf",
+    "01_unequal_spacing_response_from_original.svg",
+    "02_two_structure_full_field_accuracy.png",
+    "02_two_structure_full_field_accuracy.pdf",
+    "02_two_structure_full_field_accuracy.svg"
+  ]
+}

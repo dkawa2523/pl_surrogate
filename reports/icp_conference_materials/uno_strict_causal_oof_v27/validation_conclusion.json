@@ -1,0 +1,21 @@
+{
+  "metrics": {
+    "r2_v25_internal_test_error_pct": 3.375232357827144,
+    "strict_internal_test_error_pct": 7.578138142356299,
+    "r2_v25_pabs_shuffle_output_change_pct": 2.033647777926923,
+    "strict_pabs_shuffle_output_change_pct": 7.411079871981177,
+    "external_mean_error_pct": {
+      "Dimension-UNO": 8.1144907920385,
+      "SDF-UNO v14": 7.581711651461577,
+      "R2 v25": 5.694105774760747,
+      "Strict causal OOF": 7.218663994811853
+    }
+  },
+  "decision_checks": {
+    "pabs_mediation_strengthened": true,
+    "internal_accuracy_improved": false,
+    "all_three_external_cases_better_than_dimension": false,
+    "all_three_external_cases_better_than_r2_v25": false,
+    "right_shift_improved_over_r2_v25": true
+  }
+}
