@@ -1,0 +1,7 @@
+case_id,coil_index,active,order,r_min,r_max,z_min,z_max,r_center,z_center,width,height,pitch
+v43_tr_n2_irregular_a__high_low,1,1,1,26.7675324541,27.9988580712,14.9197605572,15.8669965961,27.3831952627,15.3933785766,1.23132561716,0.947236038837,1.89074055144
+v43_tr_n2_irregular_a__high_low,2,1,2,28.8961727578,29.6516988704,17.7889761841,19.1360044796,29.2739358141,18.4624903318,0.755526112549,1.34702829548,
+v43_tr_n2_irregular_a__high_low,3,0,,,,,,,,,,
+v43_tr_n2_irregular_a__high_low,4,0,,,,,,,,,,
+v43_tr_n2_irregular_a__high_low,5,0,,,,,,,,,,
+v43_tr_n2_irregular_a__high_low,6,0,,,,,,,,,,

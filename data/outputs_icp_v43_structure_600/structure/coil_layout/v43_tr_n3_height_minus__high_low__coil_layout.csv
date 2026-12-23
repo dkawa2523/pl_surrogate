@@ -1,0 +1,7 @@
+case_id,coil_index,active,order,r_min,r_max,z_min,z_max,r_center,z_center,width,height,pitch
+v43_tr_n3_height_minus__high_low,1,1,1,3.5,4.5,16.5,17.5,4,17,1,1,11
+v43_tr_n3_height_minus__high_low,2,1,2,14.5,15.5,16.5,17.2,15,16.85,1,0.7,11
+v43_tr_n3_height_minus__high_low,3,1,3,25.5,26.5,16.5,17.5,26,17,1,1,
+v43_tr_n3_height_minus__high_low,4,0,,,,,,,,,,
+v43_tr_n3_height_minus__high_low,5,0,,,,,,,,,,
+v43_tr_n3_height_minus__high_low,6,0,,,,,,,,,,

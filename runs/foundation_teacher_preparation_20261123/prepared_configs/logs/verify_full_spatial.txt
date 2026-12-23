@@ -1,0 +1,71 @@
+{
+  "status": "passed",
+  "entrypoint": "python -m plasma_surrogate preprocess",
+  "config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\preprocess_union_sdf_cm_clean550.yaml",
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_union_sdf_cm_clean550",
+  "case_count": 550,
+  "split_sizes": {
+    "train": 400,
+    "val": 75,
+    "test": 75
+  },
+  "condition_order": [
+    "pp",
+    "pp0"
+  ],
+  "logical_input_order": [
+    "x",
+    "y",
+    "union_sdf"
+  ],
+  "case_input_fields": {
+    "union_sdf": "cm"
+  },
+  "target_order": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "target_units": {
+    "Te": "eV",
+    "ne": "m^-3",
+    "ni": "m^-3",
+    "phi": "V"
+  },
+  "grid_units": {
+    "r": "cm",
+    "z": "cm"
+  },
+  "stored_case_input_arrays_exact_to_all_550_source_rows": true,
+  "raw_source_sdf_statistics_train400": {
+    "case_count": 400,
+    "unique_input_files": 80,
+    "active_input_values": 105600000,
+    "mean_cm": 8.047198516826375,
+    "std_cm": 5.294028038018652
+  },
+  "raw_source_sdf_statistics_all550_for_contrast_only": {
+    "case_count": 550,
+    "unique_input_files": 110,
+    "active_input_values": 145200000,
+    "mean_cm": 8.63589341837801,
+    "std_cm": 5.704554714228184
+  },
+  "saved_sdf_mean_cm": [
+    8.047198516826356
+  ],
+  "saved_sdf_std_cm": [
+    5.2940280380186575
+  ],
+  "train_only_fit_verified_independently": true,
+  "same_target_transforms_as_table550": true,
+  "same_training_case_identity_as_table550": true,
+  "scaler_training_case_ids_hash": "f0e47ef7c3bd3dffb2f1a48f3abefb8467a4ff95",
+  "training_performed": false,
+  "checkpoint_created": false,
+  "product_source_changed": false,
+  "original_data_changed": false,
+  "verification_source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\verify_full_spatial.py",
+  "verification_source_sha256": "028e1209a112d5fbc5d317723d1f22b16439e48f367e9d662695682a07120a4c"
+}

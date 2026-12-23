@@ -1,0 +1,15 @@
+{
+  "case_count": 600,
+  "dataset_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1",
+  "filtered_index": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\index_ignited.csv",
+  "largest_ne_rms_gap_decades": 6.878025165532078,
+  "minimum_gap_decades": 2.0,
+  "ne_rms_separation_threshold": 1308057504833.3518,
+  "off_state_candidate_case_ids": [
+    "v43_ad_n3_4__low_low",
+    "v43_tr_n2_irregular_b__low_low"
+  ],
+  "off_state_candidate_count": 2,
+  "policy": "report_separately; never mix a separated off-state into the ignited-regime score",
+  "separate_regime_detected": true
+}

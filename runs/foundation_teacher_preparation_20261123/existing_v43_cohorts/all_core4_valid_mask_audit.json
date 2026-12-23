@@ -1,0 +1,81 @@
+{
+  "status": "passed",
+  "case_count": 600,
+  "checked_case_target_pairs": 2400,
+  "targets": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "grid_shape": [
+    440,
+    600
+  ],
+  "declared_plasma_points_per_case": 128000,
+  "coordinate_unit": "cm",
+  "mask_shrunk_to_finite_intersection": false,
+  "aggregate": {
+    "ne": {
+      "active_minimum": 130706080.0,
+      "active_maximum": 6.346884691848593e+18,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": 0,
+      "legacy_floor_below_points": 0,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    },
+    "ni": {
+      "active_minimum": 3084350976.0,
+      "active_maximum": 6.346884691848593e+18,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": 0,
+      "legacy_floor_below_points": 0,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    },
+    "Te": {
+      "active_minimum": 0.5851829648017883,
+      "active_maximum": 4.825565338134766,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": 0,
+      "legacy_floor_below_points": 0,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    },
+    "phi": {
+      "active_minimum": 2.0781873899977654e-05,
+      "active_maximum": 18.900753021240234,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": null,
+      "legacy_floor_below_points": null,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    }
+  },
+  "failure_count": 0,
+  "failures": [],
+  "legacy_floor_suspicion_raw_traces": [],
+  "original_asset_metadata_changed_cases": [],
+  "asset_mutation_check": "Read-only source access; each NPZ size/mtime unchanged before and after its read. This is not a full-container cryptographic before/after scan.",
+  "index_sha256": "2b0f3b7ed7b2b30355dc95dd471b82042692d217086ae5151f28466930b662a5",
+  "conversion_summary_sha256": "2ad4875b4ec689e7d5abee7f309a4fcaa0f9df53f6caf7c49287d677d47a49c7",
+  "case_statistics_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\existing_v43_cohorts\\all_core4_mask_case_stats.csv",
+  "off_state_candidates_retained": [
+    "v43_ad_n3_4__low_low",
+    "v43_tr_n2_irregular_b__low_low"
+  ],
+  "scope": "All existing 600 teacher core valid masks versus their fixed declared plasma domain, active value ranges and floor/sign counters. It complements the six-case raw-value audit; no raw teacher was rewritten."
+}

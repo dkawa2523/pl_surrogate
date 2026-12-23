@@ -1,0 +1,7 @@
+case_id,coil_index,active,order,r_min,r_max,z_min,z_max,r_center,z_center,width,height,pitch
+v43_va_n2_anchor__center,1,1,1,3.5,4.5,16.5,17.5,4,17,1,1,22
+v43_va_n2_anchor__center,2,1,2,25.5,26.5,16.5,17.5,26,17,1,1,
+v43_va_n2_anchor__center,3,0,,,,,,,,,,
+v43_va_n2_anchor__center,4,0,,,,,,,,,,
+v43_va_n2_anchor__center,5,0,,,,,,,,,,
+v43_va_n2_anchor__center,6,0,,,,,,,,,,

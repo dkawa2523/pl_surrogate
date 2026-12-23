@@ -1,0 +1,14 @@
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\smoke_table_12",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\smoke_table_12\\inference\\summary.json",
+  "status": "succeeded",
+  "batch_count": 3,
+  "cases_summary": {
+    "csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\smoke_table_12\\inference\\cases_summary.csv",
+    "json": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\smoke_table_12\\inference\\cases_summary.json",
+    "count": 3
+  },
+  "stages": [
+    "inference"
+  ]
+}

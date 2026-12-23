@@ -1,0 +1,2 @@
+case_id,layout_id,design_family_id,split,stage,layout_kind,anchor_layout_id,selection_method,operation_id,operation_order,pp,pp0,coil_layout_csv,solver_status,llcoil,rrc,nncoil,rrce,zzc,legacy_dimension_representable,legacy_projection_rule
+v43_tr_n2_anchor_a__center,v43_tr_n2_anchor_a,train_fixed_n2,train,G1,regular_anchor,v43_tr_n2_anchor_a,fixed_paired_design,center,0,1758.995,0.017931,structure/coil_layout/v43_tr_n2_anchor_a__center__coil_layout.csv,pending_high_fidelity,1.0,3.5,2,47.5,2.5,1,mean_side_first_edge_mean_z_equal_pitch_projection_v1

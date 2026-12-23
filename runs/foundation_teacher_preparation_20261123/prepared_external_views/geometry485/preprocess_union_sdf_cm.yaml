@@ -1,0 +1,123 @@
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_runs\preprocess_union_sdf_cm_geometry485
+runtime:
+  input_mode: table_plus_structure
+  structure:
+    adapter_mode: grid_pack
+    provider_mode: fixed
+    feature_profile: none
+    descriptor_profile: none
+dataset:
+  type: csv_npz
+  root: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_external_views\geometry485
+  index_csv: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_external_views\geometry485\index_union_sdf_cm.csv
+  geometry_root: C:\Users\user\Desktop\pl_surrogate\data\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\geometry
+  cond_columns:
+  - pp
+  - pp0
+  base_case_id_column: layout_id
+  split_group_column: layout_id
+  targets:
+  - id: ne
+    units: m^-3
+    role: density_electron
+  - id: ni
+    units: m^-3
+    role: density_ion
+  - id: Te
+    units: eV
+    role: temperature_electron
+  - id: phi
+    units: V
+    role: potential
+  structure_npz_column: structure_npz
+task_spec:
+  grid_spec:
+    coord_units:
+      r: cm
+      z: cm
+  metadata:
+    purpose: surrogate-foundation teacher preparation; not an accuracy acceptance
+      run
+    cohort: geometry485
+    teacher_temperature:
+      source_expression: plas.Te
+      source_unit: V
+      declared_target_unit: eV
+      numeric_conversion: none
+      meaning: electron-temperature voltage Te=kBT/e; same numeric electron energy
+        in eV
+    coordinate_unit: cm
+    original_teacher_values_modified: false
+    training_budget: not selected; this YAML is for preprocess only
+    fixed_existing_training_cases: 400
+    fixed_existing_validation_cases: 75
+    new_test_case_count: 10
+    historical_test75: preserved in original clean550, not included in this new-test
+      view
+    test_policy: never use these new test teachers for parameter/model selection;
+      cohorts are not pooled
+preprocessing:
+  coord_grid_source: rz_linear
+  split:
+    fixed_interp:
+      only: true
+      path: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_external_views\geometry485\split_membership.json
+  scalers:
+    fit_split: interp
+    cond: zscore
+    target_transforms:
+      ne:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      ni:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      Te:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      phi:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+  coord_features:
+    enabled: true
+    channels:
+    - x
+    - y
+    - union_sdf
+    case_input_fields:
+      union_sdf: cm
+    scaling:
+      enabled: true
+      mode: zscore
+      fit_scope: train_split
+      mask_scope: all
+model:
+  name: ffno
+  seed: 411
+train:
+  loss:
+    supervised:
+      type: mse
+      mask: plasma_only
+      normalization: sample_mean
+  physics:
+    enabled: false
+  ffno:
+    input_features:
+      mode: geom_feature_pack
+      features:
+      - x
+      - y
+      - union_sdf

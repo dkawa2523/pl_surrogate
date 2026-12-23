@@ -1,0 +1,4 @@
+{
+  "status": "ready",
+  "record": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\preparation_status.json"
+}

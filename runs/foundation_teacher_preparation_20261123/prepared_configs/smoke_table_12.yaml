@@ -1,0 +1,244 @@
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_runs\smoke_table_12
+runtime:
+  input_mode: table_only
+  structure:
+    adapter_mode: none
+    provider_mode: fixed
+    feature_profile: none
+    descriptor_profile: none
+dataset:
+  type: csv_npz
+  root: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\existing_v43_cohorts
+  index_csv: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_configs\index_smoke_table_12.csv
+  geometry_root: C:\Users\user\Desktop\pl_surrogate\data\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\geometry
+  cond_columns:
+  - pp
+  - pp0
+  - coil_01_active
+  - coil_01_r_center
+  - coil_01_z_center
+  - coil_01_width
+  - coil_01_height
+  - coil_02_active
+  - coil_02_r_center
+  - coil_02_z_center
+  - coil_02_width
+  - coil_02_height
+  - coil_03_active
+  - coil_03_r_center
+  - coil_03_z_center
+  - coil_03_width
+  - coil_03_height
+  - coil_04_active
+  - coil_04_r_center
+  - coil_04_z_center
+  - coil_04_width
+  - coil_04_height
+  - coil_05_active
+  - coil_05_r_center
+  - coil_05_z_center
+  - coil_05_width
+  - coil_05_height
+  - coil_06_active
+  - coil_06_r_center
+  - coil_06_z_center
+  - coil_06_width
+  - coil_06_height
+  base_case_id_column: layout_id
+  split_group_column: layout_id
+  targets:
+  - id: ne
+    units: m^-3
+    role: density_electron
+  - id: ni
+    units: m^-3
+    role: density_ion
+  - id: Te
+    units: eV
+    role: temperature_electron
+  - id: phi
+    units: V
+    role: potential
+task_spec:
+  grid_spec:
+    coord_units:
+      r: cm
+      z: cm
+  metadata:
+    purpose: surrogate-foundation teacher preparation; not an accuracy acceptance
+      run
+    cohort: clean physical-geometry holdout; fixed source assignments
+    teacher_temperature:
+      source_expression: plas.Te
+      source_unit: V
+      declared_target_unit: eV
+      numeric_conversion: none
+      meaning: electron-temperature voltage Te=kBT/e; same numeric electron energy
+        in eV
+    coordinate_unit: cm
+    original_teacher_values_modified: false
+    training_budget: 2 epochs, 12 original cases, CPU only; functionality not performance
+preprocessing:
+  coord_grid_source: rz_linear
+  split:
+    fixed_interp:
+      only: true
+      path: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_configs\split_smoke_12.json
+  scalers:
+    fit_split: interp
+    cond: zscore
+    target_transforms:
+      ne:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      ni:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      Te:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      phi:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+  coord_features:
+    enabled: false
+model:
+  name: global_mlp
+  seed: 411
+train:
+  loss:
+    supervised:
+      type: mse
+      mask: plasma_only
+      normalization: sample_mean
+  physics:
+    enabled: false
+  global_mlp:
+    epochs: 2
+    lr: 0.001
+    selection:
+      mode: best_val_loss
+    model_cfg:
+      hidden:
+      - 4
+      dropout: 0.0
+inference:
+  batch:
+    cases:
+    - case_id: v43_te_n2_variant_1__center
+      cond:
+        pp: 1758.995
+        pp0: 0.017931
+        coil_01_active: 1.0
+        coil_01_r_center: 12.1365837904
+        coil_01_z_center: 18.472251558
+        coil_01_width: 0.686924988221
+        coil_01_height: 0.692697374149
+        coil_02_active: 1.0
+        coil_02_r_center: 13.9195576572
+        coil_02_z_center: 18.7772761593
+        coil_02_width: 1.08151241112
+        coil_02_height: 0.72284002779
+        coil_03_active: 0.0
+        coil_03_r_center: 0.0
+        coil_03_z_center: 0.0
+        coil_03_width: 0.0
+        coil_03_height: 0.0
+        coil_04_active: 0.0
+        coil_04_r_center: 0.0
+        coil_04_z_center: 0.0
+        coil_04_width: 0.0
+        coil_04_height: 0.0
+        coil_05_active: 0.0
+        coil_05_r_center: 0.0
+        coil_05_z_center: 0.0
+        coil_05_width: 0.0
+        coil_05_height: 0.0
+        coil_06_active: 0.0
+        coil_06_r_center: 0.0
+        coil_06_z_center: 0.0
+        coil_06_width: 0.0
+        coil_06_height: 0.0
+    - case_id: v43_te_n3_variant_1__center
+      cond:
+        pp: 1758.995
+        pp0: 0.017931
+        coil_01_active: 1.0
+        coil_01_r_center: 10.5063311749
+        coil_01_z_center: 18.3832043857
+        coil_01_width: 0.656838987054
+        coil_01_height: 0.669692797923
+        coil_02_active: 1.0
+        coil_02_r_center: 14.0279210344
+        coil_02_z_center: 17.2323830171
+        coil_02_width: 0.703207381862
+        coil_02_height: 1.08838711886
+        coil_03_active: 1.0
+        coil_03_r_center: 17.010660244
+        coil_03_z_center: 18.3383486025
+        coil_03_width: 1.25326853086
+        coil_03_height: 0.657096937327
+        coil_04_active: 0.0
+        coil_04_r_center: 0.0
+        coil_04_z_center: 0.0
+        coil_04_width: 0.0
+        coil_04_height: 0.0
+        coil_05_active: 0.0
+        coil_05_r_center: 0.0
+        coil_05_z_center: 0.0
+        coil_05_width: 0.0
+        coil_05_height: 0.0
+        coil_06_active: 0.0
+        coil_06_r_center: 0.0
+        coil_06_z_center: 0.0
+        coil_06_width: 0.0
+        coil_06_height: 0.0
+    - case_id: v43_te_n4_variant_1__center
+      cond:
+        pp: 1758.995
+        pp0: 0.017931
+        coil_01_active: 1.0
+        coil_01_r_center: 6.48347046983
+        coil_01_z_center: 18.427470646
+        coil_01_width: 0.789517785594
+        coil_01_height: 1.24603651753
+        coil_02_active: 1.0
+        coil_02_r_center: 24.4299317941
+        coil_02_z_center: 18.632390455
+        coil_02_width: 1.2885271542
+        coil_02_height: 0.729918565521
+        coil_03_active: 1.0
+        coil_03_r_center: 27.1549166704
+        coil_03_z_center: 18.7088364136
+        coil_03_width: 1.12281798233
+        coil_03_height: 0.880281065971
+        coil_04_active: 1.0
+        coil_04_r_center: 29.6238676635
+        coil_04_z_center: 18.3977146496
+        coil_04_width: 0.660065157805
+        coil_04_height: 0.713784574351
+        coil_05_active: 0.0
+        coil_05_r_center: 0.0
+        coil_05_z_center: 0.0
+        coil_05_width: 0.0
+        coil_05_height: 0.0
+        coil_06_active: 0.0
+        coil_06_r_center: 0.0
+        coil_06_z_center: 0.0
+        coil_06_width: 0.0
+        coil_06_height: 0.0
+  qoi:
+    enabled: false
+  derived_fields: []

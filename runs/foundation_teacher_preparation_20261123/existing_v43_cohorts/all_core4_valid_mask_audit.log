@@ -1,0 +1,67 @@
+core validity checked 50/600
+core validity checked 100/600
+core validity checked 150/600
+core validity checked 200/600
+core validity checked 250/600
+core validity checked 300/600
+core validity checked 350/600
+core validity checked 400/600
+core validity checked 450/600
+core validity checked 500/600
+core validity checked 550/600
+core validity checked 600/600
+{
+  "status": "passed",
+  "case_target_pairs": 2400,
+  "failure_count": 0,
+  "aggregate": {
+    "ne": {
+      "active_minimum": 130706080.0,
+      "active_maximum": 6.346884691848593e+18,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": 0,
+      "legacy_floor_below_points": 0,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    },
+    "ni": {
+      "active_minimum": 3084350976.0,
+      "active_maximum": 6.346884691848593e+18,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": 0,
+      "legacy_floor_below_points": 0,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    },
+    "Te": {
+      "active_minimum": 0.5851829648017883,
+      "active_maximum": 4.825565338134766,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": 0,
+      "legacy_floor_below_points": 0,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    },
+    "phi": {
+      "active_minimum": 2.0781873899977654e-05,
+      "active_maximum": 18.900753021240234,
+      "negative_points": 0,
+      "zero_points": 0,
+      "legacy_floor_exact_points": null,
+      "legacy_floor_below_points": null,
+      "valid_mask_difference_points": 0,
+      "active_nonfinite_points": 0,
+      "declared_active_points": 76800000,
+      "checked_cases": 600
+    }
+  }
+}

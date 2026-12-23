@@ -1,0 +1,157 @@
+{
+  "status": "ready",
+  "script_sha256": "ef79751e9cec920cd6486a2b24b6e295d904ee0ae481f8bbcb376c04d83fae26",
+  "cohorts": {
+    "geometry485": {
+      "case_count": 485,
+      "split_sizes": {
+        "train": 400,
+        "val": 75,
+        "test": 10
+      },
+      "membership": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\split_membership.json",
+      "configs": {
+        "table": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\preprocess_table.yaml",
+        "union_sdf_cm": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\preprocess_union_sdf_cm.yaml"
+      },
+      "preprocess_executed": false,
+      "training_executed": false,
+      "audit_executed": true,
+      "audit_status": "passed",
+      "audit_representations": [
+        "table",
+        "union_sdf_cm"
+      ]
+    },
+    "mixed505": {
+      "case_count": 505,
+      "split_sizes": {
+        "train": 400,
+        "val": 75,
+        "test": 30
+      },
+      "membership": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\split_membership.json",
+      "configs": {
+        "table": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\preprocess_table.yaml",
+        "union_sdf_cm": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\preprocess_union_sdf_cm.yaml"
+      },
+      "preprocess_executed": false,
+      "training_executed": false,
+      "audit_executed": true,
+      "audit_status": "passed",
+      "audit_representations": [
+        "table",
+        "union_sdf_cm"
+      ]
+    }
+  },
+  "input_and_teacher_audits": [
+    {
+      "cohort": "primary",
+      "case_count": 30,
+      "quality_sha256": "3dfc66031cf2bc1737356ca8da8c86f7b175d0f7469725f4e68e104c2a4b5d68",
+      "audit_sha256": "217c4a2ef4f9c681c033a0e586dfac31af6a0ea9bf76313adeed42df5a8fdda6",
+      "index_sha256": "89031bfcea4bfb038d363dc3b6594f6f86671c1059d82316c60917f542dbb6e1",
+      "all_payloads_rechecked": true
+    },
+    {
+      "cohort": "geometry_center",
+      "case_count": 10,
+      "quality_sha256": "988303f4e39934a19e07bec01a9408835b803e0a5e1df0541e44e06fd47f98ac",
+      "audit_sha256": "df3ea0b54abd9f5429a892ebf322de1249886d9d3653a8870cf28b457cae4fa6",
+      "index_sha256": "bf400657de1b2d1ea51a1356db128e5e861b902a05091cc2ad92d9fc4785100d",
+      "all_payloads_rechecked": true
+    }
+  ],
+  "saved_smoke_reuse": {
+    "table": {
+      "case_id": "layout_n2_s01_geometry_center",
+      "output_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\saved_smoke_demo\\table",
+      "artifacts": {
+        "fields_phys": "single/8de10dd55679b09adc85e9d07571fa3132c38883/fields_phys.npz",
+        "fields_model": "single/8de10dd55679b09adc85e9d07571fa3132c38883/fields_model.npz",
+        "derived": "single/8de10dd55679b09adc85e9d07571fa3132c38883/derived.npz",
+        "geometry": "single/8de10dd55679b09adc85e9d07571fa3132c38883/geometry.npz",
+        "metadata": "single/8de10dd55679b09adc85e9d07571fa3132c38883/metadata.json",
+        "qoi": "single/8de10dd55679b09adc85e9d07571fa3132c38883/qoi.json",
+        "diagnostics": "single/8de10dd55679b09adc85e9d07571fa3132c38883/diagnostics.json"
+      },
+      "teacher_reference": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_foundation_geometry_center_20261123_csv_npz\\fields\\layout_n2_s01_geometry_center.npz",
+      "teacher_reference_sha256": "5aa21d4cbd6dba61b840635403dfd9bf1a029a9b5b0b2595ab55251876cd1824",
+      "actual_conditions": {
+        "pp": 1758.995,
+        "pp0": 0.017931,
+        "coil_01_active": 1.0,
+        "coil_01_r_center": 2.9659872327522363,
+        "coil_01_z_center": 18.467653917175465,
+        "coil_01_width": 0.7319744655044724,
+        "coil_01_height": 0.7319744655044724,
+        "coil_02_active": 1.0,
+        "coil_02_r_center": 29.034012767247763,
+        "coil_02_z_center": 18.467653917175465,
+        "coil_02_width": 0.7319744655044724,
+        "coil_02_height": 0.7319744655044724,
+        "coil_03_active": 0.0,
+        "coil_03_r_center": 0.0,
+        "coil_03_z_center": 0.0,
+        "coil_03_width": 0.0,
+        "coil_03_height": 0.0,
+        "coil_04_active": 0.0,
+        "coil_04_r_center": 0.0,
+        "coil_04_z_center": 0.0,
+        "coil_04_width": 0.0,
+        "coil_04_height": 0.0,
+        "coil_05_active": 0.0,
+        "coil_05_r_center": 0.0,
+        "coil_05_z_center": 0.0,
+        "coil_05_width": 0.0,
+        "coil_05_height": 0.0,
+        "coil_06_active": 0.0,
+        "coil_06_r_center": 0.0,
+        "coil_06_z_center": 0.0,
+        "coil_06_width": 0.0,
+        "coil_06_height": 0.0
+      },
+      "actual_geometry": {},
+      "four_fields_coordinates_units_and_inputs_verified": true,
+      "checkpoint_files_unchanged": true,
+      "training_performed": false,
+      "performance_acceptance": false,
+      "test_metric_used_for_selection": false
+    },
+    "union_sdf_cm": {
+      "case_id": "layout_n2_s01_geometry_center",
+      "output_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\saved_smoke_demo\\union_sdf_cm",
+      "artifacts": {
+        "fields_phys": "single/d57795ff0f454ac80115b57b63d63555e01aeb11/fields_phys.npz",
+        "fields_model": "single/d57795ff0f454ac80115b57b63d63555e01aeb11/fields_model.npz",
+        "derived": "single/d57795ff0f454ac80115b57b63d63555e01aeb11/derived.npz",
+        "geometry": "single/d57795ff0f454ac80115b57b63d63555e01aeb11/geometry.npz",
+        "metadata": "single/d57795ff0f454ac80115b57b63d63555e01aeb11/metadata.json",
+        "qoi": "single/d57795ff0f454ac80115b57b63d63555e01aeb11/qoi.json",
+        "diagnostics": "single/d57795ff0f454ac80115b57b63d63555e01aeb11/diagnostics.json"
+      },
+      "teacher_reference": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_foundation_geometry_center_20261123_csv_npz\\fields\\layout_n2_s01_geometry_center.npz",
+      "teacher_reference_sha256": "5aa21d4cbd6dba61b840635403dfd9bf1a029a9b5b0b2595ab55251876cd1824",
+      "actual_conditions": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "actual_geometry": {
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s01.npz"
+      },
+      "four_fields_coordinates_units_and_inputs_verified": true,
+      "checkpoint_files_unchanged": true,
+      "training_performed": false,
+      "performance_acceptance": false,
+      "test_metric_used_for_selection": false
+    }
+  },
+  "original_assets_modified": false,
+  "new_test_cohorts_pooled": false,
+  "full_training_performed": false,
+  "recipe_budget_selected": false,
+  "public_audit_record": "public_audit_status.json",
+  "public_audit_run_count": 4,
+  "public_audit_status": "passed"
+}

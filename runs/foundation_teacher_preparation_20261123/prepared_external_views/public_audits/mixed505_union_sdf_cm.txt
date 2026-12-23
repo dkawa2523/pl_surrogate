@@ -1,0 +1,9 @@
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_union_sdf_cm_mixed505",
+  "n_cases": 505,
+  "report": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_union_sdf_cm_mixed505\\data_cleaning\\report.json",
+  "status": "succeeded",
+  "stages": [
+    "audit"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "status": "prepared_with_public_checks_passed",
+  "models": {
+    "table": {
+      "preprocess_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\preprocess_table_clean550.yaml",
+      "smoke_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_table_12.yaml"
+    },
+    "union_sdf_cm": {
+      "preprocess_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\preprocess_union_sdf_cm_clean550.yaml",
+      "smoke_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_union_sdf_cm_12.yaml"
+    }
+  },
+  "full_split": {
+    "train": 400,
+    "val": 75,
+    "test": 75
+  },
+  "smoke_split": {
+    "train": 6,
+    "val": 3,
+    "test": 3
+  },
+  "source_units_metadata": "source_unit_headers.json",
+  "public_validation_record": "public_check_status.json",
+  "full_spatial_preprocess_executed": true,
+  "full_table_preprocess_executed": true,
+  "full_spatial_verification": "full_spatial_preprocess_verification.json",
+  "full_data_training_performed": false
+}

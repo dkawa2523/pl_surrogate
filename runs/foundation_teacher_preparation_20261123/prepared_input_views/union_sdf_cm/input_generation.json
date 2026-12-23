@@ -1,0 +1,1118 @@
+{
+  "status": "verified",
+  "layout_count": 110,
+  "case_count": 550,
+  "units": "cm",
+  "shape": [
+    440,
+    600
+  ],
+  "definition": "analytic Euclidean rectangle-union signed distance; negative inside",
+  "teacher_fields_used": false,
+  "source_assets_modified": false,
+  "cases": [
+    {
+      "layout_id": "v43_tr_n2_anchor_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_anchor_a__center__coil_layout.csv",
+      "source_sha256": "c546a0fbd1c8bc34bb42ed0071a7d408f0cee12d85fc40cc52496a5134be2585",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_anchor_a.npz",
+      "sha256": "0362315b296743adafd5ffffc4818b1359387989bbfb000cd5dbb9587bf1e294",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.523096084594727,
+      "inside_cells": 800
+    },
+    {
+      "layout_id": "v43_tr_n2_anchor_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_anchor_b__center__coil_layout.csv",
+      "source_sha256": "bf40e4e39d4b1b4cc33a54eefa8102b7f0ae71545592259e521b327a38a93222",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_anchor_b.npz",
+      "sha256": "ca5d56b8f406cc0d7ece5e021c716bf65471ef0b0c96d47cc0b5a05e455998bb",
+      "min_cm": -0.5249996185302734,
+      "max_cm": 17.619768142700195,
+      "inside_cells": 968
+    },
+    {
+      "layout_id": "v43_tr_n2_radial_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_radial_minus__center__coil_layout.csv",
+      "source_sha256": "a380620e08ebf81658277261ace83ef31ec995f1297a27dfa1bd68b2588879de",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_radial_minus.npz",
+      "sha256": "0c940e72adee6603ff9faafd74fe5c4357e7a0aaa80bb4f00703bdad721c2623",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.740598678588867,
+      "inside_cells": 800
+    },
+    {
+      "layout_id": "v43_tr_n2_radial_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_radial_plus__center__coil_layout.csv",
+      "source_sha256": "41c74525bece6dfe25e1256b0d5560e2e3bbada6d8e3069605ab8cfcda398d55",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_radial_plus.npz",
+      "sha256": "764fe903f529aa9fcb6365b71d62e8b6cb31db4f8f42f9e4fcc1694325ec0bf8",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.31142807006836,
+      "inside_cells": 800
+    },
+    {
+      "layout_id": "v43_tr_n2_vertical_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_vertical_minus__center__coil_layout.csv",
+      "source_sha256": "bfb4f260f1da2ee6d94399bca8e29ee8282e73c2955c8c5257583f690ceea219",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_vertical_minus.npz",
+      "sha256": "cba349943b36b95c5e5ad0c18f7f7820b23347d3f0a2b969730dcdd6cc327aba",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.13115882873535,
+      "inside_cells": 800
+    },
+    {
+      "layout_id": "v43_tr_n2_vertical_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_vertical_plus__center__coil_layout.csv",
+      "source_sha256": "e63892d4a9dd4dc97de7d2d69bb784e5c17df73c20dfbf3fb3a3505338ce8c77",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_vertical_plus.npz",
+      "sha256": "f3e456ec79e58788445c7b7301f6239fb13185d0aa2a8464566dba755323ae32",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.974515914916992,
+      "inside_cells": 800
+    },
+    {
+      "layout_id": "v43_tr_n2_width_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_width_minus__center__coil_layout.csv",
+      "source_sha256": "a9f5d5fb34c881c45f89e286d1407097d3c2b87fdee056e87340122f9b12bf0a",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_width_minus.npz",
+      "sha256": "c7d3166ef53743b5f0e0d33d35c8a715c8cb2ac96483378172bb418697d39fd4",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.57693099975586,
+      "inside_cells": 680
+    },
+    {
+      "layout_id": "v43_tr_n2_width_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_width_plus__center__coil_layout.csv",
+      "source_sha256": "53b25ac0a4b016d74291cf76c96690de5921cf8902c339f9248a50cd2cc094ee",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_width_plus.npz",
+      "sha256": "4385c091e7dfedcb90c0069c97d1fddd6972d843511c682d49c34fe82df10a5c",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.496313095092773,
+      "inside_cells": 920
+    },
+    {
+      "layout_id": "v43_tr_n2_height_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_height_minus__center__coil_layout.csv",
+      "source_sha256": "f06cb2ead8e42625210bdf450ac6690aa14ae377ed48dd46beb8c126c4a412d2",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_height_minus.npz",
+      "sha256": "885175f6fc4ddf5aa00c700ee05f37ddf864f8fe10c478480decc775775c0e38",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.523096084594727,
+      "inside_cells": 680
+    },
+    {
+      "layout_id": "v43_tr_n2_height_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_height_plus__center__coil_layout.csv",
+      "source_sha256": "24daf2112fa1b2418c77bc359b3898efe51ee7ec430494f134726b48fb29b42e",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_height_plus.npz",
+      "sha256": "f9b93a0466069be2600d98a75f0f66dfda383c130bddb99fbe6256dd1e344b19",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 19.523096084594727,
+      "inside_cells": 920
+    },
+    {
+      "layout_id": "v43_tr_n2_irregular_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_irregular_a__center__coil_layout.csv",
+      "source_sha256": "6c8f3e3bf60df5725853f5b6eec761dfaa7edc3e0c7a83ed8b83971d3c8988ff",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_irregular_a.npz",
+      "sha256": "e75c04438d875b3e38e909a831b6867410146b3cb017f2b20c488e96b20cc902",
+      "min_cm": -0.4552394449710846,
+      "max_cm": 30.610733032226562,
+      "inside_cells": 880
+    },
+    {
+      "layout_id": "v43_tr_n2_irregular_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n2_irregular_b__center__coil_layout.csv",
+      "source_sha256": "771362f2528f874f70139b6ea24bb664d7fc0fb9588a2c2a80673075e1217b25",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n2_irregular_b.npz",
+      "sha256": "d202114f7ad20a448b3739d47789f630c213b188c60d8fbd036bb58b8a2d11f3",
+      "min_cm": -0.3518769443035126,
+      "max_cm": 31.428531646728516,
+      "inside_cells": 420
+    },
+    {
+      "layout_id": "v43_tr_n3_anchor_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_anchor_a__center__coil_layout.csv",
+      "source_sha256": "d1aedbc9dac8e8daf510733229eb10384e1843437c7b22b804ef3293c3eb19af",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_anchor_a.npz",
+      "sha256": "fe7233112af5994bc6a9317043ebaf928a730a6883d5f31eabdecef559c292b9",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.20977210998535,
+      "inside_cells": 1200
+    },
+    {
+      "layout_id": "v43_tr_n3_anchor_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_anchor_b__center__coil_layout.csv",
+      "source_sha256": "0aac0a018facb81eb06cc07c3039854fc9f557bd9e0162b9f857339ebfbd76a0",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_anchor_b.npz",
+      "sha256": "d3ccc76b5e2b2cbc7e4daa9bc53a339fad7e0d3c6037b201b29476d5cefb1899",
+      "min_cm": -0.5249996185302734,
+      "max_cm": 16.398361206054688,
+      "inside_cells": 1452
+    },
+    {
+      "layout_id": "v43_tr_n3_radial_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_radial_minus__center__coil_layout.csv",
+      "source_sha256": "eaa29b1d5411d8329943d0f98c948e096eba501a559fc0d50c7716129db12209",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_radial_minus.npz",
+      "sha256": "8c7dbcc7b5f6cc20cdc9ce73394cd20f4fe9542489d4b50bf80895c599ffe16d",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.329635620117188,
+      "inside_cells": 1200
+    },
+    {
+      "layout_id": "v43_tr_n3_radial_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_radial_plus__center__coil_layout.csv",
+      "source_sha256": "dc08d9d72981ea328cb0af9d66e957b74f0dd48addb795f551bd3ad5a4d651a6",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_radial_plus.npz",
+      "sha256": "5ffbca96d020e950efcb0050b0e5c3bf26a5d2c7fd4dc301c2ee6d30a367143d",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.329635620117188,
+      "inside_cells": 1200
+    },
+    {
+      "layout_id": "v43_tr_n3_vertical_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_vertical_minus__center__coil_layout.csv",
+      "source_sha256": "99f40a6a9bd93411b2095bbdb4cdf339a2ff279a6552ba084c2e9a334ef82dde",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_vertical_minus.npz",
+      "sha256": "389f3f4c75f03a421b5f37b2a4103d4494ae6a62a5c4f96e669331977bbe2eae",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1200
+    },
+    {
+      "layout_id": "v43_tr_n3_vertical_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_vertical_plus__center__coil_layout.csv",
+      "source_sha256": "b3c2af6f1436e27b0d2f3dc9c6fb993cce4f45562105018d536117f62f5ba4b2",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_vertical_plus.npz",
+      "sha256": "1f7902d8cb099ac7feba766042a2e665c789efa5e466a1ef3474a4f145023a4a",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.77923583984375,
+      "inside_cells": 1200
+    },
+    {
+      "layout_id": "v43_tr_n3_width_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_width_minus__center__coil_layout.csv",
+      "source_sha256": "c8ca929fdbd72d90682eb3cdf097e5ec4566c88257876de0a017f01f95e7eeb9",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_width_minus.npz",
+      "sha256": "92e0a5797128c14aeeb6d84cf607231b16af50896446ecc8c777be8b9a0f315c",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.23894500732422,
+      "inside_cells": 1080
+    },
+    {
+      "layout_id": "v43_tr_n3_width_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_width_plus__center__coil_layout.csv",
+      "source_sha256": "51dd6a8839a936108ef4ce7dc02ca41fb442c97f39db34244f740b7665ead1d1",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_width_plus.npz",
+      "sha256": "f6ca2f0b716e7ded64303c292667ba6b1c03750f7af41dbc1342d6c29166289c",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.195384979248047,
+      "inside_cells": 1320
+    },
+    {
+      "layout_id": "v43_tr_n3_height_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_height_minus__center__coil_layout.csv",
+      "source_sha256": "a2d20d1fa4584c59cdf0096b6a949691bd60a4ff8655070db2c833b7d04c3772",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_height_minus.npz",
+      "sha256": "017898426ee690a0c8a710fb3d67834b4aa8b1f66de93fff3e187f9450a3803a",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.20977210998535,
+      "inside_cells": 1080
+    },
+    {
+      "layout_id": "v43_tr_n3_height_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_height_plus__center__coil_layout.csv",
+      "source_sha256": "863c0181a56603648beb139c8ea2105b08eb1c30dbfa3145f7b0cad32328139f",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_height_plus.npz",
+      "sha256": "5c97d75be7ec8af77b991799955a51ce18a7ff84cce190b9624c5b71cf982ac6",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.20977210998535,
+      "inside_cells": 1320
+    },
+    {
+      "layout_id": "v43_tr_n3_irregular_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_irregular_a__center__coil_layout.csv",
+      "source_sha256": "20636a6cbbf6c28a754d8e17a2e74e55f646814ee58f940fba79227e5f340e59",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_irregular_a.npz",
+      "sha256": "d9e0d7908228b9c99e35266c5db3a97b14546c7a111d79c1bcbfbe25114eec2a",
+      "min_cm": -0.43864262104034424,
+      "max_cm": 30.284650802612305,
+      "inside_cells": 1046
+    },
+    {
+      "layout_id": "v43_tr_n3_irregular_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n3_irregular_b__center__coil_layout.csv",
+      "source_sha256": "886afb104a2eb159e98d03b32ead0c50bf1e34ce109172370e179c00bcd83939",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n3_irregular_b.npz",
+      "sha256": "e499ee8c97aa20723e330c063b4223a8cddb50685d9c2e43211f49a2d64794fa",
+      "min_cm": -0.5487357378005981,
+      "max_cm": 30.672447204589844,
+      "inside_cells": 1140
+    },
+    {
+      "layout_id": "v43_tr_n4_anchor_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_anchor_a__center__coil_layout.csv",
+      "source_sha256": "7ae5f688cb0cc3b52671779ce27b170bd6abb5aa2e6508e79229dd8fa7b0ffa2",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_anchor_a.npz",
+      "sha256": "dbdccd0fa4083bc996c934bc122ce129c410abea47ea0aa0455c3280c971ec02",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1600
+    },
+    {
+      "layout_id": "v43_tr_n4_anchor_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_anchor_b__center__coil_layout.csv",
+      "source_sha256": "84b75b2187b6fc49f62758b57429d05ba3594587b6bacc38add2cbe0c1abbef4",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_anchor_b.npz",
+      "sha256": "8ce5cff78d978a5ae5ce577d294d291ba1c88a33852c33bdd73da9f5ab8fc171",
+      "min_cm": -0.5249996185302734,
+      "max_cm": 16.398361206054688,
+      "inside_cells": 1936
+    },
+    {
+      "layout_id": "v43_tr_n4_radial_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_radial_minus__center__coil_layout.csv",
+      "source_sha256": "5bcd7923302e73ec8f91f6daf521d504b2c267c9611b85539300b6bf1f9d68c0",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_radial_minus.npz",
+      "sha256": "f8032078c3c3031602a9c19b5ec96edd01acfd09d39e6e9133312aa28aa42f28",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.851381301879883,
+      "inside_cells": 1600
+    },
+    {
+      "layout_id": "v43_tr_n4_radial_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_radial_plus__center__coil_layout.csv",
+      "source_sha256": "467d15efaaeca7b7dbcea8e830a75638c68e9d49fc4088fbc007d31dea9e95f4",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_radial_plus.npz",
+      "sha256": "45fbf08e62e0a3462b3b233c7b8595a8553851146c590551a7b7d92411174720",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.854890823364258,
+      "inside_cells": 1600
+    },
+    {
+      "layout_id": "v43_tr_n4_vertical_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_vertical_minus__center__coil_layout.csv",
+      "source_sha256": "86a552936edfaa3631dcf1cddb4d6fa75e48c6a138835016cf5ac02155d63bbb",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_vertical_minus.npz",
+      "sha256": "87da8ec1f90dcf5dc4f896353cee69af531a81146d8f7cc9a1d2b3fc85313918",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1600
+    },
+    {
+      "layout_id": "v43_tr_n4_vertical_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_vertical_plus__center__coil_layout.csv",
+      "source_sha256": "29b244b1c4ccb833ff7449abb425be68675893d53f6ea8f52c42bba86cbddafe",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_vertical_plus.npz",
+      "sha256": "4ef30b655daa6f326584447f0dccf5420583c34a1f16573a932b71c6646f240a",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.48101043701172,
+      "inside_cells": 1600
+    },
+    {
+      "layout_id": "v43_tr_n4_width_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_width_minus__center__coil_layout.csv",
+      "source_sha256": "f7bd402463f40333eec268f619434b3ed041d2f293e4139e8bab5e171e20f3dc",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_width_minus.npz",
+      "sha256": "7aed9b5cb63399a223c22395a6d4461baea117bcc6e2e2c0b9241ce8e944c9a7",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1480
+    },
+    {
+      "layout_id": "v43_tr_n4_width_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_width_plus__center__coil_layout.csv",
+      "source_sha256": "930f6476ea6a4ebafe8155172ad360c37e31d93517553927f24a49336ceadb3b",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_width_plus.npz",
+      "sha256": "cff3583751d58f3637f0925d81f23d78b0f503725ab3a520112959b7942dde1a",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1720
+    },
+    {
+      "layout_id": "v43_tr_n4_height_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_height_minus__center__coil_layout.csv",
+      "source_sha256": "8a312139aede74114b87945180dc980caf3e43007269d0064e54a3036eab5268",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_height_minus.npz",
+      "sha256": "1bf283c3c54ff754a562202c59e69797b68c3ceba342370255c67b57ac0273c0",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1480
+    },
+    {
+      "layout_id": "v43_tr_n4_height_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_height_plus__center__coil_layout.csv",
+      "source_sha256": "7d717effd03764fdd1a2fb19945fc21f499af830cbc6e6acc8106135d546a608",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_height_plus.npz",
+      "sha256": "ef7797fdde5549156513b3207f6472a848970409874813f878a89b0f3bd69901",
+      "min_cm": -0.4916664659976959,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1720
+    },
+    {
+      "layout_id": "v43_tr_n4_irregular_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_irregular_a__center__coil_layout.csv",
+      "source_sha256": "a483f3ad15601186b555469d01d4af4d724c851efc4b8cfe181b8a187bcc37c7",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_irregular_a.npz",
+      "sha256": "7a39cbec75f28f529264b1207adebee6ac8c58f089e43b9a9d6061dc152a1e6e",
+      "min_cm": -0.3437598943710327,
+      "max_cm": 24.288528442382812,
+      "inside_cells": 1212
+    },
+    {
+      "layout_id": "v43_tr_n4_irregular_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n4_irregular_b__center__coil_layout.csv",
+      "source_sha256": "1b5fffb7cb0e3c775590fb1604ce60d66effe8de2153d2ea1b0e617058418f20",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n4_irregular_b.npz",
+      "sha256": "49647897c4ceb5244b294cf776d39f941c147cfe11605aed25b3c85409384719",
+      "min_cm": -0.3685815930366516,
+      "max_cm": 28.037647247314453,
+      "inside_cells": 1172
+    },
+    {
+      "layout_id": "v43_tr_n5_anchor_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_anchor_a__center__coil_layout.csv",
+      "source_sha256": "ddfa5735fa5dda6d9c579e8d846a67876653074074a38bf3c0017803d521c384",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_anchor_a.npz",
+      "sha256": "5e7009ccd9f4b8dc6bc811fa70273205a15d00c9f0fdcb47608d0c1e0eda34b4",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2000
+    },
+    {
+      "layout_id": "v43_tr_n5_anchor_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_anchor_b__center__coil_layout.csv",
+      "source_sha256": "1404ef134d1ccba26847058f7e05ee053533716e302d7766ad724c88e82cc7ee",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_anchor_b.npz",
+      "sha256": "7442cd4b6ac8754a495c89e810df8d102c78a4da1cadbadec53eb6e839786eba",
+      "min_cm": -0.5249996185302734,
+      "max_cm": 16.398361206054688,
+      "inside_cells": 2420
+    },
+    {
+      "layout_id": "v43_tr_n5_radial_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_radial_minus__center__coil_layout.csv",
+      "source_sha256": "588250c4e8c0621dba1269646239cd39c9053aaa33cd25328fef67e6bbfb62a7",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_radial_minus.npz",
+      "sha256": "c93443c4c634b0fbc3fb0fbcdfb802404371a57d72827c629b9a74763eb5f2e8",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2000
+    },
+    {
+      "layout_id": "v43_tr_n5_radial_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_radial_plus__center__coil_layout.csv",
+      "source_sha256": "7af61c92ac908a128aa6e689697c0952186e1780ac2ba8c13d2646b10ad7b1e8",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_radial_plus.npz",
+      "sha256": "a90000a45734aa56a5242da33f906154bacd85214a48fead61dfe4c4a2f002df",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2000
+    },
+    {
+      "layout_id": "v43_tr_n5_vertical_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_vertical_minus__center__coil_layout.csv",
+      "source_sha256": "472191c02561095d187712143336c4ee3c35959437455ccaa3072a2c4dcc6800",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_vertical_minus.npz",
+      "sha256": "78b9014f4d03ce3aa38890a74833d4ebf488899f10908c7f98c7709dc9e24cf3",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2000
+    },
+    {
+      "layout_id": "v43_tr_n5_vertical_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_vertical_plus__center__coil_layout.csv",
+      "source_sha256": "d3f9a57474ee039aed7214478b2e87408a26ba9a5a6df1fe97a256f2a1bdd300",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_vertical_plus.npz",
+      "sha256": "4d7196f70c4af097cec19eab052d8120d063d0a750c6898b611eaf8ea9c4bac1",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 17.20977210998535,
+      "inside_cells": 2000
+    },
+    {
+      "layout_id": "v43_tr_n5_width_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_width_minus__center__coil_layout.csv",
+      "source_sha256": "0631638180ae0c13fb955895048d5fd0d0435b27bab6cfdfbba80691afff51eb",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_width_minus.npz",
+      "sha256": "d30c1bbcfd22f34e700d1b49c2d6ced6c8f2afc3e3e7a110fa88cc6d4f74bec5",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1880
+    },
+    {
+      "layout_id": "v43_tr_n5_width_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_width_plus__center__coil_layout.csv",
+      "source_sha256": "494553a1fa92cc3396ed4c4ad81f5e9ae7a368688c65ef4e0806b064cb77c618",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_width_plus.npz",
+      "sha256": "ce46e308bc356d55c96bbea3742a9876fae2f10b8cbda676094bd55801e4bb92",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2120
+    },
+    {
+      "layout_id": "v43_tr_n5_height_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_height_minus__center__coil_layout.csv",
+      "source_sha256": "502f40b6af8d50049356808e42278cab5857b2d817c3b851fde3b3ae0e819060",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_height_minus.npz",
+      "sha256": "d9c1753cfd704b0fc0f48e28c60bcb531b1b2bed8971cadd32b09298e1d487e4",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 1880
+    },
+    {
+      "layout_id": "v43_tr_n5_height_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_height_plus__center__coil_layout.csv",
+      "source_sha256": "f5735d06f47a2f02d1dc1d2e7edcc3595ce9535d7af609d1cd6bb691a9b612fb",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_height_plus.npz",
+      "sha256": "a4a26e13b64cc2b78fa45a2cebae4022b927fba47fb87f042e5e20f8174e129f",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2120
+    },
+    {
+      "layout_id": "v43_tr_n5_irregular_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_irregular_a__center__coil_layout.csv",
+      "source_sha256": "00781843047b51e1b3bfae020a5a4bbb8f7c1d8a6da991bb3945953b7f1e7f93",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_irregular_a.npz",
+      "sha256": "b17799ba910ab296fdc841982befd913f4c269a1905f0d1d379489b788a0e577",
+      "min_cm": -0.6102601289749146,
+      "max_cm": 17.758817672729492,
+      "inside_cells": 1926
+    },
+    {
+      "layout_id": "v43_tr_n5_irregular_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n5_irregular_b__center__coil_layout.csv",
+      "source_sha256": "5a7d948137b765a4a745491ea059d9d2b00c64c290082d82fa6d48115d7c86d8",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n5_irregular_b.npz",
+      "sha256": "8bcd36405ec4de8af3d51f64273bb4f4aa9d7fef4e0c46683abc9602cf3d52b3",
+      "min_cm": -0.6434295773506165,
+      "max_cm": 17.71365737915039,
+      "inside_cells": 2437
+    },
+    {
+      "layout_id": "v43_tr_n6_anchor_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_anchor_a__center__coil_layout.csv",
+      "source_sha256": "2cccceff427c3b90642bc18b1a0b22fd7fcac67842e89049749d906c311be259",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_anchor_a.npz",
+      "sha256": "ac31f88e8f23ded37a039367ad950c924cbeeceae779b6663e32b2ec67537e6c",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2400
+    },
+    {
+      "layout_id": "v43_tr_n6_anchor_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_anchor_b__center__coil_layout.csv",
+      "source_sha256": "f137e05a7c3b713af71ce426d6500a2192d5e65d364f6d05a10f15cb79ac76ae",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_anchor_b.npz",
+      "sha256": "74b83c3f25eacd1b9a0de64041b4c6f95de703a633f358b9574a740c5dc64e88",
+      "min_cm": -0.5249996185302734,
+      "max_cm": 16.398361206054688,
+      "inside_cells": 2904
+    },
+    {
+      "layout_id": "v43_tr_n6_radial_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_radial_minus__center__coil_layout.csv",
+      "source_sha256": "3c8eeb4384ccae2cae28f3b5a1763671202d10d5286ad3180f64b28744e56e4e",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_radial_minus.npz",
+      "sha256": "3d55a02d04b78548abdd9dfb1ef9b22b18ccdfa23b7825ef6fc867eedc1ec4b4",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2400
+    },
+    {
+      "layout_id": "v43_tr_n6_radial_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_radial_plus__center__coil_layout.csv",
+      "source_sha256": "2a7e3d533e3bf93dd481749fa543be3fb06c95383992c57206c28cb8950c4134",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_radial_plus.npz",
+      "sha256": "1a502aa1c5eea2a11331e7bb26536685ed3c170ef26d98dc56c4fb1cda039f4d",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2400
+    },
+    {
+      "layout_id": "v43_tr_n6_vertical_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_vertical_minus__center__coil_layout.csv",
+      "source_sha256": "86929703f69ef90af148412fc31a3f5fb178863519150c925413434d8bf72fa0",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_vertical_minus.npz",
+      "sha256": "fb048df8590e9cf46916ed8ed8f880ebcf684021fcd390f4cc3851ac174d48f4",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2400
+    },
+    {
+      "layout_id": "v43_tr_n6_vertical_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_vertical_plus__center__coil_layout.csv",
+      "source_sha256": "b52d7724e6214a39cadf8469b42b1209eda76d0565d56cde1cb42e15466175dc",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_vertical_plus.npz",
+      "sha256": "26aac348e9025a24fd31c634ca57a94fd80881b1598d10e8e5f7d53aa79a74ee",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.924575805664062,
+      "inside_cells": 2400
+    },
+    {
+      "layout_id": "v43_tr_n6_width_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_width_minus__center__coil_layout.csv",
+      "source_sha256": "d06e3196dd79b04f03b5bfba85fceab0a5a66b465f3ee9a189b98d995e186cf5",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_width_minus.npz",
+      "sha256": "9b8a47d73ca62a184eb20a35fa51ea66631ec2a811ae2ec34af161e9f362255c",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2280
+    },
+    {
+      "layout_id": "v43_tr_n6_width_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_width_plus__center__coil_layout.csv",
+      "source_sha256": "29e69c257660af3053be92a43b47d8af75e977c48b1864ca14b2d19b8992cb1c",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_width_plus.npz",
+      "sha256": "860e244b39ad9c6a314d58579b8ea4fbf8f0987f186126f6929ce0b45d6d172b",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2520
+    },
+    {
+      "layout_id": "v43_tr_n6_height_minus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_height_minus__center__coil_layout.csv",
+      "source_sha256": "c6fb04153f1a10fa53f4aee7aa7ea20525d8983b1130b329e684a583b4d30866",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_height_minus.npz",
+      "sha256": "23d5086b390fdf7b3680f8d984277f13ecee98a52b7aeebb1550f70d5761d31f",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2280
+    },
+    {
+      "layout_id": "v43_tr_n6_height_plus",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_height_plus__center__coil_layout.csv",
+      "source_sha256": "31f7c347a14b6e08c49ce6adb6863bed78430aededd7f677f04a7b55aa68604f",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_height_plus.npz",
+      "sha256": "bc97135621c52bc4b6b6a2644f064803e149e0f21b405093552af083b4188aa1",
+      "min_cm": -0.47500038146972656,
+      "max_cm": 16.837495803833008,
+      "inside_cells": 2520
+    },
+    {
+      "layout_id": "v43_tr_n6_irregular_a",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_irregular_a__center__coil_layout.csv",
+      "source_sha256": "86a65033c5aa95124aa990ccbe18950e3a29716550a88212dd08b5230d469770",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_irregular_a.npz",
+      "sha256": "ca621617cd26773602d7129cfca3e2bbde66d7079d80a064c8d13ab9f668990c",
+      "min_cm": -0.6252139210700989,
+      "max_cm": 19.137557983398438,
+      "inside_cells": 2962
+    },
+    {
+      "layout_id": "v43_tr_n6_irregular_b",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_tr_n6_irregular_b__center__coil_layout.csv",
+      "source_sha256": "0024f7b134a3f6ea389f9fa889d461a0f354c21fa03a878ee66eb4103d50723a",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_tr_n6_irregular_b.npz",
+      "sha256": "5da75c074b17702bf44b8496dcf77160ddc3bc4184f35c0d4175c7ba5edc7075",
+      "min_cm": -0.6359983086585999,
+      "max_cm": 21.250455856323242,
+      "inside_cells": 2867
+    },
+    {
+      "layout_id": "v43_ad_n2_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n2_1__center__coil_layout.csv",
+      "source_sha256": "42a64494403c3410df5a89b80d365643d6701ba003f74cc0b5c84761dd1cdb7c",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n2_1.npz",
+      "sha256": "652cfcd0c68664a3e05ff1c1b25e596bbf396c1bb6c77971f9fcd666845781e5",
+      "min_cm": -0.44503509998321533,
+      "max_cm": 21.004905700683594,
+      "inside_cells": 722
+    },
+    {
+      "layout_id": "v43_ad_n2_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n2_2__center__coil_layout.csv",
+      "source_sha256": "208c55b75d2b1e17ea7f06e0a456edb6f872b78eddf1b49db8cc7f7443b91533",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n2_2.npz",
+      "sha256": "3a60fdb84bacc4873b3b9426386eef8f8bcafba570b47f12fc6f477ffc757e39",
+      "min_cm": -0.46388867497444153,
+      "max_cm": 26.85041046142578,
+      "inside_cells": 969
+    },
+    {
+      "layout_id": "v43_ad_n2_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n2_3__center__coil_layout.csv",
+      "source_sha256": "ed172be69946e7aab82e5cdc56b1fc196939170ae6f07e94d28ff904ee39fb82",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n2_3.npz",
+      "sha256": "5b7627ac72cac53b284ea35277a85838b645320b22f801c17d65b19ee53c226a",
+      "min_cm": -0.38556018471717834,
+      "max_cm": 18.616342544555664,
+      "inside_cells": 494
+    },
+    {
+      "layout_id": "v43_ad_n2_4",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n2_4__center__coil_layout.csv",
+      "source_sha256": "1190904b97e32e490e3161108bb7a832f56d92ac77f9acccb4de276dfa4c161c",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n2_4.npz",
+      "sha256": "1ffd7fc5e2edc1f1576124d4cef84ae305fda18cc3ea704cce191e0ffbf877bf",
+      "min_cm": -0.600103497505188,
+      "max_cm": 18.627471923828125,
+      "inside_cells": 963
+    },
+    {
+      "layout_id": "v43_ad_n3_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n3_1__center__coil_layout.csv",
+      "source_sha256": "e3b04b7997614059be5066500fe672a3cdbeab49badb232ae1281cbf80de4dc7",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n3_1.npz",
+      "sha256": "ba7196ce63b69ab77c159c929d2e383c4617066d8df2e5575b2eb7a66894e374",
+      "min_cm": -0.48216742277145386,
+      "max_cm": 25.654054641723633,
+      "inside_cells": 969
+    },
+    {
+      "layout_id": "v43_ad_n3_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n3_2__center__coil_layout.csv",
+      "source_sha256": "ac9abfb6744891dea4983a0857961852696458e35f59c45a2d393c915e3d7c6d",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n3_2.npz",
+      "sha256": "6bce79211590b5106906c21ffcc09452eec4a697c2d4d5e6a91af9f2ff63f5ef",
+      "min_cm": -0.5056769847869873,
+      "max_cm": 19.850440979003906,
+      "inside_cells": 1271
+    },
+    {
+      "layout_id": "v43_ad_n3_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n3_3__center__coil_layout.csv",
+      "source_sha256": "84a4b23f027f9e276498d4fde97e905b2261ac7e6c393215e17091139b9d106c",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n3_3.npz",
+      "sha256": "16a6251c12731659a3550f95bd9e9d48cd32a588ea7fe1661a7a4e1991d73fe6",
+      "min_cm": -0.4008699059486389,
+      "max_cm": 26.053190231323242,
+      "inside_cells": 995
+    },
+    {
+      "layout_id": "v43_ad_n3_4",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n3_4__center__coil_layout.csv",
+      "source_sha256": "fe1942d27531e8420fb285922744e1d6baf8cafbd4ec0fefedb13015575bb9a0",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n3_4.npz",
+      "sha256": "75055ad269f93570cd18cfd717eb094d01b4bfec0eca71fe1e9fc6f960412040",
+      "min_cm": -0.34555763006210327,
+      "max_cm": 20.799983978271484,
+      "inside_cells": 910
+    },
+    {
+      "layout_id": "v43_ad_n4_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n4_1__center__coil_layout.csv",
+      "source_sha256": "c52882f6b7f6730b6c2c5dab1e1b178d139542d0aa5626e620e4aedf4a387940",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n4_1.npz",
+      "sha256": "2ceddde81488d14155dd3207fb84411c4ea91340e018193b08a6eb78d0e3901d",
+      "min_cm": -0.47178998589515686,
+      "max_cm": 22.6398983001709,
+      "inside_cells": 1170
+    },
+    {
+      "layout_id": "v43_ad_n4_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n4_2__center__coil_layout.csv",
+      "source_sha256": "7544266f7d774fc618ab20afeadc861970eabe4ebb94de8ac9df447d64489ae2",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n4_2.npz",
+      "sha256": "c867a0254c6391497bbf60119162be78abc7ca8b685426536902120b3496d796",
+      "min_cm": -0.49136340618133545,
+      "max_cm": 20.189348220825195,
+      "inside_cells": 1513
+    },
+    {
+      "layout_id": "v43_ad_n4_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n4_3__center__coil_layout.csv",
+      "source_sha256": "e4203d3422f333bfbde304e36f4c974bd0b12c0d1e5b754b13378202781df643",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n4_3.npz",
+      "sha256": "6f18b78eaddf59cdea9d2dc4de8e290c7cbd180c5541d664b4581e3fb70f08fe",
+      "min_cm": -0.5053017735481262,
+      "max_cm": 17.31396484375,
+      "inside_cells": 1316
+    },
+    {
+      "layout_id": "v43_ad_n4_4",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n4_4__center__coil_layout.csv",
+      "source_sha256": "682f4a89baf6c31a8840cd25b6d34320215c6a5428fa54ad3da7d49638fd7ceb",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n4_4.npz",
+      "sha256": "136b207879dd36e934d0d18ae40f1f954a3527a649240467cc8b3d583a2fba2d",
+      "min_cm": -0.49405258893966675,
+      "max_cm": 19.291650772094727,
+      "inside_cells": 1426
+    },
+    {
+      "layout_id": "v43_ad_n5_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n5_1__center__coil_layout.csv",
+      "source_sha256": "d0432049a81c7ea9ebc05979cdbb7fd5d5cbf7dde3e7ae00e359d1cce54eccae",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n5_1.npz",
+      "sha256": "47a5e2505786ed13cb414654c517df241873c60638627a143c4f0abdd3653557",
+      "min_cm": -0.5018671751022339,
+      "max_cm": 17.566965103149414,
+      "inside_cells": 1904
+    },
+    {
+      "layout_id": "v43_ad_n5_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n5_2__center__coil_layout.csv",
+      "source_sha256": "164550b1619b49ea9db81caa0b9ad9b4c8ca20918743c6650bfc6bd32ca1ca71",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n5_2.npz",
+      "sha256": "c487670a2377d7c3816c6adae72b76943e5c2308139c84ba6842749d8c2cf127",
+      "min_cm": -0.5016485452651978,
+      "max_cm": 17.470720291137695,
+      "inside_cells": 1775
+    },
+    {
+      "layout_id": "v43_ad_n5_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n5_3__center__coil_layout.csv",
+      "source_sha256": "20c99e7d8dc4e912159c22d7814b88bb0a1f37274f2f7e9c06c6398d31d9723b",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n5_3.npz",
+      "sha256": "55342e48784ecbda3c02068442c3b7d28d0d2c6e1bd127494421336a75a46fdb",
+      "min_cm": -0.48377281427383423,
+      "max_cm": 19.877704620361328,
+      "inside_cells": 1964
+    },
+    {
+      "layout_id": "v43_ad_n5_4",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n5_4__center__coil_layout.csv",
+      "source_sha256": "b246a942864968e58fbf1ffad69bd096577e950b9f6daecb23b36f02b150e8ba",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n5_4.npz",
+      "sha256": "175fed5776b1a086404dc8bf26c7310da1b44066bec598c0f9c00fe7af567bd5",
+      "min_cm": -0.5758690237998962,
+      "max_cm": 18.58701515197754,
+      "inside_cells": 2166
+    },
+    {
+      "layout_id": "v43_ad_n6_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n6_1__center__coil_layout.csv",
+      "source_sha256": "46e5a2e87e8070a4d153ee1c928fedb6c2919106037be4b4ab209bcd5a7642b6",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n6_1.npz",
+      "sha256": "9ae3d5d03bece55f3d4bf19876d268dcef7a04efe0cb210bbbd143745ef9918c",
+      "min_cm": -0.5580794215202332,
+      "max_cm": 17.053998947143555,
+      "inside_cells": 2325
+    },
+    {
+      "layout_id": "v43_ad_n6_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n6_2__center__coil_layout.csv",
+      "source_sha256": "0a42a93d120af7ca782b65145027ee1ae4c52c96315b38473eb90d0ce15c2e3e",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n6_2.npz",
+      "sha256": "4460b9bdb9ae882d9e3763ac472749090ee91a365404747395e7ed377a6481fa",
+      "min_cm": -0.5469360947608948,
+      "max_cm": 18.163169860839844,
+      "inside_cells": 2375
+    },
+    {
+      "layout_id": "v43_ad_n6_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n6_3__center__coil_layout.csv",
+      "source_sha256": "73ad1b9593c6b1fd48c2fce14eaed61ab7cbbe371f8c242b8e2fb0fef60d213b",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n6_3.npz",
+      "sha256": "0369422af8ff15dd15bb737fe4e1ed9da25fc0bb354bb790c7195659aa6c1eed",
+      "min_cm": -0.565009593963623,
+      "max_cm": 19.833572387695312,
+      "inside_cells": 2594
+    },
+    {
+      "layout_id": "v43_ad_n6_4",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_ad_n6_4__center__coil_layout.csv",
+      "source_sha256": "ddaeb887dbfd2c68c4b4a0304c5b684de48c75f82d36fbca7e0394e5a0206e3d",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_ad_n6_4.npz",
+      "sha256": "4b808cd0554338a061a84c94d91c50606d7c304d6052b4f338047c66d08023ae",
+      "min_cm": -0.5387073755264282,
+      "max_cm": 17.21442985534668,
+      "inside_cells": 2643
+    },
+    {
+      "layout_id": "v43_va_n2_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n2_variant_1__center__coil_layout.csv",
+      "source_sha256": "e2743b0f39fdab9450a7cca7872abc317d36193cc111d867c0a871bd4797b6a6",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n2_variant_1.npz",
+      "sha256": "dfcf8d54c47941e3f0e2b6c636e718d6f72ca051855d459b870957490e5b758a",
+      "min_cm": -0.57133549451828,
+      "max_cm": 31.96575164794922,
+      "inside_cells": 925
+    },
+    {
+      "layout_id": "v43_va_n2_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n2_variant_2__center__coil_layout.csv",
+      "source_sha256": "57fb33d09aff333cf77f49211b18910969b94cd7a2b6c6b69ee1e3d8f6be8a67",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n2_variant_2.npz",
+      "sha256": "bc9fb145e42f8d3d11c4b32c2cc61e148257deb7d82f2eab4597c22e797ff42a",
+      "min_cm": -0.3597765564918518,
+      "max_cm": 29.423494338989258,
+      "inside_cells": 600
+    },
+    {
+      "layout_id": "v43_va_n2_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n2_variant_3__center__coil_layout.csv",
+      "source_sha256": "f5f8862e0a899633366209f25a1832e0280c0696ee6932a8e578de32670562d1",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n2_variant_3.npz",
+      "sha256": "b28d101a7a34be565654a447ba7dbedb3a2f5848be22439b5e611fd3131f8292",
+      "min_cm": -0.37571096420288086,
+      "max_cm": 30.9929256439209,
+      "inside_cells": 493
+    },
+    {
+      "layout_id": "v43_va_n3_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n3_variant_1__center__coil_layout.csv",
+      "source_sha256": "74521e48eadc37929cd9768fb1e6ab23be4632c4250f1949d8ffbd0c15e025b6",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n3_variant_1.npz",
+      "sha256": "bb56afb43e879c6cf1a58fabf10c82d65b7919436642d446235213804a4fd30d",
+      "min_cm": -0.6024095416069031,
+      "max_cm": 28.308868408203125,
+      "inside_cells": 1446
+    },
+    {
+      "layout_id": "v43_va_n3_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n3_variant_2__center__coil_layout.csv",
+      "source_sha256": "dec0323cea9c35acd5b2af5885b4d720e1a74d60dfbf7d8cbe1ede69db563491",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n3_variant_2.npz",
+      "sha256": "15b118b8645c34f6c1b5f2553a973ff118dcaeee1c316e387d08a9557d188f05",
+      "min_cm": -0.6220882534980774,
+      "max_cm": 27.087522506713867,
+      "inside_cells": 1505
+    },
+    {
+      "layout_id": "v43_va_n3_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n3_variant_3__center__coil_layout.csv",
+      "source_sha256": "7f3fe1a54368e0d1c24b2bcb1bbc1d15c956ca5b32db7acda19038fc1b54c113",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n3_variant_3.npz",
+      "sha256": "8d7fa02e30479f0aff9c9d11da80982606e24e896a9dd0ebcd926f295833756a",
+      "min_cm": -0.40672528743743896,
+      "max_cm": 26.948577880859375,
+      "inside_cells": 1020
+    },
+    {
+      "layout_id": "v43_va_n4_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n4_variant_1__center__coil_layout.csv",
+      "source_sha256": "6f883b3494f7397894af48f60ff30f8ff114246143c354e4264040792575d3be",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n4_variant_1.npz",
+      "sha256": "3ea32f8c96edfe00f55236a34d157534f6fdd7d0db8d8b0de1a735ba91352d88",
+      "min_cm": -0.6277502179145813,
+      "max_cm": 26.850147247314453,
+      "inside_cells": 1776
+    },
+    {
+      "layout_id": "v43_va_n4_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n4_variant_2__center__coil_layout.csv",
+      "source_sha256": "255389427bb57d0b3df2831d3edd46999969d0fdb7b35746dc5d4487ad1159f8",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n4_variant_2.npz",
+      "sha256": "2d07e5e663ca3b41ee46eb3ae6ba51b145d723052618d503a761841b7e959090",
+      "min_cm": -0.6442930102348328,
+      "max_cm": 27.92937660217285,
+      "inside_cells": 2134
+    },
+    {
+      "layout_id": "v43_va_n4_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n4_variant_3__center__coil_layout.csv",
+      "source_sha256": "a5b9045725377ae3d41310770bfcc3fffb314bbf611955ffe1fa92d4a66e917d",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n4_variant_3.npz",
+      "sha256": "bcf8640292254b815af5b80c67ca4e2763140591c7690d98b2271807811805cc",
+      "min_cm": -0.5420693159103394,
+      "max_cm": 24.998010635375977,
+      "inside_cells": 1879
+    },
+    {
+      "layout_id": "v43_va_n5_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n5_variant_1__center__coil_layout.csv",
+      "source_sha256": "b4b66a7a872d0f0551dd39d6948c3851a018f22e532bd77db8da60bdaa744d2b",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n5_variant_1.npz",
+      "sha256": "9df50a1c0ff2f7959abe8657df3e26bfd0b001a19bf744528265746304da0513",
+      "min_cm": -0.6307081580162048,
+      "max_cm": 18.48946189880371,
+      "inside_cells": 2141
+    },
+    {
+      "layout_id": "v43_va_n5_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n5_variant_2__center__coil_layout.csv",
+      "source_sha256": "c3b5728cf25c4d5d62c8fa8bdbb46cdbc59ba40e02583220ebc259c79d586c55",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n5_variant_2.npz",
+      "sha256": "a3951e2f2b9546409091f17572112f3a4803ae31c9949905259bd3234f3d98f2",
+      "min_cm": -0.4951130449771881,
+      "max_cm": 23.57276153564453,
+      "inside_cells": 1772
+    },
+    {
+      "layout_id": "v43_va_n5_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n5_variant_3__center__coil_layout.csv",
+      "source_sha256": "ba25947fc2b833c4043865e2ce6cbbf44ec84a782bc9bcf129fa8dcc0b300fc7",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n5_variant_3.npz",
+      "sha256": "1aa37f0289086cec60074f1cdfe34c516243b4e38362be23cc18597068609fb0",
+      "min_cm": -0.551886796951294,
+      "max_cm": 18.73318099975586,
+      "inside_cells": 2218
+    },
+    {
+      "layout_id": "v43_va_n6_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n6_variant_1__center__coil_layout.csv",
+      "source_sha256": "032d26ae86c747638717eb6412a7e6af02b527f6d1cd877a0a88e43d73210f0b",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n6_variant_1.npz",
+      "sha256": "105df4ce72c302f6b38bcbaba4c085278ab1abd256300180b1247b594d1dd5f5",
+      "min_cm": -0.5977468490600586,
+      "max_cm": 19.113880157470703,
+      "inside_cells": 2130
+    },
+    {
+      "layout_id": "v43_va_n6_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n6_variant_2__center__coil_layout.csv",
+      "source_sha256": "b1e2ff13bcee998f8d988478fcb7b6910768eb9e2417b141e82cf721f31e1317",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n6_variant_2.npz",
+      "sha256": "157759cdea9a784bc2c6162405e3c47fc4e5b301bf3c48ecfc9f78860caff0df",
+      "min_cm": -0.5647955536842346,
+      "max_cm": 20.50143051147461,
+      "inside_cells": 2169
+    },
+    {
+      "layout_id": "v43_va_n6_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_va_n6_variant_3__center__coil_layout.csv",
+      "source_sha256": "da070ada8976521916117421f5487e3f9b9050f735aabf60bb4fc50763cef418",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_va_n6_variant_3.npz",
+      "sha256": "6920bd10e9d3765c24ffa4ad79f7133f858697d3e4812dda41de116b32f42f1e",
+      "min_cm": -0.6050103902816772,
+      "max_cm": 18.64375877380371,
+      "inside_cells": 2969
+    },
+    {
+      "layout_id": "v43_te_n2_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n2_variant_1__center__coil_layout.csv",
+      "source_sha256": "36f046c865e667cc1a0b9042ccc317cbce3b2f3c5cbeef982c044bef10b7981c",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n2_variant_1.npz",
+      "sha256": "5498a295861442739d2c8d56fc5e51fd8da46a13291edcb396849f864d88c3e4",
+      "min_cm": -0.35914346575737,
+      "max_cm": 24.060945510864258,
+      "inside_cells": 497
+    },
+    {
+      "layout_id": "v43_te_n2_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n2_variant_2__center__coil_layout.csv",
+      "source_sha256": "28ea5bb066dee96c272af0e6b8fb56fdde1da72781c3786cc378c6ac1912a75b",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n2_variant_2.npz",
+      "sha256": "a1c0a225c1cb5c189ea8a6e7f20fd584394e8d56a21876428ff389393c38d052",
+      "min_cm": -0.4601016044616699,
+      "max_cm": 31.363126754760742,
+      "inside_cells": 858
+    },
+    {
+      "layout_id": "v43_te_n2_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n2_variant_3__center__coil_layout.csv",
+      "source_sha256": "13fd1b81d5ed45db5c439ee5a19dea5fb09b867a62d17519def75cf6bd128d74",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n2_variant_3.npz",
+      "sha256": "4f6311aa541caad80ae7117f475c36c623507c155a330690b744afc9579fcddb",
+      "min_cm": -0.6271163821220398,
+      "max_cm": 30.08858871459961,
+      "inside_cells": 996
+    },
+    {
+      "layout_id": "v43_te_n3_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n3_variant_1__center__coil_layout.csv",
+      "source_sha256": "3350c68a13068b0379bd3b3aafae44e8f4f3526e196431020f4f4ce917cca13f",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n3_variant_1.npz",
+      "sha256": "f14aedc2fe5d46688332cb1fc31323e2b4ba4c1d887bff801e8f6e8f24a3fe7f",
+      "min_cm": -0.3486822843551636,
+      "max_cm": 21.809906005859375,
+      "inside_cells": 802
+    },
+    {
+      "layout_id": "v43_te_n3_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n3_variant_2__center__coil_layout.csv",
+      "source_sha256": "a93ed610861095b4ba3b947719ac6cf2b6ba69f82f01014e0d9fe7964e0171ce",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n3_variant_2.npz",
+      "sha256": "49f1b7466de4dba2e0222fd032df1c6a4bb32dfd5b10d3ee18715cd2b8f8c81b",
+      "min_cm": -0.6260506510734558,
+      "max_cm": 26.78946876525879,
+      "inside_cells": 1347
+    },
+    {
+      "layout_id": "v43_te_n3_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n3_variant_3__center__coil_layout.csv",
+      "source_sha256": "738dacb27a56d364cc5e5e9d99da7fbc19132bf5ff3719c0806d224ae899ff61",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n3_variant_3.npz",
+      "sha256": "044b5e3f453ae919256010395aaa951cbe2fe63ac509d6f44ccf90fa6ffd6134",
+      "min_cm": -0.4204373359680176,
+      "max_cm": 27.351125717163086,
+      "inside_cells": 1039
+    },
+    {
+      "layout_id": "v43_te_n4_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n4_variant_1__center__coil_layout.csv",
+      "source_sha256": "beb21929c450d938ac2c2e2baac49bc269fdfff2440c50a934855aaf4e257353",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n4_variant_1.npz",
+      "sha256": "e48a9f2ad0ad2a316668f7e653adae2708dffdf12d569070f20d6d172c72c263",
+      "min_cm": -0.4239765703678131,
+      "max_cm": 19.903608322143555,
+      "inside_cells": 1353
+    },
+    {
+      "layout_id": "v43_te_n4_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n4_variant_2__center__coil_layout.csv",
+      "source_sha256": "d65e339103326238f9b2e0440750f61a7f3b96766a630d2d84458622e8de8c67",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n4_variant_2.npz",
+      "sha256": "6051972c58922f31e46bdf1c6d2f85ab207e3f96de78ec4e796dc539b9ae2d52",
+      "min_cm": -0.33748412132263184,
+      "max_cm": 20.606311798095703,
+      "inside_cells": 1092
+    },
+    {
+      "layout_id": "v43_te_n4_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n4_variant_3__center__coil_layout.csv",
+      "source_sha256": "89ae8601ee05a4fde04a7c1b9941296dc132ee3e1cec987138ce757b1a4cb7f0",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n4_variant_3.npz",
+      "sha256": "cb2b2bfd7e3d058667e9d6aa106e7a2c9459277ef97c721fc6bdc89fb8604efa",
+      "min_cm": -0.6239346265792847,
+      "max_cm": 26.256406784057617,
+      "inside_cells": 1514
+    },
+    {
+      "layout_id": "v43_te_n5_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n5_variant_1__center__coil_layout.csv",
+      "source_sha256": "6956f544a11b71c8ebdce27951676a4a4039e80947f77125a3e6f1f697437bfd",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n5_variant_1.npz",
+      "sha256": "93cf20fb8dc59148791fb5fc30920d1a652d1914fc72ee0205279bfc2f1f6519",
+      "min_cm": -0.4667425751686096,
+      "max_cm": 19.41443634033203,
+      "inside_cells": 1683
+    },
+    {
+      "layout_id": "v43_te_n5_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n5_variant_2__center__coil_layout.csv",
+      "source_sha256": "97830595737d39075581c803479d06c8a87d77e88c652cd570cd3dceb9435515",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n5_variant_2.npz",
+      "sha256": "d2ea73dca2c8199aaa4f33d4f58665d944615b988d6251bbdf90ec66f142c76a",
+      "min_cm": -0.4998050928115845,
+      "max_cm": 21.456100463867188,
+      "inside_cells": 1595
+    },
+    {
+      "layout_id": "v43_te_n5_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n5_variant_3__center__coil_layout.csv",
+      "source_sha256": "7aa1e6170f5a85062b0bbf75e81d21b3a9b48cb92a2359132dc81d2e83f8c4e3",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n5_variant_3.npz",
+      "sha256": "6bf7e89cd50ad72bb35eea03e2615e51d523f8d2d6a30a3779a841a675bedd0f",
+      "min_cm": -0.604449450969696,
+      "max_cm": 19.20729637145996,
+      "inside_cells": 2005
+    },
+    {
+      "layout_id": "v43_te_n6_variant_1",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n6_variant_1__center__coil_layout.csv",
+      "source_sha256": "a5dc566ed32de9bd61ee2e13939d033ab25df4fe354f217005c1aaa882fcbbd8",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n6_variant_1.npz",
+      "sha256": "07292df4a0639a8243479bb7acb92a630a1fcda3cae1c30730871c16315d66a5",
+      "min_cm": -0.594296395778656,
+      "max_cm": 19.356815338134766,
+      "inside_cells": 2104
+    },
+    {
+      "layout_id": "v43_te_n6_variant_2",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n6_variant_2__center__coil_layout.csv",
+      "source_sha256": "d5c28d99ce52a5c3af041a39064c647119991b3a24fd635a7543b88984e6e797",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n6_variant_2.npz",
+      "sha256": "8f5991dedcc81c94973e7928abe7efad643fa58dc76aa4ef7fc6aa1356b61da0",
+      "min_cm": -0.5389173626899719,
+      "max_cm": 20.496747970581055,
+      "inside_cells": 2108
+    },
+    {
+      "layout_id": "v43_te_n6_variant_3",
+      "source_coil_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\structure\\coil_layout\\v43_te_n6_variant_3__center__coil_layout.csv",
+      "source_sha256": "2979f83c75ef7394fc7a76a2da3204568a9763a62b9b58315c4e2ee1fd437353",
+      "path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_input_views\\union_sdf_cm\\structure\\v43_te_n6_variant_3.npz",
+      "sha256": "ebf2776b64a1c7cd435f79680cca92e954796c027f00b4d66fd3bb5eebee53b2",
+      "min_cm": -0.5771784782409668,
+      "max_cm": 16.812463760375977,
+      "inside_cells": 1931
+    }
+  ],
+  "historical_union_sdf": "Existing NPZ union_sdf uses converter grid-index distances; it is neither relabeled nor overwritten.",
+  "producer": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\build_prepared.py",
+  "producer_sha256": "c6c98d0c497179263924a23770460a3a4363ed0557f2540c04b11f998f252dca"
+}

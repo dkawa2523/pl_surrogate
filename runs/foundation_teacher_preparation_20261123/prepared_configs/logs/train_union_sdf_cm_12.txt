@@ -1,0 +1,13 @@
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\smoke_union_sdf_cm_12",
+  "model": "ffno",
+  "epochs": 2,
+  "split": "interp",
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\smoke_union_sdf_cm_12\\checkpoints",
+  "test_metrics_valid": true,
+  "status": "succeeded",
+  "stages": [
+    "train",
+    "eval"
+  ]
+}

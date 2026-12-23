@@ -1,0 +1,20 @@
+{
+  "train": [
+    "v43_tr_n2_anchor_a__center",
+    "v43_tr_n3_anchor_a__center",
+    "v43_tr_n4_anchor_a__center",
+    "v43_tr_n2_anchor_a__high_high",
+    "v43_tr_n3_anchor_a__high_high",
+    "v43_tr_n4_anchor_a__high_high"
+  ],
+  "val": [
+    "v43_va_n2_variant_1__center",
+    "v43_va_n3_variant_1__center",
+    "v43_va_n4_variant_1__center"
+  ],
+  "test": [
+    "v43_te_n2_variant_1__center",
+    "v43_te_n3_variant_1__center",
+    "v43_te_n4_variant_1__center"
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "status": "passed",
+  "commands": [
+    {
+      "cohort": "geometry485",
+      "representation": "table",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "audit",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\preprocess_table.yaml"
+      ],
+      "config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\preprocess_table.yaml",
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\public_audits\\geometry485_table.txt",
+      "exit_code": 0,
+      "elapsed_seconds": 9.797000000020489,
+      "status": "passed",
+      "case_count": 485,
+      "raw_target_arrays_checked": 1940,
+      "condition_count": 32,
+      "report": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_table_geometry485\\data_cleaning\\report.json",
+      "report_scope": "raw_arrays",
+      "active_domain_validity": "unverified",
+      "duplicate_input_keys": 0,
+      "report_sha256": "b44ec85e50e6ddff09dd54319e723c714a26066378726eb554f54d800e54e075",
+      "config_sha256": "4415f9c3283322cb61ea9fdf2293d8f103466c7c8895a0445dee5c44328db0d7"
+    },
+    {
+      "cohort": "geometry485",
+      "representation": "union_sdf_cm",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "audit",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\preprocess_union_sdf_cm.yaml"
+      ],
+      "config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\preprocess_union_sdf_cm.yaml",
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\public_audits\\geometry485_union_sdf_cm.txt",
+      "exit_code": 0,
+      "elapsed_seconds": 9.359000000054948,
+      "status": "passed",
+      "case_count": 485,
+      "raw_target_arrays_checked": 1940,
+      "condition_count": 2,
+      "report": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_union_sdf_cm_geometry485\\data_cleaning\\report.json",
+      "report_scope": "raw_arrays",
+      "active_domain_validity": "unverified",
+      "duplicate_input_keys": 0,
+      "supplemental_spatial_npz_read": {
+        "scope": "required raw case input through existing case_structure_io, not preprocessing",
+        "case_references": 485,
+        "unique_files_read": 105,
+        "field": "union_sdf",
+        "shape": [
+          440,
+          600
+        ],
+        "units": "cm declared by prepared source view",
+        "all_numeric_finite_and_correct_shape": true
+      },
+      "report_sha256": "33990f8e14c8d698d8cf1f649f40d154ce62dcf78a5114cf27d6d2e8f201de53",
+      "config_sha256": "44fc37cc8ba7999513fb862525eac71f542f3fa447ed30be7db00e48a6b1fabc"
+    },
+    {
+      "cohort": "mixed505",
+      "representation": "table",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "audit",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\preprocess_table.yaml"
+      ],
+      "config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\preprocess_table.yaml",
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\public_audits\\mixed505_table.txt",
+      "exit_code": 0,
+      "elapsed_seconds": 9.5,
+      "status": "passed",
+      "case_count": 505,
+      "raw_target_arrays_checked": 2020,
+      "condition_count": 32,
+      "report": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_table_mixed505\\data_cleaning\\report.json",
+      "report_scope": "raw_arrays",
+      "active_domain_validity": "unverified",
+      "duplicate_input_keys": 0,
+      "report_sha256": "8797c041f0f372ceb45a05d963c60510f03230aa240eda77e27f3c32bf97b9a1",
+      "config_sha256": "056b9e37677003bfdb17501ef27143a44493fba167006fe75fd543d091ad89a1"
+    },
+    {
+      "cohort": "mixed505",
+      "representation": "union_sdf_cm",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "audit",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\preprocess_union_sdf_cm.yaml"
+      ],
+      "config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\preprocess_union_sdf_cm.yaml",
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\public_audits\\mixed505_union_sdf_cm.txt",
+      "exit_code": 0,
+      "elapsed_seconds": 9.344000000040978,
+      "status": "passed",
+      "case_count": 505,
+      "raw_target_arrays_checked": 2020,
+      "condition_count": 2,
+      "report": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_union_sdf_cm_mixed505\\data_cleaning\\report.json",
+      "report_scope": "raw_arrays",
+      "active_domain_validity": "unverified",
+      "duplicate_input_keys": 0,
+      "supplemental_spatial_npz_read": {
+        "scope": "required raw case input through existing case_structure_io, not preprocessing",
+        "case_references": 505,
+        "unique_files_read": 105,
+        "field": "union_sdf",
+        "shape": [
+          440,
+          600
+        ],
+        "units": "cm declared by prepared source view",
+        "all_numeric_finite_and_correct_shape": true
+      },
+      "report_sha256": "fae569fb96485f47a08e94ec26a9b5a7dcd4e0afb615d266c6096d096968656e",
+      "config_sha256": "e66859539af65a0604f5393fd0dfa42c702afa6cda9c585d1db8a18f35da4b67"
+    }
+  ],
+  "audit_run_count": 4,
+  "environment": {
+    "CUDA_VISIBLE_DEVICES": "-1",
+    "OMP_NUM_THREADS": "2",
+    "MKL_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2"
+  },
+  "scope": "public CSV/NPZ target loading and raw-array audit; no feature generation, transform fit or training",
+  "active_domain_validity_from_public_audit": "unverified by design; independent teacher/domain audits are separate",
+  "preprocess_executed": false,
+  "training_executed": false,
+  "executed_script": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\audit_external_views.py",
+  "executed_script_sha256": "ff93661758e406fa3973ab81ee9d9903ad672e6c4d16b10e37c9a95b7c064729"
+}

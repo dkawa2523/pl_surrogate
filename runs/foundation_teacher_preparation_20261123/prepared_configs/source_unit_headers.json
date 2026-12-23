@@ -1,0 +1,97 @@
+{
+  "status": "source_units_read_from_actual_model_and_csv_headers",
+  "conditions": {
+    "pp": {
+      "raw_parameter_expression": "1758.995",
+      "physical_expression_name": "Psp",
+      "physical_expression": "pp[W]",
+      "interpretation": "numeric pp is multiplied by W in the original model; index numbers remain unchanged",
+      "physical_unit": "W"
+    },
+    "pp0": {
+      "raw_parameter_expression": "0.017931",
+      "physical_expression_name": "p0",
+      "physical_expression": "pp0[torr]",
+      "interpretation": "numeric pp0 is multiplied by torr in the original model; not converted to Pa in model input",
+      "physical_unit": "torr"
+    }
+  },
+  "source_probe": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\comsol_runtime_probe.json",
+  "source_probe_sha256": "808e1ca4b46d627171a91d3d96641f8cdd3e57bbe0dd094f10959673a2f32de4",
+  "source_probe_evaluated_SI": {
+    "pp": 1758.995,
+    "pp0": 0.017931,
+    "Psp": 1758.995,
+    "p0": 2.390596782,
+    "T0": 300.0
+  },
+  "target_headers": {
+    "ne": {
+      "source_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__electron_density.csv",
+      "header_lines": [
+        "% Model,icp_coil_optimization.mph",
+        "% Version,COMSOL 6.4.0.429",
+        "% Date,\"Aug 29 2026, 19:40\"",
+        "% Dimension,2",
+        "% Nodes,264000",
+        "% Expressions,1",
+        "% Description,Electron density",
+        "% Length unit,cm",
+        "% r,z,plas.ne (1/m^3)"
+      ]
+    },
+    "ni": {
+      "source_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__ion_density.csv",
+      "header_lines": [
+        "% Model,icp_coil_optimization.mph",
+        "% Version,COMSOL 6.4.0.429",
+        "% Date,\"Aug 29 2026, 19:40\"",
+        "% Dimension,2",
+        "% Nodes,264000",
+        "% Expressions,1",
+        "% Description,\"Number density, positive ions\"",
+        "% Length unit,cm",
+        "% r,z,plas.np (1/m^3)"
+      ]
+    },
+    "Te": {
+      "source_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__electron_temperature.csv",
+      "header_lines": [
+        "% Model,icp_coil_optimization.mph",
+        "% Version,COMSOL 6.4.0.429",
+        "% Date,\"Aug 29 2026, 19:40\"",
+        "% Dimension,2",
+        "% Nodes,264000",
+        "% Expressions,1",
+        "% Description,Electron temperature",
+        "% Length unit,cm",
+        "% r,z,plas.Te (V)"
+      ]
+    },
+    "phi": {
+      "source_csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__electric_potential.csv",
+      "header_lines": [
+        "% Model,icp_coil_optimization.mph",
+        "% Version,COMSOL 6.4.0.429",
+        "% Date,\"Aug 29 2026, 19:40\"",
+        "% Dimension,2",
+        "% Nodes,264000",
+        "% Expressions,1",
+        "% Description,Electric potential",
+        "% Length unit,cm",
+        "% r,z,V (V)"
+      ]
+    }
+  },
+  "temperature_convention": {
+    "source_expression": "plas.Te",
+    "source_unit": "V",
+    "prepared_target_unit": "eV",
+    "numeric_conversion": "none",
+    "meaning": "electron-temperature voltage kBT/e in V and thermal-energy kBT in eV have equal numeric values; no conversion to kelvin or joules was performed"
+  },
+  "coordinate_units": "cm",
+  "sdf_input_units": "cm, analytic Euclidean box-union distance newly generated from input geometry",
+  "historical_sdf_input_units": "historical compact union_sdf is a grid-index converter distance; not relabeled as cm",
+  "executed_yaml_changed_after_run": false
+}

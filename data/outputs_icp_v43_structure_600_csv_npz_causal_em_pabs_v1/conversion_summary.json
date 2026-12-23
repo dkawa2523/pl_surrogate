@@ -1,0 +1,199 @@
+{
+  "complex_field_mode": "magnitude",
+  "dataset_kind": "icp_stage4_multifield_structure_v1",
+  "dataset_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1",
+  "fill_value": 0.0,
+  "geometry_source_columns": [
+    "llcoil",
+    "rrc",
+    "nncoil",
+    "rrce",
+    "zzc"
+  ],
+  "n_cases": 600,
+  "n_groups": 20,
+  "nncoil_counts": {
+    "2": 120,
+    "3": 120,
+    "4": 120,
+    "5": 120,
+    "6": 120
+  },
+  "parts_manifest": "geometry/parts_manifest.json",
+  "parts_pack": "geometry/parts_pack.npz",
+  "planned_process_condition_columns": [
+    "coil_power",
+    "bias_power",
+    "pressure",
+    "gas_flow_rate",
+    "gas_composition",
+    "rf_frequency",
+    "substrate_temperature",
+    "wall_temperature"
+  ],
+  "scalar_condition_columns": [
+    "pp",
+    "pp0"
+  ],
+  "shape": [
+    440,
+    600
+  ],
+  "smoke_cases": 320,
+  "smoke_groups": 6,
+  "smoke_index": "index_smoke.csv",
+  "source_manifest": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\learning_manifest.csv",
+  "source_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600",
+  "source_split_counts": {
+    "test": 100,
+    "train": 400,
+    "validation": 100
+  },
+  "structure_feature_policy": {
+    "coil_geometry_sources_are_not_scalar_conditions": true,
+    "part_mask_stack": true,
+    "part_sdf_channels": [
+      "sdf_coil_01",
+      "sdf_coil_02",
+      "sdf_coil_03",
+      "sdf_coil_04",
+      "sdf_coil_05",
+      "sdf_coil_06"
+    ],
+    "recommended_profiles": [
+      "icp_coil_source_v1",
+      "icp_part_sdf_lite_v1",
+      "part_lite_v1",
+      "struct_spatial_v1"
+    ],
+    "structure_npz_column": "structure_npz"
+  },
+  "target_complex_modes": {
+    "Aphi_imag": "imag",
+    "Aphi_real": "real",
+    "P_abs": "magnitude",
+    "Te": "magnitude",
+    "ne": "magnitude",
+    "ni": "magnitude",
+    "phi": "magnitude"
+  },
+  "target_order": [
+    "ne",
+    "ni",
+    "Te",
+    "phi",
+    "Aphi_real",
+    "Aphi_imag",
+    "P_abs"
+  ],
+  "target_profile": "causal_em_v1",
+  "target_stats": {
+    "Aphi_imag": {
+      "active_cells_total": 76800000,
+      "finite_rate_in_scope": 1.0,
+      "max": 5.2014716089843205e-08,
+      "min": -2.7195740130991908e-06,
+      "scope": "plasma_only"
+    },
+    "Aphi_real": {
+      "active_cells_total": 76800000,
+      "finite_rate_in_scope": 1.0,
+      "max": 1.8372058548266068e-05,
+      "min": -2.3776100022132596e-07,
+      "scope": "plasma_only"
+    },
+    "P_abs": {
+      "active_cells_total": 76800000,
+      "finite_rate_in_scope": 1.0,
+      "max": 4116086.0,
+      "min": -95506.8125,
+      "scope": "plasma_only"
+    },
+    "Te": {
+      "active_cells_total": 76800000,
+      "finite_rate_in_scope": 1.0,
+      "max": 4.825565338134766,
+      "min": 0.5851829648017883,
+      "scope": "plasma_only"
+    },
+    "ne": {
+      "active_cells_total": 76800000,
+      "finite_rate_in_scope": 1.0,
+      "max": 6.346884691848593e+18,
+      "min": 130706080.0,
+      "scope": "plasma_only"
+    },
+    "ni": {
+      "active_cells_total": 76800000,
+      "finite_rate_in_scope": 1.0,
+      "max": 6.346884691848593e+18,
+      "min": 3084350976.0,
+      "scope": "plasma_only"
+    },
+    "phi": {
+      "active_cells_total": 76800000,
+      "finite_rate_in_scope": 1.0,
+      "max": 18.900753021240234,
+      "min": 2.0781873899977654e-05,
+      "scope": "plasma_only"
+    }
+  },
+  "targets": {
+    "Aphi_imag": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "imag(mf.Aphi)",
+      "source_field": "vector_potential",
+      "units": "Wb/m",
+      "value_transform": "identity"
+    },
+    "Aphi_real": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "real(mf.Aphi)",
+      "source_field": "vector_potential",
+      "units": "Wb/m",
+      "value_transform": "identity"
+    },
+    "P_abs": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "-0.5*real(Jel dot conj(E))",
+      "source_field": "electric_field_and_electron_current",
+      "units": "W/m^3",
+      "value_transform": "identity"
+    },
+    "Te": {
+      "floor": 0.0,
+      "scope": "plasma_only",
+      "source_expr": "Te",
+      "source_field": "electron_temperature",
+      "units": "eV",
+      "value_transform": "identity"
+    },
+    "ne": {
+      "floor": 100000000.0,
+      "scope": "plasma_only",
+      "source_expr": "ne",
+      "source_field": "electron_density",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    "ni": {
+      "floor": 100000000.0,
+      "scope": "plasma_only",
+      "source_expr": "ni",
+      "source_field": "ion_density",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    "phi": {
+      "floor": null,
+      "scope": "plasma_only",
+      "source_expr": "V",
+      "source_field": "electric_potential",
+      "units": "V",
+      "value_transform": "identity"
+    }
+  }
+}

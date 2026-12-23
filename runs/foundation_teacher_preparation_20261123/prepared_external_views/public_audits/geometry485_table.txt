@@ -1,0 +1,9 @@
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_table_geometry485",
+  "n_cases": 485,
+  "report": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_table_geometry485\\data_cleaning\\report.json",
+  "status": "succeeded",
+  "stages": [
+    "audit"
+  ]
+}

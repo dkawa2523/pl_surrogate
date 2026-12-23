@@ -1,0 +1,12 @@
+{
+  "case_ids": [
+    "v43_ad_n3_4__low_low",
+    "v43_tr_n2_irregular_b__low_low"
+  ],
+  "split": "train",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\qa\\ignition_audit\\summary.json",
+  "source_sha256": "db0b6a40ab4f1a48c2c4292240ec260c525bee0d15e4c326a1e2e835d95fb7dc",
+  "classification": "existing off-state candidates, not new physical classification",
+  "treatment": "retained in both all-600 and clean-550 index; no silent deletion; report separately when relevant",
+  "ne_rms_threshold_from_prior_audit": 1308057504833.3518
+}

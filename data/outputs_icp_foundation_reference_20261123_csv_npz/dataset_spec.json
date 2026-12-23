@@ -1,0 +1,59 @@
+{
+  "inputs": {
+    "available_scalar_process_conditions": [
+      "pp",
+      "pp0"
+    ],
+    "geometry_sources_for_feature_generation": [
+      "llcoil",
+      "rrc",
+      "nncoil",
+      "rrce",
+      "zzc"
+    ],
+    "planned_process_conditions_for_future_datasets": [
+      "coil_power",
+      "bias_power",
+      "pressure",
+      "gas_flow_rate",
+      "gas_composition",
+      "rf_frequency",
+      "substrate_temperature",
+      "wall_temperature"
+    ],
+    "structure_features": {
+      "masks": [
+        "mask_plasma",
+        "mask_coil",
+        "valid_field_mask",
+        "outside_mask"
+      ],
+      "part_masks": [
+        "part_mask_stack"
+      ],
+      "part_sdfs": [
+        "sdf_coil_01",
+        "sdf_coil_02",
+        "sdf_coil_03",
+        "sdf_coil_04",
+        "sdf_coil_05",
+        "sdf_coil_06"
+      ]
+    }
+  },
+  "notes": [
+    "Coil count, placement, and dimensions are not scalar model inputs.",
+    "QoI values are derived from 2D predicted fields, not learned as primary targets.",
+    "Additional process conditions require source data columns or new COMSOL runs."
+  ],
+  "outputs": [
+    "ne",
+    "ni",
+    "Te",
+    "phi",
+    "Aphi_real",
+    "Aphi_imag",
+    "P_abs"
+  ],
+  "problem": "process scalar + coil structure features -> 2D multi-physics fields"
+}

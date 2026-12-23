@@ -1,0 +1,155 @@
+{
+  "version": "v1",
+  "generator": "external_tools/structure_converter/convert_mphtxt_to_parametric_parts.py",
+  "part_ids": [
+    "base2",
+    "base3",
+    "base4"
+  ],
+  "param_specs": {
+    "part.base2.tx": {
+      "min": -0.1,
+      "max": 0.1,
+      "default": 0.0
+    },
+    "part.base2.ty": {
+      "min": -0.1,
+      "max": 0.1,
+      "default": 0.0
+    },
+    "part.base2.scale_x": {
+      "min": 0.8,
+      "max": 1.2,
+      "default": 1.0
+    },
+    "part.base2.scale_y": {
+      "min": 0.8,
+      "max": 1.2,
+      "default": 1.0
+    },
+    "part.base2.rotation_deg": {
+      "min": -15.0,
+      "max": 15.0,
+      "default": 0.0
+    },
+    "part.base2.fillet": {
+      "min": -0.02,
+      "max": 0.02,
+      "default": 0.0
+    },
+    "part.base3.tx": {
+      "min": -0.1,
+      "max": 0.1,
+      "default": 0.0
+    },
+    "part.base3.ty": {
+      "min": -0.1,
+      "max": 0.1,
+      "default": 0.0
+    },
+    "part.base3.scale_x": {
+      "min": 0.8,
+      "max": 1.2,
+      "default": 1.0
+    },
+    "part.base3.scale_y": {
+      "min": 0.8,
+      "max": 1.2,
+      "default": 1.0
+    },
+    "part.base3.rotation_deg": {
+      "min": -15.0,
+      "max": 15.0,
+      "default": 0.0
+    },
+    "part.base3.fillet": {
+      "min": -0.02,
+      "max": 0.02,
+      "default": 0.0
+    },
+    "part.base4.tx": {
+      "min": -0.1,
+      "max": 0.1,
+      "default": 0.0
+    },
+    "part.base4.ty": {
+      "min": -0.1,
+      "max": 0.1,
+      "default": 0.0
+    },
+    "part.base4.scale_x": {
+      "min": 0.8,
+      "max": 1.2,
+      "default": 1.0
+    },
+    "part.base4.scale_y": {
+      "min": 0.8,
+      "max": 1.2,
+      "default": 1.0
+    },
+    "part.base4.rotation_deg": {
+      "min": -15.0,
+      "max": 15.0,
+      "default": 0.0
+    },
+    "part.base4.fillet": {
+      "min": -0.02,
+      "max": 0.02,
+      "default": 0.0
+    },
+    "gap.delta": {
+      "min": -0.04,
+      "max": 0.04,
+      "default": 0.0
+    },
+    "offset.x": {
+      "min": -0.08,
+      "max": 0.08,
+      "default": 0.0
+    },
+    "offset.y": {
+      "min": -0.08,
+      "max": 0.08,
+      "default": 0.0
+    }
+  },
+  "source": {
+    "conditions_with_structure_csv": "data\\outputs_merged_td_all_success_pa_ext0520\\conditions_with_structure.csv",
+    "structure_file_index_csv": "data\\outputs_merged_td_all_success_pa_ext0520\\structure_file_index.csv",
+    "source_root": "data\\outputs_merged_td_all_success_pa_ext0520",
+    "mphtxt_files": {
+      "base2": "data\\outputs_merged_td_all_success_pa_ext0520\\structure\\base2\\argon_gec_ccp_base2.mphtxt",
+      "base3": "data\\outputs_merged_td_all_success_pa_ext0520\\structure\\base3\\argon_gec_ccp_base3.mphtxt",
+      "base4": "data\\outputs_merged_td_all_success_pa_ext0520\\structure\\base4\\argon_gec_ccp_base4.mphtxt"
+    },
+    "mphtxt_vertex_stats": {
+      "base2": {
+        "n_vertices": 1520,
+        "r_min": 0.0,
+        "r_max": 0.10160000000000001,
+        "z_min": -0.0381,
+        "z_max": 0.0635,
+        "r_mean": 0.05831346491228069,
+        "z_mean": 0.012700000000000001
+      },
+      "base3": {
+        "n_vertices": 1520,
+        "r_min": 0.0,
+        "r_max": 0.10160000000000001,
+        "z_min": -0.0381,
+        "z_max": 0.0635,
+        "r_mean": 0.05902447368421052,
+        "z_mean": 0.012700000000000001
+      },
+      "base4": {
+        "n_vertices": 1520,
+        "r_min": 0.0,
+        "r_max": 0.10160000000000001,
+        "z_min": -0.0381,
+        "z_max": 0.0635,
+        "r_mean": 0.059637412280701754,
+        "z_mean": 0.012700000000000001
+      }
+    }
+  }
+}

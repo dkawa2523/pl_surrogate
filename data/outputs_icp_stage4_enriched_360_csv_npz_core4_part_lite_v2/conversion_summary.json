@@ -1,0 +1,105 @@
+{
+  "cond_columns": [
+    "pp",
+    "pp0"
+  ],
+  "dataset_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_core4_part_lite_v2",
+  "density_floor": 100000000.0,
+  "field_files_hardlinked": 360,
+  "fill_value": 0.0,
+  "mask_active_cells": 128000,
+  "mask_active_ratio": 0.48484848484848486,
+  "n_cases": 360,
+  "n_groups": 60,
+  "nonfield_files_copied": 10,
+  "part_count_distribution": {
+    "2": 72,
+    "3": 72,
+    "4": 72,
+    "5": 72,
+    "6": 72
+  },
+  "part_lite_v1_ready": true,
+  "part_mask_stack": true,
+  "part_mask_stack_cases": 360,
+  "part_mask_stack_mode": "fixed_6_slots_with_inactive_zero_masks",
+  "part_sdf_channels": [
+    "sdf_coil_01",
+    "sdf_coil_02",
+    "sdf_coil_03",
+    "sdf_coil_04",
+    "sdf_coil_05",
+    "sdf_coil_06"
+  ],
+  "part_sdf_lite_v1": true,
+  "parts_manifest": "geometry/parts_manifest.json",
+  "parts_pack": "geometry/parts_pack.npz",
+  "preparation_seconds": 22.004188399999748,
+  "prepared_from_dataset": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_core4_part_sdf_lite_v1",
+  "shape": [
+    440,
+    600
+  ],
+  "smoke_cases": 36,
+  "smoke_groups": 6,
+  "smoke_index": "index_smoke.csv",
+  "source_root": "data\\outputs_icp_stage4_enriched_360",
+  "source_split_counts": {
+    "test": 36,
+    "train": 288,
+    "val": 36
+  },
+  "structure_audit_columns": [
+    "llcoil",
+    "rrc",
+    "nncoil",
+    "rrce",
+    "zzc"
+  ],
+  "structure_npz_column": "structure_npz",
+  "structure_spatial_v1": true,
+  "target_stats_plasma_space": {
+    "Te": {
+      "invalid_plasma_cells": 0.0,
+      "max": 10.789012908935547,
+      "min": 0.6470279097557068
+    },
+    "ne": {
+      "invalid_plasma_cells": 0.0,
+      "max": 6.253907239824785e+18,
+      "min": 158228880.0
+    },
+    "ni": {
+      "invalid_plasma_cells": 0.0,
+      "max": 6.253907239824785e+18,
+      "min": 3398971392.0
+    },
+    "phi": {
+      "invalid_plasma_cells": 0.0,
+      "max": 31.629623413085938,
+      "min": 1.8938993889605626e-05
+    }
+  },
+  "targets": {
+    "Te": {
+      "source_field": "electron_temperature",
+      "source_key": "Te",
+      "value_transform": "identity"
+    },
+    "ne": {
+      "source_field": "electron_density",
+      "source_key": "ne",
+      "value_transform": "identity"
+    },
+    "ni": {
+      "source_field": "ion_density",
+      "source_key": "ni",
+      "value_transform": "identity"
+    },
+    "phi": {
+      "source_field": "electric_potential",
+      "source_key": "phi",
+      "value_transform": "identity"
+    }
+  }
+}

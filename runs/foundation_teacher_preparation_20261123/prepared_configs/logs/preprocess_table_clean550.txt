@@ -1,0 +1,15 @@
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_runs\\preprocess_table_clean550",
+  "n_cases": 550,
+  "split_sizes": {
+    "train": 400,
+    "val": 75,
+    "test": 75
+  },
+  "feature_hash": "212c6c243a122fd41c9e4a4964182307d50c3def",
+  "stages": [
+    "data_cleaning",
+    "featurization",
+    "preprocessing"
+  ]
+}

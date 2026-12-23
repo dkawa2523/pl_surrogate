@@ -1,0 +1,31 @@
+{
+  "boundary_band_n": 3341,
+  "coord_grid_source_applied": "rz_linear",
+  "diagnostic_unavailable_reasons": {
+    "bc_potential_mae": "missing_dirichlet_data",
+    "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+  },
+  "domain_kind": "plasma",
+  "field_count": 5,
+  "finite_ratio_Te": 1.0,
+  "finite_ratio_ne": 1.0,
+  "finite_ratio_ni": 1.0,
+  "finite_ratio_phi": 1.0,
+  "finite_ratio_phi_bc_ext": 1.0,
+  "max_Te": 2.1259028911590576,
+  "max_ne": 3.548082103952343e+17,
+  "max_ni": 3.1329903510657434e+17,
+  "max_phi": 9.914916038513184,
+  "max_phi_bc_ext": 0.0,
+  "min_Te": 2.0989365577697754,
+  "min_ne": 3.109046080189235e+17,
+  "min_ni": 3.025301777059676e+17,
+  "min_phi": 9.737915992736816,
+  "min_phi_bc_ext": 0.0,
+  "n_active": 128000,
+  "permittivity_source": "provided",
+  "physics_diagnostics_available": true,
+  "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+  "potential_grid_laplacian_mae": 5.659753626043147e-06,
+  "structure_sha256": "9ff72ced987baffef9d8afd17b5f5d0bcbb3519159258fa6d17bc6a71cc95ad5"
+}

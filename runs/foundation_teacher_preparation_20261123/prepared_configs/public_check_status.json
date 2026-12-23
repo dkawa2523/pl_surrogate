@@ -1,0 +1,251 @@
+{
+  "status": "passed",
+  "steps": [
+    {
+      "step": "train_table_12",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "train",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_table_12.yaml"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 27.89000000001397,
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\logs\\train_table_12.txt"
+    },
+    {
+      "step": "infer_table_12",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "infer",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_table_12.yaml"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 11.140999999945052,
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\logs\\infer_table_12.txt"
+    },
+    {
+      "step": "evaluate_table_12",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "evaluate",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_table_12.yaml"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 12.937000000034459,
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\logs\\evaluate_table_12.txt"
+    },
+    {
+      "step": "train_union_sdf_cm_12",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "train",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_union_sdf_cm_12.yaml"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 28.015999999945052,
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\logs\\train_union_sdf_cm_12.txt"
+    },
+    {
+      "step": "infer_union_sdf_cm_12",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "infer",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_union_sdf_cm_12.yaml"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 9.641000000061467,
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\logs\\infer_union_sdf_cm_12.txt"
+    },
+    {
+      "step": "evaluate_union_sdf_cm_12",
+      "argv": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "-m",
+        "plasma_surrogate",
+        "evaluate",
+        "--config",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\smoke_union_sdf_cm_12.yaml"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 7.702999999979511,
+      "log": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_configs\\logs\\evaluate_union_sdf_cm_12.txt"
+    }
+  ],
+  "environment": {
+    "CUDA_VISIBLE_DEVICES": "-1",
+    "OMP_NUM_THREADS": "2",
+    "MKL_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2"
+  },
+  "full_preprocess_verification": {
+    "status": "passed",
+    "n_cases": 550,
+    "split_sizes": {
+      "train": 400,
+      "val": 75,
+      "test": 75
+    },
+    "cond_order": [
+      "pp",
+      "pp0",
+      "coil_01_active",
+      "coil_01_r_center",
+      "coil_01_z_center",
+      "coil_01_width",
+      "coil_01_height",
+      "coil_02_active",
+      "coil_02_r_center",
+      "coil_02_z_center",
+      "coil_02_width",
+      "coil_02_height",
+      "coil_03_active",
+      "coil_03_r_center",
+      "coil_03_z_center",
+      "coil_03_width",
+      "coil_03_height",
+      "coil_04_active",
+      "coil_04_r_center",
+      "coil_04_z_center",
+      "coil_04_width",
+      "coil_04_height",
+      "coil_05_active",
+      "coil_05_r_center",
+      "coil_05_z_center",
+      "coil_05_width",
+      "coil_05_height",
+      "coil_06_active",
+      "coil_06_r_center",
+      "coil_06_z_center",
+      "coil_06_width",
+      "coil_06_height"
+    ],
+    "target_order": [
+      "ne",
+      "ni",
+      "Te",
+      "phi"
+    ],
+    "grid_units": {
+      "r": "cm",
+      "z": "cm"
+    },
+    "target_units": {
+      "Te": "eV",
+      "ne": "m^-3",
+      "ni": "m^-3",
+      "phi": "V"
+    },
+    "scaler_train_case_ids_hash": "f0e47ef7c3bd3dffb2f1a48f3abefb8467a4ff95",
+    "independent_train_condition_mean_match": true,
+    "independent_phi_train_active_mean": 10.080114445653006,
+    "independent_phi_train_active_std": 3.4597549994442334,
+    "training_performed": false
+  },
+  "smoke_table_verification": {
+    "status": "passed",
+    "model": "global_mlp",
+    "epochs": 2,
+    "split_sizes": {
+      "train": 6,
+      "val": 3,
+      "test": 3
+    },
+    "target_order": [
+      "ne",
+      "ni",
+      "Te",
+      "phi"
+    ],
+    "condition_order": [
+      "pp",
+      "pp0",
+      "coil_01_active",
+      "coil_01_r_center",
+      "coil_01_z_center",
+      "coil_01_width",
+      "coil_01_height",
+      "coil_02_active",
+      "coil_02_r_center",
+      "coil_02_z_center",
+      "coil_02_width",
+      "coil_02_height",
+      "coil_03_active",
+      "coil_03_r_center",
+      "coil_03_z_center",
+      "coil_03_width",
+      "coil_03_height",
+      "coil_04_active",
+      "coil_04_r_center",
+      "coil_04_z_center",
+      "coil_04_width",
+      "coil_04_height",
+      "coil_05_active",
+      "coil_05_r_center",
+      "coil_05_z_center",
+      "coil_05_width",
+      "coil_05_height",
+      "coil_06_active",
+      "coil_06_r_center",
+      "coil_06_z_center",
+      "coil_06_width",
+      "coil_06_height"
+    ],
+    "case_input_fields": {},
+    "original_physical_truth_preserved": true,
+    "independent_plasma_rmse": {
+      "ne": 3.4759904126329946e+17,
+      "ni": 3.479247314274069e+17,
+      "Te": 0.4429104649072067,
+      "phi": 3.455801625956705
+    },
+    "inference_vs_saved_test_max_relative_l2": 9.795539674179215e-08,
+    "performance_acceptance": false
+  },
+  "smoke_union_sdf_cm_verification": {
+    "status": "passed",
+    "model": "ffno",
+    "epochs": 2,
+    "split_sizes": {
+      "train": 6,
+      "val": 3,
+      "test": 3
+    },
+    "target_order": [
+      "ne",
+      "ni",
+      "Te",
+      "phi"
+    ],
+    "condition_order": [
+      "pp",
+      "pp0"
+    ],
+    "case_input_fields": {
+      "union_sdf": "cm"
+    },
+    "original_physical_truth_preserved": true,
+    "independent_plasma_rmse": {
+      "ne": 2.3563612885540698e+17,
+      "ni": 2.2148430782739366e+17,
+      "Te": 0.3023119264561664,
+      "phi": 2.8643017478172443
+    },
+    "inference_vs_saved_test_max_relative_l2": 1.1912100920565634e-09,
+    "performance_acceptance": false
+  }
+}

@@ -1,0 +1,362 @@
+{
+  "status": "passed",
+  "sample_count": 6,
+  "cases": [
+    {
+      "case_id": "v43_tr_n2_anchor_a__center",
+      "source_split": "train",
+      "off_state_candidate": false,
+      "plasma_points": 128000,
+      "targets": {
+        "ne": {
+          "source_expression_header": "% r,z,plas.ne (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 242807430738789.44,
+          "float32_rounding_relative_l2": 2.4206105060079917e-08
+        },
+        "ni": {
+          "source_expression_header": "% r,z,plas.np (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 244139603239719.2,
+          "float32_rounding_relative_l2": 2.4164952928982587e-08
+        },
+        "Te": {
+          "source_expression_header": "% r,z,plas.Te (V)",
+          "declared_target_unit": "eV",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 0.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 1.7821176333503623,
+          "float32_rounding_relative_l2": 2.9230316529509216e-08
+        },
+        "phi": {
+          "source_expression_header": "% r,z,V (V)",
+          "declared_target_unit": "V",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": null,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 0.02553355701799972,
+          "float32_rounding_relative_l2": 2.5184644811782846e-08
+        }
+      }
+    },
+    {
+      "case_id": "v43_va_n2_variant_1__center",
+      "source_split": "validation",
+      "off_state_candidate": false,
+      "plasma_points": 128000,
+      "targets": {
+        "ne": {
+          "source_expression_header": "% r,z,plas.ne (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 184105049370064.28,
+          "float32_rounding_relative_l2": 2.619714520551545e-08
+        },
+        "ni": {
+          "source_expression_header": "% r,z,plas.np (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 194804440252986.78,
+          "float32_rounding_relative_l2": 2.6222806988887838e-08
+        },
+        "Te": {
+          "source_expression_header": "% r,z,plas.Te (V)",
+          "declared_target_unit": "eV",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 0.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 1.6433257693803707,
+          "float32_rounding_relative_l2": 2.751768538993601e-08
+        },
+        "phi": {
+          "source_expression_header": "% r,z,V (V)",
+          "declared_target_unit": "V",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": null,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 0.025043969643586107,
+          "float32_rounding_relative_l2": 2.4381579755508544e-08
+        }
+      }
+    },
+    {
+      "case_id": "v43_te_n2_variant_1__center",
+      "source_split": "test",
+      "off_state_candidate": false,
+      "plasma_points": 128000,
+      "targets": {
+        "ne": {
+          "source_expression_header": "% r,z,plas.ne (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 129100632576375.52,
+          "float32_rounding_relative_l2": 2.523810772012155e-08
+        },
+        "ni": {
+          "source_expression_header": "% r,z,plas.np (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 128940443373795.17,
+          "float32_rounding_relative_l2": 2.5270868504169915e-08
+        },
+        "Te": {
+          "source_expression_header": "% r,z,plas.Te (V)",
+          "declared_target_unit": "eV",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 0.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 1.3666311033459417,
+          "float32_rounding_relative_l2": 2.80428177683503e-08
+        },
+        "phi": {
+          "source_expression_header": "% r,z,V (V)",
+          "declared_target_unit": "V",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": null,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 0.009467783268079302,
+          "float32_rounding_relative_l2": 2.4301971864820466e-08
+        }
+      }
+    },
+    {
+      "case_id": "v43_ad_n3_4__low_low",
+      "source_split": "train",
+      "off_state_candidate": true,
+      "plasma_points": 128000,
+      "targets": {
+        "ne": {
+          "source_expression_header": "% r,z,plas.ne (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 130706082.01083189,
+          "float32_rounding_relative_l2": 2.5235373870230758e-08
+        },
+        "ni": {
+          "source_expression_header": "% r,z,plas.np (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 3084386030.528049,
+          "float32_rounding_relative_l2": 1.9652929416650267e-08
+        },
+        "Te": {
+          "source_expression_header": "% r,z,plas.Te (V)",
+          "declared_target_unit": "eV",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 0.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 0.643792652447529,
+          "float32_rounding_relative_l2": 2.530257056383489e-08
+        },
+        "phi": {
+          "source_expression_header": "% r,z,V (V)",
+          "declared_target_unit": "V",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": null,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 2.07843471487171e-05,
+          "float32_rounding_relative_l2": 2.6932170282220695e-08
+        }
+      }
+    },
+    {
+      "case_id": "v43_tr_n2_irregular_b__low_low",
+      "source_split": "train",
+      "off_state_candidate": true,
+      "plasma_points": 128000,
+      "targets": {
+        "ne": {
+          "source_expression_header": "% r,z,plas.ne (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 130777844.56426468,
+          "float32_rounding_relative_l2": 2.5345888375677877e-08
+        },
+        "ni": {
+          "source_expression_header": "% r,z,plas.np (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 3084350979.5581784,
+          "float32_rounding_relative_l2": 1.968381544698525e-08
+        },
+        "Te": {
+          "source_expression_header": "% r,z,plas.Te (V)",
+          "declared_target_unit": "eV",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 0.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 0.5851829505460613,
+          "float32_rounding_relative_l2": 2.5442733425457922e-08
+        },
+        "phi": {
+          "source_expression_header": "% r,z,V (V)",
+          "declared_target_unit": "V",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": null,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 2.0781874003819425e-05,
+          "float32_rounding_relative_l2": 2.7047526673788282e-08
+        }
+      }
+    },
+    {
+      "case_id": "v43_tr_n3_irregular_a__low_low",
+      "source_split": "train",
+      "off_state_candidate": false,
+      "plasma_points": 128000,
+      "targets": {
+        "ne": {
+          "source_expression_header": "% r,z,plas.ne (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 44706137656734.23,
+          "float32_rounding_relative_l2": 2.386283510783905e-08
+        },
+        "ni": {
+          "source_expression_header": "% r,z,plas.np (1/m^3)",
+          "declared_target_unit": "m^-3",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 100000000.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 47354596317517.92,
+          "float32_rounding_relative_l2": 2.385669157048431e-08
+        },
+        "Te": {
+          "source_expression_header": "% r,z,plas.Te (V)",
+          "declared_target_unit": "eV",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": 0.0,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 3.0714379281167754,
+          "float32_rounding_relative_l2": 2.5626450986725457e-08
+        },
+        "phi": {
+          "source_expression_header": "% r,z,V (V)",
+          "declared_target_unit": "V",
+          "raw_to_compact_float32_exact": true,
+          "valid_mask_equals_declared_domain": true,
+          "outside_fill_matches_summary": true,
+          "configured_floor": null,
+          "raw_points_below_floor": 0,
+          "raw_minimum": 0.008067252527998553,
+          "float32_rounding_relative_l2": 2.584046658232265e-08
+        }
+      }
+    }
+  ],
+  "original_teacher_and_compact_files_unchanged": true,
+  "file_sha256": {
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\fields\\v43_tr_n2_anchor_a__center.npz": "b33cf679b983b3ded500e134cbe5cdd268507e2df73449477c19342807a7f8a1",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\structure_features\\v43_tr_n2_anchor_a__center.npz": "f27991fca4843ad446206f0b6805ca3d48719e93da4998fd25dcdbabf0f1c81a",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__electron_density.csv": "55c01d31fb92107ea713773bf29338a531009cd53fad94267412e51b5231991b",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__ion_density.csv": "e43e49cf1e5177efe2f667835342057c66407c6000a07a8a4b84deb08907b07b",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__electron_temperature.csv": "a7ad6f9973cbd1c464ef433d77f7d089019344ab062cf928fdd150c539a0779a",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_anchor_a__center__electric_potential.csv": "13a2702e6aae766f84c022d53cfb7ff42c1157a020a2c0d86a74e23a2e823bf9",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\fields\\v43_va_n2_variant_1__center.npz": "a5605da2eb0cd63223c0447b2128e5176b279992d18c1df8e5c12c2f937d131b",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\structure_features\\v43_va_n2_variant_1__center.npz": "d7075a6c57fbbe21e483ce8cd26b5977c02969b4071581a6b39a3e8f1316a115",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_va_n2_variant_1__center__electron_density.csv": "999801b1344f362f8d7be33dbfbe8ac57a93eb3ef334d18dbc66dd9361b8f6fd",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_va_n2_variant_1__center__ion_density.csv": "2357c541c8556544a6398d82d189760f982cbd5b002d07a6176bb8e4e505d6f3",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_va_n2_variant_1__center__electron_temperature.csv": "82d4215042ab3e876d28279c0f46eef5cecdbdc03112d1f2b6e930cac101e7fb",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_va_n2_variant_1__center__electric_potential.csv": "0350a5c597a279194670872058cfa1fa1649f56a433027fcf22ff199d29231fa",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\fields\\v43_te_n2_variant_1__center.npz": "12daa036d9b36140ccba8b07e474e1dbbc3ca5990086bdd81bc4b457bb3e3d71",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\structure_features\\v43_te_n2_variant_1__center.npz": "5f80c7b76e97916cdf23a50cff7f1d66923f34fb3e6d264de5195d21537e5543",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_te_n2_variant_1__center__electron_density.csv": "ff86df22d29176bcec302abdede7a8eac870c2732ee4dc7f047bd19a227bdc65",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_te_n2_variant_1__center__ion_density.csv": "199f7ad81a4a196303d2b6a71e6292e04c98768bd2c3ba241c364f409c0f8dcb",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_te_n2_variant_1__center__electron_temperature.csv": "d86146fc200c1a824803fbea0b54f8eae77c27abc42d89553c6ea76a70ff22e5",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_te_n2_variant_1__center__electric_potential.csv": "e2b64566f4b7d7df876b4473712d7d2774065826a0bd1f8e98f07f935b93fb81",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\fields\\v43_ad_n3_4__low_low.npz": "59508501e932e3ec28e20125c12301755a3f49b39f9980bac2c3e0510d6c1926",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\structure_features\\v43_ad_n3_4__low_low.npz": "c609ed24f034e2cc625a65d9393722fbd351393a00261c176098853666288fb8",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_ad_n3_4__low_low__electron_density.csv": "8dbebe9888f75bcc7e3b553c418db9ebcf508a3662ee4fd3193535023968dd44",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_ad_n3_4__low_low__ion_density.csv": "098d8730b253c90ff44fa3ebdd6632438ac86ce6bf36715a9605b163935cfba7",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_ad_n3_4__low_low__electron_temperature.csv": "986ed9276629879b14ecf6fa45d4421ef1ddfb9476d75b15ff25be18a2588507",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_ad_n3_4__low_low__electric_potential.csv": "2aabb9933162e9d4620f96826f515583c58e8ec48830870b55febdeb613ee3ab",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\fields\\v43_tr_n2_irregular_b__low_low.npz": "2fe3e992995c77b39c318d7105ac6752f0d74a6eed1ac32dad20e5f210a70f27",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\structure_features\\v43_tr_n2_irregular_b__low_low.npz": "e08a4edf478998a8dc9319f194233c8265549f38fb46ebc867a4858dd9a6b6ce",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_irregular_b__low_low__electron_density.csv": "91c743875a95d0c96fb536b2ce1a3b82df14627ff8ebe0bb16457426df099375",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_irregular_b__low_low__ion_density.csv": "4fd54fbfa0ab02497e14da93f1b2984d88ad081821aaee8fd0d1b56934d671d4",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_irregular_b__low_low__electron_temperature.csv": "9d43b8096a33615a2196ebac90494578354b24c5e35803eae6a986dfb73560eb",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n2_irregular_b__low_low__electric_potential.csv": "033c2eebe4e8b9868488ec1c08b6d73506dc26f9e6d530fe31b7a1dcdc110e40",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\fields\\v43_tr_n3_irregular_a__low_low.npz": "46fc77b936fd18373b9f80401f4e94cc815a772089903a87cd089650aee14dab",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\\structure_features\\v43_tr_n3_irregular_a__low_low.npz": "8ddf7052d50b20844256ce5947d4e397c95cc150beae74c3414395b57f5c0ad3",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n3_irregular_a__low_low__electron_density.csv": "6d380820278cf3f7865be5da4bce3bb893b2490c7c43c451c3b9e5bb00a2cf02",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n3_irregular_a__low_low__ion_density.csv": "7fd57d2313f92f5858980b3d82e8d9dcb1268758354bc11246246173d0b17635",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n3_irregular_a__low_low__electron_temperature.csv": "328fbb068e6f8f44002ef7a54c42b2f71836c567bc1a37ef42c50933134f83c1",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_v43_structure_600\\fields\\v43_tr_n3_irregular_a__low_low__electric_potential.csv": "3e79aae93a55abf13fda5d4e5f8e76828b0ff98682663efb57d4f74d98801e10"
+  },
+  "coordinate_unit": "cm",
+  "floor_affected_point_count_in_sample": 0,
+  "coordinate_match_tolerance_cm": 1e-12,
+  "Te_unit_observation": "Raw COMSOL header is plas.Te (V); compact metadata labels Te as eV. The sampled array conversion is numeric passthrough to float32, not multiplication by an elementary-charge factor. This audit records that convention, not an independent thermodynamic unit derivation.",
+  "scope": "Representative train/validation/test, both previously classified off-state candidates, and the recorded continuation case. Existing full compact integrity audit is separate; this is not a full-600 raw-value scan."
+}

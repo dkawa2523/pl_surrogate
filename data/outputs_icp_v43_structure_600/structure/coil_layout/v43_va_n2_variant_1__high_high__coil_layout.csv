@@ -1,0 +1,7 @@
+case_id,coil_index,active,order,r_min,r_max,z_min,z_max,r_center,z_center,width,height,pitch
+v43_va_n2_variant_1__high_high,1,1,1,26.5036773858,27.7383951486,17.9327896185,18.6096887821,27.1210362672,18.2712392003,1.23471776275,0.676899163614,1.83295950385
+v43_va_n2_variant_1__high_high,2,1,2,28.361655689,29.5463358531,14.9118335766,16.1709386575,28.9539957711,15.541386117,1.18468016419,1.25910508086,
+v43_va_n2_variant_1__high_high,3,0,,,,,,,,,,
+v43_va_n2_variant_1__high_high,4,0,,,,,,,,,,
+v43_va_n2_variant_1__high_high,5,0,,,,,,,,,,
+v43_va_n2_variant_1__high_high,6,0,,,,,,,,,,
