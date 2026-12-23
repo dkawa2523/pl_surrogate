@@ -1,0 +1,107 @@
+{
+  "axis_schema": {
+    "harmonics": 1,
+    "mode": "steady"
+  },
+  "base_geometry_hash": "04aced54b94b2c54b026a4282b1226cb7213753d",
+  "cond_schema": {
+    "order": [
+      "pp",
+      "pp0",
+      "coil_01_active",
+      "coil_01_r_center",
+      "coil_01_z_center",
+      "coil_01_width",
+      "coil_01_height",
+      "coil_02_active",
+      "coil_02_r_center",
+      "coil_02_z_center",
+      "coil_02_width",
+      "coil_02_height",
+      "coil_03_active",
+      "coil_03_r_center",
+      "coil_03_z_center",
+      "coil_03_width",
+      "coil_03_height",
+      "coil_04_active",
+      "coil_04_r_center",
+      "coil_04_z_center",
+      "coil_04_width",
+      "coil_04_height",
+      "coil_05_active",
+      "coil_05_r_center",
+      "coil_05_z_center",
+      "coil_05_width",
+      "coil_05_height",
+      "coil_06_active",
+      "coil_06_r_center",
+      "coil_06_z_center",
+      "coil_06_width",
+      "coil_06_height"
+    ]
+  },
+  "grid_spec": {
+    "axes_order": [
+      "z",
+      "r"
+    ],
+    "coord_components": [
+      "r",
+      "z"
+    ],
+    "coord_grid_hash": "dafed552068fd9171a7f2a3832fbfa7b3eab1115",
+    "coord_source": "rz_linear",
+    "coord_system": "rz",
+    "coord_units": {
+      "r": "cm",
+      "z": "cm"
+    },
+    "domain_kind": "plasma",
+    "shape": [
+      440,
+      600
+    ]
+  },
+  "targets": [
+    {
+      "default_region": "plasma_only",
+      "field_family": "density",
+      "id": "ne",
+      "positive": true,
+      "role": "density_electron",
+      "source_key": "ne",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    {
+      "default_region": "plasma_only",
+      "field_family": "density",
+      "id": "ni",
+      "positive": true,
+      "role": "density_ion",
+      "source_key": "ni",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    {
+      "default_region": "plasma_only",
+      "field_family": "temperature",
+      "id": "Te",
+      "positive": true,
+      "role": "temperature_electron",
+      "source_key": "Te",
+      "units": "eV",
+      "value_transform": "identity"
+    },
+    {
+      "default_region": "plasma_only",
+      "field_family": "electrostatic",
+      "id": "phi",
+      "positive": false,
+      "role": "potential",
+      "source_key": "phi",
+      "units": "V",
+      "value_transform": "identity"
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "artifacts": {
+    "artifact_hashes": {
+      "lock_hash": "33af0a4eea341f9fae1e4eabc1051c09e14d274f",
+      "preprocessing": {
+        "extrap": "69a9479cbe56b35f95f5a29012c7a620d7c1c2ce",
+        "interp": "f9a0ed6c90031350a84dbe0afefc4237feb6a447"
+      }
+    },
+    "source_provenance": {
+      "package_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\gec_selection\\seed_413\\n27\\.records\\unetpp_attn\\execution_source\\src\\plasma_surrogate",
+      "package_sha256": "8f9dea437201459385d43e86c09509d57e5ea110fdf775c6de86dd71822bdc52",
+      "platform": "Windows-10-10.0.26300-SP0",
+      "python_executable": "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+      "python_version": "3.10.10"
+    },
+    "split": {
+      "extrap": {
+        "test": [
+          "case_td003_pa200_pp0_5_gamma_004__steady",
+          "case_td030_pa050_pp0_5_gamma_010__steady",
+          "case_td003_pa050_pp0_5_gamma_004__steady",
+          "case_td016_pp0_5_gamma_007__steady",
+          "case_td003_pp0_5_gamma_004__steady",
+          "case_td030_precomputed_saved_0000__steady"
+        ],
+        "train": [
+          "case_td003_pp0_1_gamma_010__steady",
+          "case_td016_pa200_pp0_1_gamma_004__steady",
+          "case_td003_pa200_pp0_1_gamma_010__steady",
+          "case_td016_pa050_pp0_1_gamma_007__steady",
+          "case_td016_pp0_1_gamma_010__steady",
+          "case_td030_pp0_1_gamma_004__steady",
+          "case_td030_pa200_pp0_1_gamma_007__steady",
+          "case_td016_pp0_1_gamma_007__steady",
+          "case_td016_pa050_pp0_1_gamma_004__steady",
+          "case_td030_pa050_pp0_1_gamma_010__steady"
+        ],
+        "val": [
+          "case_td003_pa200_pp0_3_gamma_004__steady",
+          "case_td003_pa050_pp0_3_gamma_007__steady",
+          "case_td003_pa200_pp0_3_gamma_007__steady",
+          "case_td016_pp0_3_gamma_007__steady",
+          "case_td016_pa050_pp0_3_gamma_007__steady",
+          "case_td016_pa050_pp0_3_gamma_010__steady",
+          "case_td030_pa200_pp0_3_gamma_010__steady",
+          "case_td016_pa200_pp0_3_gamma_004__steady",
+          "case_td030_pp0_3_gamma_007__steady",
+          "case_td030_pa050_pp0_3_gamma_007__steady",
+          "case_td016_pa200_pp0_3_gamma_007__steady"
+        ]
+      },
+      "interp": {
+        "test": [
+          "case_td030_pa050_pp0_5_gamma_010__steady",
+          "case_td003_pa200_pp0_1_gamma_010__steady",
+          "case_td016_pa050_pp0_3_gamma_010__steady",
+          "case_td016_pa050_pp0_1_gamma_007__steady",
+          "case_td030_pa200_pp0_3_gamma_010__steady"
+        ],
+        "train": [
+          "case_td003_pa200_pp0_3_gamma_004__steady",
+          "case_td003_pa050_pp0_3_gamma_007__steady",
+          "case_td003_pa200_pp0_3_gamma_007__steady",
+          "case_td016_pp0_3_gamma_007__steady",
+          "case_td016_pa200_pp0_1_gamma_004__steady",
+          "case_td016_pa050_pp0_3_gamma_007__steady",
+          "case_td003_pa050_pp0_5_gamma_004__steady",
+          "case_td030_pp0_1_gamma_004__steady",
+          "case_td016_pa200_pp0_3_gamma_004__steady",
+          "case_td030_pa200_pp0_1_gamma_007__steady",
+          "case_td016_pp0_5_gamma_007__steady",
+          "case_td030_pp0_3_gamma_007__steady",
+          "case_td003_pp0_5_gamma_004__steady",
+          "case_td016_pp0_1_gamma_007__steady",
+          "case_td030_pa050_pp0_3_gamma_007__steady",
+          "case_td016_pa050_pp0_1_gamma_004__steady",
+          "case_td016_pa200_pp0_3_gamma_007__steady",
+          "case_td030_pa050_pp0_1_gamma_010__steady"
+        ],
+        "val": [
+          "case_td003_pa200_pp0_5_gamma_004__steady",
+          "case_td003_pp0_1_gamma_010__steady",
+          "case_td016_pp0_1_gamma_010__steady",
+          "case_td030_precomputed_saved_0000__steady"
+        ]
+      }
+    },
+    "split_config": {
+      "interp_mode": "marginal",
+      "ratios": [
+        0.7,
+        0.15,
+        0.15
+      ],
+      "seed": 7,
+      "structure_holdout": {
+        "enabled": true,
+        "group_key": "base_name",
+        "required": true
+      }
+    }
+  },
+  "input_mode": {
+    "feature_schema_hash": "66dc4cad402370e9aa09ff1cf1a8da0930394351b9685e3e82883f39ff5ad5ce",
+    "geometry_provider_mode_effective": "parametric_parts",
+    "input_mode_effective": "table_plus_structure",
+    "structure_adapter_mode_effective": "auto",
+    "structure_feature_profile_effective": "part_lite_v1",
+    "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7"
+  },
+  "physics": {
+    "diagnostics_effective": {
+      "distribution": {
+        "enabled": false
+      },
+      "enabled": false,
+      "physics": {
+        "enabled": false
+      },
+      "spatial": {
+        "enabled": false
+      }
+    },
+    "physics_resolved_terms": [],
+    "spatial_error_audit_effective": false,
+    "spatial_error_boundary_type_breakdown_effective": false,
+    "spatial_error_region_bands_effective": {
+      "boundary_in_px": 2.0,
+      "boundary_q": 0.15,
+      "deep_plasma_px": 10.0,
+      "deep_q": 0.7,
+      "mode": "fixed_px"
+    }
+  },
+  "training": {
+    "effective_steps_per_model": {
+      "unetpp_attn": {
+        "extrap": 240,
+        "interp": 360
+      }
+    },
+    "evaluation_protocol": {
+      "extrap_weight": 0.5,
+      "interp_weight": 0.5,
+      "mode": "dual_axis",
+      "objective_mode": "min",
+      "primary_metric": "surrogate_quality_score",
+      "primary_split": "interp",
+      "region_bands": {
+        "boundary_in_px": 2.0,
+        "boundary_q": 0.15,
+        "deep_plasma_px": 10.0,
+        "deep_q": 0.7,
+        "mode": "fixed_px"
+      },
+      "target_vars": [
+        "ne",
+        "ni",
+        "Te",
+        "phi"
+      ]
+    },
+    "loss_protocol_definition_hash": "fa85b4f0f30678c67474a90e56121a29d93d074cea03f18f7887a3cade5bb9d3",
+    "loss_protocol_effective": "plasma_surrogate_v3",
+    "loss_protocol_effective_config": "{\"group_weighting\":{\"mode\":\"uniform_by_group\"},\"protocol\":\"plasma_surrogate_v3\",\"protocol_effective\":\"plasma_surrogate_v3\",\"supervised\":{\"huber_delta\":1.0,\"mask\":\"plasma_only\",\"normalization\":\"sample_mean\",\"sample_mean_weight_denominator\":\"weighted\",\"spatial\":{\"boundary_band_px\":2.0,\"boundary_distance_channels\":[\"distance_any\",\"part_sdf_nearest\"],\"boundary_weight\":0.25,\"gradient_spacing\":[1.0,1.0],\"gradient_weight\":0.1,\"multiscale_scales\":[2,4],\"multiscale_weight\":0.05},\"type\":\"huber\"},\"target_role_schema\":{\"field_family_to_targets\":{\"density\":[\"ne\",\"ni\"],\"electrostatic\":[\"phi\"],\"temperature\":[\"Te\"]},\"positive_targets\":[\"ne\",\"ni\",\"Te\"],\"role_to_targets\":{\"density_electron\":[\"ne\"],\"density_ion\":[\"ni\"],\"potential\":[\"phi\"],\"temperature_electron\":[\"Te\"]},\"targets\":[{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"density\",\"id\":\"ne\",\"positive\":true,\"role\":\"density_electron\",\"source_key\":\"ne\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"density\",\"id\":\"ni\",\"positive\":true,\"role\":\"density_ion\",\"source_key\":\"ni\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"temperature\",\"id\":\"Te\",\"positive\":true,\"role\":\"temperature_electron\",\"source_key\":\"Te\",\"units\":\"eV\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"electrostatic\",\"id\":\"phi\",\"positive\":false,\"role\":\"potential\",\"source_key\":\"phi\",\"units\":\"V\",\"value_transform\":\"identity\"}],\"vars\":[\"ne\",\"ni\",\"Te\",\"phi\"],\"version\":1}}",
+    "loss_protocol_version": 3
+  }
+}

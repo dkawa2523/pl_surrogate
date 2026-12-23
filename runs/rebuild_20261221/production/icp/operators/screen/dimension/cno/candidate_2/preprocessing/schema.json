@@ -1,0 +1,67 @@
+{
+  "axis_schema": {
+    "harmonics": 1,
+    "mode": "steady"
+  },
+  "base_geometry_hash": "04aced54b94b2c54b026a4282b1226cb7213753d",
+  "cond_schema": {
+    "order": [
+      "llcoil",
+      "rrc",
+      "nncoil",
+      "rrce",
+      "zzc",
+      "pp",
+      "pp0"
+    ]
+  },
+  "grid_spec": {
+    "axes_order": [
+      "z",
+      "r"
+    ],
+    "coord_components": [
+      "r",
+      "z"
+    ],
+    "coord_grid_hash": "dafed552068fd9171a7f2a3832fbfa7b3eab1115",
+    "coord_source": "rz_linear",
+    "coord_system": "rz",
+    "coord_units": {},
+    "domain_kind": "plasma",
+    "shape": [
+      440,
+      600
+    ]
+  },
+  "targets": [
+    {
+      "dtype": "float32",
+      "id": "ne",
+      "source_key": "ne",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    {
+      "dtype": "float32",
+      "id": "ni",
+      "source_key": "ni",
+      "units": "m^-3",
+      "value_transform": "identity"
+    },
+    {
+      "dtype": "float32",
+      "id": "Te",
+      "source_key": "Te",
+      "units": "eV",
+      "value_transform": "identity"
+    },
+    {
+      "dtype": "float32",
+      "id": "phi",
+      "source_key": "phi",
+      "units": "V",
+      "value_transform": "identity"
+    }
+  ]
+}

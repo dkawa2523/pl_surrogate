@@ -1,0 +1,19 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\checkpoints",
+  "feature_schema_hash": "a93b0bd5d6683ff542f82a725442a4361327174f503e139003881dd7ff3a9d82",
+  "geometry_provider_mode_effective": "parametric_parts",
+  "inference_case_count": 2,
+  "input_mode_effective": "table_plus_structure",
+  "model_type": "ffno",
+  "result_keys": [
+    "batch_count",
+    "cases_summary",
+    "single_qoi"
+  ],
+  "scaler_fit_split": "structure_holdout",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "grid_pack",
+  "structure_feature_profile_effective": "part_lite_v1",
+  "target_schema_hash": "3ea9e64cb531c40df37df8d3fc58d23df06645f3983901e313d555a9087c73ef",
+  "weights_sha256": "d17af01fbaf38316e16c2d40c9cc2caabca62bec6d849ab0469dcc4c6d14f69b"
+}

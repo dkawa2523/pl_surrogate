@@ -1,0 +1,157 @@
+{
+  "artifacts": {
+    "artifact_hashes": {
+      "lock_hash": "bcaa098f87cd64ad8118022595c4698424fb2955",
+      "preprocessing": {
+        "interp": "c2f508d7a692e74b3493eafe118b3f3d269c2d07"
+      }
+    },
+    "source_provenance": {
+      "package_root": "C:\\Users\\user\\Desktop\\pl_surrogate\\src\\plasma_surrogate",
+      "package_sha256": "0ece24651ed66fc2a2d87585dc5224a0f44a9ded0f3db91504d81800a5be3cf5",
+      "platform": "Windows-10-10.0.26300-SP0",
+      "python_executable": "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+      "python_version": "3.10.10"
+    },
+    "split": {
+      "interp": {
+        "test": [
+          "case_td030_pa050_pp0_3_gamma_007__steady",
+          "case_td016_pa050_pp0_1_gamma_004__steady",
+          "case_td016_pa200_pp0_3_gamma_007__steady",
+          "case_td030_precomputed_saved_0000__steady",
+          "case_td030_pa050_pp0_1_gamma_010__steady"
+        ],
+        "train": [
+          "case_td003_pa200_pp0_5_gamma_004__steady",
+          "case_td003_pa200_pp0_3_gamma_004__steady",
+          "case_td003_pa050_pp0_3_gamma_007__steady",
+          "case_td030_pa050_pp0_5_gamma_010__steady",
+          "case_td003_pp0_1_gamma_010__steady",
+          "case_td003_pa200_pp0_3_gamma_007__steady",
+          "case_td016_pp0_3_gamma_007__steady",
+          "case_td016_pa200_pp0_1_gamma_004__steady",
+          "case_td016_pa050_pp0_3_gamma_007__steady",
+          "case_td003_pa050_pp0_5_gamma_004__steady",
+          "case_td003_pa200_pp0_1_gamma_010__steady",
+          "case_td016_pa050_pp0_3_gamma_010__steady",
+          "case_td016_pa050_pp0_1_gamma_007__steady",
+          "case_td016_pp0_1_gamma_010__steady",
+          "case_td030_pp0_1_gamma_004__steady",
+          "case_td030_pa200_pp0_3_gamma_010__steady",
+          "case_td016_pa200_pp0_3_gamma_004__steady",
+          "case_td030_pa200_pp0_1_gamma_007__steady"
+        ],
+        "val": [
+          "case_td016_pp0_5_gamma_007__steady",
+          "case_td030_pp0_3_gamma_007__steady",
+          "case_td003_pp0_5_gamma_004__steady",
+          "case_td016_pp0_1_gamma_007__steady"
+        ]
+      }
+    },
+    "split_config": {
+      "fixed_interp": {
+        "membership": {
+          "test": [
+            "case_td030_pa050_pp0_3_gamma_007__steady",
+            "case_td016_pa050_pp0_1_gamma_004__steady",
+            "case_td016_pa200_pp0_3_gamma_007__steady",
+            "case_td030_precomputed_saved_0000__steady",
+            "case_td030_pa050_pp0_1_gamma_010__steady"
+          ],
+          "train": [
+            "case_td003_pa200_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_3_gamma_004__steady",
+            "case_td003_pa050_pp0_3_gamma_007__steady",
+            "case_td030_pa050_pp0_5_gamma_010__steady",
+            "case_td003_pp0_1_gamma_010__steady",
+            "case_td003_pa200_pp0_3_gamma_007__steady",
+            "case_td016_pp0_3_gamma_007__steady",
+            "case_td016_pa200_pp0_1_gamma_004__steady",
+            "case_td016_pa050_pp0_3_gamma_007__steady",
+            "case_td003_pa050_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_1_gamma_010__steady",
+            "case_td016_pa050_pp0_3_gamma_010__steady",
+            "case_td016_pa050_pp0_1_gamma_007__steady",
+            "case_td016_pp0_1_gamma_010__steady",
+            "case_td030_pp0_1_gamma_004__steady",
+            "case_td030_pa200_pp0_3_gamma_010__steady",
+            "case_td016_pa200_pp0_3_gamma_004__steady",
+            "case_td030_pa200_pp0_1_gamma_007__steady"
+          ],
+          "val": [
+            "case_td016_pp0_5_gamma_007__steady",
+            "case_td030_pp0_3_gamma_007__steady",
+            "case_td003_pp0_5_gamma_004__steady",
+            "case_td016_pp0_1_gamma_007__steady"
+          ]
+        },
+        "only": true
+      }
+    }
+  },
+  "input_mode": {
+    "feature_schema_hash": "e3c2bd66d5d26a6a569adfe334c737b0e732b6572ee6284637a4938535da2f66",
+    "geometry_provider_mode_effective": "fixed",
+    "input_mode_effective": "table_only",
+    "structure_adapter_mode_effective": "none",
+    "structure_feature_profile_effective": "none",
+    "target_schema_hash": "680254971b39328602fff21cc7c5bb3a2d9961a81503578312101035793f36bc"
+  },
+  "physics": {
+    "diagnostics_effective": {
+      "distribution": {
+        "enabled": false
+      },
+      "enabled": false,
+      "physics": {
+        "enabled": false
+      },
+      "spatial": {
+        "enabled": false
+      }
+    },
+    "physics_resolved_terms": [],
+    "spatial_error_audit_effective": false,
+    "spatial_error_boundary_type_breakdown_effective": false,
+    "spatial_error_region_bands_effective": {
+      "boundary_in_px": 2.0,
+      "boundary_q": 0.15,
+      "deep_plasma_px": 10.0,
+      "deep_q": 0.7,
+      "mode": "fixed_px"
+    }
+  },
+  "training": {
+    "effective_steps_per_model": {
+      "global_mlp": 4,
+      "global_resmlp": 4
+    },
+    "evaluation_protocol": {
+      "extrap_weight": 0.5,
+      "interp_weight": 0.5,
+      "mode": "primary_axis",
+      "objective_mode": "min",
+      "primary_metric": "surrogate_quality_score",
+      "primary_split": "interp",
+      "region_bands": {
+        "boundary_in_px": 2.0,
+        "boundary_q": 0.15,
+        "deep_plasma_px": 10.0,
+        "deep_q": 0.7,
+        "mode": "fixed_px"
+      },
+      "target_vars": [
+        "ne",
+        "ni",
+        "Te",
+        "phi"
+      ]
+    },
+    "loss_protocol_definition_hash": "2f574b1996ae5362fc8f11bed790458815a939191aaaffb9e155181b74c43c38",
+    "loss_protocol_effective": "none",
+    "loss_protocol_effective_config": "{\"protocol_effective\":\"none\",\"supervised\":{\"mask\":\"plasma_only\",\"normalization\":\"sample_mean\",\"type\":\"huber\"}}",
+    "loss_protocol_version": 0
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "cond_dim": 7,
+  "cond_stats": {
+    "llcoil": {
+      "max": 1.2391999959945679,
+      "mean": 1.1220999956130981,
+      "min": 1.0145000219345093,
+      "std": 0.0919790118932724
+    },
+    "nncoil": {
+      "max": 6.0,
+      "mean": 4.333333492279053,
+      "min": 2.0,
+      "std": 1.6996731758117676
+    },
+    "pp": {
+      "max": 2972.137939453125,
+      "mean": 1785.847900390625,
+      "min": 508.82000732421875,
+      "std": 716.1430053710938
+    },
+    "pp0": {
+      "max": 0.07885599881410599,
+      "mean": 0.026559224352240562,
+      "min": 0.0033470001071691513,
+      "std": 0.023913657292723656
+    },
+    "rrc": {
+      "max": 9.2677001953125,
+      "mean": 7.49030065536499,
+      "min": 5.05049991607666,
+      "std": 1.7842411994934082
+    },
+    "rrce": {
+      "max": 28.76740074157715,
+      "mean": 25.305198669433594,
+      "min": 22.80900001525879,
+      "std": 2.526592254638672
+    },
+    "zzc": {
+      "max": 4.282599925994873,
+      "mean": 2.201066493988037,
+      "min": 0.9599000215530396,
+      "std": 1.480933427810669
+    }
+  },
+  "fit_policy": "plasma_only",
+  "fit_split": "random",
+  "fit_train_case_count": 18,
+  "fit_train_case_ids_hash": "94ac668ed84a8d125a0e758c704d97f879eb5067",
+  "mask_active_ratio": 0.48484848484848486,
+  "mask_applied": true,
+  "mean": [
+    1.1220999956130981,
+    7.490300178527832,
+    4.333333333333333,
+    25.305199940999348,
+    2.2010666529337564,
+    1785.8477783203125,
+    0.026559221985129017
+  ],
+  "std": [
+    0.09197901016414682,
+    1.7842412230209597,
+    1.6996731711975948,
+    2.526592312646624,
+    1.4809334293121437,
+    716.1430163603719,
+    0.023913657730493157
+  ],
+  "target_transforms": {
+    "Te": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    },
+    "ne": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    },
+    "ni": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    },
+    "phi": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    }
+  },
+  "type": "zscore"
+}

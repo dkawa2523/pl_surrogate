@@ -1,0 +1,92 @@
+{
+  "case_channels": [
+    "conductivity"
+  ],
+  "case_feature_varies": true,
+  "case_ids": [
+    "k0",
+    "k1",
+    "k2",
+    "k3",
+    "k4",
+    "k5",
+    "k6",
+    "k7",
+    "k8",
+    "k9",
+    "k10",
+    "k11"
+  ],
+  "case_input_fields": {
+    "conductivity": "S/m"
+  },
+  "case_shape": [
+    12,
+    1,
+    16,
+    16
+  ],
+  "channel_stats": {
+    "conductivity": {
+      "case_varying": true,
+      "max": 2.2200000286102295,
+      "min": 1.0
+    },
+    "distance_any": {
+      "case_varying": false,
+      "max": 7.0,
+      "min": 0.0
+    },
+    "distance_signed": {
+      "case_varying": false,
+      "max": 7.0,
+      "min": 0.0
+    },
+    "mask_plasma": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": 1.0
+    },
+    "x": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": 0.0
+    },
+    "y": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": 0.0
+    }
+  },
+  "feature_profile": "explicit",
+  "logical_channels": [
+    "x",
+    "y",
+    "conductivity"
+  ],
+  "logical_shape": [
+    12,
+    3,
+    16,
+    16
+  ],
+  "scaling": {
+    "enabled": true,
+    "fit_scope": "train_split",
+    "mask_scope": "all",
+    "mode": "zscore"
+  },
+  "static_channels": [
+    "x",
+    "y",
+    "mask_plasma",
+    "distance_signed",
+    "distance_any"
+  ],
+  "static_shape": [
+    5,
+    16,
+    16
+  ],
+  "storage": "split_static_case"
+}

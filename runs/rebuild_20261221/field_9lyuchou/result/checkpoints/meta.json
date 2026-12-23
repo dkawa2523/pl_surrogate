@@ -1,0 +1,100 @@
+{
+  "model_type": "unet_operator_v2",
+  "backend": "torch",
+  "impl_version": "unet_operator_v2_v2",
+  "model_cfg": {
+    "unet_operator_v2_cfg": {
+      "width": 8,
+      "depth": 3,
+      "blocks_per_level": 1,
+      "max_width": 32,
+      "kernel_size": 3,
+      "dropout": 0.0,
+      "downsample": "blur",
+      "upsample": "bilinear",
+      "use_film": true,
+      "activation": "silu",
+      "head_mode": "shared",
+      "final_normalization": "none"
+    },
+    "rho_eff_head": false
+  },
+  "input_dim": 1,
+  "grid_shape": [
+    16,
+    16
+  ],
+  "output_keys": [
+    "temperature_kelvin",
+    "pressure_pa"
+  ],
+  "out_channels": 2,
+  "input_feature_channels": [
+    "x",
+    "y",
+    "conductivity"
+  ],
+  "input_mode_effective": "table_plus_structure",
+  "structure_feature_profile_effective": "none",
+  "structure_adapter_mode_effective": "grid_pack",
+  "geometry_provider_mode_effective": "fixed",
+  "target_schema_hash": "ffbd89ed858094f9998df0c4bdb5885f5f79abc120eb0862572127498d38573b",
+  "feature_schema_hash": "b94e27f0030caf3b683241a673cd517a2f3739be99eaec2c6ef2fc04e933b2a5",
+  "loss_protocol_effective": "none",
+  "loss_protocol_version": 0,
+  "loss_protocol_definition_hash": "edbea6a306681d50f719f5cab82e79fdacd7f1e1630dd748e801d4e1adfeadf7",
+  "loss_protocol_effective_config": "{\"protocol_effective\":\"none\",\"supervised\":{\"mask\":\"none\",\"normalization\":\"sample_mean\",\"type\":\"mse\"},\"target_role_schema\":{\"field_family_to_targets\":{},\"positive_targets\":[],\"role_to_targets\":{},\"targets\":[{\"id\":\"temperature_kelvin\",\"source_key\":\"temperature_kelvin\",\"units\":\"K\",\"value_transform\":\"identity\"},{\"id\":\"pressure_pa\",\"source_key\":\"pressure_pa\",\"units\":\"Pa\",\"value_transform\":\"identity\"}],\"vars\":[\"temperature_kelvin\",\"pressure_pa\"],\"version\":1}}",
+  "model_id": "unet_operator_v2",
+  "training_run_id": "56cb8e2af8b64790bfd846a5505336a2",
+  "scaler_fit_split": "random",
+  "scaler_train_only": true,
+  "preprocessing_hash": "0ffbc44fb0bc5cd63d45f30edad66ce25f79f3c5",
+  "prediction_config": {
+    "phi_mode": "direct",
+    "phi_hybrid_steps": 1,
+    "input_features": {
+      "mode": "geom_feature_pack",
+      "features": [
+        "x",
+        "y",
+        "conductivity"
+      ]
+    }
+  },
+  "resolved_train_config": {
+    "epochs": 80,
+    "lr": 0.003,
+    "optimizer": {
+      "type": "adamw",
+      "weight_decay": 0.0
+    },
+    "selection": {
+      "mode": "best_val_loss"
+    },
+    "input_features": {
+      "mode": "geom_feature_pack",
+      "features": [
+        "x",
+        "y",
+        "conductivity"
+      ]
+    },
+    "model_cfg": {
+      "unet_operator_v2_cfg": {
+        "width": 8,
+        "depth": 3,
+        "blocks_per_level": 1,
+        "max_width": 32,
+        "use_film": true,
+        "final_normalization": "none"
+      }
+    }
+  },
+  "effective_seed": 41,
+  "test_evaluation": {
+    "status": "completed",
+    "reserved_case_count": 3,
+    "evaluated_case_count": 3
+  },
+  "weights_sha256": "89e1598551bac86a7aa0ca4a82dd9001d8508c1436a441cc0116b0652030bdff"
+}

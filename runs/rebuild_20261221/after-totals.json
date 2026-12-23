@@ -1,0 +1,222 @@
+{
+  "src/entry": {
+    "files": 2,
+    "physical": 13,
+    "code": 6
+  },
+  "src/benchmark": {
+    "files": 9,
+    "physical": 1957,
+    "code": 1757
+  },
+  "src/cli": {
+    "files": 2,
+    "physical": 57,
+    "code": 39
+  },
+  "src/core": {
+    "files": 23,
+    "physical": 3549,
+    "code": 2971
+  },
+  "src/data": {
+    "files": 6,
+    "physical": 1079,
+    "code": 947
+  },
+  "src/eval": {
+    "files": 12,
+    "physical": 2662,
+    "code": 2362
+  },
+  "src/features": {
+    "files": 4,
+    "physical": 795,
+    "code": 658
+  },
+  "src/infer": {
+    "files": 15,
+    "physical": 3425,
+    "code": 3042
+  },
+  "src/models": {
+    "files": 36,
+    "physical": 8344,
+    "code": 7395
+  },
+  "src/pipeline": {
+    "files": 3,
+    "physical": 635,
+    "code": 578
+  },
+  "src/preprocessing": {
+    "files": 9,
+    "physical": 3351,
+    "code": 2966
+  },
+  "src/train": {
+    "files": 22,
+    "physical": 7643,
+    "code": 6941
+  },
+  "src/viz": {
+    "files": 2,
+    "physical": 160,
+    "code": 141
+  },
+  "tests/support": {
+    "files": 3,
+    "physical": 170,
+    "code": 133
+  },
+  "tests/integration": {
+    "files": 31,
+    "physical": 4527,
+    "code": 4139
+  },
+  "tests/benchmark": {
+    "files": 10,
+    "physical": 1194,
+    "code": 1016
+  },
+  "tests/core": {
+    "files": 14,
+    "physical": 1485,
+    "code": 1243
+  },
+  "tests/data": {
+    "files": 4,
+    "physical": 115,
+    "code": 93
+  },
+  "tests/eval": {
+    "files": 4,
+    "physical": 1578,
+    "code": 1386
+  },
+  "tests/experiments": {
+    "files": 12,
+    "physical": 1328,
+    "code": 1104
+  },
+  "tests/features": {
+    "files": 3,
+    "physical": 485,
+    "code": 407
+  },
+  "tests/infer": {
+    "files": 17,
+    "physical": 2310,
+    "code": 1907
+  },
+  "tests/models": {
+    "files": 22,
+    "physical": 3550,
+    "code": 3085
+  },
+  "tests/pipeline": {
+    "files": 2,
+    "physical": 639,
+    "code": 554
+  },
+  "tests/preprocessing": {
+    "files": 12,
+    "physical": 2307,
+    "code": 2009
+  },
+  "tests/scripts": {
+    "files": 44,
+    "physical": 6032,
+    "code": 5224
+  },
+  "tests/train": {
+    "files": 19,
+    "physical": 4351,
+    "code": 3722
+  },
+  "scripts": {
+    "files": 78,
+    "physical": 30823,
+    "code": 27683
+  },
+  "scripts/tools": {
+    "files": 6,
+    "physical": 580,
+    "code": 503
+  },
+  "experiments/conference": {
+    "files": 72,
+    "physical": 39723,
+    "code": 35092
+  },
+  "experiments/foundation": {
+    "files": 9,
+    "physical": 2333,
+    "code": 2103
+  },
+  "experiments/gec_ccp": {
+    "files": 9,
+    "physical": 2470,
+    "code": 2139
+  },
+  "experiments/icp_stage4": {
+    "files": 128,
+    "physical": 42996,
+    "code": 38311
+  },
+  "examples": {
+    "files": 1,
+    "physical": 30,
+    "code": 23
+  },
+  "external_tools": {
+    "files": 1,
+    "physical": 456,
+    "code": 406
+  },
+  "reports": {
+    "files": 2,
+    "physical": 487,
+    "code": 445
+  },
+  "src *": {
+    "files": 145,
+    "physical": 33670,
+    "code": 29803
+  },
+  "total": {
+    "files": 648,
+    "physical": 183639,
+    "code": 162530
+  },
+  "tests *": {
+    "files": 197,
+    "physical": 30071,
+    "code": 26022
+  },
+  "scripts *": {
+    "files": 84,
+    "physical": 31403,
+    "code": 28186
+  },
+  "experiments *": {
+    "files": 218,
+    "physical": 87522,
+    "code": 77645
+  },
+  "examples *": {
+    "files": 1,
+    "physical": 30,
+    "code": 23
+  },
+  "external_tools *": {
+    "files": 1,
+    "physical": 456,
+    "code": 406
+  },
+  "reports *": {
+    "files": 2,
+    "physical": 487,
+    "code": 445
+  }
+}

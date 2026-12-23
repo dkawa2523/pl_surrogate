@@ -1,0 +1,117 @@
+{
+  "axis": {
+    "mode": "steady",
+    "value": 0.0
+  },
+  "axis_schema": {
+    "harmonics": 1,
+    "mode": "steady"
+  },
+  "cond": {
+    "drive": 1.1
+  },
+  "coordinate_source": "normalized",
+  "derived_coordinate_system": "grid_index",
+  "domain_kind": "all_domain",
+  "geom": {
+    "geom_id": "default",
+    "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\fields\\new.npz",
+    "structure_sha256": "da759fa0a6db7436e3f8cfd9d6945d42eeabb7410cd90ce43446798c767eb8bf"
+  },
+  "grid": {
+    "axes_order": [
+      "y",
+      "x"
+    ],
+    "coord_components": [
+      "x",
+      "y"
+    ],
+    "coord_grid_hash": "3aaa1514ecccf1a59d71b6273e6a4728e13ec54d",
+    "coord_source": "normalized",
+    "coord_system": "cartesian",
+    "coord_units": {
+      "x": "1",
+      "y": "1"
+    },
+    "domain_kind": "all_domain",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "inference_options": {
+    "ood": {
+      "qoi": {
+        "enabled": false
+      }
+    },
+    "poisson_refine_iters": 0
+  },
+  "inputs": {
+    "case_input_fields": {
+      "conductivity": "S/m"
+    },
+    "conditions": [
+      "drive"
+    ],
+    "descriptor_profile": "none",
+    "spatial_channels": [
+      "x",
+      "y",
+      "conductivity"
+    ],
+    "structure_adapter": "grid_pack"
+  },
+  "model_id": "unet_operator_v2",
+  "model_type": "unet_operator_v2",
+  "prediction_config": {
+    "input_features": {
+      "features": [
+        "x",
+        "y",
+        "conductivity"
+      ],
+      "mode": "geom_feature_pack"
+    },
+    "phi_hybrid_steps": 1,
+    "phi_mode": "direct"
+  },
+  "preprocessing_hash": "0ffbc44fb0bc5cd63d45f30edad66ce25f79f3c5",
+  "scaler_fit_split": "random",
+  "target_role_schema": {
+    "field_family_to_targets": {},
+    "positive_targets": [],
+    "role_to_targets": {},
+    "targets": [
+      {
+        "id": "temperature_kelvin",
+        "source_key": "temperature_kelvin",
+        "units": "K",
+        "value_transform": "identity"
+      },
+      {
+        "id": "pressure_pa",
+        "source_key": "pressure_pa",
+        "units": "Pa",
+        "value_transform": "identity"
+      }
+    ],
+    "vars": [
+      "temperature_kelvin",
+      "pressure_pa"
+    ],
+    "version": 1
+  },
+  "targets": [
+    {
+      "id": "temperature_kelvin",
+      "units": "K"
+    },
+    {
+      "id": "pressure_pa",
+      "units": "Pa"
+    }
+  ],
+  "weights_sha256": "89e1598551bac86a7aa0ca4a82dd9001d8508c1436a441cc0116b0652030bdff"
+}

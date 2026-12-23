@@ -1,0 +1,3 @@
+representation,nncoil,bohm_max_deviation,mean_density,density_feasible,spacing_std,coil_line_slope,icp_validation_status
+dimension,2,0.14699172973632812,1.06595298670805e+17,True,0.0,0.0,pending_no_callable_high_fidelity_solver_in_repository
+union_sdf,2,0.05848860740661621,4.7650820467143475e+17,True,0.0,-0.23058944940567017,pending_no_callable_high_fidelity_solver_in_repository

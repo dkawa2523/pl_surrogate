@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "cc292a6b04c8170b12f558aebfcb51c4d6aa3c2c",
+  "model_id": "deeponet_plasma",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 7.559557139959411,
+    "ne": 1365465963336003.5,
+    "ni": 1064673531032591.0,
+    "phi": 20.406871119328194
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 13,
+    "reserved_case_count": 13,
+    "status": "completed"
+  }
+}

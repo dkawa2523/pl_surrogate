@@ -1,0 +1,117 @@
+{
+  "model_type": "global_resmlp",
+  "backend": "torch",
+  "impl_version": "global_vector_mlp_v1",
+  "model_cfg": {
+    "width": 64,
+    "blocks": 2,
+    "dropout": 0.0,
+    "weight_decay": 0.0,
+    "activation": "gelu",
+    "residual_scale": 1.0
+  },
+  "input_dim": 4,
+  "grid_shape": [
+    204,
+    201
+  ],
+  "output_keys": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "out_channels": 4,
+  "input_mode_effective": "table_only",
+  "structure_feature_profile_effective": "none",
+  "structure_adapter_mode_effective": "none",
+  "geometry_provider_mode_effective": "fixed",
+  "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7",
+  "feature_schema_hash": "66dc4cad402370e9aa09ff1cf1a8da0930394351b9685e3e82883f39ff5ad5ce",
+  "loss_protocol_effective": "plasma_surrogate_v3",
+  "loss_protocol_version": 3,
+  "loss_protocol_definition_hash": "fa85b4f0f30678c67474a90e56121a29d93d074cea03f18f7887a3cade5bb9d3",
+  "loss_protocol_effective_config": "{\"group_weighting\":{\"mode\":\"uniform_by_group\"},\"protocol\":\"plasma_surrogate_v3\",\"protocol_effective\":\"plasma_surrogate_v3\",\"supervised\":{\"huber_delta\":1.0,\"mask\":\"plasma_only\",\"normalization\":\"sample_mean\",\"sample_mean_weight_denominator\":\"weighted\",\"spatial\":{\"boundary_band_px\":2.0,\"boundary_distance_channels\":[\"distance_any\",\"part_sdf_nearest\"],\"boundary_weight\":0.25,\"gradient_spacing\":[1.0,1.0],\"gradient_weight\":0.1,\"multiscale_scales\":[2,4],\"multiscale_weight\":0.05},\"type\":\"huber\"},\"target_role_schema\":{\"field_family_to_targets\":{\"density\":[\"ne\",\"ni\"],\"electrostatic\":[\"phi\"],\"temperature\":[\"Te\"]},\"positive_targets\":[\"ne\",\"ni\",\"Te\"],\"role_to_targets\":{\"density_electron\":[\"ne\"],\"density_ion\":[\"ni\"],\"potential\":[\"phi\"],\"temperature_electron\":[\"Te\"]},\"targets\":[{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"density\",\"id\":\"ne\",\"positive\":true,\"role\":\"density_electron\",\"source_key\":\"ne\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"density\",\"id\":\"ni\",\"positive\":true,\"role\":\"density_ion\",\"source_key\":\"ni\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"temperature\",\"id\":\"Te\",\"positive\":true,\"role\":\"temperature_electron\",\"source_key\":\"Te\",\"units\":\"eV\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"electrostatic\",\"id\":\"phi\",\"positive\":false,\"role\":\"potential\",\"source_key\":\"phi\",\"units\":\"V\",\"value_transform\":\"identity\"}],\"vars\":[\"ne\",\"ni\",\"Te\",\"phi\"],\"version\":1}}",
+  "case_supervision_pack_used": true,
+  "case_supervision_pack_storage": "compact_case_spatial_pack",
+  "case_supervision_channels": [
+    "mask_plasma",
+    "distance_any",
+    "part_sdf_nearest"
+  ],
+  "model_id": "global_resmlp",
+  "training_run_id": "cb301959a29248c8bb70f4447665049d",
+  "scaler_fit_split": "extrap",
+  "scaler_train_only": true,
+  "preprocessing_hash": "b337ca4f71982ef585105f06a8f53557a5af73b1",
+  "prediction_config": {
+    "phi_mode": "direct",
+    "phi_hybrid_steps": 1,
+    "input_features": {}
+  },
+  "resolved_train_config": {
+    "epochs": 80,
+    "lr": 0.0008,
+    "batch_size_cases": 6,
+    "shuffle_cases": true,
+    "grad_scale": {
+      "mode": "auto",
+      "auto_ref": "active_pixels",
+      "auto_power": 0.5
+    },
+    "layer_lr_multiplier": {
+      "hidden": 1.0,
+      "output": 20.0
+    },
+    "grad_clip": {
+      "mode": "per_sample",
+      "norm": 1.0,
+      "adaptive_by_dim": true
+    },
+    "output_head_refresh": {
+      "enabled": true,
+      "every_n_epochs": 5,
+      "ridge": 0.0001
+    },
+    "model_cfg": {
+      "dropout": 0.0,
+      "weight_decay": 0.0,
+      "width": 64,
+      "blocks": 2,
+      "activation": "gelu",
+      "backend": "torch",
+      "residual_scale": 1.0
+    },
+    "selection": {
+      "mode": "best_val_spatial_objective",
+      "weights": {
+        "ne": 0.25,
+        "ni": 0.25,
+        "Te": 0.25,
+        "phi": 0.25
+      },
+      "spatial": {
+        "point_weight": 1.0,
+        "gradient_weight": 0.1,
+        "boundary_weight": 0.25,
+        "boundary_band_px": 2.0,
+        "gradient_spacing": [
+          1.0,
+          1.0
+        ]
+      },
+      "case_aggregation": {
+        "median_weight": 1.0,
+        "p90_weight": 0.25,
+        "worst_weight": 0.1
+      }
+    }
+  },
+  "effective_seed": 415,
+  "test_evaluation": {
+    "status": "completed",
+    "reserved_case_count": 6,
+    "evaluated_case_count": 6
+  },
+  "weights_sha256": "67b3e1cc3628c9b77bcdad82a29cb6034bc9d411ded7f588178824990a95d36d"
+}

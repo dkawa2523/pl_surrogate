@@ -1,0 +1,3 @@
+role,case_id,case_key,geom_id,axis_mode,axis_value,uniformity,boundary_gamma_uniformity,potential_grid_laplacian_mae,bc_potential_mae,boundary_operator_proxy_loss,physics_diagnostics_available
+single,case_g002_op01,c94f62d271e16207aee748a7e9a5b7976cb682c4,default,steady,0.0,,,,,,False
+batch,case_g002_op02,90807a67c80da18aea87a5246605164affd87afb,default,steady,0.0,,,,,,False

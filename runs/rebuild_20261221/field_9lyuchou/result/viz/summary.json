@@ -1,0 +1,12 @@
+{
+  "case_count": 1,
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result\\checkpoints",
+  "plots": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result\\viz\\plots\\loss_curve.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result\\viz\\plots\\case_0000\\field_000.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result\\viz\\plots\\case_0000\\field_001.png"
+  ],
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result\\inference\\cases_summary.json",
+  "status": "succeeded"
+}

@@ -1,0 +1,60 @@
+dataset:
+  cond_columns:
+  - power
+  index_csv: index.csv
+  root: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\wheel_d91763oq\fields\own
+  targets:
+  - id: temperature
+    source_key: temperature
+    units: K
+  type: csv_npz
+inference:
+  qoi:
+    enabled: false
+  single:
+    cond:
+      power: 355
+models:
+  global_mlp:
+    epochs: 100
+    lr: 0.01
+preprocessing:
+  coord_features:
+    enabled: false
+  coord_grid_source: normalized
+  scalers:
+    target_transforms:
+      temperature:
+        clip:
+          mode: none
+        fit_scope: all
+        scaler: zscore
+        value_transform: identity
+  split:
+    ratios:
+    - 0.7
+    - 0.15
+    - 0.15
+    seed: 7
+preprocessing_source_hash: a3f8963bc3219b35dd4c76291720cf140ecf5c52
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\wheel_d91763oq\result
+runtime:
+  input_mode: table_only
+  structure:
+    adapter_mode: none
+    descriptor_profile: none
+    feature_profile: none
+    provider_mode: fixed
+seed: 7
+steps:
+- audit
+- prepare
+- fit
+- predict
+- evaluate
+- plot
+task_spec:
+  grid_spec:
+    coord_units:
+      x: '1'
+      y: '1'

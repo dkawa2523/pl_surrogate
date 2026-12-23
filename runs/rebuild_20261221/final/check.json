@@ -1,0 +1,42 @@
+{
+  "icp-ffno": {
+    "exact": true,
+    "n_metric_fields": 24,
+    "other_metadata_changed": [
+      "checkpoint_hash",
+      "payload_hash"
+    ]
+  },
+  "table-global_mlp": {
+    "exact": true,
+    "n_metric_fields": 32,
+    "other_metadata_changed": [
+      "checkpoint_hash",
+      "payload_hash"
+    ]
+  },
+  "table-global_resmlp": {
+    "exact": true,
+    "n_metric_fields": 32,
+    "other_metadata_changed": [
+      "checkpoint_hash",
+      "payload_hash"
+    ]
+  },
+  "structure-fno": {
+    "exact": true,
+    "n_metric_fields": 32,
+    "other_metadata_changed": [
+      "checkpoint_hash",
+      "payload_hash"
+    ]
+  },
+  "structure-ffno": {
+    "exact": true,
+    "n_metric_fields": 32,
+    "other_metadata_changed": [
+      "checkpoint_hash",
+      "payload_hash"
+    ]
+  }
+}

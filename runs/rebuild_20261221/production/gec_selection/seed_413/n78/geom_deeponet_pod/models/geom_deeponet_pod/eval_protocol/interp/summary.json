@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "c30020f9ac4eb9c41eb56cc6e515460a43c76bd6",
+  "model_id": "geom_deeponet_pod",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 2.7548306580938577,
+    "ne": 829560449532964.1,
+    "ni": 862236167250485.9,
+    "phi": 11.194675164546602
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 13,
+    "reserved_case_count": 13,
+    "status": "completed"
+  }
+}

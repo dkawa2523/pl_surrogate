@@ -1,0 +1,33 @@
+{
+  "status": "completed_without_application_tolerance",
+  "request": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\execution_request.json",
+  "started_utc": "2026-12-21T15:30:33.663842+00:00",
+  "lanes": [
+    {
+      "id": "table",
+      "command": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\run_icp_production.py",
+        "--execute-evaluation",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\execution_request.json",
+        "--lane",
+        "table"
+      ],
+      "exit_code": 0
+    },
+    {
+      "id": "sdf",
+      "command": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\run_icp_production.py",
+        "--execute-evaluation",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\execution_request.json",
+        "--lane",
+        "sdf"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "scope": "saved-checkpoint external evaluation; no fitting, learning or application-specific tolerance",
+  "completed_utc": "2026-12-21T15:34:42.034363+00:00"
+}

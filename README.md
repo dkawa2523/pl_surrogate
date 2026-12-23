@@ -1,5 +1,18 @@
 # Plasma Surrogate project portal
 
+## 2026-12-23 の学習データと結果
+
+このブランチは、今回使ったGEC・ICPの学習用データ、分割、保存重み、予測、評価、設計探索結果を含みます。
+取得には Git LFS を使用してください。クローン後に `git lfs pull` を実行すると大容量ファイルを取得できます。
+
+- [学習用データ](data/)と[ICPの教師・評価用ビュー](runs/foundation_teacher_preparation_20261123/)
+- [GEC全候補の集計](runs/rebuild_20261221/production/gec_selection/summary/report.md)と[検証選定後の図](runs/rebuild_20261221/production/gec_selection/publication/index.md)
+- [学会条件の再評価](runs/rebuild_20261221/production/foundation/conference_fixed/verification/)と[ICPの本学習](runs/rebuild_20261221/production/foundation/icp_retry/)
+- [ICPの比較表](runs/rebuild_20261221/production/icp/comparison.csv)、[最適化の検算値](runs/rebuild_20261221/production/icp/checked_optima.csv)、[U-Net比較](runs/rebuild_20261221/production/icp/unet/comparison/index.md)
+
+保存時の絶対パスを含む索引・設定があります。別の場所で再実行するときは、元記録を保持し、作業用コピーの参照先を移して新しい出力先を指定してください。
+過去の全試行や変換前の生データの複製は収録対象外です。精度の未達項目と外部計算が必要な範囲は[基盤レビュー](docs/foundation_review.md)を参照してください。
+
 自分のデータによる学習・保存モデルの推論・評価・モデル比較は、
 [基盤の使い方](README_mainline.md)から開始してください。
 [基盤の目的と責務](docs/00_product_foundation_policy.md)と

@@ -1,0 +1,47 @@
+{
+  "winner": "C",
+  "test_usage": "known regression acceptance, not an untouched test",
+  "evaluated_case_ids": [
+    "case_td003_pa200_pp0_5_gamma_004__steady",
+    "case_td016_pa200_pp0_1_gamma_004__steady",
+    "case_td003_pa200_pp0_1_gamma_010__steady",
+    "case_td030_pp0_1_gamma_004__steady",
+    "case_td016_pp0_1_gamma_007__steady",
+    "case_td030_pa050_pp0_1_gamma_007__steady",
+    "case_td003_pp0_3_gamma_004__steady",
+    "case_td016_pa200_pp0_5_gamma_010__steady",
+    "case_td016_pa200_pp0_3_gamma_010__steady",
+    "case_td030_pa200_pp0_1_gamma_004__steady",
+    "case_td030_pa200_pp0_5_gamma_004__steady",
+    "case_td003_pa050_pp0_3_gamma_010__steady",
+    "case_td003_pp0_5_gamma_007__steady"
+  ],
+  "checkpoint": "candidates/C/checkpoints",
+  "prediction_archive_sha256": "ce4a0a97fd5a40861c3d97e2379e8cc510b3df77770423157589ab0a05ea775b",
+  "retrained_for_test": false,
+  "fallback_candidates_evaluated": [],
+  "gate": {
+    "status": "passed",
+    "case_macro_relative_rmse_percent": {
+      "ne": 1.9858433138431442,
+      "ni": 1.9726178291620466,
+      "Te": 1.8362986268810129,
+      "phi": 1.1101050570531623
+    },
+    "metric": "100 * mean_case(physical relative L2 over the declared plasma region)",
+    "limit_percent": {
+      "ne": 4.456418407491732,
+      "ni": 4.2561654361643635,
+      "Te": 3.8756579733522134,
+      "phi": 2.4965165224604084
+    },
+    "passed_by_target": {
+      "ne": true,
+      "ni": true,
+      "Te": true,
+      "phi": true
+    },
+    "reference_model": "unet",
+    "limit_factor": 1.05
+  }
+}

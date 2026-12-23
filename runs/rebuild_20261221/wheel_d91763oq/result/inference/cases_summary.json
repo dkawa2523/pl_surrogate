@@ -1,0 +1,154 @@
+{
+  "cases": [
+    {
+      "artifacts": {
+        "derived": "single/c9f93beb981d048b31683248224e24d98668e76f/derived.npz",
+        "diagnostics": "single/c9f93beb981d048b31683248224e24d98668e76f/diagnostics.json",
+        "fields_model": "single/c9f93beb981d048b31683248224e24d98668e76f/fields_model.npz",
+        "fields_phys": "single/c9f93beb981d048b31683248224e24d98668e76f/fields_phys.npz",
+        "geometry": "single/c9f93beb981d048b31683248224e24d98668e76f/geometry.npz",
+        "metadata": "single/c9f93beb981d048b31683248224e24d98668e76f/metadata.json",
+        "qoi": "single/c9f93beb981d048b31683248224e24d98668e76f/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "single",
+      "case_key": "c9f93beb981d048b31683248224e24d98668e76f",
+      "cond": {
+        "power": 355
+      },
+      "diagnostics": {
+        "boundary_band_n": 0,
+        "coord_grid_source_applied": "normalized",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_potential",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs",
+          "potential_grid_laplacian_mae": "missing_potential"
+        },
+        "domain_finite_ratio_temperature": 1.0,
+        "domain_kind": "all_domain",
+        "domain_max_temperature": 325.8662109375,
+        "domain_min_temperature": 312.9251708984375,
+        "domain_nonfinite_count_temperature": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 1,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_temperature": 1.0,
+        "max_temperature": 325.8662109375,
+        "min_temperature": 312.9251708984375,
+        "n_active": 48,
+        "permittivity_source": "unit",
+        "physics_diagnostics_available": false,
+        "statistics_aggregation": "single_case"
+      },
+      "geom": {
+        "geom_id": "default"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "power": 355
+        },
+        "coordinate_source": "normalized",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "all_domain",
+        "geom": {
+          "geom_id": "default"
+        },
+        "grid": {
+          "axes_order": [
+            "y",
+            "x"
+          ],
+          "coord_components": [
+            "x",
+            "y"
+          ],
+          "coord_grid_hash": "3400c3e2aafdebc1e1166be8d2a077e30d50c72d",
+          "coord_source": "normalized",
+          "coord_system": "cartesian",
+          "coord_units": {
+            "x": "1",
+            "y": "1"
+          },
+          "domain_kind": "all_domain",
+          "shape": [
+            6,
+            8
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "power"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [],
+          "structure_adapter": "none"
+        },
+        "model_id": "global_mlp",
+        "model_type": "global_mlp",
+        "prediction_config": {
+          "input_features": {},
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "2b927dd3d48efb4a13af18a606a89b5888ab07f3",
+        "scaler_fit_split": "random",
+        "target_role_schema": {
+          "field_family_to_targets": {},
+          "positive_targets": [],
+          "role_to_targets": {},
+          "targets": [
+            {
+              "id": "temperature",
+              "source_key": "temperature",
+              "units": "K",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "temperature"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "temperature",
+            "units": "K"
+          }
+        ],
+        "weights_sha256": "37d4cc6697f5c316113aa42e133316b19c1e49db0aa179a2080680f6096eea08"
+      },
+      "physics_diagnostics_available": false,
+      "potential_grid_laplacian_mae": null,
+      "qoi": {},
+      "role": "single",
+      "uniformity": null
+    }
+  ]
+}

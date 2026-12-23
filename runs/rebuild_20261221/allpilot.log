@@ -1,0 +1,57 @@
+start cno
+cno succeeded 42.14 3
+MiB cno 1.131
+start cno_operator_unet
+cno_operator_unet succeeded 53.58 16
+MiB cno_operator_unet 13.563
+start coord_mlp_fourier
+coord_mlp_fourier succeeded 19.86 3
+MiB coord_mlp_fourier 0.91
+start coord_mlp_pod_residual
+coord_mlp_pod_residual succeeded 18.09 9
+MiB coord_mlp_pod_residual 7.28
+start coord_mlp_siren
+coord_mlp_siren succeeded 19.78 3
+MiB coord_mlp_siren 0.723
+start deeponet_plasma
+deeponet_plasma succeeded 4.4 3
+MiB deeponet_plasma 0.123
+start deeponet_pod
+deeponet_pod succeeded 5.94 9
+MiB deeponet_pod 6.645
+start ffno
+ffno succeeded 23.78 5
+MiB ffno 2.885
+start fno
+fno succeeded 27.57 36
+MiB fno 33.809
+start geom_deeponet_pod
+geom_deeponet_pod succeeded 5.97 9
+MiB geom_deeponet_pod 6.645
+start geom_deeponet_siren
+geom_deeponet_siren succeeded 8.86 2
+MiB geom_deeponet_siren 0.322
+start global_densemlp
+global_densemlp succeeded 4.6 39
+MiB global_densemlp 37.014
+start global_mlp
+global_mlp succeeded 6.19 77
+MiB global_mlp 74.833
+start global_resmlp
+global_resmlp succeeded 4.4 39
+MiB global_resmlp 37.041
+start u_no
+u_no succeeded 40.88 37
+MiB u_no 34.471
+start unet
+unet succeeded 12.56 4
+MiB unet 1.787
+start unet_operator_v2
+unet_operator_v2 succeeded 59.6 16
+MiB unet_operator_v2 13.555
+start unetpp
+unetpp succeeded 25.09 5
+MiB unetpp 2.675
+start unetpp_attn
+unetpp_attn succeeded 25.94 5
+MiB unetpp_attn 2.72

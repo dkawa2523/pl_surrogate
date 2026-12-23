@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "ee340331caf792022c77211780d90147978373b0",
+  "model_id": "unetpp",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 2.335051300926864,
+    "ne": 191112673123722.7,
+    "ni": 240749661141427.56,
+    "phi": 16.865431172856002
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 9,
+    "reserved_case_count": 9,
+    "status": "completed"
+  }
+}

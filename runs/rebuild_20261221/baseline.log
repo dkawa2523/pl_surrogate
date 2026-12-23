@@ -1,0 +1,409 @@
+........................................................................ [  4%]
+.......................................F................................ [  9%]
+........................................................................ [ 13%]
+........................................................................ [ 18%]
+........................................................................ [ 22%]
+........................................................................ [ 27%]
+........................................................................ [ 31%]
+........................................................................ [ 36%]
+........................................................................ [ 40%]
+........................................................................ [ 45%]
+........................................................................ [ 49%]
+........................................................................ [ 54%]
+........................................................................ [ 58%]
+.......................................................F................ [ 63%]
+........................................................................ [ 67%]
+...................................F.................................... [ 72%]
+........................................................................ [ 76%]
+....................................................F................... [ 81%]
+........................................................................ [ 86%]
+........................................................................ [ 90%]
+........................................................................ [ 95%]
+........................................................................ [ 99%]
+......                                                                   [100%]
+================================== FAILURES ===================================
+_ test_saved_source_cpu_comparison_locks_one_winner_then_reuses_checkpoint_for_test _
+
+tmp_path = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_saved_source_cpu_comparis0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000206AF099000>
+
+    @pytest.mark.torch_runtime
+    def test_saved_source_cpu_comparison_locks_one_winner_then_reuses_checkpoint_for_test(tmp_path, monkeypatch):
+        from tests._runtime_requirements import require_torch_runtime
+    
+        require_torch_runtime()
+        runner = _runner(monkeypatch)
+        common = {
+            "profile": "m7_periodic_common", "seed": 412, "phi_mode": "direct",
+            "runtime": runtime_table_plus_structure(),
+            "dataset": {"type": "synthetic", "n_cases": 10, "height": 8, "width": 8, "cond_dim": 3, "seed": 9},
+            "split": {"seed": 11, "ratios": [0.6, 0.2, 0.2]}, "eval_protocol": {"mode": "single"},
+            "preprocessing": {"scalers": {"target_transforms": default_target_transforms_four_field_example()},
+                              "coord_features": {"enabled": True, "channels_from_profile": "geom_v1_mainline"}},
+            "eval": {"mask_metrics": "plasma_only", "save_test_predictions": False},
+            "train": {"unet_like": {"batch_size_cases": 2}, "physics": {"enabled": False},
+                      "loss": {"protocol": "plasma_surrogate_v3", "group_weighting": {"mode": "uniform_by_group"},
+                               "supervised": {"type": "huber", "mask": "plasma_only", "normalization": "sample_mean"}}},
+        }
+        selected = {"epochs": 2, "lr": 0.001, "target_family": "allvars", "target_vars": ["ne", "ni", "Te", "phi"],
+                    "input_features": {"mode": "geom_feature_pack", "features": ["x", "y", "mask_plasma", "distance_signed", "distance_any"]},
+                    "selection": {"mode": "best_val_spatial_objective", "eval_every_n_epochs": 1, "warmup_epochs": 0,
+                                  "weights": {key: 0.25 for key in ("ne", "ni", "Te", "phi")},
+                                  "group_weights": {key: 1 for key in ("density", "temperature", "electrostatic")},
+                                  "spatial": {"boundary_weight": 0, "gradient_weight": 0.1}},
+                    "optimizer": {"type": "adamw", "lr": 0.001, "schedule": "cosine", "warmup_epochs": 0}}
+        declarations = []
+        for name, model, film in [("A", "unet", None), ("B", "unet_operator_v2", False), ("C", "unet_operator_v2", True)]:
+            cfg = copy.deepcopy(common)
+            settings = copy.deepcopy(selected)
+            settings["model_cfg"] = {"backend": "torch", "conv_cfg": {"base_channels": 2, "depth": 2, "upsample_mode": "resize_conv"}} if film is None else {
+                "backend": "torch", "unet_operator_v2_cfg": {"width": 2, "depth": 2, "blocks_per_level": 1,
+                                                           "max_width": 4, "final_normalization": "none", "use_film": film}}
+            cfg["train"][model] = settings
+            path = tmp_path / f"{name}.yaml"
+            path.write_text(yaml.safe_dump({"benchmark": cfg}), encoding="utf-8")
+            declarations.append({"id": name, "model": model, "config": path.name})
+        plan_path = tmp_path / "plan.yaml"
+        plan_path.write_text(yaml.safe_dump({"kind": "cpu_smoke", "seed": 412, "effective_seed": 413,
+            "split": "random", "host_threads": 1, "expected_split_counts": {"train": 6, "val": 2, "test": 2},
+            "max_total_epochs": 6, "candidates": declarations}), encoding="utf-8")
+        output = tmp_path / "comparison"
+>       runner.run_comparison(plan_path, output, cpu=True)
+
+tests\integration\test_unet_foundation_comparison.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+experiments\foundation\run_unet_foundation_comparison.py:135: in run_comparison
+    result.check_returncode()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = CompletedProcess(args=['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe', 'C:\\Users\\user\\A...r\\pytest-28631\\test_saved_source_cpu_comparis0\\comparison\\execution_source\\execution_request.json'], returncode=1)
+
+    def check_returncode(self):
+        """Raise CalledProcessError if the exit code is non-zero."""
+        if self.returncode:
+>           raise CalledProcessError(self.returncode, self.args, self.stdout,
+                                     self.stderr)
+E           subprocess.CalledProcessError: Command '['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe', 'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_saved_source_cpu_comparis0\\comparison\\execution_source\\run_unet_foundation_comparison.py', '--execute', 'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_saved_source_cpu_comparis0\\comparison\\execution_source\\execution_request.json']' returned non-zero exit status 1.
+
+..\..\AppData\Local\Programs\Python\Python310\lib\subprocess.py:457: CalledProcessError
+________ test_benchmark_and_sweep_cli_report_undefined_required_metric ________
+
+tmp_path = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_benchmark_and_sweep_cli_r0')
+
+    def test_benchmark_and_sweep_cli_report_undefined_required_metric(tmp_path):
+        dataset = tmp_path / "dataset"
+        dataset.mkdir()
+        np.savez(dataset / "field.npz", temperature=np.full((4, 4), 300.0, dtype=np.float32))
+        (dataset / "index.csv").write_text(
+            "case_id,axis,power,fields_npz\n" + "".join(f"c{i},0,{i},field.npz\n" for i in range(8)), encoding="utf-8"
+        )
+        output = tmp_path / "benchmark"
+        cfg = {"benchmark": {
+            "output_dir": str(output), "runtime": runtime_table_only(),
+            "profile": "m7_periodic_common", "models": ["global_mlp"],
+            "dataset": {"type": "csv_npz", "root": str(dataset), "cond_columns": ["power"],
+                        "targets": [{"id": "temperature", "units": "K"}]},
+            "split": {"fixed_interp": {"only": True, "membership": {
+                "train": ["c0", "c1", "c2", "c3"], "val": ["c4", "c5"], "test": ["c6", "c7"],
+            }}},
+            "preprocessing": {"scalers": {"target_transforms": {"temperature": {
+                "value_transform": "identity", "scaler": "zscore", "fit_scope": "all", "clip": {"mode": "none"},
+            }}}},
+            "train": {"global_mlp": {"epochs": 2, "model_cfg": {"hidden": [4]}},
+                      "loss": {"supervised": {"mask": "none"}}},
+            "eval_protocol": {"mode": "primary_axis", "primary_split": "interp"},
+            "eval": {"primary_metric": "test_r2_temperature", "objective_mode": "max", "save_test_predictions": True},
+        }}
+        path = tmp_path / "benchmark.yaml"
+        path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        assert main(["benchmark", "run", "--config", str(path)]) == 1
+        summary = json.loads((output / "summary.json").read_text())
+        assert summary["status"] == "invalid"
+        assert summary["invalid_models"][0]["invalid_targets"] == ""
+        assert summary["invalid_models"][0]["primary_metric_reliable"] is False
+        cfg["benchmark"]["sweep"] = {"params": {"train.global_mlp.lr": [0.01, 0.02]}}
+        path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        assert main(["benchmark", "sweep", "--config", str(path)]) == 1
+        report = json.loads((output / "sweep" / "locked_best_result.json").read_text())
+        assert report["status"] == "invalid"
+        config_root = tmp_path / "configs"
+        script_config = config_root / "n8" / "benchmark_ext0520_global_mlp_n8.yaml"
+        write_config(script_config, cfg, base_dir=tmp_path)
+        log_root = tmp_path / "script_logs"
+        status_path = log_root / "status.csv"
+        completed = subprocess.run([
+            sys.executable, str(Path(__file__).resolve().parents[3] / "scripts/run_benchmarkrun_ext0520.py"),
+            "--sizes", "8", "--models", "global_mlp", "--config-root", str(config_root),
+            "--run-root", str(log_root), "--status-csv", str(status_path), "--force", "--stop-on-failure",
+        ], capture_output=True, text=True)
+        assert completed.returncode == 1, completed.stdout + completed.stderr
+>       with status_path.open(newline="", encoding="utf-8") as stream:
+
+tests\unit\pipeline\test_runtime_context.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_benchmark_and_sweep_cli_r0/script_logs/status.csv')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = ''
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return self._accessor.open(self, mode, buffering, encoding, errors,
+                                   newline)
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_benchmark_and_sweep_cli_r0\\script_logs\\status.csv'
+
+..\..\AppData\Local\Programs\Python\Python310\lib\pathlib.py:1119: FileNotFoundError
+---------------------------- Captured stdout call -----------------------------
+{
+  "leaderboard": "C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_benchmark_and_sweep_cli_r0\\benchmark\\leaderboard.csv",
+  "status": "invalid",
+  "invalid_models": [
+    {
+      "model_id": "global_mlp",
+      "invalid_targets": "",
+      "primary_metric_reliable": false,
+      "probe_failed": false
+    }
+  ],
+  "stages": [
+    "benchmark"
+  ]
+}
+{
+  "status": "invalid",
+  "summary": "C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_benchmark_and_sweep_cli_r0\\benchmark\\sweep\\summary.csv",
+  "best_trial": {
+    "trial_id": "trial_001",
+    "output_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_benchmark_and_sweep_cli_r0\\benchmark\\sweep\\trials\\trial_001",
+    "objective_model_id": "global_mlp",
+    "objective_metric": "validation_selection_value",
+    "objective_score": 0.7738135457038879,
+    "objective_score_raw": 0.7738135457038879,
+    "objective_reliable": true,
+    "objective_invalid_reason": "",
+    "training_status": "succeeded",
+    "evaluation_status": "not_requested",
+    "lock_hash": "8c14bda9b7999e5adb269b90aa425407e343094d",
+    "validation_comparison_hash": "f0a326dd6a795f20b33aae03c613871e3ff5ad60",
+    "train.global_mlp.lr": 0.02
+  },
+  "locked_config": "C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_benchmark_and_sweep_cli_r0\\benchmark\\sweep\\locked_best_config.yaml",
+  "locked_leaderboard": "C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_benchmark_and_sweep_cli_r0\\benchmark\\sweep\\trials\\trial_001\\leaderboard.csv",
+  "stages": [
+    "benchmark",
+    "sweep"
+  ]
+}
+_______ test_comparison_cli_uses_yaml_paths_and_records_actual_evidence _______
+
+saved_comparison = (WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_comparison_cli_uses_yaml_0/compare.yam...h('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_comparison_cli_uses_yaml_0/ffno/leaderboard.csv'))
+tmp_path = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_comparison_cli_uses_yaml_0')
+
+    def test_comparison_cli_uses_yaml_paths_and_records_actual_evidence(saved_comparison, tmp_path):
+        config, _, _ = saved_comparison
+        other = tmp_path / "elsewhere"
+        other.mkdir()
+>       subprocess.run([sys.executable, str(SCRIPT), "--config", str(config)], cwd=other, check=True)
+
+tests\unit\scripts\test_compare_selected_models.py:93: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+input = None, capture_output = False, timeout = None, check = True
+popenargs = (['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe', 'C:\\Users\\user\\Desktop\\pl_surrogate\...'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_comparison_cli_uses_yaml_0\\compare.yaml'],)
+kwargs = {'cwd': WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_comparison_cli_uses_yaml_0/elsewhere')}
+process = <Popen: returncode: 1 args: ['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-...>
+stdout = None, stderr = None, retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe', 'C:\\Users\\user\\Desktop\\pl_surrogate\\scripts\\compare_selected_models.py', '--config', 'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_comparison_cli_uses_yaml_0\\compare.yaml']' returned non-zero exit status 1.
+
+..\..\AppData\Local\Programs\Python\Python310\lib\subprocess.py:526: CalledProcessError
+---------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+
+  File "C:\Users\user\Desktop\pl_surrogate\scripts\compare_selected_models.py", line 22, in <module>
+
+    from plasma_surrogate.core.task_spec import TaskSpecV1
+
+ImportError: cannot import name 'TaskSpecV1' from 'plasma_surrogate.core.task_spec' (C:\Users\user\Desktop\pl_surrogate\src\plasma_surrogate\core\task_spec.py)
+
+______ test_runner_uses_configured_output_instead_of_unrelated_log_root _______
+
+tmp_path = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_runner_uses_configured_ou0')
+
+    def test_runner_uses_configured_output_instead_of_unrelated_log_root(tmp_path: Path) -> None:
+        output = tmp_path / "actual_model_output"
+        log_root = tmp_path / "grouped_logs"
+        misleading = log_root / "n8/global_mlp/leaderboard.csv"
+        misleading.parent.mkdir(parents=True)
+        misleading.write_text("unrelated\nold_result\n", encoding="utf-8")
+        config_root = tmp_path / "configs"
+        path = config_root / "n8/benchmark_ext0520_global_mlp_n8.yaml"
+        write_config(path, {"benchmark": {
+            "output_dir": str(output), "runtime": runtime_table_only(),
+            "profile": "m7_global_frozen_ref",
+            "eval": {"primary_metric": "test_rmse_ne"},
+            "dataset": {"type": "synthetic", "n_cases": 8, "height": 4, "width": 4},
+            "train": {"epochs": 1},
+            "preprocessing": {"scalers": {"target_transforms": default_target_transforms_four_field_example()}},
+        }}, base_dir=tmp_path)
+        status = log_root / "run_status.csv"
+>       subprocess.run([
+            sys.executable, str(SCRIPT), "--sizes", "8", "--models", "global_mlp",
+            "--config-root", str(config_root), "--run-root", str(log_root),
+            "--status-csv", str(status), "--load-profile", "normal", "--stop-on-failure",
+        ], check=True, capture_output=True, text=True, cwd=tmp_path)
+
+tests\unit\scripts\test_run_benchmarkrun_ext0520.py:61: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+input = None, capture_output = True, timeout = None, check = True
+popenargs = (['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe', 'C:\\Users\\user\\Desktop\\pl_surrogate\\scripts\\run_benchmarkrun_ext0520.py', '--sizes', '8', '--models', 'global_mlp', ...],)
+kwargs = {'cwd': WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-28631/test_runner_uses_configured_ou0'), 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-...>
+stdout = ''
+stderr = 'Traceback (most recent call last):\n  File "C:\\Users\\user\\Desktop\\pl_surrogate\\scripts\\run_benchmarkrun_ext0520...rrogate.benchmark.planning\' (C:\\Users\\user\\Desktop\\pl_surrogate\\src\\plasma_surrogate\\benchmark\\planning.py)\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout is given, and the process takes too long, a TimeoutExpired
+        exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe', 'C:\\Users\\user\\Desktop\\pl_surrogate\\scripts\\run_benchmarkrun_ext0520.py', '--sizes', '8', '--models', 'global_mlp', '--config-root', 'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_runner_uses_configured_ou0\\configs', '--run-root', 'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_runner_uses_configured_ou0\\grouped_logs', '--status-csv', 'C:\\Users\\user\\AppData\\Local\\Temp\\pytest-of-user\\pytest-28631\\test_runner_uses_configured_ou0\\grouped_logs\\run_status.csv', '--load-profile', 'normal', '--stop-on-failure']' returned non-zero exit status 1.
+
+..\..\AppData\Local\Programs\Python\Python310\lib\subprocess.py:526: CalledProcessError
+4 failed, 1586 passed in 262.82s (0:04:22)

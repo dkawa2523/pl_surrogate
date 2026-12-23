@@ -1,0 +1,24 @@
+{
+  "boundary_sampling_spec": {
+    "n_queries": 64,
+    "n_sensors": 64,
+    "primary_qoi_key": "Gamma_i",
+    "seed": 412,
+    "strategy": "uniform_fixed"
+  },
+  "coord_source": "rz_linear",
+  "coord_system": "rz",
+  "flatten_order": "C",
+  "grid_shape": [
+    204,
+    201
+  ],
+  "n_points": 41004,
+  "sampling_spec": {
+    "n_queries": 64,
+    "n_sensors": 64,
+    "seed": 412,
+    "strategy": "uniform_fixed"
+  },
+  "task": "boundary_operator"
+}

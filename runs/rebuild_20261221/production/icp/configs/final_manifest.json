@@ -1,0 +1,218 @@
+[
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\u_no\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\u_no\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\u_no\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\u_no\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\u_no\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\u_no\\seed_1237"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\cno\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\cno\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\cno\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\cno\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\cno\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\cno\\seed_1237"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\ffno\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\ffno\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\ffno\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\ffno\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\ffno\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\ffno\\seed_1237"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\fno\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\fno\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\fno\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\fno\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "dimension",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\dimension\\fno\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\dimension\\fno\\seed_1237"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\u_no\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\u_no\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\u_no\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\u_no\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\u_no\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\u_no\\seed_1237"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\cno\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\cno\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\cno\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\cno\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\cno\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\cno\\seed_1237"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\ffno\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\ffno\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\ffno\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\ffno\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\ffno\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\ffno\\seed_1237"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\fno\\seed_411.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\fno\\seed_411"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 823,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\fno\\seed_823.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\fno\\seed_823"
+  },
+  {
+    "stage": "final",
+    "representation": "union_sdf",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 1237,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\final\\union_sdf\\fno\\seed_1237.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\final\\union_sdf\\fno\\seed_1237"
+  }
+]

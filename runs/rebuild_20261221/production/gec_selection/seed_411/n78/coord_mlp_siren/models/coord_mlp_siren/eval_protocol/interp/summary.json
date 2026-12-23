@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "cc292a6b04c8170b12f558aebfcb51c4d6aa3c2c",
+  "model_id": "coord_mlp_siren",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 4.340376764407637,
+    "ne": 912568840860745.9,
+    "ni": 1245322856895423.0,
+    "phi": 25.357713049997447
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 13,
+    "reserved_case_count": 13,
+    "status": "completed"
+  }
+}

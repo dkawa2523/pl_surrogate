@@ -1,0 +1,18 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result\\checkpoints",
+  "feature_schema_hash": "b94e27f0030caf3b683241a673cd517a2f3739be99eaec2c6ef2fc04e933b2a5",
+  "geometry_provider_mode_effective": "fixed",
+  "inference_case_count": 1,
+  "input_mode_effective": "table_plus_structure",
+  "model_type": "unet_operator_v2",
+  "result_keys": [
+    "cases_summary",
+    "single_qoi"
+  ],
+  "scaler_fit_split": "random",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "grid_pack",
+  "structure_feature_profile_effective": "none",
+  "target_schema_hash": "ffbd89ed858094f9998df0c4bdb5885f5f79abc120eb0862572127498d38573b",
+  "weights_sha256": "89e1598551bac86a7aa0ca4a82dd9001d8508c1436a441cc0116b0652030bdff"
+}

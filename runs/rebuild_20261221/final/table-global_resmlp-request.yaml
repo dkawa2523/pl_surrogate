@@ -1,0 +1,12 @@
+checkpoint_dir: models/global_resmlp/eval_protocol/interp/checkpoints
+inference:
+  qoi:
+    enabled: false
+  single:
+    case_id: case_td030_pa050_pp0_3_gamma_007__steady
+    cond:
+      PA: 0.05
+      PP0: 3.0
+      Td: 0.3
+      gamma: 0.07
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\table

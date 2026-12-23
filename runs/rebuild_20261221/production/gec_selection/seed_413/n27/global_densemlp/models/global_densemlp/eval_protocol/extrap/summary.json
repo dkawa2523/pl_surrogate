@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "30ed2caa6aee727477c6768a24c042f7d0930eea",
+  "model_id": "global_densemlp",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 5.158511992349465,
+    "ne": 1681786536960331.8,
+    "ni": 1685487885046814.5,
+    "phi": 16.36842706676389
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 6,
+    "reserved_case_count": 6,
+    "status": "completed"
+  }
+}

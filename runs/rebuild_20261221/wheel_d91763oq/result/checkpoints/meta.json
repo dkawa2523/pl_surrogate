@@ -1,0 +1,53 @@
+{
+  "model_type": "global_mlp",
+  "backend": "numpy",
+  "impl_version": "mlp_v2",
+  "model_cfg": {
+    "hidden": [
+      128,
+      128
+    ],
+    "dropout": 0.1,
+    "weight_decay": 0.0
+  },
+  "input_dim": 1,
+  "grid_shape": [
+    6,
+    8
+  ],
+  "output_keys": [
+    "temperature"
+  ],
+  "out_channels": 1,
+  "input_mode_effective": "table_only",
+  "structure_feature_profile_effective": "none",
+  "structure_adapter_mode_effective": "none",
+  "geometry_provider_mode_effective": "fixed",
+  "target_schema_hash": "f524bd14544e8558fc2e1eb816c600a78f9dd724fe088409464943ec2119e7b8",
+  "feature_schema_hash": "f73613fa8b13749aaccb49779528798a5d1981c12bbd52d2647e98001736e816",
+  "loss_protocol_effective": "none",
+  "loss_protocol_version": 0,
+  "loss_protocol_definition_hash": "672ff888622bff4e82e68bebeaba7a464948d17fd1d94abe2416fb0f02d023b0",
+  "loss_protocol_effective_config": "{\"protocol_effective\":\"none\",\"target_role_schema\":{\"field_family_to_targets\":{},\"positive_targets\":[],\"role_to_targets\":{},\"targets\":[{\"id\":\"temperature\",\"source_key\":\"temperature\",\"units\":\"K\",\"value_transform\":\"identity\"}],\"vars\":[\"temperature\"],\"version\":1}}",
+  "model_id": "global_mlp",
+  "training_run_id": "839c039f202d43cc90ce9b5294c57dd8",
+  "scaler_fit_split": "random",
+  "scaler_train_only": true,
+  "preprocessing_hash": "2b927dd3d48efb4a13af18a606a89b5888ab07f3",
+  "prediction_config": {
+    "phi_mode": "direct",
+    "phi_hybrid_steps": 1,
+    "input_features": {}
+  },
+  "resolved_train_config": {
+    "epochs": 100,
+    "lr": 0.01
+  },
+  "effective_seed": 7,
+  "test_evaluation": {
+    "status": "completed",
+    "reserved_case_count": 2,
+    "evaluated_case_count": 2
+  },
+  "weights_sha256": "37d4cc6697f5c316113aa42e133316b19c1e49db0aa179a2080680f6096eea08"
+}

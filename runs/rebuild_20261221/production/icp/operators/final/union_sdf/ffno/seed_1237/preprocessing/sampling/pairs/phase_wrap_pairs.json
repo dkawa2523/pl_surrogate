@@ -1,0 +1,8 @@
+{
+  "axis_unit": "cycle",
+  "fit_split": "structure_holdout",
+  "index_basis": "dataset_order",
+  "pairs": [],
+  "partition": "train",
+  "trajectory_key": "base_case_id"
+}

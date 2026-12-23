@@ -1,0 +1,33 @@
+{
+  "boundary_band_n": 0,
+  "coord_grid_source_applied": "normalized",
+  "diagnostic_unavailable_reasons": {
+    "bc_potential_mae": "missing_potential",
+    "boundary_operator_proxy_loss": "missing_boundary_operator_inputs",
+    "potential_grid_laplacian_mae": "missing_potential"
+  },
+  "domain_finite_ratio_pressure_pa": 1.0,
+  "domain_finite_ratio_temperature_kelvin": 1.0,
+  "domain_kind": "all_domain",
+  "domain_max_pressure_pa": 104.29962921142578,
+  "domain_max_temperature_kelvin": 302.3143310546875,
+  "domain_min_pressure_pa": 103.12773895263672,
+  "domain_min_temperature_kelvin": 301.0240173339844,
+  "domain_nonfinite_count_pressure_pa": 0,
+  "domain_nonfinite_count_temperature_kelvin": 0,
+  "domain_statistics_scope": "declared_domain",
+  "field_count": 2,
+  "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+  "field_statistics_scope": "all_grid",
+  "finite_ratio_pressure_pa": 1.0,
+  "finite_ratio_temperature_kelvin": 1.0,
+  "max_pressure_pa": 104.29962921142578,
+  "max_temperature_kelvin": 302.3143310546875,
+  "min_pressure_pa": 103.12773895263672,
+  "min_temperature_kelvin": 301.0240173339844,
+  "n_active": 256,
+  "permittivity_source": "unit",
+  "physics_diagnostics_available": false,
+  "statistics_aggregation": "single_case",
+  "structure_sha256": "da759fa0a6db7436e3f8cfd9d6945d42eeabb7410cd90ce43446798c767eb8bf"
+}

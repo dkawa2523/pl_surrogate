@@ -1,0 +1,6 @@
+{
+  "package_file": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\src\\plasma_surrogate\\__init__.py",
+  "evaluation_helper": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\spatial_evaluation.py",
+  "torch_threads": 4,
+  "cuda_available": true
+}

@@ -1,0 +1,217 @@
+{
+  "axis": {
+    "mode": "steady",
+    "value": 0.0
+  },
+  "axis_schema": {
+    "harmonics": 1,
+    "mode": "steady"
+  },
+  "cond": {
+    "PA": 0.2,
+    "PP0": 1.0,
+    "Td": 0.03,
+    "gamma": 0.1
+  },
+  "coordinate_source": "rz_linear",
+  "derived_coordinate_system": "grid_index",
+  "domain_kind": "plasma",
+  "geom": {
+    "geom_id": "default",
+    "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+    "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+  },
+  "grid": {
+    "axes_order": [
+      "z",
+      "r"
+    ],
+    "coord_components": [
+      "r",
+      "z"
+    ],
+    "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+    "coord_source": "rz_linear",
+    "coord_system": "rz",
+    "coord_units": {
+      "r": "m",
+      "z": "m"
+    },
+    "domain_kind": "plasma",
+    "shape": [
+      204,
+      201
+    ]
+  },
+  "inference_options": {
+    "ood": {
+      "qoi": {
+        "enabled": false
+      }
+    },
+    "poisson_refine_iters": 0
+  },
+  "inputs": {
+    "case_input_fields": {},
+    "conditions": [
+      "PP0",
+      "Td",
+      "gamma",
+      "PA"
+    ],
+    "descriptor_profile": "none",
+    "spatial_channels": [
+      "x",
+      "y",
+      "mask_plasma",
+      "distance_signed",
+      "distance_any",
+      "normal_x",
+      "normal_y",
+      "curvature_proxy",
+      "boundary_band",
+      "part_sdf_nearest",
+      "part_sdf_second",
+      "part_gap_proxy",
+      "solid_proximity"
+    ],
+    "structure_adapter": "grid_pack"
+  },
+  "model_id": "unetpp",
+  "model_type": "unetpp",
+  "prediction_config": {
+    "input_features": {
+      "distance_transform": {
+        "mode": "bounded_auto",
+        "proximity_tau": 6.0,
+        "replace_distance_any": true,
+        "signed_tanh_tau": 8.0
+      },
+      "features": [
+        "x",
+        "y",
+        "mask_plasma",
+        "distance_signed",
+        "distance_any",
+        "normal_x",
+        "normal_y",
+        "curvature_proxy",
+        "boundary_band",
+        "part_sdf_nearest",
+        "part_sdf_second",
+        "part_gap_proxy",
+        "solid_proximity"
+      ],
+      "mode": "geom_feature_pack"
+    },
+    "phi_hybrid_steps": 1,
+    "phi_mode": "direct"
+  },
+  "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+  "scaler_fit_split": "interp",
+  "target_role_schema": {
+    "field_family_to_targets": {
+      "density": [
+        "ne",
+        "ni"
+      ],
+      "electrostatic": [
+        "phi"
+      ],
+      "temperature": [
+        "Te"
+      ]
+    },
+    "positive_targets": [
+      "ne",
+      "ni",
+      "Te"
+    ],
+    "role_to_targets": {
+      "density_electron": [
+        "ne"
+      ],
+      "density_ion": [
+        "ni"
+      ],
+      "potential": [
+        "phi"
+      ],
+      "temperature_electron": [
+        "Te"
+      ]
+    },
+    "targets": [
+      {
+        "default_region": "plasma_only",
+        "dtype": "float32",
+        "field_family": "density",
+        "id": "ne",
+        "positive": true,
+        "role": "density_electron",
+        "source_key": "ne",
+        "units": "m^-3",
+        "value_transform": "identity"
+      },
+      {
+        "default_region": "plasma_only",
+        "dtype": "float32",
+        "field_family": "density",
+        "id": "ni",
+        "positive": true,
+        "role": "density_ion",
+        "source_key": "ni",
+        "units": "m^-3",
+        "value_transform": "identity"
+      },
+      {
+        "default_region": "plasma_only",
+        "dtype": "float32",
+        "field_family": "temperature",
+        "id": "Te",
+        "positive": true,
+        "role": "temperature_electron",
+        "source_key": "Te",
+        "units": "eV",
+        "value_transform": "identity"
+      },
+      {
+        "default_region": "plasma_only",
+        "dtype": "float32",
+        "field_family": "electrostatic",
+        "id": "phi",
+        "positive": false,
+        "role": "potential",
+        "source_key": "phi",
+        "units": "V",
+        "value_transform": "identity"
+      }
+    ],
+    "vars": [
+      "ne",
+      "ni",
+      "Te",
+      "phi"
+    ],
+    "version": 1
+  },
+  "targets": [
+    {
+      "id": "ne",
+      "units": "m^-3"
+    },
+    {
+      "id": "ni",
+      "units": "m^-3"
+    },
+    {
+      "id": "Te",
+      "units": "eV"
+    },
+    {
+      "id": "phi",
+      "units": "V"
+    }
+  ],
+  "weights_sha256": "9da71d213e1cae537fa0e986db194e8d664abda2941a416603585798a143ef66"
+}

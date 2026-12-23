@@ -1,0 +1,20 @@
+checkpoint_dir: models/ffno/eval_protocol/structure_holdout/checkpoints
+inference:
+  batch:
+    csv:
+      case_id_column: case_id
+      cond_columns:
+      - pp
+      - pp0
+      path: C:\Users\user\Desktop\pl_surrogate\experiments\foundation\icp_public\cases.csv
+      structure_npz_column: structure_npz
+  qoi:
+    enabled: false
+  single:
+    case_id: case_g002_op01
+    cond:
+      pp: 2823.804
+      pp0: 0.08349
+    geom:
+      structure_npz: C:\Users\user\Desktop\pl_surrogate\data\outputs_icp_stage4_enriched_360_csv_npz_core4_part_lite_v2\structure_features\case_g002_op01.npz
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\icp

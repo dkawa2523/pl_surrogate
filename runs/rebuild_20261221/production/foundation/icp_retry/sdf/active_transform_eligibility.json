@@ -1,0 +1,35 @@
+{
+  "scope": "Declared fixed plasma domain; train and validation only; no test lookup",
+  "targets": {
+    "ne": {
+      "floor": 1e-30,
+      "splits": {
+        "train": {
+          "cases": 400,
+          "minimum": 130706080.0,
+          "below_floor_count": 0
+        },
+        "val": {
+          "cases": 75,
+          "minimum": 17549464961024.0,
+          "below_floor_count": 0
+        }
+      }
+    },
+    "ni": {
+      "floor": 1e-30,
+      "splits": {
+        "train": {
+          "cases": 400,
+          "minimum": 3084350976.0,
+          "below_floor_count": 0
+        },
+        "val": {
+          "cases": 75,
+          "minimum": 19490062467072.0,
+          "below_floor_count": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "cond_dim": 1,
+  "cond_stats": {
+    "power": {
+      "max": 600.0,
+      "mean": 333.3333435058594,
+      "min": 100.0,
+      "std": 205.48046875
+    }
+  },
+  "fit_policy": "all",
+  "fit_split": "random",
+  "fit_train_case_count": 3,
+  "fit_train_case_ids_hash": "0677f6d3828623601478092fce8b5184cc761242",
+  "mask_active_ratio": 1.0,
+  "mask_applied": false,
+  "mean": [
+    333.3333333333333
+  ],
+  "std": [
+    205.48046676563257
+  ],
+  "target_transforms": {
+    "temperature": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "all",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    }
+  },
+  "type": "zscore"
+}

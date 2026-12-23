@@ -1,0 +1,4060 @@
+{
+  "cases": [
+    {
+      "artifacts": {
+        "derived": "single/818697d52e14bb1220b9911acc4b61703049389d/derived.npz",
+        "diagnostics": "single/818697d52e14bb1220b9911acc4b61703049389d/diagnostics.json",
+        "fields_model": "single/818697d52e14bb1220b9911acc4b61703049389d/fields_model.npz",
+        "fields_phys": "single/818697d52e14bb1220b9911acc4b61703049389d/fields_phys.npz",
+        "geometry": "single/818697d52e14bb1220b9911acc4b61703049389d/geometry.npz",
+        "metadata": "single/818697d52e14bb1220b9911acc4b61703049389d/metadata.json",
+        "qoi": "single/818697d52e14bb1220b9911acc4b61703049389d/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td003_pa200_pp0_5_gamma_004__steady",
+      "case_key": "818697d52e14bb1220b9911acc4b61703049389d",
+      "cond": {
+        "PA": 0.2,
+        "PP0": 5.0,
+        "Td": 0.03,
+        "gamma": 0.04
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 62.37202453613281,
+        "domain_max_ne": 1.1425898276323328e+16,
+        "domain_max_ni": 1.1422187424579584e+16,
+        "domain_max_phi": 33.29824447631836,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.1662909984588623,
+        "domain_min_ne": -209452233916416.0,
+        "domain_min_ni": -96618300833792.0,
+        "domain_min_phi": -274.1933288574219,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 62.37202453613281,
+        "max_ne": 1.1425898276323328e+16,
+        "max_ni": 1.1422187424579584e+16,
+        "max_phi": 33.77088165283203,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -41.15741729736328,
+        "min_ne": -898237716234240.0,
+        "min_ni": -3817831326023680.0,
+        "min_phi": -369.14923095703125,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.897455146515426,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.2,
+          "PP0": 5.0,
+          "Td": 0.03,
+          "gamma": 0.04
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+          "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.897455146515426,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/e080f8cab56a619fe13c4bab4ea93357379aca1c/derived.npz",
+        "diagnostics": "single/e080f8cab56a619fe13c4bab4ea93357379aca1c/diagnostics.json",
+        "fields_model": "single/e080f8cab56a619fe13c4bab4ea93357379aca1c/fields_model.npz",
+        "fields_phys": "single/e080f8cab56a619fe13c4bab4ea93357379aca1c/fields_phys.npz",
+        "geometry": "single/e080f8cab56a619fe13c4bab4ea93357379aca1c/geometry.npz",
+        "metadata": "single/e080f8cab56a619fe13c4bab4ea93357379aca1c/metadata.json",
+        "qoi": "single/e080f8cab56a619fe13c4bab4ea93357379aca1c/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td016_pa200_pp0_1_gamma_004__steady",
+      "case_key": "e080f8cab56a619fe13c4bab4ea93357379aca1c",
+      "cond": {
+        "PA": 0.2,
+        "PP0": 1.0,
+        "Td": 0.16,
+        "gamma": 0.04
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 20.764245986938477,
+        "domain_max_ne": 3527091836420096.0,
+        "domain_max_ni": 3472271679160320.0,
+        "domain_max_phi": 28.711835861206055,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.474433183670044,
+        "domain_min_ne": -185309484548096.0,
+        "domain_min_ni": -47276680544256.0,
+        "domain_min_phi": -88.3744888305664,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 20.764245986938477,
+        "max_ne": 3527091836420096.0,
+        "max_ni": 3472271679160320.0,
+        "max_phi": 28.7233943939209,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -20.35093879699707,
+        "min_ne": -295317119434752.0,
+        "min_ni": -1842191467020288.0,
+        "min_phi": -158.95904541015625,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.395002055520003,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.2,
+          "PP0": 1.0,
+          "Td": 0.16,
+          "gamma": 0.04
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+          "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.395002055520003,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/84d17a5b36f5e87eb153042c29563f94cb5e7a7c/derived.npz",
+        "diagnostics": "single/84d17a5b36f5e87eb153042c29563f94cb5e7a7c/diagnostics.json",
+        "fields_model": "single/84d17a5b36f5e87eb153042c29563f94cb5e7a7c/fields_model.npz",
+        "fields_phys": "single/84d17a5b36f5e87eb153042c29563f94cb5e7a7c/fields_phys.npz",
+        "geometry": "single/84d17a5b36f5e87eb153042c29563f94cb5e7a7c/geometry.npz",
+        "metadata": "single/84d17a5b36f5e87eb153042c29563f94cb5e7a7c/metadata.json",
+        "qoi": "single/84d17a5b36f5e87eb153042c29563f94cb5e7a7c/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td003_pa200_pp0_1_gamma_010__steady",
+      "case_key": "84d17a5b36f5e87eb153042c29563f94cb5e7a7c",
+      "cond": {
+        "PA": 0.2,
+        "PP0": 1.0,
+        "Td": 0.03,
+        "gamma": 0.1
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 17.142791748046875,
+        "domain_max_ne": 3129566038065152.0,
+        "domain_max_ni": 3090279166902272.0,
+        "domain_max_phi": 28.57975196838379,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.568072557449341,
+        "domain_min_ne": -202933178204160.0,
+        "domain_min_ni": -37465737920512.0,
+        "domain_min_phi": -73.16065979003906,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 17.142791748046875,
+        "max_ne": 3129566038065152.0,
+        "max_ni": 3090279166902272.0,
+        "max_phi": 28.57975196838379,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -17.86591339111328,
+        "min_ne": -260578903851008.0,
+        "min_ni": -1583809858371584.0,
+        "min_phi": -133.3699951171875,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.3631926073403194,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.2,
+          "PP0": 1.0,
+          "Td": 0.03,
+          "gamma": 0.1
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+          "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.3631926073403194,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/886ebea2f20b09a09611af4b7b0099073f0b8819/derived.npz",
+        "diagnostics": "single/886ebea2f20b09a09611af4b7b0099073f0b8819/diagnostics.json",
+        "fields_model": "single/886ebea2f20b09a09611af4b7b0099073f0b8819/fields_model.npz",
+        "fields_phys": "single/886ebea2f20b09a09611af4b7b0099073f0b8819/fields_phys.npz",
+        "geometry": "single/886ebea2f20b09a09611af4b7b0099073f0b8819/geometry.npz",
+        "metadata": "single/886ebea2f20b09a09611af4b7b0099073f0b8819/metadata.json",
+        "qoi": "single/886ebea2f20b09a09611af4b7b0099073f0b8819/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td030_pp0_1_gamma_004__steady",
+      "case_key": "886ebea2f20b09a09611af4b7b0099073f0b8819",
+      "cond": {
+        "PA": 0.1,
+        "PP0": 1.0,
+        "Td": 0.3,
+        "gamma": 0.04
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 28.42852210998535,
+        "domain_max_ne": 2927122754568192.0,
+        "domain_max_ni": 2891118312161280.0,
+        "domain_max_phi": 28.447368621826172,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.5331709384918213,
+        "domain_min_ne": -132873168355328.0,
+        "domain_min_ni": -30661580685312.0,
+        "domain_min_phi": -100.69376373291016,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 28.42852210998535,
+        "max_ne": 2927122754568192.0,
+        "max_ni": 2891118312161280.0,
+        "max_phi": 28.447368621826172,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -21.85384178161621,
+        "min_ne": -252592596713472.0,
+        "min_ni": -2055180237406208.0,
+        "min_phi": -180.99514770507812,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.4143656610471995,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.1,
+          "PP0": 1.0,
+          "Td": 0.3,
+          "gamma": 0.04
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+          "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.4143656610471995,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/eb436aff835ed53f0312aa8006fc3bedc370edf5/derived.npz",
+        "diagnostics": "single/eb436aff835ed53f0312aa8006fc3bedc370edf5/diagnostics.json",
+        "fields_model": "single/eb436aff835ed53f0312aa8006fc3bedc370edf5/fields_model.npz",
+        "fields_phys": "single/eb436aff835ed53f0312aa8006fc3bedc370edf5/fields_phys.npz",
+        "geometry": "single/eb436aff835ed53f0312aa8006fc3bedc370edf5/geometry.npz",
+        "metadata": "single/eb436aff835ed53f0312aa8006fc3bedc370edf5/metadata.json",
+        "qoi": "single/eb436aff835ed53f0312aa8006fc3bedc370edf5/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td016_pp0_1_gamma_007__steady",
+      "case_key": "eb436aff835ed53f0312aa8006fc3bedc370edf5",
+      "cond": {
+        "PA": 0.1,
+        "PP0": 1.0,
+        "Td": 0.16,
+        "gamma": 0.07
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 18.561460494995117,
+        "domain_max_ne": 2482223466938368.0,
+        "domain_max_ni": 2468334079574016.0,
+        "domain_max_phi": 28.398168563842773,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.70912504196167,
+        "domain_min_ne": -148805299208192.0,
+        "domain_min_ni": -45314912288768.0,
+        "domain_min_phi": -79.55210876464844,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 18.561460494995117,
+        "max_ne": 2482223466938368.0,
+        "max_ni": 2468334079574016.0,
+        "max_phi": 28.398168563842773,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -18.54789161682129,
+        "min_ne": -233720241979392.0,
+        "min_ni": -1666760306589696.0,
+        "min_phi": -145.71856689453125,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.36792522822950535,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.1,
+          "PP0": 1.0,
+          "Td": 0.16,
+          "gamma": 0.07
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+          "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.36792522822950535,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/9497ad6661a9108399c17ed8e0060fb34d1508a2/derived.npz",
+        "diagnostics": "single/9497ad6661a9108399c17ed8e0060fb34d1508a2/diagnostics.json",
+        "fields_model": "single/9497ad6661a9108399c17ed8e0060fb34d1508a2/fields_model.npz",
+        "fields_phys": "single/9497ad6661a9108399c17ed8e0060fb34d1508a2/fields_phys.npz",
+        "geometry": "single/9497ad6661a9108399c17ed8e0060fb34d1508a2/geometry.npz",
+        "metadata": "single/9497ad6661a9108399c17ed8e0060fb34d1508a2/metadata.json",
+        "qoi": "single/9497ad6661a9108399c17ed8e0060fb34d1508a2/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td030_pa050_pp0_1_gamma_007__steady",
+      "case_key": "9497ad6661a9108399c17ed8e0060fb34d1508a2",
+      "cond": {
+        "PA": 0.05,
+        "PP0": 1.0,
+        "Td": 0.3,
+        "gamma": 0.07
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 23.897733688354492,
+        "domain_max_ne": 2070482266357760.0,
+        "domain_max_ni": 2105163590402048.0,
+        "domain_max_phi": 28.294111251831055,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.680065631866455,
+        "domain_min_ne": -186512511598592.0,
+        "domain_min_ni": -61427318521856.0,
+        "domain_min_phi": -89.62611389160156,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 23.897733688354492,
+        "max_ne": 2355848886091776.0,
+        "max_ni": 2341731865460736.0,
+        "max_phi": 28.294111251831055,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -20.08026695251465,
+        "min_ne": -257045102067712.0,
+        "min_ni": -1896638633213952.0,
+        "min_phi": -164.6383819580078,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.38203456658948476,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.05,
+          "PP0": 1.0,
+          "Td": 0.3,
+          "gamma": 0.07
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+          "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.38203456658948476,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/ab773f4aa953edb50035c13d0376262c5b3a509a/derived.npz",
+        "diagnostics": "single/ab773f4aa953edb50035c13d0376262c5b3a509a/diagnostics.json",
+        "fields_model": "single/ab773f4aa953edb50035c13d0376262c5b3a509a/fields_model.npz",
+        "fields_phys": "single/ab773f4aa953edb50035c13d0376262c5b3a509a/fields_phys.npz",
+        "geometry": "single/ab773f4aa953edb50035c13d0376262c5b3a509a/geometry.npz",
+        "metadata": "single/ab773f4aa953edb50035c13d0376262c5b3a509a/metadata.json",
+        "qoi": "single/ab773f4aa953edb50035c13d0376262c5b3a509a/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td003_pp0_3_gamma_004__steady",
+      "case_key": "ab773f4aa953edb50035c13d0376262c5b3a509a",
+      "cond": {
+        "PA": 0.1,
+        "PP0": 3.0,
+        "Td": 0.03,
+        "gamma": 0.04
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 37.776283264160156,
+        "domain_max_ne": 5518154117677056.0,
+        "domain_max_ni": 5511444841889792.0,
+        "domain_max_phi": 30.362951278686523,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.292048215866089,
+        "domain_min_ne": -72618283630592.0,
+        "domain_min_ni": -10084304289792.0,
+        "domain_min_phi": -163.6255645751953,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 37.776283264160156,
+        "max_ne": 5518154117677056.0,
+        "max_ni": 5511444841889792.0,
+        "max_phi": 30.362951278686523,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -28.473167419433594,
+        "min_ne": -435217760256000.0,
+        "min_ni": -2646190822785024.0,
+        "min_phi": -241.0973663330078,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.5971536417285046,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.1,
+          "PP0": 3.0,
+          "Td": 0.03,
+          "gamma": 0.04
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+          "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.5971536417285046,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/16e82393ff815f3bd4d359cd997011c8eac5f8f8/derived.npz",
+        "diagnostics": "single/16e82393ff815f3bd4d359cd997011c8eac5f8f8/diagnostics.json",
+        "fields_model": "single/16e82393ff815f3bd4d359cd997011c8eac5f8f8/fields_model.npz",
+        "fields_phys": "single/16e82393ff815f3bd4d359cd997011c8eac5f8f8/fields_phys.npz",
+        "geometry": "single/16e82393ff815f3bd4d359cd997011c8eac5f8f8/geometry.npz",
+        "metadata": "single/16e82393ff815f3bd4d359cd997011c8eac5f8f8/metadata.json",
+        "qoi": "single/16e82393ff815f3bd4d359cd997011c8eac5f8f8/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td016_pa200_pp0_5_gamma_010__steady",
+      "case_key": "16e82393ff815f3bd4d359cd997011c8eac5f8f8",
+      "cond": {
+        "PA": 0.2,
+        "PP0": 5.0,
+        "Td": 0.16,
+        "gamma": 0.1
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 71.4233627319336,
+        "domain_max_ne": 1.3001525282471936e+16,
+        "domain_max_ni": 1.3054144000557056e+16,
+        "domain_max_phi": 33.638301849365234,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 1.994140386581421,
+        "domain_min_ne": -202656572243968.0,
+        "domain_min_ni": -186921624010752.0,
+        "domain_min_phi": -308.90338134765625,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 71.4233627319336,
+        "max_ne": 1.3001525282471936e+16,
+        "max_ni": 1.3054144000557056e+16,
+        "max_phi": 36.7016487121582,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -46.083343505859375,
+        "min_ne": -1062295601938432.0,
+        "min_ni": -4318654040637440.0,
+        "min_phi": -425.8780212402344,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.9571306482021031,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.2,
+          "PP0": 5.0,
+          "Td": 0.16,
+          "gamma": 0.1
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+          "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.9571306482021031,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/16b94e0b0f71ead14fc3966221d2935aaac862da/derived.npz",
+        "diagnostics": "single/16b94e0b0f71ead14fc3966221d2935aaac862da/diagnostics.json",
+        "fields_model": "single/16b94e0b0f71ead14fc3966221d2935aaac862da/fields_model.npz",
+        "fields_phys": "single/16b94e0b0f71ead14fc3966221d2935aaac862da/fields_phys.npz",
+        "geometry": "single/16b94e0b0f71ead14fc3966221d2935aaac862da/geometry.npz",
+        "metadata": "single/16b94e0b0f71ead14fc3966221d2935aaac862da/metadata.json",
+        "qoi": "single/16b94e0b0f71ead14fc3966221d2935aaac862da/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td016_pa200_pp0_3_gamma_010__steady",
+      "case_key": "16b94e0b0f71ead14fc3966221d2935aaac862da",
+      "cond": {
+        "PA": 0.2,
+        "PP0": 3.0,
+        "Td": 0.16,
+        "gamma": 0.1
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 50.53599166870117,
+        "domain_max_ne": 8726837748301824.0,
+        "domain_max_ni": 8733664598818816.0,
+        "domain_max_phi": 31.384544372558594,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.1385223865509033,
+        "domain_min_ne": -160050697994240.0,
+        "domain_min_ni": -51792549249024.0,
+        "domain_min_phi": -217.40036010742188,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 50.53599166870117,
+        "max_ne": 8726837748301824.0,
+        "max_ni": 8733664598818816.0,
+        "max_phi": 33.30471420288086,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -36.048824310302734,
+        "min_ne": -707091740229632.0,
+        "min_ni": -3368273877925888.0,
+        "min_phi": -310.01995849609375,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.7166720617067571,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+        "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.2,
+          "PP0": 3.0,
+          "Td": 0.16,
+          "gamma": 0.1
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base3.npz",
+          "structure_sha256": "d83bba2cbbd06da92d95d8d7a7d2a52d641bd757acdb2b3ac2c4629142caf287"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.7166720617067571,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/c69aff990e39ccfd90d799e33b1b2e997d25ed74/derived.npz",
+        "diagnostics": "single/c69aff990e39ccfd90d799e33b1b2e997d25ed74/diagnostics.json",
+        "fields_model": "single/c69aff990e39ccfd90d799e33b1b2e997d25ed74/fields_model.npz",
+        "fields_phys": "single/c69aff990e39ccfd90d799e33b1b2e997d25ed74/fields_phys.npz",
+        "geometry": "single/c69aff990e39ccfd90d799e33b1b2e997d25ed74/geometry.npz",
+        "metadata": "single/c69aff990e39ccfd90d799e33b1b2e997d25ed74/metadata.json",
+        "qoi": "single/c69aff990e39ccfd90d799e33b1b2e997d25ed74/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td030_pa200_pp0_1_gamma_004__steady",
+      "case_key": "c69aff990e39ccfd90d799e33b1b2e997d25ed74",
+      "cond": {
+        "PA": 0.2,
+        "PP0": 1.0,
+        "Td": 0.3,
+        "gamma": 0.04
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 32.574581146240234,
+        "domain_max_ne": 4150439230570496.0,
+        "domain_max_ni": 4132874961813504.0,
+        "domain_max_phi": 29.006427764892578,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.3305823802948,
+        "domain_min_ne": -175634735169536.0,
+        "domain_min_ni": -42808282972160.0,
+        "domain_min_phi": -112.15686798095703,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 32.574581146240234,
+        "max_ne": 4150439230570496.0,
+        "max_ni": 4132874961813504.0,
+        "max_phi": 29.5489559173584,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -24.06802749633789,
+        "min_ne": -319219182862336.0,
+        "min_ni": -2272231241547776.0,
+        "min_phi": -198.8662872314453,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.44833832300066334,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.2,
+          "PP0": 1.0,
+          "Td": 0.3,
+          "gamma": 0.04
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+          "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.44833832300066334,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/dae01bce6acc30967947722aa31122e15bcec53f/derived.npz",
+        "diagnostics": "single/dae01bce6acc30967947722aa31122e15bcec53f/diagnostics.json",
+        "fields_model": "single/dae01bce6acc30967947722aa31122e15bcec53f/fields_model.npz",
+        "fields_phys": "single/dae01bce6acc30967947722aa31122e15bcec53f/fields_phys.npz",
+        "geometry": "single/dae01bce6acc30967947722aa31122e15bcec53f/geometry.npz",
+        "metadata": "single/dae01bce6acc30967947722aa31122e15bcec53f/metadata.json",
+        "qoi": "single/dae01bce6acc30967947722aa31122e15bcec53f/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td030_pa200_pp0_5_gamma_004__steady",
+      "case_key": "dae01bce6acc30967947722aa31122e15bcec53f",
+      "cond": {
+        "PA": 0.2,
+        "PP0": 5.0,
+        "Td": 0.3,
+        "gamma": 0.04
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 103.12772369384766,
+        "domain_max_ne": 1.5380713826156544e+16,
+        "domain_max_ni": 1.5313041247698944e+16,
+        "domain_max_phi": 34.38093566894531,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 1.5646508932113647,
+        "domain_min_ne": -383284156563456.0,
+        "domain_min_ni": -206197235908608.0,
+        "domain_min_phi": -357.7698669433594,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 103.12772369384766,
+        "max_ne": 1.5380713826156544e+16,
+        "max_ni": 1.5313041247698944e+16,
+        "max_phi": 36.19260787963867,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -49.687042236328125,
+        "min_ne": -1192955620622336.0,
+        "min_ni": -4788518094110720.0,
+        "min_phi": -497.9169921875,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 1.0312247136957546,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+        "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.2,
+          "PP0": 5.0,
+          "Td": 0.3,
+          "gamma": 0.04
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz",
+          "structure_sha256": "d30a1edec53dcc08601fed9d50fc2559d3ddef71edb6f110e9a11ce333d744c5"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 1.0312247136957546,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/722525e4e5ed1180b8131a55082ce8199c6ce713/derived.npz",
+        "diagnostics": "single/722525e4e5ed1180b8131a55082ce8199c6ce713/diagnostics.json",
+        "fields_model": "single/722525e4e5ed1180b8131a55082ce8199c6ce713/fields_model.npz",
+        "fields_phys": "single/722525e4e5ed1180b8131a55082ce8199c6ce713/fields_phys.npz",
+        "geometry": "single/722525e4e5ed1180b8131a55082ce8199c6ce713/geometry.npz",
+        "metadata": "single/722525e4e5ed1180b8131a55082ce8199c6ce713/metadata.json",
+        "qoi": "single/722525e4e5ed1180b8131a55082ce8199c6ce713/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td003_pa050_pp0_3_gamma_010__steady",
+      "case_key": "722525e4e5ed1180b8131a55082ce8199c6ce713",
+      "cond": {
+        "PA": 0.05,
+        "PP0": 3.0,
+        "Td": 0.03,
+        "gamma": 0.1
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 33.00124740600586,
+        "domain_max_ne": 3905167070068736.0,
+        "domain_max_ni": 3892820381270016.0,
+        "domain_max_phi": 29.787649154663086,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.6023952960968018,
+        "domain_min_ne": -107014093012992.0,
+        "domain_min_ni": -25874055299072.0,
+        "domain_min_phi": -144.50140380859375,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 33.00124740600586,
+        "max_ne": 3905167070068736.0,
+        "max_ni": 3892820381270016.0,
+        "max_phi": 29.787649154663086,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -25.834001541137695,
+        "min_ne": -371214157611008.0,
+        "min_ni": -2414604844007424.0,
+        "min_phi": -217.1680145263672,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.5375778581467391,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.05,
+          "PP0": 3.0,
+          "Td": 0.03,
+          "gamma": 0.1
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+          "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.5375778581467391,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    },
+    {
+      "artifacts": {
+        "derived": "single/310bfa3a334611d4458d0a3557261b12c5a59aae/derived.npz",
+        "diagnostics": "single/310bfa3a334611d4458d0a3557261b12c5a59aae/diagnostics.json",
+        "fields_model": "single/310bfa3a334611d4458d0a3557261b12c5a59aae/fields_model.npz",
+        "fields_phys": "single/310bfa3a334611d4458d0a3557261b12c5a59aae/fields_phys.npz",
+        "geometry": "single/310bfa3a334611d4458d0a3557261b12c5a59aae/geometry.npz",
+        "metadata": "single/310bfa3a334611d4458d0a3557261b12c5a59aae/metadata.json",
+        "qoi": "single/310bfa3a334611d4458d0a3557261b12c5a59aae/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "case_td003_pp0_5_gamma_007__steady",
+      "case_key": "310bfa3a334611d4458d0a3557261b12c5a59aae",
+      "cond": {
+        "PA": 0.1,
+        "PP0": 5.0,
+        "Td": 0.03,
+        "gamma": 0.07
+      },
+      "diagnostics": {
+        "boundary_band_n": 1598,
+        "coord_grid_source_applied": "rz_linear",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_dirichlet_data",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs"
+        },
+        "domain_finite_ratio_Te": 1.0,
+        "domain_finite_ratio_ne": 1.0,
+        "domain_finite_ratio_ni": 1.0,
+        "domain_finite_ratio_phi": 1.0,
+        "domain_finite_ratio_phi_bc_ext": 1.0,
+        "domain_kind": "plasma",
+        "domain_max_Te": 53.27056884765625,
+        "domain_max_ne": 8270133474623488.0,
+        "domain_max_ni": 8304072843067392.0,
+        "domain_max_phi": 32.13521194458008,
+        "domain_max_phi_bc_ext": 0.0,
+        "domain_min_Te": 2.553561210632324,
+        "domain_min_ne": -155611564081152.0,
+        "domain_min_ni": -43800865013760.0,
+        "domain_min_phi": -237.2794647216797,
+        "domain_min_phi_bc_ext": 0.0,
+        "domain_nonfinite_count_Te": 0,
+        "domain_nonfinite_count_ne": 0,
+        "domain_nonfinite_count_ni": 0,
+        "domain_nonfinite_count_phi": 0,
+        "domain_nonfinite_count_phi_bc_ext": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 5,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_Te": 1.0,
+        "finite_ratio_ne": 1.0,
+        "finite_ratio_ni": 1.0,
+        "finite_ratio_phi": 1.0,
+        "finite_ratio_phi_bc_ext": 1.0,
+        "geometry_alternative_id": "base2",
+        "max_Te": 53.27056884765625,
+        "max_ne": 8270133474623488.0,
+        "max_ni": 8304072843067392.0,
+        "max_phi": 32.13521194458008,
+        "max_phi_bc_ext": 0.0,
+        "min_Te": -37.245235443115234,
+        "min_ne": -693693119987712.0,
+        "min_ni": -3514220624740352.0,
+        "min_phi": -329.61053466796875,
+        "min_phi_bc_ext": 0.0,
+        "n_active": 24480,
+        "permittivity_source": "provided",
+        "physics_diagnostics_available": true,
+        "potential_grid_laplacian_definition": "unit_grid_laplacian_times_eps",
+        "potential_grid_laplacian_mae": 0.8011836458283562,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+        "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "PA": 0.1,
+          "PP0": 5.0,
+          "Td": 0.03,
+          "gamma": 0.07
+        },
+        "coordinate_source": "rz_linear",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "plasma",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base4.npz",
+          "structure_sha256": "cc5bf13e381565fdaa26427d26f01022860fd596e8c400418880428821c1c78c"
+        },
+        "grid": {
+          "axes_order": [
+            "z",
+            "r"
+          ],
+          "coord_components": [
+            "r",
+            "z"
+          ],
+          "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+          "coord_source": "rz_linear",
+          "coord_system": "rz",
+          "coord_units": {
+            "r": "m",
+            "z": "m"
+          },
+          "domain_kind": "plasma",
+          "shape": [
+            204,
+            201
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {},
+          "conditions": [
+            "PP0",
+            "Td",
+            "gamma",
+            "PA"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "mask_plasma",
+            "distance_signed",
+            "distance_any",
+            "normal_x",
+            "normal_y",
+            "curvature_proxy",
+            "boundary_band",
+            "part_sdf_nearest",
+            "part_sdf_second",
+            "part_gap_proxy",
+            "solid_proximity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "fno",
+        "model_type": "fno",
+        "prediction_config": {
+          "input_features": {
+            "distance_transform": {
+              "mode": "bounded_auto",
+              "proximity_tau": 6.0,
+              "replace_distance_any": true,
+              "signed_tanh_tau": 8.0
+            },
+            "features": [
+              "x",
+              "y",
+              "mask_plasma",
+              "distance_signed",
+              "distance_any",
+              "normal_x",
+              "normal_y",
+              "curvature_proxy",
+              "boundary_band",
+              "part_sdf_nearest",
+              "part_sdf_second",
+              "part_gap_proxy",
+              "solid_proximity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+        "scaler_fit_split": "interp",
+        "target_role_schema": {
+          "field_family_to_targets": {
+            "density": [
+              "ne",
+              "ni"
+            ],
+            "electrostatic": [
+              "phi"
+            ],
+            "temperature": [
+              "Te"
+            ]
+          },
+          "positive_targets": [
+            "ne",
+            "ni",
+            "Te"
+          ],
+          "role_to_targets": {
+            "density_electron": [
+              "ne"
+            ],
+            "density_ion": [
+              "ni"
+            ],
+            "potential": [
+              "phi"
+            ],
+            "temperature_electron": [
+              "Te"
+            ]
+          },
+          "targets": [
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ne",
+              "positive": true,
+              "role": "density_electron",
+              "source_key": "ne",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "density",
+              "id": "ni",
+              "positive": true,
+              "role": "density_ion",
+              "source_key": "ni",
+              "units": "m^-3",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "temperature",
+              "id": "Te",
+              "positive": true,
+              "role": "temperature_electron",
+              "source_key": "Te",
+              "units": "eV",
+              "value_transform": "identity"
+            },
+            {
+              "default_region": "plasma_only",
+              "dtype": "float32",
+              "field_family": "electrostatic",
+              "id": "phi",
+              "positive": false,
+              "role": "potential",
+              "source_key": "phi",
+              "units": "V",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "ne",
+            "ni",
+            "Te",
+            "phi"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "ne",
+            "units": "m^-3"
+          },
+          {
+            "id": "ni",
+            "units": "m^-3"
+          },
+          {
+            "id": "Te",
+            "units": "eV"
+          },
+          {
+            "id": "phi",
+            "units": "V"
+          }
+        ],
+        "weights_sha256": "c65cf0ec4f6ca43f412cbfde0b5f7d6e87bd334b0fcdfb14030a78e80d0394eb"
+      },
+      "physics_diagnostics_available": true,
+      "potential_grid_laplacian_mae": 0.8011836458283562,
+      "qoi": {},
+      "role": "batch",
+      "uniformity": null
+    }
+  ]
+}

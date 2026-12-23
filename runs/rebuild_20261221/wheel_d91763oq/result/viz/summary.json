@@ -1,0 +1,11 @@
+{
+  "case_count": 1,
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\wheel_d91763oq\\result\\checkpoints",
+  "plots": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\wheel_d91763oq\\result\\viz\\plots\\loss_curve.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\wheel_d91763oq\\result\\viz\\plots\\case_0000\\field_000.png"
+  ],
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\wheel_d91763oq\\result",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\wheel_d91763oq\\result\\inference\\cases_summary.json",
+  "status": "succeeded"
+}

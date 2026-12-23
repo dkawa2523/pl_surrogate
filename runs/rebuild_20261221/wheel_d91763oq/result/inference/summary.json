@@ -1,0 +1,18 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\wheel_d91763oq\\result\\checkpoints",
+  "feature_schema_hash": "f73613fa8b13749aaccb49779528798a5d1981c12bbd52d2647e98001736e816",
+  "geometry_provider_mode_effective": "fixed",
+  "inference_case_count": 1,
+  "input_mode_effective": "table_only",
+  "model_type": "global_mlp",
+  "result_keys": [
+    "cases_summary",
+    "single_qoi"
+  ],
+  "scaler_fit_split": "random",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "none",
+  "structure_feature_profile_effective": "none",
+  "target_schema_hash": "f524bd14544e8558fc2e1eb816c600a78f9dd724fe088409464943ec2119e7b8",
+  "weights_sha256": "37d4cc6697f5c316113aa42e133316b19c1e49db0aa179a2080680f6096eea08"
+}

@@ -1,0 +1,71 @@
+{
+  "checkpoint_hash": "36ca3bf2e7cdd743c9f8089e1b0b74f7538966ab",
+  "diagnostics": {
+    "potential_grid_laplacian_mae": 1.0418380458710108,
+    "potential_grid_laplacian_target": "phi"
+  },
+  "feature_schema_hash": "bd6211aa9defb791c1df7c0dff2744fc1cdaca8e4064b45c7e8fd98430a4d7d3",
+  "geometry_provider_mode_effective": "fixed",
+  "input_mode_effective": "table_only",
+  "metric_region": "plasma_only",
+  "model_type": "global_densemlp",
+  "n_cases": 13,
+  "prediction_payload_hash": "09c159ae69c08d1ed64083e7137790ac3e20c761",
+  "predictions_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\conference_fixed\\global_densemlp\\models\\global_densemlp\\eval_protocol\\interp\\eval\\test_predictions.npz",
+  "r2": {
+    "Te": 0.9946738566676838,
+    "ne": 0.9967634503032244,
+    "ni": 0.9967662607294123,
+    "phi": 0.9979710796001127
+  },
+  "r2_plasma": {
+    "Te": 0.9937243902402079,
+    "ne": 0.9961849342458268,
+    "ni": 0.9961312154958508,
+    "phi": 0.9975087698079038
+  },
+  "rmse": {
+    "Te": 0.3764400309211623,
+    "ne": 95607013148107.88,
+    "ni": 95370704164648.89,
+    "phi": 0.9127735229029835
+  },
+  "rmse_plasma": {
+    "Te": 0.48719498224306274,
+    "ne": 123736295624895.0,
+    "ni": 123430369486822.23,
+    "phi": 1.1813251174678936
+  },
+  "source": "held_out_predictions",
+  "split": "interp",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "none",
+  "structure_feature_profile_effective": "none",
+  "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7",
+  "targets": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "validity_flags": {
+    "evaluation_region": "plasma_only",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": 318240.0,
+    "min_finite_ratio_plasma": 1.0,
+    "plasma_mask_available": true,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  },
+  "validity_flags_all": {
+    "evaluation_region": "all_domain",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": null,
+    "min_finite_ratio_plasma": null,
+    "plasma_mask_available": false,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  }
+}

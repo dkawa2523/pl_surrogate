@@ -1,0 +1,3 @@
+representation,nncoil,candidate_id,stage,closure_evaluation,loss,rank,bohm_max_deviation,mean_density,density_feasible
+dimension,4,0,lbfgs_beta_30,0,1.4305115314527939e-07,5.364418029785156e-07,5.364418029785156e-07,4.3482736812988826e+17,True
+dimension,4,0,lbfgs_beta_60,1,1.3510387475434982e-07,5.364418029785156e-07,5.364418029785156e-07,4.3482736812988826e+17,True

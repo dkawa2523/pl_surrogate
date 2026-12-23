@@ -1,0 +1,33 @@
+{
+  "status": "training_complete_tests_deferred",
+  "started_utc": "2026-12-21T13:39:27.627273+00:00",
+  "request": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\execution_request.json",
+  "lanes": [
+    {
+      "id": "table",
+      "command": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\run_icp_production.py",
+        "--execute",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\execution_request.json",
+        "--lane",
+        "table"
+      ],
+      "exit_code": 0
+    },
+    {
+      "id": "sdf",
+      "command": [
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\run_icp_production.py",
+        "--execute",
+        "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\execution_request.json",
+        "--lane",
+        "sdf"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "completed_utc": "2026-12-21T15:29:44.753256+00:00",
+  "elapsed_seconds": 6616.094000000041
+}

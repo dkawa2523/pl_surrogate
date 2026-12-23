@@ -1,0 +1,91 @@
+{
+  "axis": {
+    "mode": "steady",
+    "value": 0.0
+  },
+  "axis_schema": {
+    "harmonics": 1,
+    "mode": "steady"
+  },
+  "cond": {
+    "power": 355
+  },
+  "coordinate_source": "normalized",
+  "derived_coordinate_system": "grid_index",
+  "domain_kind": "all_domain",
+  "geom": {
+    "geom_id": "default"
+  },
+  "grid": {
+    "axes_order": [
+      "y",
+      "x"
+    ],
+    "coord_components": [
+      "x",
+      "y"
+    ],
+    "coord_grid_hash": "3400c3e2aafdebc1e1166be8d2a077e30d50c72d",
+    "coord_source": "normalized",
+    "coord_system": "cartesian",
+    "coord_units": {
+      "x": "1",
+      "y": "1"
+    },
+    "domain_kind": "all_domain",
+    "shape": [
+      6,
+      8
+    ]
+  },
+  "inference_options": {
+    "ood": {
+      "qoi": {
+        "enabled": false
+      }
+    },
+    "poisson_refine_iters": 0
+  },
+  "inputs": {
+    "case_input_fields": {},
+    "conditions": [
+      "power"
+    ],
+    "descriptor_profile": "none",
+    "spatial_channels": [],
+    "structure_adapter": "none"
+  },
+  "model_id": "global_mlp",
+  "model_type": "global_mlp",
+  "prediction_config": {
+    "input_features": {},
+    "phi_hybrid_steps": 1,
+    "phi_mode": "direct"
+  },
+  "preprocessing_hash": "2b927dd3d48efb4a13af18a606a89b5888ab07f3",
+  "scaler_fit_split": "random",
+  "target_role_schema": {
+    "field_family_to_targets": {},
+    "positive_targets": [],
+    "role_to_targets": {},
+    "targets": [
+      {
+        "id": "temperature",
+        "source_key": "temperature",
+        "units": "K",
+        "value_transform": "identity"
+      }
+    ],
+    "vars": [
+      "temperature"
+    ],
+    "version": 1
+  },
+  "targets": [
+    {
+      "id": "temperature",
+      "units": "K"
+    }
+  ],
+  "weights_sha256": "37d4cc6697f5c316113aa42e133316b19c1e49db0aa179a2080680f6096eea08"
+}

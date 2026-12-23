@@ -1,0 +1,119 @@
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\icp\\unet\\union_sdf",
+  "incumbents": null,
+  "model_id": "unet",
+  "effective_seed": 414,
+  "weights_sha256": "46ad125cb6d99da860ef4309200d5e1e5297ba2a6a3dd747fc4b9de29b334dcf",
+  "wafer_layers": 10,
+  "density_threshold": 1e+17,
+  "trust_fraction": 0.25,
+  "max_height_offset": 0.0,
+  "settings": {
+    "2": {
+      "population": 32,
+      "stage1_generations": 30,
+      "stage2_generations": 0,
+      "restarts": 3,
+      "polish": 8
+    },
+    "3": {
+      "population": 32,
+      "stage1_generations": 18,
+      "stage2_generations": 35,
+      "restarts": 3,
+      "polish": 8
+    },
+    "4": {
+      "population": 40,
+      "stage1_generations": 20,
+      "stage2_generations": 40,
+      "restarts": 4,
+      "polish": 8
+    },
+    "5": {
+      "population": 48,
+      "stage1_generations": 25,
+      "stage2_generations": 50,
+      "restarts": 5,
+      "polish": 8
+    },
+    "6": {
+      "population": 56,
+      "stage1_generations": 25,
+      "stage2_generations": 60,
+      "restarts": 6,
+      "polish": 8
+    }
+  },
+  "seeds": [
+    411,
+    823,
+    1237
+  ],
+  "coil_counts": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "center_parameterization": "direct_ordered",
+  "objective_radial_range": [
+    0.0,
+    20.0
+  ],
+  "radial_bins": 200,
+  "radial_binning": "uniform_radius",
+  "best": [
+    {
+      "nncoil": 2,
+      "seed": 823,
+      "bohm_max_deviation": 0.04952937364578247,
+      "mean_density": 1.1049374599610368e+17,
+      "density_feasible": true,
+      "spacing_std": 0.0,
+      "coil_line_slope": 0.0,
+      "height_span": 0.0
+    },
+    {
+      "nncoil": 3,
+      "seed": 1237,
+      "bohm_max_deviation": 0.05283761024475098,
+      "mean_density": 1.1026223866891469e+17,
+      "density_feasible": true,
+      "spacing_std": 0.05815935134887695,
+      "coil_line_slope": -0.0,
+      "height_span": 0.0
+    },
+    {
+      "nncoil": 4,
+      "seed": 1237,
+      "bohm_max_deviation": 0.05558300018310547,
+      "mean_density": 1.1582941822766285e+17,
+      "density_feasible": true,
+      "spacing_std": 0.01715397834777832,
+      "coil_line_slope": -0.0,
+      "height_span": 0.0
+    },
+    {
+      "nncoil": 5,
+      "seed": 411,
+      "bohm_max_deviation": 0.05406981706619263,
+      "mean_density": 1.0175402012468838e+17,
+      "density_feasible": true,
+      "spacing_std": 0.013191243633627892,
+      "coil_line_slope": -0.0,
+      "height_span": 0.0
+    },
+    {
+      "nncoil": 6,
+      "seed": 1237,
+      "bohm_max_deviation": 0.06366950273513794,
+      "mean_density": 1.7188055391666176e+17,
+      "density_feasible": true,
+      "spacing_std": 0.15735070407390594,
+      "coil_line_slope": -0.0,
+      "height_span": 0.0
+    }
+  ]
+}

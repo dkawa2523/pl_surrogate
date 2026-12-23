@@ -1,0 +1,8 @@
+python 3.13.12 (tags/v3.13.12:1cbe481, Feb  3 2026, 18:22:25) [MSC v.1944 64 bit (AMD64)] package C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\clean\Lib\site-packages\plasma_surrogate\__init__.py output C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\wheel_d91763oq
+wheel 150
+17 kinds
+C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\wheel_d91763oq\fields\own
+temperature (1, 6, 8) 319.3930969238281
+invalid rejected 'Missing key in cond payload: power'
+predictions ['checkpoint_hash', 'case_ids', 'targets', 'mask_plasma', 'potential_key', 'metric_region', 'true_0', 'pred_0', 'payload_hash'] rmse {'temperature': 6.392496878316764}
+verified C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\wheel_d91763oq

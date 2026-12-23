@@ -1,0 +1,110 @@
+{
+  "selection_uses": "validation only",
+  "candidates": [
+    {
+      "candidate": "A",
+      "model": "unet",
+      "validation_selection_metric": "selected_epoch_score",
+      "validation_selection_value": 0.07340193594257086,
+      "validation_selection_mode": "min",
+      "validation_selection_reliable": true,
+      "validation_selected_epoch": 210,
+      "validation_selection_objective_version": "case_macro_spatial_rmse_v3",
+      "validation_selection_invalid_reason": "",
+      "trainable_parameters": 1252900,
+      "checkpoint": "candidates/A/checkpoints",
+      "checkpoint_sha256": {
+        "meta.json": "c0087cb12223f688f6f17ebfbebac85d92d9cacf96c8f4f6e597df8d1fd400e4",
+        "weights.npz": "ac040d88d7c3458c2b2bfbeb75bea835fb37590b557730c34138436a36903bd3"
+      },
+      "config": "candidates/A/config.resolved.yaml",
+      "config_sha256": "020ff86f7300514187eaca4d508ea625f7702ac9bc4a5c32694b8f0565253161",
+      "training_run_id": "f87857bea522455ea2f66866a4cba621",
+      "effective_seed": 413,
+      "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+      "parameter_device": "cuda:0",
+      "selection_effective_weights": {
+        "ne": 0.16666666666666666,
+        "ni": 0.16666666666666666,
+        "Te": 0.3333333333333333,
+        "phi": 0.3333333333333333
+      },
+      "test_evaluation": {
+        "status": "not_requested",
+        "reserved_case_count": 13,
+        "evaluated_case_count": 0,
+        "reason": "Test prediction and metrics were explicitly deferred (evaluate_test=False)."
+      }
+    },
+    {
+      "candidate": "B",
+      "model": "unet_operator_v2",
+      "validation_selection_metric": "selected_epoch_score",
+      "validation_selection_value": 0.034667723893364054,
+      "validation_selection_mode": "min",
+      "validation_selection_reliable": true,
+      "validation_selected_epoch": 206,
+      "validation_selection_objective_version": "case_macro_spatial_rmse_v3",
+      "validation_selection_invalid_reason": "",
+      "trainable_parameters": 3850468,
+      "checkpoint": "candidates/B/checkpoints",
+      "checkpoint_sha256": {
+        "meta.json": "2ee0b05087508fbbd6954e424eccacca88213efa8f3b44283cf69273c5b28319",
+        "weights.npz": "19fbdbc8353d598532d472ca95647b706934906600fa5e187968d6395adcd233"
+      },
+      "config": "candidates/B/config.resolved.yaml",
+      "config_sha256": "0fd72f03254bfcc3f5867316f6398f58c58a8b4ff3b93117512d724aa56df59d",
+      "training_run_id": "3fe6840a5ac74c79886793aaec716065",
+      "effective_seed": 413,
+      "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+      "parameter_device": "cuda:0",
+      "selection_effective_weights": {
+        "ne": 0.16666666666666666,
+        "ni": 0.16666666666666666,
+        "Te": 0.3333333333333333,
+        "phi": 0.3333333333333333
+      },
+      "test_evaluation": {
+        "status": "not_requested",
+        "reserved_case_count": 13,
+        "evaluated_case_count": 0,
+        "reason": "Test prediction and metrics were explicitly deferred (evaluate_test=False)."
+      }
+    },
+    {
+      "candidate": "C",
+      "model": "unet_operator_v2",
+      "validation_selection_metric": "selected_epoch_score",
+      "validation_selection_value": 0.033289015696702805,
+      "validation_selection_mode": "min",
+      "validation_selection_reliable": true,
+      "validation_selected_epoch": 210,
+      "validation_selection_objective_version": "case_macro_spatial_rmse_v3",
+      "validation_selection_invalid_reason": "",
+      "trainable_parameters": 3863908,
+      "checkpoint": "candidates/C/checkpoints",
+      "checkpoint_sha256": {
+        "meta.json": "484a81ac3532aba59f3a84567d814da2095f7e9f1ada8e8a5e3c8a32faf2375e",
+        "weights.npz": "f07a6699d975ca11f56eaca05d2bd9206ecd55c1519c7e3f93f278de749a48b4"
+      },
+      "config": "candidates/C/config.resolved.yaml",
+      "config_sha256": "859e74aa5f78dee728313af830056086f29d389206d7284535b800c0b3d2f784",
+      "training_run_id": "ff383a4abd324613b4c4cbb76a9d18c7",
+      "effective_seed": 413,
+      "preprocessing_hash": "13b0be6c47b4ecd4470fe98a7125807dec8940af",
+      "parameter_device": "cuda:0",
+      "selection_effective_weights": {
+        "ne": 0.16666666666666666,
+        "ni": 0.16666666666666666,
+        "Te": 0.3333333333333333,
+        "phi": 0.3333333333333333
+      },
+      "test_evaluation": {
+        "status": "not_requested",
+        "reserved_case_count": 13,
+        "evaluated_case_count": 0,
+        "reason": "Test prediction and metrics were explicitly deferred (evaluate_test=False)."
+      }
+    }
+  ]
+}

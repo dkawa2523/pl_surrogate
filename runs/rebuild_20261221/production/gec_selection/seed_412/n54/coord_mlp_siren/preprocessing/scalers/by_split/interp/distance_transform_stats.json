@@ -1,0 +1,15 @@
+{
+  "chamber_band_px": 2.0,
+  "coil_proximity_tau": 7.0,
+  "enabled": true,
+  "fit_scope": "train_split",
+  "fit_split": "interp",
+  "fit_train_case_count": 37,
+  "mask_scope": "plasma_plus_band",
+  "proximity_quantile": 0.25,
+  "proximity_tau_auto": 7.0,
+  "signed_quantile": 0.45,
+  "signed_tanh_tau_auto": 14.0,
+  "source": "static_spatial_feature_pack",
+  "train_only": true
+}

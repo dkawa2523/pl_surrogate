@@ -1,0 +1,127 @@
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\prepared_runs\preprocess_table_clean550
+runtime:
+  input_mode: table_only
+  structure:
+    adapter_mode: none
+    provider_mode: fixed
+    feature_profile: none
+    descriptor_profile: none
+dataset:
+  type: csv_npz
+  root: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\existing_v43_cohorts
+  index_csv: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\existing_v43_cohorts\index_clean_550.csv
+  geometry_root: C:\Users\user\Desktop\pl_surrogate\data\outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1\geometry
+  cond_columns:
+  - pp
+  - pp0
+  - coil_01_active
+  - coil_01_r_center
+  - coil_01_z_center
+  - coil_01_width
+  - coil_01_height
+  - coil_02_active
+  - coil_02_r_center
+  - coil_02_z_center
+  - coil_02_width
+  - coil_02_height
+  - coil_03_active
+  - coil_03_r_center
+  - coil_03_z_center
+  - coil_03_width
+  - coil_03_height
+  - coil_04_active
+  - coil_04_r_center
+  - coil_04_z_center
+  - coil_04_width
+  - coil_04_height
+  - coil_05_active
+  - coil_05_r_center
+  - coil_05_z_center
+  - coil_05_width
+  - coil_05_height
+  - coil_06_active
+  - coil_06_r_center
+  - coil_06_z_center
+  - coil_06_width
+  - coil_06_height
+  base_case_id_column: layout_id
+  split_group_column: layout_id
+  targets:
+  - id: ne
+    units: m^-3
+    role: density_electron
+  - id: ni
+    units: m^-3
+    role: density_ion
+  - id: Te
+    units: eV
+    role: temperature_electron
+  - id: phi
+    units: V
+    role: potential
+task_spec:
+  grid_spec:
+    coord_units:
+      r: cm
+      z: cm
+  metadata:
+    purpose: surrogate-foundation teacher preparation; not an accuracy acceptance
+      run
+    cohort: clean physical-geometry holdout; fixed source assignments
+    teacher_temperature:
+      source_expression: plas.Te
+      source_unit: V
+      declared_target_unit: eV
+      numeric_conversion: none
+      meaning: electron-temperature voltage Te=kBT/e; same numeric electron energy
+        in eV
+    coordinate_unit: cm
+    original_teacher_values_modified: false
+    training_budget: not selected; this YAML is for preprocess only
+preprocessing:
+  coord_grid_source: rz_linear
+  split:
+    fixed_interp:
+      only: true
+      path: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\existing_v43_cohorts\split_membership_clean_550.json
+  scalers:
+    fit_split: interp
+    cond: zscore
+    target_transforms:
+      ne:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      ni:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      Te:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      phi:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+  coord_features:
+    enabled: false
+model:
+  name: global_mlp
+  seed: 411
+train:
+  loss:
+    supervised:
+      type: mse
+      mask: plasma_only
+      normalization: sample_mean
+  physics:
+    enabled: false

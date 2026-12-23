@@ -1,0 +1,7 @@
+python 3.10.10 (tags/v3.10.10:aad5f6a, Feb  7 2023, 17:20:36) [MSC v.1929 64 bit (AMD64)] package C:\Users\user\Desktop\pl_surrogate\src\plasma_surrogate\__init__.py output C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\field_9lyuchou
+17 kinds
+temperature_kelvin (1, 16, 16) 301.66998291015625
+pressure_pa (1, 16, 16) 103.72137451171875
+invalid rejected 'Missing key in cond payload: drive'
+predictions ['checkpoint_hash', 'case_ids', 'targets', 'mask_plasma', 'potential_key', 'metric_region', 'true_0', 'true_1', 'pred_0', 'pred_1', 'payload_hash'] rmse {'pressure_pa': 0.02744201827108509, 'temperature_kelvin': 0.033089695077904685}
+verified C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\field_9lyuchou

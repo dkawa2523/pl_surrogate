@@ -1,0 +1,14 @@
+{
+  "original_checkpoint_identical": true,
+  "held_out": true,
+  "case": "case_td030_pa050_pp0_3_gamma_007__steady",
+  "points": 19,
+  "trials": 20,
+  "initial": 0.6669492372648593,
+  "best": 0.6306181680935024,
+  "best_trial": 18,
+  "max_replayed_trial_loss_difference": 1.1102230246251565e-16,
+  "teacher_profile_relative_difference": 1.235790710304001e-16,
+  "virtual_wafer_area_mean_flux": 3.568874473009701e+18,
+  "virtual_wafer_radial_samples": 101
+}

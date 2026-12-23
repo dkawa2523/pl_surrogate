@@ -1,0 +1,4 @@
+Training candidate A: unet; test evaluation deferred
+Training candidate B: unet_operator_v2; test evaluation deferred
+Training candidate C: unet_operator_v2; test evaluation deferred
+Locked candidate C; regression gate=passed

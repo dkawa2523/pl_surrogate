@@ -1,0 +1,315 @@
+{
+  "evaluation": {
+    "aggregation": {
+      "mode": "primary_axis"
+    },
+    "axis_schema": {
+      "harmonics": 1,
+      "mode": "steady"
+    },
+    "boundary_distance_channels": [
+      "distance_any"
+    ],
+    "dataset": {
+      "fields_npz_column": "fields_npz",
+      "geometry_root": "geometry",
+      "index_csv": "index_27.csv",
+      "root": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2",
+      "structure_npz_column": "structure_npz",
+      "target_sources": {
+        "Te": "Te",
+        "ne": "ne",
+        "ni": "ni",
+        "phi": "phi"
+      },
+      "type": "csv_npz"
+    },
+    "evaluation_region": "plasma_only",
+    "grid": {
+      "axes_order": [
+        "z",
+        "r"
+      ],
+      "coord_components": [
+        "r",
+        "z"
+      ],
+      "coord_grid_hash": "01ab1fd5869097e51dc3e70e5247262f8e4914c9",
+      "coord_source": "rz_linear",
+      "coord_system": "rz",
+      "coord_units": {
+        "r": "m",
+        "z": "m"
+      },
+      "domain_kind": "plasma",
+      "shape": [
+        204,
+        201
+      ]
+    },
+    "primary_metric": "surrogate_quality_score",
+    "quality_score_definition_hash": "1b4166bac19ecff55c59277933196dc76ce06c9ae4e67ca3e011c2e34f8d8030",
+    "scored_targets": [
+      "Te",
+      "ne",
+      "ni",
+      "phi"
+    ],
+    "target_families": {
+      "Te": "temperature",
+      "ne": "density",
+      "ni": "density",
+      "phi": "electrostatic"
+    },
+    "target_units": {
+      "Te": "eV",
+      "ne": "m^-3",
+      "ni": "m^-3",
+      "phi": "V"
+    },
+    "test_cases": {
+      "interp": [
+        "case_td016_pa050_pp0_1_gamma_004__steady",
+        "case_td016_pa200_pp0_3_gamma_007__steady",
+        "case_td030_pa050_pp0_1_gamma_010__steady",
+        "case_td030_pa050_pp0_3_gamma_007__steady",
+        "case_td030_precomputed_saved_0000__steady"
+      ]
+    }
+  },
+  "evidence": {
+    "limitation": "Metadata-only sources do not establish unchanged historical raw teacher bytes.",
+    "raw_source_teacher_files_reopened": false,
+    "retained_truth_compared_for_every_source": true
+  },
+  "sources": [
+    {
+      "dataset_split_record": {
+        "interp": {
+          "test": [
+            "case_td030_pa050_pp0_3_gamma_007__steady",
+            "case_td016_pa050_pp0_1_gamma_004__steady",
+            "case_td016_pa200_pp0_3_gamma_007__steady",
+            "case_td030_precomputed_saved_0000__steady",
+            "case_td030_pa050_pp0_1_gamma_010__steady"
+          ],
+          "train": [
+            "case_td003_pa200_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_3_gamma_004__steady",
+            "case_td003_pa050_pp0_3_gamma_007__steady",
+            "case_td030_pa050_pp0_5_gamma_010__steady",
+            "case_td003_pp0_1_gamma_010__steady",
+            "case_td003_pa200_pp0_3_gamma_007__steady",
+            "case_td016_pp0_3_gamma_007__steady",
+            "case_td016_pa200_pp0_1_gamma_004__steady",
+            "case_td016_pa050_pp0_3_gamma_007__steady",
+            "case_td003_pa050_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_1_gamma_010__steady",
+            "case_td016_pa050_pp0_3_gamma_010__steady",
+            "case_td016_pa050_pp0_1_gamma_007__steady",
+            "case_td016_pp0_1_gamma_010__steady",
+            "case_td030_pp0_1_gamma_004__steady",
+            "case_td030_pa200_pp0_3_gamma_010__steady",
+            "case_td016_pa200_pp0_3_gamma_004__steady",
+            "case_td030_pa200_pp0_1_gamma_007__steady"
+          ],
+          "val": [
+            "case_td016_pp0_5_gamma_007__steady",
+            "case_td030_pp0_3_gamma_007__steady",
+            "case_td003_pp0_5_gamma_004__steady",
+            "case_td016_pp0_1_gamma_007__steady"
+          ]
+        }
+      },
+      "evidence": "validated_retained_pairs",
+      "limitation": "Raw source files are not re-read; missing retained pairs prevent historical truth-byte verification.",
+      "manifest": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\table\\manifest.json",
+      "model_id": "global_mlp",
+      "name": "global_mlp",
+      "objective_mode": "min",
+      "retained_truth": {
+        "interp": {
+          "domain": "263d34cf102715fae1d6e9e8c619f834f734c19a",
+          "metric_region": "plasma_only",
+          "truth": {
+            "Te": "f9c9e6fb9d65f6c784e3a782274a566f49d5f7b4",
+            "ne": "f30772229d9349a6da0c747f5cc5d119d7b5d6da",
+            "ni": "fa2935a7a61a4b2130edc9595da4d97a20d75c4a",
+            "phi": "e9c73252334b903b2da9576fef7b277be237df45"
+          }
+        }
+      }
+    },
+    {
+      "dataset_split_record": {
+        "interp": {
+          "test": [
+            "case_td030_pa050_pp0_3_gamma_007__steady",
+            "case_td016_pa050_pp0_1_gamma_004__steady",
+            "case_td016_pa200_pp0_3_gamma_007__steady",
+            "case_td030_precomputed_saved_0000__steady",
+            "case_td030_pa050_pp0_1_gamma_010__steady"
+          ],
+          "train": [
+            "case_td003_pa200_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_3_gamma_004__steady",
+            "case_td003_pa050_pp0_3_gamma_007__steady",
+            "case_td030_pa050_pp0_5_gamma_010__steady",
+            "case_td003_pp0_1_gamma_010__steady",
+            "case_td003_pa200_pp0_3_gamma_007__steady",
+            "case_td016_pp0_3_gamma_007__steady",
+            "case_td016_pa200_pp0_1_gamma_004__steady",
+            "case_td016_pa050_pp0_3_gamma_007__steady",
+            "case_td003_pa050_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_1_gamma_010__steady",
+            "case_td016_pa050_pp0_3_gamma_010__steady",
+            "case_td016_pa050_pp0_1_gamma_007__steady",
+            "case_td016_pp0_1_gamma_010__steady",
+            "case_td030_pp0_1_gamma_004__steady",
+            "case_td030_pa200_pp0_3_gamma_010__steady",
+            "case_td016_pa200_pp0_3_gamma_004__steady",
+            "case_td030_pa200_pp0_1_gamma_007__steady"
+          ],
+          "val": [
+            "case_td016_pp0_5_gamma_007__steady",
+            "case_td030_pp0_3_gamma_007__steady",
+            "case_td003_pp0_5_gamma_004__steady",
+            "case_td016_pp0_1_gamma_007__steady"
+          ]
+        }
+      },
+      "evidence": "validated_retained_pairs",
+      "limitation": "Raw source files are not re-read; missing retained pairs prevent historical truth-byte verification.",
+      "manifest": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\table\\manifest.json",
+      "model_id": "global_resmlp",
+      "name": "global_resmlp",
+      "objective_mode": "min",
+      "retained_truth": {
+        "interp": {
+          "domain": "263d34cf102715fae1d6e9e8c619f834f734c19a",
+          "metric_region": "plasma_only",
+          "truth": {
+            "Te": "f9c9e6fb9d65f6c784e3a782274a566f49d5f7b4",
+            "ne": "f30772229d9349a6da0c747f5cc5d119d7b5d6da",
+            "ni": "fa2935a7a61a4b2130edc9595da4d97a20d75c4a",
+            "phi": "e9c73252334b903b2da9576fef7b277be237df45"
+          }
+        }
+      }
+    },
+    {
+      "dataset_split_record": {
+        "interp": {
+          "test": [
+            "case_td030_pa050_pp0_3_gamma_007__steady",
+            "case_td016_pa050_pp0_1_gamma_004__steady",
+            "case_td016_pa200_pp0_3_gamma_007__steady",
+            "case_td030_precomputed_saved_0000__steady",
+            "case_td030_pa050_pp0_1_gamma_010__steady"
+          ],
+          "train": [
+            "case_td003_pa200_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_3_gamma_004__steady",
+            "case_td003_pa050_pp0_3_gamma_007__steady",
+            "case_td030_pa050_pp0_5_gamma_010__steady",
+            "case_td003_pp0_1_gamma_010__steady",
+            "case_td003_pa200_pp0_3_gamma_007__steady",
+            "case_td016_pp0_3_gamma_007__steady",
+            "case_td016_pa200_pp0_1_gamma_004__steady",
+            "case_td016_pa050_pp0_3_gamma_007__steady",
+            "case_td003_pa050_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_1_gamma_010__steady",
+            "case_td016_pa050_pp0_3_gamma_010__steady",
+            "case_td016_pa050_pp0_1_gamma_007__steady",
+            "case_td016_pp0_1_gamma_010__steady",
+            "case_td030_pp0_1_gamma_004__steady",
+            "case_td030_pa200_pp0_3_gamma_010__steady",
+            "case_td016_pa200_pp0_3_gamma_004__steady",
+            "case_td030_pa200_pp0_1_gamma_007__steady"
+          ],
+          "val": [
+            "case_td016_pp0_5_gamma_007__steady",
+            "case_td030_pp0_3_gamma_007__steady",
+            "case_td003_pp0_5_gamma_004__steady",
+            "case_td016_pp0_1_gamma_007__steady"
+          ]
+        }
+      },
+      "evidence": "validated_retained_pairs",
+      "limitation": "Raw source files are not re-read; missing retained pairs prevent historical truth-byte verification.",
+      "manifest": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\structure\\manifest.json",
+      "model_id": "fno",
+      "name": "fno",
+      "objective_mode": "min",
+      "retained_truth": {
+        "interp": {
+          "domain": "263d34cf102715fae1d6e9e8c619f834f734c19a",
+          "metric_region": "plasma_only",
+          "truth": {
+            "Te": "f9c9e6fb9d65f6c784e3a782274a566f49d5f7b4",
+            "ne": "f30772229d9349a6da0c747f5cc5d119d7b5d6da",
+            "ni": "fa2935a7a61a4b2130edc9595da4d97a20d75c4a",
+            "phi": "e9c73252334b903b2da9576fef7b277be237df45"
+          }
+        }
+      }
+    },
+    {
+      "dataset_split_record": {
+        "interp": {
+          "test": [
+            "case_td030_pa050_pp0_3_gamma_007__steady",
+            "case_td016_pa050_pp0_1_gamma_004__steady",
+            "case_td016_pa200_pp0_3_gamma_007__steady",
+            "case_td030_precomputed_saved_0000__steady",
+            "case_td030_pa050_pp0_1_gamma_010__steady"
+          ],
+          "train": [
+            "case_td003_pa200_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_3_gamma_004__steady",
+            "case_td003_pa050_pp0_3_gamma_007__steady",
+            "case_td030_pa050_pp0_5_gamma_010__steady",
+            "case_td003_pp0_1_gamma_010__steady",
+            "case_td003_pa200_pp0_3_gamma_007__steady",
+            "case_td016_pp0_3_gamma_007__steady",
+            "case_td016_pa200_pp0_1_gamma_004__steady",
+            "case_td016_pa050_pp0_3_gamma_007__steady",
+            "case_td003_pa050_pp0_5_gamma_004__steady",
+            "case_td003_pa200_pp0_1_gamma_010__steady",
+            "case_td016_pa050_pp0_3_gamma_010__steady",
+            "case_td016_pa050_pp0_1_gamma_007__steady",
+            "case_td016_pp0_1_gamma_010__steady",
+            "case_td030_pp0_1_gamma_004__steady",
+            "case_td030_pa200_pp0_3_gamma_010__steady",
+            "case_td016_pa200_pp0_3_gamma_004__steady",
+            "case_td030_pa200_pp0_1_gamma_007__steady"
+          ],
+          "val": [
+            "case_td016_pp0_5_gamma_007__steady",
+            "case_td030_pp0_3_gamma_007__steady",
+            "case_td003_pp0_5_gamma_004__steady",
+            "case_td016_pp0_1_gamma_007__steady"
+          ]
+        }
+      },
+      "evidence": "validated_retained_pairs",
+      "limitation": "Raw source files are not re-read; missing retained pairs prevent historical truth-byte verification.",
+      "manifest": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\structure\\manifest.json",
+      "model_id": "ffno",
+      "name": "ffno",
+      "objective_mode": "min",
+      "retained_truth": {
+        "interp": {
+          "domain": "263d34cf102715fae1d6e9e8c619f834f734c19a",
+          "metric_region": "plasma_only",
+          "truth": {
+            "Te": "f9c9e6fb9d65f6c784e3a782274a566f49d5f7b4",
+            "ne": "f30772229d9349a6da0c747f5cc5d119d7b5d6da",
+            "ni": "fa2935a7a61a4b2130edc9595da4d97a20d75c4a",
+            "phi": "e9c73252334b903b2da9576fef7b277be237df45"
+          }
+        }
+      }
+    }
+  ]
+}

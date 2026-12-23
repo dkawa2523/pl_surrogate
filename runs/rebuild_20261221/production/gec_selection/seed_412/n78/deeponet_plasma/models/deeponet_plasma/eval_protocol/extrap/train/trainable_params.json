@@ -1,0 +1,114 @@
+{
+  "has_boundary_operator": false,
+  "has_poisson_head": false,
+  "n_params": 34292,
+  "stages": [
+    {
+      "epochs": 160,
+      "freeze_boundary_operator": false,
+      "freeze_poisson_head": false,
+      "lr": 0.0008,
+      "n_trainable_params": 34292,
+      "stage_name": "stage1",
+      "trainable_params": [
+        {
+          "n_params": 4,
+          "name": "out_bias",
+          "shape": [
+            4
+          ]
+        },
+        {
+          "n_params": 416,
+          "name": "sensor_encoder.0.weight",
+          "shape": [
+            32,
+            13
+          ]
+        },
+        {
+          "n_params": 32,
+          "name": "sensor_encoder.0.bias",
+          "shape": [
+            32
+          ]
+        },
+        {
+          "n_params": 1024,
+          "name": "sensor_encoder.2.weight",
+          "shape": [
+            32,
+            32
+          ]
+        },
+        {
+          "n_params": 32,
+          "name": "sensor_encoder.2.bias",
+          "shape": [
+            32
+          ]
+        },
+        {
+          "n_params": 6528,
+          "name": "branch.0.weight",
+          "shape": [
+            96,
+            68
+          ]
+        },
+        {
+          "n_params": 96,
+          "name": "branch.0.bias",
+          "shape": [
+            96
+          ]
+        },
+        {
+          "n_params": 18432,
+          "name": "branch.2.weight",
+          "shape": [
+            192,
+            96
+          ]
+        },
+        {
+          "n_params": 192,
+          "name": "branch.2.bias",
+          "shape": [
+            192
+          ]
+        },
+        {
+          "n_params": 2784,
+          "name": "trunk.0.weight",
+          "shape": [
+            96,
+            29
+          ]
+        },
+        {
+          "n_params": 96,
+          "name": "trunk.0.bias",
+          "shape": [
+            96
+          ]
+        },
+        {
+          "n_params": 4608,
+          "name": "trunk.2.weight",
+          "shape": [
+            48,
+            96
+          ]
+        },
+        {
+          "n_params": 48,
+          "name": "trunk.2.bias",
+          "shape": [
+            48
+          ]
+        }
+      ]
+    }
+  ]
+}

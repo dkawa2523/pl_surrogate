@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "a08a48d143baaaa99f7287a6bb16a5b258bd75b4",
+  "model_id": "unet",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 1.7361666029776592,
+    "ne": 1.860622208265993e+18,
+    "ni": 1.7025668489598065e+18,
+    "phi": 5.066725633207659
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 36,
+    "reserved_case_count": 36,
+    "status": "completed"
+  }
+}

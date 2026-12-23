@@ -1,0 +1,20 @@
+{
+  "channels": [
+    "x",
+    "y",
+    "mask_plasma",
+    "distance_signed",
+    "distance_any"
+  ],
+  "coord_source": "rz_linear",
+  "enabled": true,
+  "scaling": {
+    "enabled": true,
+    "mode": "zscore"
+  },
+  "shape": [
+    5,
+    440,
+    600
+  ]
+}

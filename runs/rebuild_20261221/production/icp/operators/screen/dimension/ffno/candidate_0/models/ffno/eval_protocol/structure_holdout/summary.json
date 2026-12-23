@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "6d2430b6d5c108c80288cf5b1dd052c1a0888bf4",
+  "model_id": "ffno",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 1.6618006901080793,
+    "ne": 3.096219003856371e+17,
+    "ni": 3.064687290513304e+17,
+    "phi": 6.15156261061286
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 36,
+    "reserved_case_count": 36,
+    "status": "completed"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "created_utc": "2026-12-21T13:25:27.376965+00:00",
+  "model": "FFNO",
+  "model_run": "runs\\rebuild_20261221\\gec_assimilation_check\\saved",
+  "training_seed": 42,
+  "model_selection": "fixed FFNO, interpolation checkpoint from the requested run",
+  "geometry": {
+    "geom_id": "default",
+    "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz"
+  },
+  "fixed_Td": 0.3,
+  "wafer_radius_mm": 50.0,
+  "wafer_layers": 10,
+  "wafer_z_range_mm": [
+    0.39999998989515007,
+    4.900000058114529
+  ],
+  "trials": 3,
+  "optimizer": "Optuna TPE",
+  "optimizer_seed": 412,
+  "wall_time_s": 0.3099903000984341,
+  "search_space": {
+    "PP0_W": [
+      1.0,
+      5.0
+    ],
+    "PA_Torr": [
+      0.05,
+      0.2
+    ],
+    "gamma": [
+      0.04,
+      0.1
+    ]
+  },
+  "constraint": {
+    "minimum_mean_flux_ratio_to_baseline": 0.9
+  },
+  "baseline": {
+    "conditions": {
+      "PP0": 3.0,
+      "PA": 0.1,
+      "gamma": 0.04,
+      "Td": 0.3
+    },
+    "max_deviation_pct": 8.603070652847055,
+    "area_rms_deviation_pct": 4.985498963997051,
+    "area_within_5pct_pct": 54.48000446809927,
+    "mean_flux_m-2_s-1": 3.584701871275259e+18
+  },
+  "optimized": {
+    "trial": 2,
+    "conditions": {
+      "PP0": 4.7798690553173335,
+      "PA": 0.18218644330924816,
+      "gamma": 0.04197429500467733,
+      "Td": 0.3
+    },
+    "max_deviation_pct": 6.874901469274741,
+    "area_rms_deviation_pct": 4.017511337799016,
+    "area_within_5pct_pct": 75.30000300465618,
+    "mean_flux_m-2_s-1": 3.571502692827803e+18,
+    "mean_flux_ratio_to_baseline": 0.9963179145933382
+  },
+  "interpretation_limit": "Surrogate result for a virtual wafer on the driven electrode; COMSOL confirmation is required."
+}

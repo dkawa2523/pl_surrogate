@@ -1,0 +1,7 @@
+case_id,axis,power,fields_npz
+case_000,0,100,case_000.npz
+case_001,0,200,case_001.npz
+case_002,0,300,case_002.npz
+case_003,0,400,case_003.npz
+case_004,0,500,case_004.npz
+case_005,0,600,case_005.npz

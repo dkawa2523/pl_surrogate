@@ -1,0 +1,20 @@
+{
+  "training_request": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\execution_request.json",
+  "training_request_sha256": "09d729a86cf41b891f2a12b03fb840041cdf4e17dd9b014351543b10426d90ed",
+  "output": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation",
+  "lanes": [
+    "table",
+    "sdf"
+  ],
+  "cpu": false,
+  "make_plots": true,
+  "evaluation_source_sha256": {
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\run_icp_production.py": "980da67330065d4fa926c8896f7de9acc4fc14deffb345419c08bddbbc338ff5",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\run_conference_reproduction.py": "e8fd63e47915b5ace82192e1958756d3933ede1c10916e02aa11257ee4185ac4",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\evaluation_source\\spatial_evaluation.py": "370ffa490a6608f6d7d463ba7f9886ca620aa05827d376e6e298beeee728c51c"
+  },
+  "checkpoint_lock_sha256": {
+    "table": "9b29de816dc6225dcb8fabc2330d2a160feb17b99f1c1a335a5b65b7a467255d",
+    "sdf": "0bab4d0869d1b51d1f5a3e80ab8a555a31a993d06e195f9554e1c00daaffeb10"
+  }
+}

@@ -1,0 +1,175 @@
+dataset:
+  cond_columns:
+  - PP0
+  - Td
+  - gamma
+  - PA
+  geometry_root: geometry
+  index_csv: index_27.csv
+  root: C:\Users\user\Desktop\pl_surrogate\data\outputs_merged_td_csv_periodic_ext0520_v2
+  structure_npz_column: structure_npz
+  targets:
+  - field_family: density
+    id: ne
+    positive: true
+    role: density_electron
+    source_key: ne
+    units: m^-3
+  - field_family: density
+    id: ni
+    positive: true
+    role: density_ion
+    source_key: ni
+    units: m^-3
+  - field_family: temperature
+    id: Te
+    positive: true
+    role: temperature_electron
+    source_key: Te
+    units: eV
+  - field_family: electrostatic
+    id: phi
+    role: potential
+    source_key: phi
+    units: V
+  type: csv_npz
+eval:
+  mask_metrics: plasma_only
+  objective_mode: min
+  primary_metric: surrogate_quality_score
+  quality_score:
+    mode: spatial_huber
+  save_test_predictions: true
+eval_protocol:
+  mode: primary_axis
+  primary_split: interp
+inference:
+  benchmark_probe:
+    enabled: false
+models:
+  ffno:
+    model_cfg:
+      n_modes: 6
+      spectral_cfg:
+        n_layers: 2
+        width: 16
+    selection:
+      mode: best_val_loss
+    target_vars:
+    - ne
+    - ni
+    - Te
+    - phi
+  fno:
+    model_cfg:
+      n_modes: 6
+      spectral_cfg:
+        n_layers: 2
+        width: 16
+    selection:
+      mode: best_val_loss
+    target_vars:
+    - ne
+    - ni
+    - Te
+    - phi
+preprocessing:
+  coord_features:
+    channels_from_profile: part_lite_v1
+    distance_transform_stats:
+      enabled: true
+      fit_scope: train_split
+      mask_scope: plasma_only
+    enabled: true
+    scaling:
+      enabled: true
+      fit_scope: train_split
+      mask_scope: plasma_only
+      mode: zscore
+  coord_grid_source: rz_linear
+  scalers:
+    fit_split: interp
+    target_transforms:
+      Te:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+      ne:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+      ni:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+      phi:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+  split:
+    fixed_interp:
+      membership:
+        test:
+        - case_td030_pa050_pp0_3_gamma_007__steady
+        - case_td016_pa050_pp0_1_gamma_004__steady
+        - case_td016_pa200_pp0_3_gamma_007__steady
+        - case_td030_precomputed_saved_0000__steady
+        - case_td030_pa050_pp0_1_gamma_010__steady
+        train:
+        - case_td003_pa200_pp0_5_gamma_004__steady
+        - case_td003_pa200_pp0_3_gamma_004__steady
+        - case_td003_pa050_pp0_3_gamma_007__steady
+        - case_td030_pa050_pp0_5_gamma_010__steady
+        - case_td003_pp0_1_gamma_010__steady
+        - case_td003_pa200_pp0_3_gamma_007__steady
+        - case_td016_pp0_3_gamma_007__steady
+        - case_td016_pa200_pp0_1_gamma_004__steady
+        - case_td016_pa050_pp0_3_gamma_007__steady
+        - case_td003_pa050_pp0_5_gamma_004__steady
+        - case_td003_pa200_pp0_1_gamma_010__steady
+        - case_td016_pa050_pp0_3_gamma_010__steady
+        - case_td016_pa050_pp0_1_gamma_007__steady
+        - case_td016_pp0_1_gamma_010__steady
+        - case_td030_pp0_1_gamma_004__steady
+        - case_td030_pa200_pp0_3_gamma_010__steady
+        - case_td016_pa200_pp0_3_gamma_004__steady
+        - case_td030_pa200_pp0_1_gamma_007__steady
+        val:
+        - case_td016_pp0_5_gamma_007__steady
+        - case_td030_pp0_3_gamma_007__steady
+        - case_td003_pp0_5_gamma_004__steady
+        - case_td016_pp0_1_gamma_007__steady
+      only: true
+preprocessing_source_hash: 08eff19fa4d6800c98e5dfdc00b45d7482b525d1
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\current\structure
+runtime:
+  input_mode: table_plus_structure
+  structure:
+    adapter_mode: grid_pack
+    descriptor_profile: none
+    feature_profile: part_lite_v1
+    provider_mode: fixed
+seed: 41
+task_spec:
+  grid_spec:
+    coord_units:
+      r: m
+      z: m
+train:
+  epochs: 4
+  loss:
+    supervised:
+      mask: plasma_only
+      normalization: sample_mean
+      type: huber
+  lr: 0.001
+  unet_like:
+    batch_size_cases: 3

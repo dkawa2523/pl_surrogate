@@ -1,0 +1,20 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\checkpoints",
+  "deeponet_pod_descriptor_dim_effective": 0,
+  "deeponet_pod_descriptor_profile_effective": "none",
+  "feature_schema_hash": "18aa215dbc2a2f2492c775c265c9a3d06fedd88e85d0168cc71c8d41209273b4",
+  "geometry_provider_mode_effective": "fixed",
+  "inference_case_count": 1,
+  "input_mode_effective": "table_only",
+  "model_type": "deeponet_pod",
+  "result_keys": [
+    "cases_summary",
+    "single_qoi"
+  ],
+  "scaler_fit_split": "interp",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "none",
+  "structure_feature_profile_effective": "none",
+  "target_schema_hash": "669a038744dcbb104247f2b79d1fcd4235880da5408887cb87b7ce6dc527958e",
+  "weights_sha256": "9ad17316a62f331049c41fcc0d60a0f556bbef59bc3a8f676baf9b913c5245a1"
+}

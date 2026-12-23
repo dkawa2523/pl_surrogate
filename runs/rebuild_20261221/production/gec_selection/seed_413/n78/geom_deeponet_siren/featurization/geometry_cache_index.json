@@ -1,0 +1,21 @@
+{
+  "default": {
+    "feature_hash": "59a9fa60c6804b83f57a126a65e3633d23a51a43",
+    "geom_ref": {
+      "geom_id": "default"
+    },
+    "hashes": {
+      "axis_mode_code": "9069ca78e7450a285173431b3e52c5c25299e473",
+      "axis_value": "9069ca78e7450a285173431b3e52c5c25299e473",
+      "bc_dir_mask": "0326b9bc6d315141f9eca354eae14ed9f5e434c9",
+      "bc_dir_value": "0326b9bc6d315141f9eca354eae14ed9f5e434c9",
+      "channel_names": "8a4af531bbec98a7ae5431dcc4e985e1bacce3c9",
+      "dist0": "0326b9bc6d315141f9eca354eae14ed9f5e434c9",
+      "distance_any": "c0078303e10b73fe9651cd4750457cdff3095e00",
+      "eps": "7a4693f453a8e24e13e1520245b1b7d0d30f6055",
+      "mask_bulk": "e40fb74bdc4e25731d3580b0470a5ee7623c5a88",
+      "phi_bc_ext": "0326b9bc6d315141f9eca354eae14ed9f5e434c9",
+      "x_grid": "d8fa466f32de617580723f8074f426ba7bf10fdf"
+    }
+  }
+}

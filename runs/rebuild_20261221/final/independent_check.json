@@ -1,0 +1,163 @@
+{
+  "dataset": "GEC-CCP index_27.csv",
+  "epochs_per_model": 4,
+  "cases": {
+    "test": [
+      "case_td030_pa050_pp0_3_gamma_007__steady",
+      "case_td016_pa050_pp0_1_gamma_004__steady",
+      "case_td016_pa200_pp0_3_gamma_007__steady",
+      "case_td030_precomputed_saved_0000__steady",
+      "case_td030_pa050_pp0_1_gamma_010__steady"
+    ],
+    "train": [
+      "case_td003_pa200_pp0_5_gamma_004__steady",
+      "case_td003_pa200_pp0_3_gamma_004__steady",
+      "case_td003_pa050_pp0_3_gamma_007__steady",
+      "case_td030_pa050_pp0_5_gamma_010__steady",
+      "case_td003_pp0_1_gamma_010__steady",
+      "case_td003_pa200_pp0_3_gamma_007__steady",
+      "case_td016_pp0_3_gamma_007__steady",
+      "case_td016_pa200_pp0_1_gamma_004__steady",
+      "case_td016_pa050_pp0_3_gamma_007__steady",
+      "case_td003_pa050_pp0_5_gamma_004__steady",
+      "case_td003_pa200_pp0_1_gamma_010__steady",
+      "case_td016_pa050_pp0_3_gamma_010__steady",
+      "case_td016_pa050_pp0_1_gamma_007__steady",
+      "case_td016_pp0_1_gamma_010__steady",
+      "case_td030_pp0_1_gamma_004__steady",
+      "case_td030_pa200_pp0_3_gamma_010__steady",
+      "case_td016_pa200_pp0_3_gamma_004__steady",
+      "case_td030_pa200_pp0_1_gamma_007__steady"
+    ],
+    "val": [
+      "case_td016_pp0_5_gamma_007__steady",
+      "case_td030_pp0_3_gamma_007__steady",
+      "case_td003_pp0_5_gamma_004__steady",
+      "case_td016_pp0_1_gamma_007__steady"
+    ]
+  },
+  "independent_reference": "per-cell training-set arithmetic mean",
+  "metric": "sqrt(mean((prediction - raw truth)^2)) over test plasma cells",
+  "score_definition": "1b4166bac19ecff55c59277933196dc76ce06c9ae4e67ca3e011c2e34f8d8030",
+  "models": [
+    {
+      "model": "global_mlp",
+      "target": "ne",
+      "rmse_plasma": 2280764707877385.0,
+      "relative_rmse_plasma": 1.1050786110864546,
+      "training_mean_relative_rmse": 0.5229540898283742
+    },
+    {
+      "model": "global_mlp",
+      "target": "ni",
+      "rmse_plasma": 2267455747823520.0,
+      "relative_rmse_plasma": 1.0913036845934765,
+      "training_mean_relative_rmse": 0.520134936532904
+    },
+    {
+      "model": "global_mlp",
+      "target": "Te",
+      "rmse_plasma": 7.588137682776569,
+      "relative_rmse_plasma": 1.0493999198673694,
+      "training_mean_relative_rmse": 0.45617112931146214
+    },
+    {
+      "model": "global_mlp",
+      "target": "phi",
+      "rmse_plasma": 30.75838810369573,
+      "relative_rmse_plasma": 1.0646310593078177,
+      "training_mean_relative_rmse": 0.3616733334880901
+    },
+    {
+      "model": "global_resmlp",
+      "target": "ne",
+      "rmse_plasma": 1804274204124298.8,
+      "relative_rmse_plasma": 0.8742089109965259,
+      "training_mean_relative_rmse": 0.5229540898283742
+    },
+    {
+      "model": "global_resmlp",
+      "target": "ni",
+      "rmse_plasma": 1786833975137609.0,
+      "relative_rmse_plasma": 0.8599852511768847,
+      "training_mean_relative_rmse": 0.520134936532904
+    },
+    {
+      "model": "global_resmlp",
+      "target": "Te",
+      "rmse_plasma": 6.050770075115463,
+      "relative_rmse_plasma": 0.8367899868731214,
+      "training_mean_relative_rmse": 0.45617112931146214
+    },
+    {
+      "model": "global_resmlp",
+      "target": "phi",
+      "rmse_plasma": 24.152369794172575,
+      "relative_rmse_plasma": 0.8359788865423197,
+      "training_mean_relative_rmse": 0.3616733334880901
+    },
+    {
+      "model": "fno",
+      "target": "ne",
+      "rmse_plasma": 1663122438697812.5,
+      "relative_rmse_plasma": 0.8058179032125312,
+      "training_mean_relative_rmse": 0.5229540898283742
+    },
+    {
+      "model": "fno",
+      "target": "ni",
+      "rmse_plasma": 1702594401337203.2,
+      "relative_rmse_plasma": 0.8194415901307058,
+      "training_mean_relative_rmse": 0.520134936532904
+    },
+    {
+      "model": "fno",
+      "target": "Te",
+      "rmse_plasma": 5.874848406439797,
+      "relative_rmse_plasma": 0.8124609363565227,
+      "training_mean_relative_rmse": 0.45617112931146214
+    },
+    {
+      "model": "fno",
+      "target": "phi",
+      "rmse_plasma": 23.519995140954503,
+      "relative_rmse_plasma": 0.8140906882835144,
+      "training_mean_relative_rmse": 0.3616733334880901
+    },
+    {
+      "model": "ffno",
+      "target": "ne",
+      "rmse_plasma": 1547407737500525.2,
+      "relative_rmse_plasma": 0.7497516896133261,
+      "training_mean_relative_rmse": 0.5229540898283742
+    },
+    {
+      "model": "ffno",
+      "target": "ni",
+      "rmse_plasma": 1631474387094064.0,
+      "relative_rmse_plasma": 0.7852122413699294,
+      "training_mean_relative_rmse": 0.520134936532904
+    },
+    {
+      "model": "ffno",
+      "target": "Te",
+      "rmse_plasma": 5.811750979612429,
+      "relative_rmse_plasma": 0.8037348908596454,
+      "training_mean_relative_rmse": 0.45617112931146214
+    },
+    {
+      "model": "ffno",
+      "target": "phi",
+      "rmse_plasma": 22.63527509009119,
+      "relative_rmse_plasma": 0.7834681328438065,
+      "training_mean_relative_rmse": 0.3616733334880901
+    }
+  ],
+  "restored_max_relative_l2": {
+    "global_mlp": 1.2908615155876475e-07,
+    "global_resmlp": 7.369545377466855e-08,
+    "fno": 2.719182177061191e-08,
+    "ffno": 4.245638047622528e-08
+  },
+  "verification": "raw truth, mask, case order, target order and independently recomputed RMSE matched"
+}

@@ -1,0 +1,63 @@
+{
+  "checkpoint_hash": "f1f01648580d8bf0a6234551ee527e53099dfca2",
+  "diagnostics": {
+    "potential_grid_laplacian_mae": 0.7682684415673959,
+    "potential_grid_laplacian_target": "phi"
+  },
+  "metric_region": "plasma_only",
+  "model_type": "unet_operator_v2",
+  "n_cases": 11,
+  "prediction_payload_hash": "8dc0fa92cf710556a142aead97e9a9d2444fc63d",
+  "r2": {
+    "Te": 0.6540360247298771,
+    "ne": 0.8624741673836196,
+    "ni": 0.9236580078405562,
+    "phi": 0.22730979726144895
+  },
+  "r2_plasma": {
+    "Te": 0.9996149853358653,
+    "ne": 0.9987114501942985,
+    "ni": 0.9991634005448263,
+    "phi": 0.999866700036605
+  },
+  "rmse": {
+    "Te": 2.9067460337865847,
+    "ne": 553078595412041.75,
+    "ni": 410899887114240.2,
+    "phi": 17.753218982889884
+  },
+  "rmse_plasma": {
+    "Te": 0.11404432811336375,
+    "ne": 62424853536448.07,
+    "ni": 49644417262147.586,
+    "phi": 0.2724516860183268
+  },
+  "source": "held_out_predictions",
+  "split": "interp",
+  "targets": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "validity_flags": {
+    "evaluation_region": "plasma_only",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": 269280.0,
+    "min_finite_ratio_plasma": 1.0,
+    "plasma_mask_available": true,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  },
+  "validity_flags_all": {
+    "evaluation_region": "all_domain",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": null,
+    "min_finite_ratio_plasma": null,
+    "plasma_mask_available": false,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  }
+}

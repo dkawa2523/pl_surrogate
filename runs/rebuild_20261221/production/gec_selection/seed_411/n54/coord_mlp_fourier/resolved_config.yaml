@@ -1,0 +1,278 @@
+dataset:
+  axis_column: axis
+  base_case_id_column: base_case_id
+  case_id_column: case_id
+  cond_columns:
+  - PP0
+  - Td
+  - gamma
+  - PA
+  fields_npz_column: fields_npz
+  geometry_root: geometry
+  index_csv: index_54.csv
+  root: C:\Users\user\Desktop\pl_surrogate\data\outputs_merged_td_csv_periodic_ext0520_v2
+  split_group_column: split_group
+  structure_base_name_column: base_name
+  structure_npz_column: structure_npz
+  structure_output_key_column: structure_output_key
+  structure_source_path_column: structure_relative_path
+  targets:
+  - default_region: plasma_only
+    dtype: float32
+    field_family: density
+    id: ne
+    positive: true
+    role: density_electron
+    source_key: ne
+    units: m^-3
+    value_transform: identity
+  - default_region: plasma_only
+    dtype: float32
+    field_family: density
+    id: ni
+    positive: true
+    role: density_ion
+    source_key: ni
+    units: m^-3
+    value_transform: identity
+  - default_region: plasma_only
+    dtype: float32
+    field_family: temperature
+    id: Te
+    positive: true
+    role: temperature_electron
+    source_key: Te
+    units: eV
+    value_transform: identity
+  - default_region: plasma_only
+    dtype: float32
+    field_family: electrostatic
+    id: phi
+    positive: false
+    role: potential
+    source_key: phi
+    units: V
+    value_transform: identity
+  type: csv_npz
+  validation:
+    reject_same_input_different_output: true
+    required_condition_columns:
+    - PA
+    same_input_output_atol: 0.0
+    same_input_output_rtol: 0.0
+eval:
+  mask_metrics: plasma_only
+  objective_mode: min
+  primary_metric: surrogate_quality_score
+  protocol_variant: coord_mlp_fourier_gec_ccp_spatial_v3_n54
+  quality_score:
+    avgpool_lambda: 0.05
+    boundary_alpha: 2.0
+    boundary_band_px: 2.0
+    delta: 1.0
+    mode: spatial_huber
+    multiscale_scales:
+    - 3
+  region_bands:
+    boundary_in_px: 2.0
+    deep_plasma_px: 10.0
+    mode: fixed_px
+  target_vars_for_score:
+  - ne
+  - ni
+  - Te
+  - phi
+eval_protocol:
+  extrap_weight: 0.5
+  interp_weight: 0.5
+  mode: dual_axis
+  primary_split: interp
+inference:
+  axis:
+    mode: steady
+    value: 0.0
+  ood:
+    physics:
+      enabled: true
+      symbols:
+        density: ne
+        potential: phi
+        temperature: Te
+    qoi:
+      uniformity:
+        target: ne
+models:
+  coord_mlp_fourier:
+    epochs: 80
+    input_features:
+      distance_transform:
+        mode: bounded_auto
+      features:
+      - x
+      - y
+      - mask_plasma
+      - distance_signed
+      - distance_any
+      - normal_x
+      - normal_y
+      - curvature_proxy
+      - boundary_band
+      - part_sdf_nearest
+      - part_sdf_second
+      - part_gap_proxy
+      - solid_proximity
+      mode: geom_feature_pack
+    lr: 0.0008
+    model_cfg:
+      cond_hidden:
+      - 128
+      - 128
+      decoder_activation: gelu
+      decoder_hidden:
+      - 256
+      - 256
+      - 256
+      decoder_input_norm:
+        enabled: true
+      embedding:
+        frequency_scale: 10.0
+        include_raw: true
+        n_frequencies: 8
+        type: fourier
+      latent_dim: 128
+      residual_head:
+        enabled: true
+        init_scale: 0.0
+    optimizer:
+      schedule: cosine
+      type: adamw
+      warmup_epochs: 10
+    selection:
+      case_aggregation:
+        median_weight: 1.0
+        p90_weight: 0.25
+        worst_weight: 0.1
+      mode: best_val_spatial_objective
+      spatial:
+        boundary_band_px: 2.0
+        boundary_weight: 0.25
+        gradient_spacing:
+        - 1.0
+        - 1.0
+        gradient_weight: 0.1
+        point_weight: 1.0
+      weights:
+        Te: 0.25
+        ne: 0.25
+        ni: 0.25
+        phi: 0.25
+preprocessing:
+  coord_features:
+    case_structure_output: features/case_structure_feature_pack.npz
+    channels_from_profile: part_lite_v1
+    distance_transform_stats:
+      chamber_band_px: 2.0
+      enabled: true
+      fit_scope: train_split
+      mask_scope: plasma_plus_band
+      proximity_quantile: 0.25
+      signed_quantile: 0.45
+    enabled: true
+    output: features/coord_feature_pack.npz
+    require_case_variation: true
+    scaling:
+      chamber_band_px: 2.0
+      channel_modes:
+        solid_proximity: zscore
+      enabled: true
+      fit_scope: train_split
+      mask_scope: plasma_plus_band
+      mode: zscore
+    static_output: features/static_spatial_feature_pack.npz
+    usage: model_input
+  coord_grid_source: rz_linear
+  distance_contract:
+    require_negative_outside: error
+  scalers:
+    enforce_target_transforms: true
+    target_transforms:
+      Te:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+      ne:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+      ni:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+      phi:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+    y_fit_policy: plasma_only
+  split:
+    interp_mode: marginal
+    ratios:
+    - 0.7
+    - 0.15
+    - 0.15
+    seed: 7
+    structure_holdout:
+      enabled: true
+      group_key: base_name
+      required: true
+preprocessing_source_hash: f4693a6df3bbee73c1a3d76ac9bc71b5a7f46068
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\gec_selection\seed_411\n54\coord_mlp_fourier
+runtime:
+  input_mode: table_plus_structure
+  structure:
+    adapter_mode: coord_pack
+    descriptor_profile: none
+    feature_profile: part_lite_v1
+    provider_mode: parametric_parts
+seed: 411
+task_spec:
+  grid_spec:
+    coord_units:
+      r: m
+      z: m
+train:
+  loss:
+    group_weighting:
+      mode: uniform_by_group
+    protocol: plasma_surrogate_v3
+    supervised:
+      huber_delta: 1.0
+      mask: plasma_only
+      normalization: sample_mean
+      spatial:
+        boundary_band_px: 2.0
+        boundary_distance_channels:
+        - distance_any
+        - part_sdf_nearest
+        boundary_weight: 0.25
+        gradient_spacing:
+        - 1.0
+        - 1.0
+        gradient_weight: 0.1
+        multiscale_scales:
+        - 2
+        - 4
+        multiscale_weight: 0.05
+      type: huber
+  physics:
+    enabled: false
+  unet_like:
+    batch_size_cases: 6
+    shuffle_cases: true

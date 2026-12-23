@@ -1,0 +1,86 @@
+{
+  "cond_dim": 4,
+  "cond_stats": {
+    "PA": {
+      "max": 0.20000000298023224,
+      "mean": 0.11499998718500137,
+      "min": 0.05000000074505806,
+      "std": 0.0593717098236084
+    },
+    "PP0": {
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "std": 0.0
+    },
+    "Td": {
+      "max": 0.30000001192092896,
+      "mean": 0.17599999904632568,
+      "min": 0.029999999329447746,
+      "std": 0.09488941729068756
+    },
+    "gamma": {
+      "max": 0.10000000149011612,
+      "mean": 0.07300000637769699,
+      "min": 0.03999999910593033,
+      "std": 0.024919871240854263
+    }
+  },
+  "fit_policy": "plasma_only",
+  "fit_split": "extrap",
+  "fit_train_case_count": 10,
+  "fit_train_case_ids_hash": "1a1ec0194eb49dcd5bb1e7672b91f35fd8fa8716",
+  "mask_active_ratio": 0.5970149253731343,
+  "mask_applied": true,
+  "mean": [
+    1.0,
+    0.1760000016540289,
+    0.07300000041723251,
+    0.11500000171363353
+  ],
+  "std": [
+    1.0,
+    0.09488941449549507,
+    0.024919872578980953,
+    0.059371711319897005
+  ],
+  "target_transforms": {
+    "Te": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    },
+    "ne": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    },
+    "ni": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    },
+    "phi": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    }
+  },
+  "type": "zscore"
+}

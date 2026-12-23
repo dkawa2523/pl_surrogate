@@ -1,0 +1,58 @@
+{
+  "checkpoint_hash": "d666bb1dbc3f8a89835df044c3ebfd66521c70bc",
+  "diagnostics": {},
+  "feature_schema_hash": "b94e27f0030caf3b683241a673cd517a2f3739be99eaec2c6ef2fc04e933b2a5",
+  "geometry_provider_mode_effective": "fixed",
+  "input_mode_effective": "table_plus_structure",
+  "metric_region": "all_domain",
+  "model_type": "unet_operator_v2",
+  "n_cases": 3,
+  "prediction_payload_hash": "04bfa3afaaf28653f86bdf459130026430c34cb5",
+  "predictions_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\result\\eval\\test_predictions.npz",
+  "r2": {
+    "pressure_pa": 0.997504601573427,
+    "temperature_kelvin": 0.997200413613561
+  },
+  "r2_plasma": {
+    "pressure_pa": 0.997504601573427,
+    "temperature_kelvin": 0.997200413613561
+  },
+  "rmse": {
+    "pressure_pa": 0.02744201827108509,
+    "temperature_kelvin": 0.033089695077904685
+  },
+  "rmse_plasma": {
+    "pressure_pa": 0.02744201827108509,
+    "temperature_kelvin": 0.033089695077904685
+  },
+  "source": "held_out_predictions",
+  "split": "random",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "grid_pack",
+  "structure_feature_profile_effective": "none",
+  "target_schema_hash": "ffbd89ed858094f9998df0c4bdb5885f5f79abc120eb0862572127498d38573b",
+  "targets": [
+    "temperature_kelvin",
+    "pressure_pa"
+  ],
+  "validity_flags": {
+    "evaluation_region": "all_domain",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": null,
+    "min_finite_ratio_plasma": null,
+    "plasma_mask_available": false,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  },
+  "validity_flags_all": {
+    "evaluation_region": "all_domain",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": null,
+    "min_finite_ratio_plasma": null,
+    "plasma_mask_available": false,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  }
+}

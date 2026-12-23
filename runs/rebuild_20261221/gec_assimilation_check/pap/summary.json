@@ -1,0 +1,139 @@
+{
+  "created_utc": "2026-12-21T13:22:17.016285+00:00",
+  "title": "FFNO PAP radial-profile inverse example",
+  "model": "ffno",
+  "device": "cpu",
+  "run_root": "runs\\rebuild_20261221\\gec_assimilation_check\\saved",
+  "weights_sha256": "e5b3c00bfa27d9848c5192aae169bdbc6f5d49f6e25e2524fab14f235b12ce9f",
+  "case_id": "case_td030_pa050_pp0_3_gamma_007__steady",
+  "case_is_held_out_interp_test": true,
+  "case_selection": "presentation-only shape-contrast selection; not used for aggregate accuracy or checkpoint selection",
+  "pseudo_truth_source": "COMSOL held-out test field; not FFNO-generated",
+  "observation": "PAP local electron density sampled as a radial scan at one height",
+  "objective": "linear electron-density profile relative L2; no logarithm",
+  "z_mm": 12.7,
+  "r_max_mm": 90.0,
+  "r_step_mm": 5.0,
+  "sensor_points": 19,
+  "point_noise_rel": 0.05,
+  "noise_clip_rel": 0.1,
+  "noise_seed": 20260717,
+  "optimizer": "TPE",
+  "optimizer_config": {
+    "initial_cond": {
+      "PP0": 1.5,
+      "PA": 0.18,
+      "gamma": 0.08
+    },
+    "sampler": "tpe",
+    "n_startup_trials": 12,
+    "multivariate": true,
+    "effective_sampler": "tpe"
+  },
+  "optimizer_seed": 412,
+  "requested_trials": 20,
+  "n_trials": 20,
+  "search_space": {
+    "PP0": [
+      1.0,
+      5.0
+    ],
+    "PA": [
+      0.05,
+      0.2
+    ],
+    "gamma": [
+      0.04,
+      0.1
+    ]
+  },
+  "fixed_conditions": {
+    "Td": 0.3,
+    "geometry": {
+      "geom_id": "default",
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz"
+    }
+  },
+  "truth_conditions": {
+    "PP0": 3.0,
+    "Td": 0.3,
+    "gamma": 0.07,
+    "PA": 0.05
+  },
+  "initial_conditions": {
+    "PP0": 1.5,
+    "PA": 0.18,
+    "gamma": 0.08
+  },
+  "best_conditions": {
+    "PA": 0.13802260155073287,
+    "PP0": 4.986317878841968,
+    "gamma": 0.040572805057686165
+  },
+  "realized_noise_rel_l2": 0.04840727808114904,
+  "initial_sensor_loss": 0.6669492372648593,
+  "truth_input_sensor_loss": 0.6519462968635646,
+  "best_sensor_loss": 0.6306181680935024,
+  "best_profile_truth_rel_l2": 0.6228483021240303,
+  "initial_normalized_shape_l2": 0.40822917063310105,
+  "best_normalized_shape_l2": 0.3993096021329833,
+  "truth_peak_radius_mm": 10.0,
+  "initial_peak_radius_mm": 15.0,
+  "best_peak_radius_mm": 15.0,
+  "PP0_abs_error": 1.9863178788419678,
+  "PA_abs_error": 0.08802260155073287,
+  "engine_load_s": 0.1653738000895828,
+  "optimization_wall_s": 2.2348512000171468,
+  "mean_existing_comsol_case_s": 283.62753846153845,
+  "direct_comsol_estimated_hours": 1.575708547008547,
+  "online_speedup_estimate": 2538.2230231646954,
+  "direct_cost_is_estimate": true,
+  "best_to_truth_input_loss_ratio": 0.9672854514663718,
+  "best_trial": 18,
+  "first_within_10pct_of_truth_input_trial": 1,
+  "gamma_abs_error": 0.029427194942313842,
+  "pca_response_surface": {
+    "variables": [
+      "PP0",
+      "PA",
+      "gamma"
+    ],
+    "input_normalization": "min-max by configured search bounds",
+    "mean_scaled": [
+      0.6086505835242688,
+      0.6831946959570269,
+      0.3446182516472445
+    ],
+    "components": [
+      [
+        0.8148968201959302,
+        0.2135260305193557,
+        -0.5388411702210674
+      ],
+      [
+        -0.33581666357087103,
+        0.9316639035246322,
+        -0.13867061454170493
+      ]
+    ],
+    "explained_variance_ratio": [
+      0.5826213607387081,
+      0.30875974751433527
+    ],
+    "truth_score": [
+      -0.31814494963933526,
+      -0.6215680433811409
+    ],
+    "best_score": [
+      0.4760932618870894,
+      -0.17359971358796306
+    ],
+    "initial_score": [
+      -0.5284822257995453,
+      0.2886934860889995
+    ],
+    "reference_run": null,
+    "response_trials": 20,
+    "surface": "Gaussian-kernel smoothed log-loss surface across the full rectangular PC1-PC2 plotting range; bandwidth=0.18 in score-standardized PCA coordinates; visualization only; sparse-edge regions are extrapolated estimates"
+  }
+}

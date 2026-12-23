@@ -1,0 +1,18 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\conference_fixed\\global_resmlp\\models\\global_resmlp\\eval_protocol\\interp\\checkpoints",
+  "feature_schema_hash": "bd6211aa9defb791c1df7c0dff2744fc1cdaca8e4064b45c7e8fd98430a4d7d3",
+  "geometry_provider_mode_effective": "fixed",
+  "inference_case_count": 13,
+  "input_mode_effective": "table_only",
+  "model_type": "global_resmlp",
+  "result_keys": [
+    "batch_count",
+    "cases_summary"
+  ],
+  "scaler_fit_split": "interp",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "none",
+  "structure_feature_profile_effective": "none",
+  "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7",
+  "weights_sha256": "cdad651bc79757478e8fff31aa6fd9de43af014921a49493b424cc27f97c3221"
+}

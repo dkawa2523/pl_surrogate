@@ -1,0 +1,7 @@
+C:\Users\user\Desktop\pl_surrogate\.venv-torch\lib\site-packages\torch\autograd\graph.py:865: UserWarning: Attempting to run cuBLAS, but there was no current CUDA context! Attempting to set the primary context... (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\pytorch\aten\src\ATen\cuda\CublasHandlePool.cpp:330.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+{
+  "leaderboard": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\gec_selection\\seed_413\\n78\\global_resmlp\\leaderboard.csv",
+  "status": "succeeded",
+  "invalid_models": []
+}

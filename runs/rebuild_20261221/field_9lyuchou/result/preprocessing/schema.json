@@ -1,0 +1,48 @@
+{
+  "axis_schema": {
+    "harmonics": 1,
+    "mode": "steady"
+  },
+  "base_geometry_hash": "e506a3c5c35c31b9e0e8540ddaabb9896d0624f5",
+  "cond_schema": {
+    "order": [
+      "drive"
+    ]
+  },
+  "grid_spec": {
+    "axes_order": [
+      "y",
+      "x"
+    ],
+    "coord_components": [
+      "x",
+      "y"
+    ],
+    "coord_grid_hash": "3aaa1514ecccf1a59d71b6273e6a4728e13ec54d",
+    "coord_source": "normalized",
+    "coord_system": "cartesian",
+    "coord_units": {
+      "x": "1",
+      "y": "1"
+    },
+    "domain_kind": "all_domain",
+    "shape": [
+      16,
+      16
+    ]
+  },
+  "targets": [
+    {
+      "id": "temperature_kelvin",
+      "source_key": "temperature_kelvin",
+      "units": "K",
+      "value_transform": "identity"
+    },
+    {
+      "id": "pressure_pa",
+      "source_key": "pressure_pa",
+      "units": "Pa",
+      "value_transform": "identity"
+    }
+  ]
+}

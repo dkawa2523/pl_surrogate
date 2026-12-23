@@ -1,0 +1,143 @@
+{
+  "case_spatial_feature_shape": [
+    36,
+    13,
+    440,
+    600
+  ],
+  "case_spatial_feature_storage": "split_static_case",
+  "case_spatial_pack_used": true,
+  "case_structure_feature_pack_meta_path": "features\\case_structure_feature_pack_meta.json",
+  "case_structure_feature_pack_path": "features/case_structure_feature_pack.npz",
+  "case_structure_feature_shape": [
+    36,
+    4,
+    440,
+    600
+  ],
+  "coord_feature_channels": [
+    "x",
+    "y",
+    "mask_plasma",
+    "distance_signed",
+    "distance_any",
+    "normal_x",
+    "normal_y",
+    "curvature_proxy",
+    "boundary_band",
+    "part_sdf_nearest",
+    "part_sdf_second",
+    "part_gap_proxy",
+    "solid_proximity"
+  ],
+  "coord_feature_pack_path": "",
+  "coord_feature_scaling_enabled": true,
+  "coord_feature_scaling_mode": "zscore",
+  "coord_features_enabled": true,
+  "coord_grid_source": "rz_linear",
+  "coord_grid_source_applied": "rz_linear",
+  "coord_grid_source_requested": "rz_linear",
+  "coord_value_range_raw": {
+    "x": [
+      0.02500000037252903,
+      29.975000381469727
+    ],
+    "y": [
+      0.02500000037252903,
+      21.975000381469727
+    ]
+  },
+  "distance_contract_status": "ok",
+  "distance_signed_negative_ratio": 1.0,
+  "distance_transform_quantiles": {
+    "proximity_quantile": 0.25,
+    "signed_quantile": 0.45
+  },
+  "distance_transform_stats_enabled": true,
+  "distance_transform_stats_path": "scalers/by_split/structure_holdout/distance_transform_stats.json",
+  "distance_transform_tau_auto": {
+    "proximity_tau_auto": 19.0,
+    "signed_tanh_tau_auto": 37.0
+  },
+  "feature_schema_hash": "a93b0bd5d6683ff542f82a725442a4361327174f503e139003881dd7ff3a9d82",
+  "geometry_provider_mode_effective": "parametric_parts",
+  "input_mode_effective": "table_plus_structure",
+  "n_cases": 36,
+  "protocol_scaler_fit_splits": [
+    "structure_holdout"
+  ],
+  "scaler_fit_split": "structure_holdout",
+  "scaler_fit_train_case_count": 18,
+  "static_spatial_feature_pack_meta_path": "features\\static_spatial_feature_pack_meta.json",
+  "static_spatial_feature_pack_path": "features/static_spatial_feature_pack.npz",
+  "static_spatial_feature_shape": [
+    9,
+    440,
+    600
+  ],
+  "status": "ok",
+  "structure_adapter_mode_effective": "auto",
+  "structure_descriptor_case_count": 0,
+  "structure_descriptor_case_specific": false,
+  "structure_descriptor_dim": 0,
+  "structure_descriptor_n_part_slots": 0,
+  "structure_descriptor_n_parts": 0,
+  "structure_descriptor_pack_meta_path": "",
+  "structure_descriptor_pack_path": "",
+  "structure_feature_profile_effective": "part_lite_v1",
+  "structure_holdout": {
+    "fallback_reason": "",
+    "group_by_case": {
+      "case_g001_op01": "case_g001",
+      "case_g001_op02": "case_g001",
+      "case_g001_op03": "case_g001",
+      "case_g001_op04": "case_g001",
+      "case_g001_op05": "case_g001",
+      "case_g001_op06": "case_g001",
+      "case_g002_op01": "case_g002",
+      "case_g002_op02": "case_g002",
+      "case_g002_op03": "case_g002",
+      "case_g002_op04": "case_g002",
+      "case_g002_op05": "case_g002",
+      "case_g002_op06": "case_g002",
+      "case_g003_op01": "case_g003",
+      "case_g003_op02": "case_g003",
+      "case_g003_op03": "case_g003",
+      "case_g003_op04": "case_g003",
+      "case_g003_op05": "case_g003",
+      "case_g003_op06": "case_g003",
+      "case_g004_op01": "case_g004",
+      "case_g004_op02": "case_g004",
+      "case_g004_op03": "case_g004",
+      "case_g004_op04": "case_g004",
+      "case_g004_op05": "case_g004",
+      "case_g004_op06": "case_g004",
+      "case_g005_op01": "case_g005",
+      "case_g005_op02": "case_g005",
+      "case_g005_op03": "case_g005",
+      "case_g005_op04": "case_g005",
+      "case_g005_op05": "case_g005",
+      "case_g005_op06": "case_g005",
+      "case_g006_op01": "case_g006",
+      "case_g006_op02": "case_g006",
+      "case_g006_op03": "case_g006",
+      "case_g006_op04": "case_g006",
+      "case_g006_op05": "case_g006",
+      "case_g006_op06": "case_g006"
+    },
+    "group_disjoint": true,
+    "group_keys": [
+      "base_case_id"
+    ],
+    "group_source": "configured_group_key",
+    "n_structure_groups": 6,
+    "structure_content_identity": "unverified"
+  },
+  "target_schema_hash": "253cc4240e61eca63b7c8db4468b190ec2ef257e298f728d653c208a44939f97",
+  "target_value_transform_effective": {
+    "Te": "log1p",
+    "ne": "log10_floor",
+    "ni": "log10_floor",
+    "phi": "signed_log1p"
+  }
+}

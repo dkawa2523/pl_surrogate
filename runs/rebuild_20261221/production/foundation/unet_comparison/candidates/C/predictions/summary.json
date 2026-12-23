@@ -1,0 +1,18 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\checkpoints",
+  "feature_schema_hash": "bd6211aa9defb791c1df7c0dff2744fc1cdaca8e4064b45c7e8fd98430a4d7d3",
+  "geometry_provider_mode_effective": "parametric_parts",
+  "inference_case_count": 1,
+  "input_mode_effective": "table_plus_structure",
+  "model_type": "unet_operator_v2",
+  "result_keys": [
+    "cases_summary",
+    "single_qoi"
+  ],
+  "scaler_fit_split": "interp",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "grid_pack",
+  "structure_feature_profile_effective": "part_lite_v1",
+  "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7",
+  "weights_sha256": "f07a6699d975ca11f56eaca05d2bd9206ecd55c1519c7e3f93f278de749a48b4"
+}

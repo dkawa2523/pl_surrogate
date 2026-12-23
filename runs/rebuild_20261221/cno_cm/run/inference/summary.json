@@ -1,0 +1,19 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\cno_cm\\run\\checkpoints",
+  "feature_schema_hash": "0dac3e287e7e59dbfad034fa0af7616501a8435dc716b3e21e96c23e17e8b048",
+  "geometry_provider_mode_effective": "fixed",
+  "inference_case_count": 3,
+  "input_mode_effective": "table_plus_structure",
+  "model_type": "cno",
+  "result_keys": [
+    "batch_count",
+    "cases_summary",
+    "single_qoi"
+  ],
+  "scaler_fit_split": "random",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "grid_pack",
+  "structure_feature_profile_effective": "geom_v1_mainline",
+  "target_schema_hash": "ac81adbe08ea8e5fd179e5ccc8ffb04c61a2d0c9efed20b72ef4f5f843445e18",
+  "weights_sha256": "26f0b742750d0d6baf8a230e57edf21b5a06c15b664c077b50b5658e616f658a"
+}

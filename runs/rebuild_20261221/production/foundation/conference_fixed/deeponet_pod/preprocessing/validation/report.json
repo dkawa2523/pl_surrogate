@@ -1,0 +1,97 @@
+{
+  "case_spatial_feature_shape": [
+    78,
+    13,
+    204,
+    201
+  ],
+  "case_spatial_feature_storage": "split_static_case",
+  "case_spatial_pack_used": true,
+  "case_structure_feature_pack_meta_path": "features\\case_structure_feature_pack_meta.json",
+  "case_structure_feature_pack_path": "features/case_structure_feature_pack.npz",
+  "case_structure_feature_shape": [
+    78,
+    4,
+    204,
+    201
+  ],
+  "coord_feature_channels": [
+    "x",
+    "y",
+    "mask_plasma",
+    "distance_signed",
+    "distance_any",
+    "normal_x",
+    "normal_y",
+    "curvature_proxy",
+    "boundary_band",
+    "part_sdf_nearest",
+    "part_sdf_second",
+    "part_gap_proxy",
+    "solid_proximity"
+  ],
+  "coord_feature_pack_path": "",
+  "coord_feature_scaling_enabled": true,
+  "coord_feature_scaling_mode": "zscore",
+  "coord_features_enabled": true,
+  "coord_grid_source": "rz_linear",
+  "coord_grid_source_applied": "rz_linear",
+  "coord_grid_source_requested": "rz_linear",
+  "coord_value_range_raw": {
+    "x": [
+      0.0,
+      0.10000000149011612
+    ],
+    "y": [
+      -0.038100000470876694,
+      0.06340000033378601
+    ]
+  },
+  "descriptor_profile": "struct_desc_v2",
+  "distance_contract_status": "ok",
+  "distance_signed_negative_ratio": 1.0,
+  "distance_transform_quantiles": {
+    "proximity_quantile": 0.25,
+    "signed_quantile": 0.45
+  },
+  "distance_transform_stats_enabled": true,
+  "distance_transform_stats_path": "scalers/by_split/interp/distance_transform_stats.json",
+  "distance_transform_tau_auto": {
+    "proximity_tau_auto": 7.0,
+    "signed_tanh_tau_auto": 14.0
+  },
+  "feature_schema_hash": "5824cd6c8127c2adae54d3f0af4107f92ebb339b9381b5ece4476065ae9cadbe",
+  "geometry_provider_mode_effective": "parametric_parts",
+  "input_mode_effective": "table_plus_structure",
+  "n_cases": 78,
+  "protocol_scaler_fit_splits": [
+    "interp"
+  ],
+  "scaler_fit_split": "interp",
+  "scaler_fit_train_case_count": 54,
+  "static_spatial_feature_pack_meta_path": "features\\static_spatial_feature_pack_meta.json",
+  "static_spatial_feature_pack_path": "features/static_spatial_feature_pack.npz",
+  "static_spatial_feature_shape": [
+    9,
+    204,
+    201
+  ],
+  "status": "ok",
+  "structure_adapter_mode_effective": "descriptor_branch",
+  "structure_descriptor_case_count": 78,
+  "structure_descriptor_case_specific": true,
+  "structure_descriptor_dim": 114,
+  "structure_descriptor_n_part_slots": 12,
+  "structure_descriptor_n_parts": 12,
+  "structure_descriptor_pack_meta_path": "features\\structure_descriptor_pack_meta.json",
+  "structure_descriptor_pack_path": "features/structure_descriptor_pack.npz",
+  "structure_feature_profile_effective": "part_lite_v1",
+  "structure_holdout": {},
+  "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7",
+  "target_value_transform_effective": {
+    "Te": "identity",
+    "ne": "identity",
+    "ni": "identity",
+    "phi": "identity"
+  }
+}

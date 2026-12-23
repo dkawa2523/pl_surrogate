@@ -1,0 +1,10 @@
+{
+  "deeponet_index_hash": "d1c439ac81c8b721d21bebb118ccc22d990addc3",
+  "deeponet_task_hashes": {
+    "boundary_operator": "24682cae76fce2ebdbf3d89b474e0c003a5a68dd",
+    "default": "d1c439ac81c8b721d21bebb118ccc22d990addc3",
+    "poisson_head": "afb02c2fda688017bcf0fff024b2a9fa09e7be05"
+  },
+  "sampling_hash": "93c725842f278aa156672eef3dfb8b1d63027d79",
+  "split_hash": "8fb0e36024f6bd0a071856f64d736261501ec203"
+}

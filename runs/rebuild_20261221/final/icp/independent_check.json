@@ -1,0 +1,116 @@
+{
+  "purpose": "one-epoch functional consistency on a second real dataset; no production accuracy claim",
+  "source_config": "experiments\\foundation\\icp_public\\config.yaml",
+  "request_config": "experiments\\foundation\\icp_public\\request.yaml",
+  "execution": {
+    "model": "ffno",
+    "epochs": 1,
+    "checkpoint_dir": "icp\\models\\ffno\\eval_protocol\\structure_holdout\\checkpoints",
+    "metric_region": "plasma_only"
+  },
+  "dataset": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_icp_stage4_enriched_360_csv_npz_core4_part_lite_v2",
+  "cases": {
+    "test": [
+      "case_g002_op01",
+      "case_g002_op02",
+      "case_g002_op03",
+      "case_g002_op04",
+      "case_g002_op05",
+      "case_g002_op06",
+      "case_g004_op01",
+      "case_g004_op02",
+      "case_g004_op03",
+      "case_g004_op04",
+      "case_g004_op05",
+      "case_g004_op06"
+    ],
+    "train": [
+      "case_g001_op01",
+      "case_g001_op02",
+      "case_g001_op03",
+      "case_g001_op04",
+      "case_g001_op05",
+      "case_g001_op06",
+      "case_g003_op01",
+      "case_g003_op02",
+      "case_g003_op03",
+      "case_g003_op04",
+      "case_g003_op05",
+      "case_g003_op06",
+      "case_g006_op01",
+      "case_g006_op02",
+      "case_g006_op03",
+      "case_g006_op04",
+      "case_g006_op05",
+      "case_g006_op06"
+    ],
+    "val": [
+      "case_g005_op01",
+      "case_g005_op02",
+      "case_g005_op03",
+      "case_g005_op04",
+      "case_g005_op05",
+      "case_g005_op06"
+    ]
+  },
+  "structure_groups": {
+    "test": [
+      "case_g002",
+      "case_g004"
+    ],
+    "train": [
+      "case_g001",
+      "case_g003",
+      "case_g006"
+    ],
+    "val": [
+      "case_g005"
+    ]
+  },
+  "metrics": {
+    "ne": {
+      "rmse_plasma": 7.89515252067438e+17,
+      "units": "m^-3"
+    },
+    "ni": {
+      "rmse_plasma": 7.783081753387788e+17,
+      "units": "m^-3"
+    },
+    "Te": {
+      "rmse_plasma": 1.4690516594963203,
+      "units": "eV"
+    },
+    "phi": {
+      "rmse_plasma": 3.924283319538634,
+      "units": "V"
+    }
+  },
+  "replay_max_relative_l2": {
+    "ne": 0.0,
+    "ni": 0.0,
+    "Te": 0.0,
+    "phi": 0.0
+  },
+  "coordinate_source": "rz_linear; saved arrays matched original structure r/z arrays",
+  "grid": {
+    "axes_order": [
+      "z",
+      "r"
+    ],
+    "coord_components": [
+      "r",
+      "z"
+    ],
+    "coord_grid_hash": "dafed552068fd9171a7f2a3832fbfa7b3eab1115",
+    "coord_source": "rz_linear",
+    "coord_system": "rz",
+    "coord_units": {},
+    "domain_kind": "plasma",
+    "shape": [
+      440,
+      600
+    ]
+  },
+  "coordinate_units": "not declared by this source configuration; no physical-length claim",
+  "verification": "raw teachers, case order, target order, domains, grids, independent RMSE and inference replay matched"
+}

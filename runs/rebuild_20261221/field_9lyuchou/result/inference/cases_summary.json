@@ -1,0 +1,190 @@
+{
+  "cases": [
+    {
+      "artifacts": {
+        "derived": "single/203c73cd11ad1da8884a6a510d2e70a9c2fe301f/derived.npz",
+        "diagnostics": "single/203c73cd11ad1da8884a6a510d2e70a9c2fe301f/diagnostics.json",
+        "fields_model": "single/203c73cd11ad1da8884a6a510d2e70a9c2fe301f/fields_model.npz",
+        "fields_phys": "single/203c73cd11ad1da8884a6a510d2e70a9c2fe301f/fields_phys.npz",
+        "geometry": "single/203c73cd11ad1da8884a6a510d2e70a9c2fe301f/geometry.npz",
+        "metadata": "single/203c73cd11ad1da8884a6a510d2e70a9c2fe301f/metadata.json",
+        "qoi": "single/203c73cd11ad1da8884a6a510d2e70a9c2fe301f/qoi.json"
+      },
+      "axis": {
+        "mode": "steady",
+        "value": 0.0
+      },
+      "axis_mode": "steady",
+      "axis_value": 0.0,
+      "bc_potential_mae": null,
+      "boundary_gamma_uniformity": null,
+      "boundary_operator_proxy_loss": null,
+      "case_id": "single",
+      "case_key": "203c73cd11ad1da8884a6a510d2e70a9c2fe301f",
+      "cond": {
+        "drive": 1.1
+      },
+      "diagnostics": {
+        "boundary_band_n": 0,
+        "coord_grid_source_applied": "normalized",
+        "diagnostic_unavailable_reasons": {
+          "bc_potential_mae": "missing_potential",
+          "boundary_operator_proxy_loss": "missing_boundary_operator_inputs",
+          "potential_grid_laplacian_mae": "missing_potential"
+        },
+        "domain_finite_ratio_pressure_pa": 1.0,
+        "domain_finite_ratio_temperature_kelvin": 1.0,
+        "domain_kind": "all_domain",
+        "domain_max_pressure_pa": 104.29962921142578,
+        "domain_max_temperature_kelvin": 302.3143310546875,
+        "domain_min_pressure_pa": 103.12773895263672,
+        "domain_min_temperature_kelvin": 301.0240173339844,
+        "domain_nonfinite_count_pressure_pa": 0,
+        "domain_nonfinite_count_temperature_kelvin": 0,
+        "domain_statistics_scope": "declared_domain",
+        "field_count": 2,
+        "field_statistics_definition": "min/max over finite values; finite_ratio over all stored values",
+        "field_statistics_scope": "all_grid",
+        "finite_ratio_pressure_pa": 1.0,
+        "finite_ratio_temperature_kelvin": 1.0,
+        "max_pressure_pa": 104.29962921142578,
+        "max_temperature_kelvin": 302.3143310546875,
+        "min_pressure_pa": 103.12773895263672,
+        "min_temperature_kelvin": 301.0240173339844,
+        "n_active": 256,
+        "permittivity_source": "unit",
+        "physics_diagnostics_available": false,
+        "statistics_aggregation": "single_case",
+        "structure_sha256": "da759fa0a6db7436e3f8cfd9d6945d42eeabb7410cd90ce43446798c767eb8bf"
+      },
+      "geom": {
+        "geom_id": "default",
+        "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\fields\\new.npz",
+        "structure_sha256": "da759fa0a6db7436e3f8cfd9d6945d42eeabb7410cd90ce43446798c767eb8bf"
+      },
+      "geom_id": "default",
+      "metadata": {
+        "axis": {
+          "mode": "steady",
+          "value": 0.0
+        },
+        "axis_schema": {
+          "harmonics": 1,
+          "mode": "steady"
+        },
+        "cond": {
+          "drive": 1.1
+        },
+        "coordinate_source": "normalized",
+        "derived_coordinate_system": "grid_index",
+        "domain_kind": "all_domain",
+        "geom": {
+          "geom_id": "default",
+          "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\field_9lyuchou\\fields\\new.npz",
+          "structure_sha256": "da759fa0a6db7436e3f8cfd9d6945d42eeabb7410cd90ce43446798c767eb8bf"
+        },
+        "grid": {
+          "axes_order": [
+            "y",
+            "x"
+          ],
+          "coord_components": [
+            "x",
+            "y"
+          ],
+          "coord_grid_hash": "3aaa1514ecccf1a59d71b6273e6a4728e13ec54d",
+          "coord_source": "normalized",
+          "coord_system": "cartesian",
+          "coord_units": {
+            "x": "1",
+            "y": "1"
+          },
+          "domain_kind": "all_domain",
+          "shape": [
+            16,
+            16
+          ]
+        },
+        "inference_options": {
+          "ood": {
+            "qoi": {
+              "enabled": false
+            }
+          },
+          "poisson_refine_iters": 0
+        },
+        "inputs": {
+          "case_input_fields": {
+            "conductivity": "S/m"
+          },
+          "conditions": [
+            "drive"
+          ],
+          "descriptor_profile": "none",
+          "spatial_channels": [
+            "x",
+            "y",
+            "conductivity"
+          ],
+          "structure_adapter": "grid_pack"
+        },
+        "model_id": "unet_operator_v2",
+        "model_type": "unet_operator_v2",
+        "prediction_config": {
+          "input_features": {
+            "features": [
+              "x",
+              "y",
+              "conductivity"
+            ],
+            "mode": "geom_feature_pack"
+          },
+          "phi_hybrid_steps": 1,
+          "phi_mode": "direct"
+        },
+        "preprocessing_hash": "0ffbc44fb0bc5cd63d45f30edad66ce25f79f3c5",
+        "scaler_fit_split": "random",
+        "target_role_schema": {
+          "field_family_to_targets": {},
+          "positive_targets": [],
+          "role_to_targets": {},
+          "targets": [
+            {
+              "id": "temperature_kelvin",
+              "source_key": "temperature_kelvin",
+              "units": "K",
+              "value_transform": "identity"
+            },
+            {
+              "id": "pressure_pa",
+              "source_key": "pressure_pa",
+              "units": "Pa",
+              "value_transform": "identity"
+            }
+          ],
+          "vars": [
+            "temperature_kelvin",
+            "pressure_pa"
+          ],
+          "version": 1
+        },
+        "targets": [
+          {
+            "id": "temperature_kelvin",
+            "units": "K"
+          },
+          {
+            "id": "pressure_pa",
+            "units": "Pa"
+          }
+        ],
+        "weights_sha256": "89e1598551bac86a7aa0ca4a82dd9001d8508c1436a441cc0116b0652030bdff"
+      },
+      "physics_diagnostics_available": false,
+      "potential_grid_laplacian_mae": null,
+      "qoi": {},
+      "role": "single",
+      "uniformity": null
+    }
+  ]
+}

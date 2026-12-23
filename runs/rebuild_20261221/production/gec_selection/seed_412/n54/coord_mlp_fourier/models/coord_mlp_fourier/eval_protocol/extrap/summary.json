@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "ee340331caf792022c77211780d90147978373b0",
+  "model_id": "coord_mlp_fourier",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 6.495336346710054,
+    "ne": 2140666113769233.2,
+    "ni": 2144801097894105.0,
+    "phi": 21.239404892732992
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 12,
+    "reserved_case_count": 12,
+    "status": "completed"
+  }
+}

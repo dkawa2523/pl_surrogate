@@ -1,0 +1,2359 @@
+{
+  "axis_hist": {
+    "bins": [
+      0.0,
+      1.0
+    ],
+    "counts": [
+      36
+    ],
+    "mode": "steady"
+  },
+  "cond_range_summary": {
+    "pp": {
+      "max": 2993.496,
+      "min": 508.82
+    },
+    "pp0": {
+      "max": 0.08349,
+      "min": 0.003347
+    }
+  },
+  "duplicate_case_keys": [],
+  "missing_counts": {
+    "axis": 0,
+    "case_id": 0,
+    "cond": 0,
+    "y": 0,
+    "y_Te": 0,
+    "y_missing_any": 0,
+    "y_ne": 0,
+    "y_ni": 0,
+    "y_phi": 0
+  },
+  "n_cases": 36,
+  "range_violations": {
+    "axis_non_finite": 0,
+    "axis_out_of_range": 0,
+    "cond_non_finite": 0,
+    "cond_non_numeric": 0
+  },
+  "required_outputs": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "status": "succeeded",
+  "target_coverage": {
+    "active_domain_validity": "unverified",
+    "fields": [
+      {
+        "case_id": "case_g001_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g001_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g002_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g003_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g004_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g005_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op01",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op02",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op03",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op04",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op05",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ne",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "ni",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "Te",
+        "total_count": 264000
+      },
+      {
+        "case_id": "case_g006_op06",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 264000,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          440,
+          600
+        ],
+        "target": "phi",
+        "total_count": 264000
+      }
+    ],
+    "reason": "support_not_selected; preprocessing validates the selected training domain",
+    "scope": "raw_arrays"
+  }
+}

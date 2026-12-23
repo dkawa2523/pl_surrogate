@@ -1,0 +1,2 @@
+Preprocessed {'train': 400, 'val': 75, 'test': 75}; training ffno for at most 120 epochs
+Locked sdf epoch 70, tests not requested

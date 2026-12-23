@@ -1,0 +1,120 @@
+{
+  "original_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\preprocess_union_sdf_cm.yaml",
+  "captured_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\geometry10_sdf_config.original.yaml",
+  "index_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\index_union_sdf_cm.csv",
+  "index_sha256": "eca6b68bf0e7a2fd527c4463a991327c60ca7a25c91f2a24bd389455436ade9d",
+  "membership_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\geometry485\\split_membership.json",
+  "membership_sha256": "4f4b6693ec51c56a97f117da464fe4beb969e991bda7292a4aa6bc74e7676864",
+  "cases": [
+    {
+      "case_id": "layout_n2_s01_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s01.npz",
+      "base_case_id": "layout_n2_s01",
+      "split_group": "layout_n2_s01"
+    },
+    {
+      "case_id": "layout_n2_s03_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s03.npz",
+      "base_case_id": "layout_n2_s03",
+      "split_group": "layout_n2_s03"
+    },
+    {
+      "case_id": "layout_n3_s01_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s01.npz",
+      "base_case_id": "layout_n3_s01",
+      "split_group": "layout_n3_s01"
+    },
+    {
+      "case_id": "layout_n3_s03_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s03.npz",
+      "base_case_id": "layout_n3_s03",
+      "split_group": "layout_n3_s03"
+    },
+    {
+      "case_id": "layout_n4_s01_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s01.npz",
+      "base_case_id": "layout_n4_s01",
+      "split_group": "layout_n4_s01"
+    },
+    {
+      "case_id": "layout_n4_s03_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s03.npz",
+      "base_case_id": "layout_n4_s03",
+      "split_group": "layout_n4_s03"
+    },
+    {
+      "case_id": "layout_n5_s01_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s01.npz",
+      "base_case_id": "layout_n5_s01",
+      "split_group": "layout_n5_s01"
+    },
+    {
+      "case_id": "layout_n5_s03_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s03.npz",
+      "base_case_id": "layout_n5_s03",
+      "split_group": "layout_n5_s03"
+    },
+    {
+      "case_id": "layout_n6_s01_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s01.npz",
+      "base_case_id": "layout_n6_s01",
+      "split_group": "layout_n6_s01"
+    },
+    {
+      "case_id": "layout_n6_s03_geometry_center",
+      "cond": {
+        "pp": 1758.995,
+        "pp0": 0.017931
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s03.npz",
+      "base_case_id": "layout_n6_s03",
+      "split_group": "layout_n6_s03"
+    }
+  ]
+}

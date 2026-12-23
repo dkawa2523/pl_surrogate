@@ -1,0 +1,71 @@
+{
+  "checkpoint_hash": "11d798004c80fcde1de6b0ffd4f38cae59b1a593",
+  "diagnostics": {
+    "potential_grid_laplacian_mae": 0.6621735464425048,
+    "potential_grid_laplacian_target": "phi"
+  },
+  "feature_schema_hash": "bd6211aa9defb791c1df7c0dff2744fc1cdaca8e4064b45c7e8fd98430a4d7d3",
+  "geometry_provider_mode_effective": "parametric_parts",
+  "input_mode_effective": "table_plus_structure",
+  "metric_region": "plasma_only",
+  "model_type": "unet_operator_v2",
+  "n_cases": 13,
+  "prediction_payload_hash": "269105712e96d8c9ffdb3337076d836bf5bf38ff",
+  "predictions_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\winner_test\\test_predictions.npz",
+  "r2": {
+    "Te": 0.6757680651064373,
+    "ne": 0.9032456587940312,
+    "ni": 0.8935500666317455,
+    "phi": 0.17557344904668504
+  },
+  "r2_plasma": {
+    "Te": 0.9994974990027102,
+    "ne": 0.999291005489388,
+    "ni": 0.9994063039244641,
+    "phi": 0.9999175345541086
+  },
+  "rmse": {
+    "Te": 2.9370901014275663,
+    "ne": 522737721781981.44,
+    "ni": 547186262811038.3,
+    "phi": 18.39952089014144
+  },
+  "rmse_plasma": {
+    "Te": 0.13786159724543454,
+    "ne": 53341783534743.59,
+    "ni": 48352267829907.25,
+    "phi": 0.2149307303942219
+  },
+  "source": "held_out_predictions",
+  "split": "interp",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "grid_pack",
+  "structure_feature_profile_effective": "part_lite_v1",
+  "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7",
+  "targets": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "validity_flags": {
+    "evaluation_region": "plasma_only",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": 318240.0,
+    "min_finite_ratio_plasma": 1.0,
+    "plasma_mask_available": true,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  },
+  "validity_flags_all": {
+    "evaluation_region": "all_domain",
+    "invalid_reasons": {},
+    "invalid_target_vars": [],
+    "min_active_count_plasma": null,
+    "min_finite_ratio_plasma": null,
+    "plasma_mask_available": false,
+    "target_metrics_valid": true,
+    "undefined_r2_target_vars": []
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "chamber_band_px": 2.0,
+  "enabled": false,
+  "fit_scope": "train_split",
+  "fit_split": "interp",
+  "fit_train_case_count": 400,
+  "mask_scope": "plasma_plus_band",
+  "proximity_quantile": 0.5,
+  "proximity_tau_auto": 42.0,
+  "signed_quantile": 0.75,
+  "signed_tanh_tau_auto": 69.0,
+  "train_only": true
+}

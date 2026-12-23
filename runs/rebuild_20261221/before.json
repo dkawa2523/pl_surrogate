@@ -1,0 +1,4713 @@
+{
+  "src/plasma_surrogate/__init__.py": {
+    "files": 1,
+    "physical": 4,
+    "code": 2,
+    "group": "src/entry",
+    "sha": "115f75580068a1f4eedb0e918c497d607a831f6e97804c36ac7cfec036b508dd"
+  },
+  "src/plasma_surrogate/__main__.py": {
+    "files": 1,
+    "physical": 9,
+    "code": 4,
+    "group": "src/entry",
+    "sha": "63d6f07438e68da8eae28a49360e95ef1bfee9b13344d57605af64f480094ee3"
+  },
+  "src/plasma_surrogate/benchmark/__init__.py": {
+    "files": 1,
+    "physical": 1,
+    "code": 0,
+    "group": "src/benchmark",
+    "sha": "6b33d2a658513e45803550aeb95fecab8e660dd6f7a01133a5effcafd0410b7f"
+  },
+  "src/plasma_surrogate/benchmark/eval_diagnostics.py": {
+    "files": 1,
+    "physical": 388,
+    "code": 356,
+    "group": "src/benchmark",
+    "sha": "9f0702a1813a9c54e1a7d0f939eadbbb13eadbcac11488b5fe273daa13e77798"
+  },
+  "src/plasma_surrogate/benchmark/eval_geometry.py": {
+    "files": 1,
+    "physical": 20,
+    "code": 14,
+    "group": "src/benchmark",
+    "sha": "7c5129759c84eb5d38240afce4254808b8d732d5c056d285ae55f328cf9d3a2b"
+  },
+  "src/plasma_surrogate/benchmark/manifest.py": {
+    "files": 1,
+    "physical": 106,
+    "code": 86,
+    "group": "src/benchmark",
+    "sha": "fcb70fbe4c654ed0b3b64cf3c08b3e0de1020f0c4a44649c6fb275accc3e3ed4"
+  },
+  "src/plasma_surrogate/benchmark/metric_tables.py": {
+    "files": 1,
+    "physical": 55,
+    "code": 43,
+    "group": "src/benchmark",
+    "sha": "6292729339969e5a9c577fbd27380c0c7032528ccf006bdd002c1b03d4795406"
+  },
+  "src/plasma_surrogate/benchmark/planning.py": {
+    "files": 1,
+    "physical": 209,
+    "code": 184,
+    "group": "src/benchmark",
+    "sha": "4547a5f9e6fe041c3c19afd02d48e80587787a703e43c745cc6a23a2aeadc77c"
+  },
+  "src/plasma_surrogate/benchmark/profiles.py": {
+    "files": 1,
+    "physical": 57,
+    "code": 46,
+    "group": "src/benchmark",
+    "sha": "b2daa4e9171301a6a0ce6a0da7059d802594dd1d304022d7f37be51c59ac1916"
+  },
+  "src/plasma_surrogate/benchmark/runner.py": {
+    "files": 1,
+    "physical": 1002,
+    "code": 930,
+    "group": "src/benchmark",
+    "sha": "74ee221ca6d12b03f1c9c44d4dee31fe1d2bea34a59f901f12e6ff34716b0998"
+  },
+  "src/plasma_surrogate/benchmark/runtime_context.py": {
+    "files": 1,
+    "physical": 288,
+    "code": 270,
+    "group": "src/benchmark",
+    "sha": "3e301dbd406db277ba3e62a5c3b76ef91c31d179143bb77eeecfa17c7ed8f4bb"
+  },
+  "src/plasma_surrogate/benchmark/saved_evaluation.py": {
+    "files": 1,
+    "physical": 95,
+    "code": 87,
+    "group": "src/benchmark",
+    "sha": "e53d0a877feb1338adb5706d4c13845999dc4262c3c91ee4137067a6d212c33a"
+  },
+  "src/plasma_surrogate/benchmark/tuning_selection.py": {
+    "files": 1,
+    "physical": 360,
+    "code": 311,
+    "group": "src/benchmark",
+    "sha": "9f31e921dab0b6172ffd3ccd854864d89c9438dfdaf1366bece42a4d0fd03f0e"
+  },
+  "src/plasma_surrogate/cli/__init__.py": {
+    "files": 1,
+    "physical": 1,
+    "code": 0,
+    "group": "src/cli",
+    "sha": "0badf25a27f3a40d0857b6160dab6901dae1a15f338eac402afd3131fd3d55d3"
+  },
+  "src/plasma_surrogate/cli/main.py": {
+    "files": 1,
+    "physical": 68,
+    "code": 50,
+    "group": "src/cli",
+    "sha": "ab6a1f9d5ab5dcf26de00dc9dd83db7ae48e565ab64ead5a188fc9e2a2d9236e"
+  },
+  "src/plasma_surrogate/core/__init__.py": {
+    "files": 1,
+    "physical": 1,
+    "code": 0,
+    "group": "src/core",
+    "sha": "0fc7116b76b56d819e6f89d6bb9b74032a22f6567367bbb289c368f2229eb2e8"
+  },
+  "src/plasma_surrogate/core/artifact_store.py": {
+    "files": 1,
+    "physical": 71,
+    "code": 51,
+    "group": "src/core",
+    "sha": "2b22c7fc9254f2732bcc8f98c665f3f4cb98f74aca3fac43d824f7b9a88a50ce"
+  },
+  "src/plasma_surrogate/core/boundary_distance.py": {
+    "files": 1,
+    "physical": 81,
+    "code": 56,
+    "group": "src/core",
+    "sha": "3f7e198f369338a48ee0e93e3c6bd3e3b6d1e4d44333b05e1e8f4279302524e0"
+  },
+  "src/plasma_surrogate/core/cond_utils.py": {
+    "files": 1,
+    "physical": 32,
+    "code": 20,
+    "group": "src/core",
+    "sha": "ea7917991dbd1e7276ebed811a3584d32e188956255d4fe14cf14cb782b79f22"
+  },
+  "src/plasma_surrogate/core/config.py": {
+    "files": 1,
+    "physical": 94,
+    "code": 81,
+    "group": "src/core",
+    "sha": "ac07c07c8d4937a860db5b7cd03f5709deb9f57e61607d3bf9c03e807865047b"
+  },
+  "src/plasma_surrogate/core/contracts.py": {
+    "files": 1,
+    "physical": 421,
+    "code": 373,
+    "group": "src/core",
+    "sha": "67efdd1736752c5742ca7495c921b919088b59720ac3a1bd9b5f4dadcb0aa1c2"
+  },
+  "src/plasma_surrogate/core/data_cleaning_audit.py": {
+    "files": 1,
+    "physical": 232,
+    "code": 211,
+    "group": "src/core",
+    "sha": "f32bf3028ef2d38abadc1a26d4391c67256c2106c79f3af3bae750b1a5854972"
+  },
+  "src/plasma_surrogate/core/dataset_io.py": {
+    "files": 1,
+    "physical": 321,
+    "code": 279,
+    "group": "src/core",
+    "sha": "6226c9eecaaee40894e0643ca12db544ccc2d4dceed47ae24e4537b60f3d4c87"
+  },
+  "src/plasma_surrogate/core/deeponet_contract.py": {
+    "files": 1,
+    "physical": 131,
+    "code": 113,
+    "group": "src/core",
+    "sha": "09cdd6ca2bcdb19b58e45d0c8815878f4abb6f613228903c7ada2281c68057aa"
+  },
+  "src/plasma_surrogate/core/feature_cache.py": {
+    "files": 1,
+    "physical": 42,
+    "code": 35,
+    "group": "src/core",
+    "sha": "4bcd915d87c43569ecca45802d7dd2e2d06fcde766bbd8bcd05f1b515375d186"
+  },
+  "src/plasma_surrogate/core/input_modes.py": {
+    "files": 1,
+    "physical": 351,
+    "code": 284,
+    "group": "src/core",
+    "sha": "c407eaf1ee75b0ed3a82ed201c0edb96dca85d15668aaf47733d247a7f83ff1f"
+  },
+  "src/plasma_surrogate/core/model_families.py": {
+    "files": 1,
+    "physical": 38,
+    "code": 32,
+    "group": "src/core",
+    "sha": "a9844b640396c141d24b7d4e78992a9dd876c553cced95289d77c5446d6f5417"
+  },
+  "src/plasma_surrogate/core/model_input_policy.py": {
+    "files": 1,
+    "physical": 112,
+    "code": 90,
+    "group": "src/core",
+    "sha": "3c71790e7e33e3f3b4def4e60e22cd9d588f06e6d49e570810c1fe409ce13240"
+  },
+  "src/plasma_surrogate/core/model_specs.py": {
+    "files": 1,
+    "physical": 272,
+    "code": 217,
+    "group": "src/core",
+    "sha": "04797a386538afd3bd930452b68960bec94bd68074930a4d19c7dd40a7511556"
+  },
+  "src/plasma_surrogate/core/physics_contract.py": {
+    "files": 1,
+    "physical": 257,
+    "code": 226,
+    "group": "src/core",
+    "sha": "69ee5af16d73d00c2e28d3037bbc6456803bd02b5901f464a801dba0ff4aaf7a"
+  },
+  "src/plasma_surrogate/core/physics_numeric.py": {
+    "files": 1,
+    "physical": 150,
+    "code": 127,
+    "group": "src/core",
+    "sha": "72c709ff8731fb98110ee29a740fe84534002ca468e2ae6b42fe283cbe8fc96e"
+  },
+  "src/plasma_surrogate/core/run_bundle.py": {
+    "files": 1,
+    "physical": 353,
+    "code": 311,
+    "group": "src/core",
+    "sha": "f25530d33bee1c962e2130784ecfaabb543ae837e815d9736f85f0511170c3a4"
+  },
+  "src/plasma_surrogate/core/spatial_regions.py": {
+    "files": 1,
+    "physical": 149,
+    "code": 131,
+    "group": "src/core",
+    "sha": "751daf50013593369164b31f0ec85ab835e6625ef0527fd23728dd6f8f54ef23"
+  },
+  "src/plasma_surrogate/core/synthetic_data.py": {
+    "files": 1,
+    "physical": 130,
+    "code": 104,
+    "group": "src/core",
+    "sha": "7716f424cd6f526714510fde353c9e77c9653051d0c55eee1a8fd5d372d3b372"
+  },
+  "src/plasma_surrogate/core/target_groups.py": {
+    "files": 1,
+    "physical": 310,
+    "code": 265,
+    "group": "src/core",
+    "sha": "f24f1aa66ff6a15f5a6f0d87cde377e8b6f604eb18c84aa5f1eaaf555aaed0de"
+  },
+  "src/plasma_surrogate/core/target_roles.py": {
+    "files": 1,
+    "physical": 267,
+    "code": 226,
+    "group": "src/core",
+    "sha": "0cdcc9ae41bb9756b82762f7362f7e075d3595a4ec3870d0808a34f2613f20b0"
+  },
+  "src/plasma_surrogate/core/task_spec.py": {
+    "files": 1,
+    "physical": 209,
+    "code": 185,
+    "group": "src/core",
+    "sha": "b4444102e8757a7c3740ac799557cf50f98582859f03ce9f09c3a4a078db5303"
+  },
+  "src/plasma_surrogate/core/torch_backend.py": {
+    "files": 1,
+    "physical": 33,
+    "code": 22,
+    "group": "src/core",
+    "sha": "2729c88ad61c1e8b2b72ecd203a23cc948b3bc86ba476715a887a2d7af916a87"
+  },
+  "src/plasma_surrogate/core/vector_pack.py": {
+    "files": 1,
+    "physical": 36,
+    "code": 26,
+    "group": "src/core",
+    "sha": "529f3a2b04dfbb3c8ea8cb6e2cc5b809f400e6158b31c7ab6f2bf6e4918fc48f"
+  },
+  "src/plasma_surrogate/data/__init__.py": {
+    "files": 1,
+    "physical": 1,
+    "code": 0,
+    "group": "src/data",
+    "sha": "5d145db1055f997f5edec9b5064ee75522468e98d37d3b9015a7eeb1201030e2"
+  },
+  "src/plasma_surrogate/data/case_record.py": {
+    "files": 1,
+    "physical": 35,
+    "code": 24,
+    "group": "src/data",
+    "sha": "f145c1fad42c881989499dca55a62c68377b179d7108254e1366ad7118bc4445"
+  },
+  "src/plasma_surrogate/data/case_structure_io.py": {
+    "files": 1,
+    "physical": 74,
+    "code": 64,
+    "group": "src/data",
+    "sha": "619a71af5d69d25a008ee1ec9b1dc560665b6435c4992730a4fb141ef3e660cc"
+  },
+  "src/plasma_surrogate/data/geometry_context.py": {
+    "files": 1,
+    "physical": 135,
+    "code": 97,
+    "group": "src/data",
+    "sha": "fa6499003823138ef4c3e13a7bc465d0151b77e8283140cea332258f8de54ed4"
+  },
+  "src/plasma_surrogate/data/geometry_provider.py": {
+    "files": 1,
+    "physical": 783,
+    "code": 721,
+    "group": "src/data",
+    "sha": "daca328e230fcc869c9464b850932abc22bbbc3ab284d085dc384799413a27b5"
+  },
+  "src/plasma_surrogate/data/grid_fields.py": {
+    "files": 1,
+    "physical": 51,
+    "code": 41,
+    "group": "src/data",
+    "sha": "e6af3a71b2355b94ba04b5ee7d08a1804cba74452d3a7e513f1dc224462951e5"
+  },
+  "src/plasma_surrogate/eval/__init__.py": {
+    "files": 1,
+    "physical": 31,
+    "code": 28,
+    "group": "src/eval",
+    "sha": "77a4b3b807c1a04f57f9c69a15b97c5941c9974cabe99725ffd692329c10fa2c"
+  },
+  "src/plasma_surrogate/eval/case_pairs.py": {
+    "files": 1,
+    "physical": 89,
+    "code": 77,
+    "group": "src/eval",
+    "sha": "bfc1bb54c8f23d5109160d2b964b8bb2106c0e64473619b228d10bf871fd2960"
+  },
+  "src/plasma_surrogate/eval/core_metrics.py": {
+    "files": 1,
+    "physical": 401,
+    "code": 369,
+    "group": "src/eval",
+    "sha": "2544796f4e16ce01381f19a97e7b1cc617b3f2ee308c4b04e2d071188da59e75"
+  },
+  "src/plasma_surrogate/eval/group_metrics.py": {
+    "files": 1,
+    "physical": 94,
+    "code": 77,
+    "group": "src/eval",
+    "sha": "e59323623b3a875485bc523aba6cdbe00f13e0172a0267352a6da770189edd53"
+  },
+  "src/plasma_surrogate/eval/held_out.py": {
+    "files": 1,
+    "physical": 128,
+    "code": 115,
+    "group": "src/eval",
+    "sha": "30c121af50a5a56a63bd0735e9c9269e68ca9be4753f2dbbcd3933f69f77465d"
+  },
+  "src/plasma_surrogate/eval/metrics.py": {
+    "files": 1,
+    "physical": 185,
+    "code": 143,
+    "group": "src/eval",
+    "sha": "62b1bfe9146db8a13dcbd89e65d268f3ad32000588c366e9fcf03e844e4f58d6"
+  },
+  "src/plasma_surrogate/eval/payloads.py": {
+    "files": 1,
+    "physical": 88,
+    "code": 77,
+    "group": "src/eval",
+    "sha": "a9d15a045ece8912afec5d309276bb0f11d5ebdf17ac5d4a7985681ea5eb1f57"
+  },
+  "src/plasma_surrogate/eval/physics_metrics.py": {
+    "files": 1,
+    "physical": 45,
+    "code": 33,
+    "group": "src/eval",
+    "sha": "f7fc9c5a1c888caea024f90b1e5eac3401d44df35d660b5320020e4a9b24ee00"
+  },
+  "src/plasma_surrogate/eval/positive_diagnostics.py": {
+    "files": 1,
+    "physical": 65,
+    "code": 54,
+    "group": "src/eval",
+    "sha": "7309e108da82d25764777e1def6cff378e424e84b0b0dfe444e5fcd58f30f661"
+  },
+  "src/plasma_surrogate/eval/quality_score.py": {
+    "files": 1,
+    "physical": 720,
+    "code": 665,
+    "group": "src/eval",
+    "sha": "f14f3b463464d3ac9d432ba3003bb58445e40d5c556e6e97938b9c64633d15ef"
+  },
+  "src/plasma_surrogate/eval/sanity_checks.py": {
+    "files": 1,
+    "physical": 73,
+    "code": 60,
+    "group": "src/eval",
+    "sha": "e82a47c8e7b4a5dad1da6696fbff8ee4d9f2959198c6e3edbd83ffbc6e211e17"
+  },
+  "src/plasma_surrogate/eval/spatial_geometry.py": {
+    "files": 1,
+    "physical": 217,
+    "code": 180,
+    "group": "src/eval",
+    "sha": "5a557469c26e0078fa8b213169d282a925901fa4656614f4dbf21b7d84d8fa1a"
+  },
+  "src/plasma_surrogate/eval/spatial_metrics.py": {
+    "files": 1,
+    "physical": 607,
+    "code": 549,
+    "group": "src/eval",
+    "sha": "1a93cef0eb7309cf039bdfc74ac1ee1d2a05e564e6bc670560e2953aab719398"
+  },
+  "src/plasma_surrogate/features/__init__.py": {
+    "files": 1,
+    "physical": 1,
+    "code": 0,
+    "group": "src/features",
+    "sha": "5376b1ad252bd31de3d42193acdd4ed5392378c6d4c153058e9ec66ba89ff9a4"
+  },
+  "src/plasma_surrogate/features/geometry_feature_store.py": {
+    "files": 1,
+    "physical": 231,
+    "code": 198,
+    "group": "src/features",
+    "sha": "7c4722a3fd08563da4c3109ae51701d216910946d8115284a9817abb6ac8a774"
+  },
+  "src/plasma_surrogate/features/structure_descriptors.py": {
+    "files": 1,
+    "physical": 392,
+    "code": 347,
+    "group": "src/features",
+    "sha": "2708e5441173b89406081dfaa7362c3866335860cae8d67dde7b84d46c8d35d6"
+  },
+  "src/plasma_surrogate/features/structure_feature_registry.py": {
+    "files": 1,
+    "physical": 184,
+    "code": 123,
+    "group": "src/features",
+    "sha": "6bef8dfe1b334b589a3c217c341ee45d75ffb71b43c3b738d83c1d3e4a6cd447"
+  },
+  "src/plasma_surrogate/infer/__init__.py": {
+    "files": 1,
+    "physical": 6,
+    "code": 3,
+    "group": "src/infer",
+    "sha": "abd1975e7166844732af0769cc733c2a91cef8f63996035722a327eb65226821"
+  },
+  "src/plasma_surrogate/infer/batch.py": {
+    "files": 1,
+    "physical": 104,
+    "code": 93,
+    "group": "src/infer",
+    "sha": "114a1242139b958dbcab32f6ac4133220a82d1705df9209ce295dde566650e38"
+  },
+  "src/plasma_surrogate/infer/cases.py": {
+    "files": 1,
+    "physical": 280,
+    "code": 245,
+    "group": "src/infer",
+    "sha": "f6279fa0ef5db0901b3c9ae757c8850449b94596505fba1feb0cff7013b358f0"
+  },
+  "src/plasma_surrogate/infer/contracts.py": {
+    "files": 1,
+    "physical": 93,
+    "code": 81,
+    "group": "src/infer",
+    "sha": "2db612bb8c546de0a10af1829d0c86e00773039f524546e7fb6c7ad5aa0f1dd4"
+  },
+  "src/plasma_surrogate/infer/derived_fields.py": {
+    "files": 1,
+    "physical": 199,
+    "code": 155,
+    "group": "src/infer",
+    "sha": "78b65d25f14ef9257ebb2b296a3b74b5b0dd997adb20f1d0aa9b7be38ad1fafa"
+  },
+  "src/plasma_surrogate/infer/diagnostics.py": {
+    "files": 1,
+    "physical": 148,
+    "code": 135,
+    "group": "src/infer",
+    "sha": "831ff306d7e079ad005ed851eb5812cf843ecf07ddc882dd06cb2da2e9bc1e36"
+  },
+  "src/plasma_surrogate/infer/engine.py": {
+    "files": 1,
+    "physical": 861,
+    "code": 810,
+    "group": "src/infer",
+    "sha": "75363dc04ba4ec6e6c27da2cd95415d7cd4e5f711a1585769153b8ae0a5c1889"
+  },
+  "src/plasma_surrogate/infer/features.py": {
+    "files": 1,
+    "physical": 280,
+    "code": 261,
+    "group": "src/infer",
+    "sha": "8a6b5f6a28bff37501e6a1cd42a6ea56a7c290e036faec1afe8e5da02b86d5c3"
+  },
+  "src/plasma_surrogate/infer/loading.py": {
+    "files": 1,
+    "physical": 233,
+    "code": 213,
+    "group": "src/infer",
+    "sha": "14d830570b232bfbdd091c43be71951a90f70320ab407856a2d6a0421dab8508"
+  },
+  "src/plasma_surrogate/infer/objectives.py": {
+    "files": 1,
+    "physical": 180,
+    "code": 150,
+    "group": "src/infer",
+    "sha": "dd9c2542c429462b9c2a37f31f247bc74c021626425fb0d4b6ff2ffbca2da3dc"
+  },
+  "src/plasma_surrogate/infer/optimize.py": {
+    "files": 1,
+    "physical": 502,
+    "code": 445,
+    "group": "src/infer",
+    "sha": "d4a97151497aeb21f3bbaf9be7fb7cca3653da412a0f12b9c580f8873dd380a5"
+  },
+  "src/plasma_surrogate/infer/output_writer.py": {
+    "files": 1,
+    "physical": 182,
+    "code": 157,
+    "group": "src/infer",
+    "sha": "e320457fbc198798ef86a589da9dd27f26ee6bc8cf69e7c468852a28acc3b0fa"
+  },
+  "src/plasma_surrogate/infer/predictor.py": {
+    "files": 1,
+    "physical": 65,
+    "code": 52,
+    "group": "src/infer",
+    "sha": "e6e7b9033d3b78c820b04df77b336f13ca34897c291cc0b8340aa25b47a86aa8"
+  },
+  "src/plasma_surrogate/infer/profiles.py": {
+    "files": 1,
+    "physical": 107,
+    "code": 79,
+    "group": "src/infer",
+    "sha": "894a94daff08e1e1f45eb61c84de7abe789f9c1a20863dd7c619718ab8fb54db"
+  },
+  "src/plasma_surrogate/infer/qoi.py": {
+    "files": 1,
+    "physical": 412,
+    "code": 385,
+    "group": "src/infer",
+    "sha": "4cd7bea7aa484cab0dc132e7fcf227fe84270a413d12c651e3f557ab10e53a10"
+  },
+  "src/plasma_surrogate/models/__init__.py": {
+    "files": 1,
+    "physical": 53,
+    "code": 46,
+    "group": "src/models",
+    "sha": "4f4350a553e4ceeb0daa7706950721fa265f4ce492accad82a46058758c22eb5"
+  },
+  "src/plasma_surrogate/models/_auxiliary_losses.py": {
+    "files": 1,
+    "physical": 128,
+    "code": 100,
+    "group": "src/models",
+    "sha": "58f06a2441d5be82553ab50843dd262e7382e412c46226a5af54d3e4209b73c0"
+  },
+  "src/plasma_surrogate/models/_config.py": {
+    "files": 1,
+    "physical": 19,
+    "code": 13,
+    "group": "src/models",
+    "sha": "0d3d7671368a14f451b3a7c718700c3dc5bab6c3c75ab8706f7bb6ffb97e4e1d"
+  },
+  "src/plasma_surrogate/models/_torch_grid_base.py": {
+    "files": 1,
+    "physical": 100,
+    "code": 86,
+    "group": "src/models",
+    "sha": "184df326ccd9bc48426a620136dd86747ef99544043f255257fb6c9bd01888de"
+  },
+  "src/plasma_surrogate/models/_torch_spatial_base.py": {
+    "files": 1,
+    "physical": 162,
+    "code": 136,
+    "group": "src/models",
+    "sha": "e457d9a5e8e309de3a8a6e8a5afb507c0d098ce8671391e65eec0712ceba8a6a"
+  },
+  "src/plasma_surrogate/models/_torch_spatial_common.py": {
+    "files": 1,
+    "physical": 168,
+    "code": 147,
+    "group": "src/models",
+    "sha": "ebd8013092ee69cd9c50f80c8f1c70dd524395e9b53ad7bcd0b98c39d58d2321"
+  },
+  "src/plasma_surrogate/models/checkpoint.py": {
+    "files": 1,
+    "physical": 148,
+    "code": 119,
+    "group": "src/models",
+    "sha": "ff4c89c11072df8a1d7b61788ecf3ab86935e02536f0860b978008ad377a73d2"
+  },
+  "src/plasma_surrogate/models/checkpoint_deeponet_plasma.py": {
+    "files": 1,
+    "physical": 106,
+    "code": 88,
+    "group": "src/models",
+    "sha": "49fe7c724cd4e632ca83d4ca107e5010b5f59daba9e38adda967d94d73e8c0b9"
+  },
+  "src/plasma_surrogate/models/checkpoint_global.py": {
+    "files": 1,
+    "physical": 76,
+    "code": 66,
+    "group": "src/models",
+    "sha": "1f44d1b300f58d1f8d62e33de4f8ee0cbd775aaa98afa5820e1d432f0c868ac8"
+  },
+  "src/plasma_surrogate/models/checkpoint_grid.py": {
+    "files": 1,
+    "physical": 154,
+    "code": 133,
+    "group": "src/models",
+    "sha": "a18e5b4790acc58064542500da0a1a9455462aa1eb7cc80ad95fe25b7ff2a884"
+  },
+  "src/plasma_surrogate/models/checkpoint_pod.py": {
+    "files": 1,
+    "physical": 101,
+    "code": 82,
+    "group": "src/models",
+    "sha": "b8e8544aa9fdf91843247237d0d4932ca01787cd738138609e41697efc087b71"
+  },
+  "src/plasma_surrogate/models/cno/__init__.py": {
+    "files": 1,
+    "physical": 6,
+    "code": 3,
+    "group": "src/models",
+    "sha": "1924fc38b12dba4296b037c8344a747328c96f0e7307744a29e8f57232eaea86"
+  },
+  "src/plasma_surrogate/models/cno/operator_unet.py": {
+    "files": 1,
+    "physical": 253,
+    "code": 214,
+    "group": "src/models",
+    "sha": "f5eff2fb66a52f9c1074995a718d78ff30b5ddfafd4248e1db09d911b0049673"
+  },
+  "src/plasma_surrogate/models/cno/simple_cno.py": {
+    "files": 1,
+    "physical": 201,
+    "code": 182,
+    "group": "src/models",
+    "sha": "311135c8baca45969155f2d00e4b3a590d14173889197dd6bc9671c8289b038b"
+  },
+  "src/plasma_surrogate/models/deeponet/__init__.py": {
+    "files": 1,
+    "physical": 29,
+    "code": 22,
+    "group": "src/models",
+    "sha": "bb449662419aaf018b8ffb1897dfe4be4bcc4682c2d21be432fd2c83921bc353"
+  },
+  "src/plasma_surrogate/models/deeponet/boundary_operator_torch.py": {
+    "files": 1,
+    "physical": 139,
+    "code": 120,
+    "group": "src/models",
+    "sha": "f69f202b438391bcdb3cd742ca3ebcb873d490b92f470c0ee2afa209e062a8e1"
+  },
+  "src/plasma_surrogate/models/deeponet/geom_deeponet_siren.py": {
+    "files": 1,
+    "physical": 352,
+    "code": 309,
+    "group": "src/models",
+    "sha": "dd2955fbee847ac7b06c6655fe0e169f673ed68f21327b792eb7805048d9fffc"
+  },
+  "src/plasma_surrogate/models/deeponet/plasma_operator_torch.py": {
+    "files": 1,
+    "physical": 883,
+    "code": 825,
+    "group": "src/models",
+    "sha": "268a92bf725da729207e7000875eae8b89f50972d6d151f57f69c865cc00e40d"
+  },
+  "src/plasma_surrogate/models/deeponet/pod_deeponet_torch.py": {
+    "files": 1,
+    "physical": 1152,
+    "code": 1061,
+    "group": "src/models",
+    "sha": "a09c1ae720e147c4b4184ca7a3ab6249ff1c0ebdefc9d81b740f24fdf0525c7b"
+  },
+  "src/plasma_surrogate/models/deeponet/poisson_head_torch.py": {
+    "files": 1,
+    "physical": 222,
+    "code": 196,
+    "group": "src/models",
+    "sha": "565f592c1cbe412e9da706c5ebf0fc9ce053f652d1ab9e03629fd883209d380c"
+  },
+  "src/plasma_surrogate/models/factory.py": {
+    "files": 1,
+    "physical": 143,
+    "code": 128,
+    "group": "src/models",
+    "sha": "d22d1c7ec635730a24c5c0acd7657953938d2d210e5f366511a89fb0e3a4af6d"
+  },
+  "src/plasma_surrogate/models/fno/__init__.py": {
+    "files": 1,
+    "physical": 6,
+    "code": 3,
+    "group": "src/models",
+    "sha": "b211a90a2cbb21083984d09da8870e6847544b5391c150c222ee7c8411669580"
+  },
+  "src/plasma_surrogate/models/fno/_spectral_cfg.py": {
+    "files": 1,
+    "physical": 50,
+    "code": 39,
+    "group": "src/models",
+    "sha": "3d63bfc6b2adb6386dfe9796548b4cfa79298f3f531a302447d92c4190176676"
+  },
+  "src/plasma_surrogate/models/fno/factorized_fno.py": {
+    "files": 1,
+    "physical": 405,
+    "code": 377,
+    "group": "src/models",
+    "sha": "d7578ff3a1720939ff0b40fd0f32a899523faefc76ff5c1f0d613eb0879adee0"
+  },
+  "src/plasma_surrogate/models/fno/simple_fno.py": {
+    "files": 1,
+    "physical": 264,
+    "code": 239,
+    "group": "src/models",
+    "sha": "00e900a44f4d06a51508aefe9349663b75ea54f8a8419f7398732e20437e1b4a"
+  },
+  "src/plasma_surrogate/models/heads/__init__.py": {
+    "files": 1,
+    "physical": 52,
+    "code": 46,
+    "group": "src/models",
+    "sha": "dae12bf5d2be77c059808977e4f7995a16688a824d6c7f54d9bf88391b9a0e84"
+  },
+  "src/plasma_surrogate/models/heads/plasma_head.py": {
+    "files": 1,
+    "physical": 256,
+    "code": 221,
+    "group": "src/models",
+    "sha": "ccecb3b6feaca65ce47fd1224b6b483a2849a27ee0f7f9dd8ee929076a01ee5e"
+  },
+  "src/plasma_surrogate/models/heads/role_grouped.py": {
+    "files": 1,
+    "physical": 423,
+    "code": 387,
+    "group": "src/models",
+    "sha": "a050602f55f76a5a5cb1ba44ce8bd0815ef2d1f2dbb8a86f4d1becba4001a3c7"
+  },
+  "src/plasma_surrogate/models/mlp/__init__.py": {
+    "files": 1,
+    "physical": 22,
+    "code": 15,
+    "group": "src/models",
+    "sha": "614c918376f022d8f330fd14815bfaf8e8fb1f7dbed121c591d4468ced5063e2"
+  },
+  "src/plasma_surrogate/models/mlp/coord_mlp_pod_residual.py": {
+    "files": 1,
+    "physical": 918,
+    "code": 827,
+    "group": "src/models",
+    "sha": "fa7dab96512450f17dfdf21b43409d9252037d82e7de9ed15d4c9e8f6b5597c7"
+  },
+  "src/plasma_surrogate/models/mlp/coord_mlp_torch.py": {
+    "files": 1,
+    "physical": 947,
+    "code": 857,
+    "group": "src/models",
+    "sha": "a227d84b7dc9cb140b03acf58ee116b34434a00df4d5ba9bf4a4f70de9a54c51"
+  },
+  "src/plasma_surrogate/models/mlp/global_mlp.py": {
+    "files": 1,
+    "physical": 240,
+    "code": 202,
+    "group": "src/models",
+    "sha": "532356593f9ff6c7cccf287938fc0b388826e6890642753e9600829acf4addc0"
+  },
+  "src/plasma_surrogate/models/mlp/global_vector_mlp.py": {
+    "files": 1,
+    "physical": 415,
+    "code": 369,
+    "group": "src/models",
+    "sha": "6e45e451b13c7bf39d1f2fee7ff660256cd735f9c4b4cd2525555096be0c856b"
+  },
+  "src/plasma_surrogate/models/operator_response.py": {
+    "files": 1,
+    "physical": 136,
+    "code": 115,
+    "group": "src/models",
+    "sha": "fa9411b717dc843f881dde21ff6ad3f7a96c26b5aff41c613dacd217e163eab5"
+  },
+  "src/plasma_surrogate/models/unet/__init__.py": {
+    "files": 1,
+    "physical": 6,
+    "code": 3,
+    "group": "src/models",
+    "sha": "3cfbaa7e6a215a862e4eda30ba49071c03013b36825f4643a9069d53cd9a1008"
+  },
+  "src/plasma_surrogate/models/unet/operator_v2.py": {
+    "files": 1,
+    "physical": 311,
+    "code": 263,
+    "group": "src/models",
+    "sha": "0173a9fd09948a25bcb871e864faf513065c04ec0d626c886e1417d4e0490cb0"
+  },
+  "src/plasma_surrogate/models/unet/simple_unet.py": {
+    "files": 1,
+    "physical": 650,
+    "code": 599,
+    "group": "src/models",
+    "sha": "56bda3516b31bab553e10940e09551168f3e2ac2b5f7300cffa7a321426778db"
+  },
+  "src/plasma_surrogate/models/unet/unetpp.py": {
+    "files": 1,
+    "physical": 511,
+    "code": 466,
+    "group": "src/models",
+    "sha": "2288fccdb5156c4c1d9b2221ca68f6b67e99f73db1612373c37d559e2587c92e"
+  },
+  "src/plasma_surrogate/models/uno/__init__.py": {
+    "files": 1,
+    "physical": 5,
+    "code": 2,
+    "group": "src/models",
+    "sha": "e485f2936181ef082345c16923cdbf6c83c8efc286cfa559eda4e92fd3acef58"
+  },
+  "src/plasma_surrogate/models/uno/simple_uno.py": {
+    "files": 1,
+    "physical": 239,
+    "code": 215,
+    "group": "src/models",
+    "sha": "e74d3c5fb23fc559b7419283adfbad8761da4395ed4ab52a078c08148b301664"
+  },
+  "src/plasma_surrogate/pipeline/__init__.py": {
+    "files": 1,
+    "physical": 11,
+    "code": 6,
+    "group": "src/pipeline",
+    "sha": "9384e90626cc9417a3aa629b34de1fd55fbaad3cbc20a7bef7e9e07ea7d56de1"
+  },
+  "src/plasma_surrogate/pipeline/runtime_context.py": {
+    "files": 1,
+    "physical": 209,
+    "code": 182,
+    "group": "src/pipeline",
+    "sha": "823524e85506626fd2547aa5c0d0b3df8f8debad3c69f8ec5443021a5d75898a"
+  },
+  "src/plasma_surrogate/pipeline/task_runner.py": {
+    "files": 1,
+    "physical": 62,
+    "code": 51,
+    "group": "src/pipeline",
+    "sha": "8cb42dbc3a72494e72e44b2693255fa90b8a1d59fae4c75eb6cda2c4a4f07d91"
+  },
+  "src/plasma_surrogate/pipeline/workflows.py": {
+    "files": 1,
+    "physical": 521,
+    "code": 489,
+    "group": "src/pipeline",
+    "sha": "4612ee57d89afc2ec73f25922b9c21f14bcd853c877fa1f835d9a492daccf4d5"
+  },
+  "src/plasma_surrogate/preprocessing/__init__.py": {
+    "files": 1,
+    "physical": 1,
+    "code": 0,
+    "group": "src/preprocessing",
+    "sha": "62b731777483130f69b804cda7562921a175b83b833002929144d259a0708dd1"
+  },
+  "src/plasma_surrogate/preprocessing/case_structure.py": {
+    "files": 1,
+    "physical": 161,
+    "code": 141,
+    "group": "src/preprocessing",
+    "sha": "5fa657bb76d5569f7684d6207e69e60564385545dbd8e21c094b733e19743a25"
+  },
+  "src/plasma_surrogate/preprocessing/runner.py": {
+    "files": 1,
+    "physical": 1224,
+    "code": 1151,
+    "group": "src/preprocessing",
+    "sha": "90e3e5b66b4ff42bae7527d803577131351d50dfa5f0186073d3e4cfcf008e56"
+  },
+  "src/plasma_surrogate/preprocessing/sampling.py": {
+    "files": 1,
+    "physical": 178,
+    "code": 150,
+    "group": "src/preprocessing",
+    "sha": "840795f113d14aa2f1ab0174e783d32e119973c783aa93b6dbf74a97361f9e91"
+  },
+  "src/plasma_surrogate/preprocessing/scalers.py": {
+    "files": 1,
+    "physical": 681,
+    "code": 595,
+    "group": "src/preprocessing",
+    "sha": "426a84a58aad44ebdc4bdf1484a05cd60864c1e19e1a1a8c38ccc0db7f9721ca"
+  },
+  "src/plasma_surrogate/preprocessing/schema.py": {
+    "files": 1,
+    "physical": 110,
+    "code": 87,
+    "group": "src/preprocessing",
+    "sha": "2c2c01f59203ad2d8faabf4f77b53ebd40e6a05ba10fdf934efd4a06d9c06985"
+  },
+  "src/plasma_surrogate/preprocessing/spatial_features.py": {
+    "files": 1,
+    "physical": 776,
+    "code": 681,
+    "group": "src/preprocessing",
+    "sha": "1e869e455332933b7fa9e9a24642e3a9ec15a0b03d34d62779442fcc0991bbb2"
+  },
+  "src/plasma_surrogate/preprocessing/split.py": {
+    "files": 1,
+    "physical": 377,
+    "code": 309,
+    "group": "src/preprocessing",
+    "sha": "8a7343b7f4f411c3ab23abb734b7c1b722c80682a18f5bb1c90fd684838f2c56"
+  },
+  "src/plasma_surrogate/preprocessing/split_plan.py": {
+    "files": 1,
+    "physical": 284,
+    "code": 245,
+    "group": "src/preprocessing",
+    "sha": "73ff6899a11d67cbd2491e041343fb58d5e9e20513aa1fba559363fced00126c"
+  },
+  "src/plasma_surrogate/train/__init__.py": {
+    "files": 1,
+    "physical": 1,
+    "code": 0,
+    "group": "src/train",
+    "sha": "805c423ddc2770eadd96bf9994416e3b5378d1a304bbf7a301072c2fb86872ed"
+  },
+  "src/plasma_surrogate/train/artifact_writers.py": {
+    "files": 1,
+    "physical": 154,
+    "code": 133,
+    "group": "src/train",
+    "sha": "75886926c73488f293d974e250b976689b2c5dd15d362fd4e56c2d399c5ba784"
+  },
+  "src/plasma_surrogate/train/deeponet_contracts.py": {
+    "files": 1,
+    "physical": 369,
+    "code": 338,
+    "group": "src/train",
+    "sha": "9ea3892fd9d708270edd78141ed00298ef90b864a4d9ea6916c015f58b901876"
+  },
+  "src/plasma_surrogate/train/deeponet_runtime.py": {
+    "files": 1,
+    "physical": 185,
+    "code": 169,
+    "group": "src/train",
+    "sha": "e7e982cd8482487036a018fe66968adfab77eba4d7361b6cb0174ad06745d469"
+  },
+  "src/plasma_surrogate/train/deeponet_stages.py": {
+    "files": 1,
+    "physical": 55,
+    "code": 48,
+    "group": "src/train",
+    "sha": "1b9cb06cf5b797ecdf690b00b11a47da3c7d73cf32789810ceaca4322eded33b"
+  },
+  "src/plasma_surrogate/train/diagnostics_writer.py": {
+    "files": 1,
+    "physical": 25,
+    "code": 17,
+    "group": "src/train",
+    "sha": "39386470d0a9934bd562489aae0ef4d3fce82f1e3faff603781ec9790e1023f8"
+  },
+  "src/plasma_surrogate/train/execution.py": {
+    "files": 1,
+    "physical": 262,
+    "code": 233,
+    "group": "src/train",
+    "sha": "32322028376977702d3f1474138412c0b73bdf31240c59f0933473d457bb56a3"
+  },
+  "src/plasma_surrogate/train/grid_contracts.py": {
+    "files": 1,
+    "physical": 280,
+    "code": 261,
+    "group": "src/train",
+    "sha": "feff99002c2ccd15f72143c65fc1d27296c60c8c5bcbdb8725e2f9898b52c447"
+  },
+  "src/plasma_surrogate/train/grid_training.py": {
+    "files": 1,
+    "physical": 602,
+    "code": 574,
+    "group": "src/train",
+    "sha": "3e0d18a7120ba9bb2e6e5538bb5d06f9241a3a6800bcd31549bdf14f90b47d47"
+  },
+  "src/plasma_surrogate/train/loss_composer.py": {
+    "files": 1,
+    "physical": 1628,
+    "code": 1487,
+    "group": "src/train",
+    "sha": "dfd35da17c6eba02f47ac3676905354891b75e8a61d86e5e3579e537d37be935"
+  },
+  "src/plasma_surrogate/train/loss_contract.py": {
+    "files": 1,
+    "physical": 17,
+    "code": 12,
+    "group": "src/train",
+    "sha": "9bba5ab16fdb9877374ca4380b239715fec42535672656699784f5fa99372b73"
+  },
+  "src/plasma_surrogate/train/loss_protocols.py": {
+    "files": 1,
+    "physical": 348,
+    "code": 305,
+    "group": "src/train",
+    "sha": "32798e016dd87f03022ba4ca5f6fd60b5211ffbec15936333e3f35d4f51bb607"
+  },
+  "src/plasma_surrogate/train/losses.py": {
+    "files": 1,
+    "physical": 347,
+    "code": 288,
+    "group": "src/train",
+    "sha": "92516885f9c55648ae112c763e05a1e8874214ac27bcb4cec84486089be42e99"
+  },
+  "src/plasma_surrogate/train/model_adapters.py": {
+    "files": 1,
+    "physical": 72,
+    "code": 51,
+    "group": "src/train",
+    "sha": "12343b774f3ed9f8f02d866a13e4be0003aa6abf4a0eb33e66ebff5a4d39f3d8"
+  },
+  "src/plasma_surrogate/train/model_artifacts.py": {
+    "files": 1,
+    "physical": 55,
+    "code": 34,
+    "group": "src/train",
+    "sha": "a52d9b932a619c53d1b2d8fc2889fe9acbe58fc496909db90202b6f0f81f8b10"
+  },
+  "src/plasma_surrogate/train/model_dispatch.py": {
+    "files": 1,
+    "physical": 1051,
+    "code": 997,
+    "group": "src/train",
+    "sha": "556186e18d38440fb88c8ef2ff88456d3a19a494fb385e1fe2108910fe44187f"
+  },
+  "src/plasma_surrogate/train/physics_terms.py": {
+    "files": 1,
+    "physical": 91,
+    "code": 66,
+    "group": "src/train",
+    "sha": "a91a600d3d6afc53e7adb3081e15f8f6ced16796e5d575e8ac690d32a9d6f9b5"
+  },
+  "src/plasma_surrogate/train/selection.py": {
+    "files": 1,
+    "physical": 574,
+    "code": 515,
+    "group": "src/train",
+    "sha": "a6d1030a8689c3919e3863ec6a1a35dc4ee87e7fff3060bf06bbdf1dde522f63"
+  },
+  "src/plasma_surrogate/train/spatial_supervision.py": {
+    "files": 1,
+    "physical": 241,
+    "code": 208,
+    "group": "src/train",
+    "sha": "364baec0b261972a1f7267f8d4435ab5f1403fd5171b83b3eeaf55f0d2178e46"
+  },
+  "src/plasma_surrogate/train/target_contracts.py": {
+    "files": 1,
+    "physical": 78,
+    "code": 63,
+    "group": "src/train",
+    "sha": "94466be81c01437c9b18dea4a2f601abdeac16fb706e8a078fa46c42b2664399"
+  },
+  "src/plasma_surrogate/train/torch_losses.py": {
+    "files": 1,
+    "physical": 295,
+    "code": 254,
+    "group": "src/train",
+    "sha": "1d5c07326877f17d43770e554a4254ad36854e4829393c4f17a4c679d72ceb68"
+  },
+  "src/plasma_surrogate/train/torch_trainer.py": {
+    "files": 1,
+    "physical": 496,
+    "code": 477,
+    "group": "src/train",
+    "sha": "f6b40b385544b1f071ee5f3d9d66fa7b4d398e430102e3083658c3e413f621fe"
+  },
+  "src/plasma_surrogate/train/trainer.py": {
+    "files": 1,
+    "physical": 1346,
+    "code": 1257,
+    "group": "src/train",
+    "sha": "8d55652ca995a5d5ac0be98e863eabd83a33b142b46ec6267b2ac5e727ff6095"
+  },
+  "src/plasma_surrogate/viz/__init__.py": {
+    "files": 1,
+    "physical": 5,
+    "code": 2,
+    "group": "src/viz",
+    "sha": "0c7140a20db3d6c4a4779b7d414dff85ce71d0e2f620cd90180ec108b4447866"
+  },
+  "src/plasma_surrogate/viz/runner.py": {
+    "files": 1,
+    "physical": 161,
+    "code": 145,
+    "group": "src/viz",
+    "sha": "5c127c5a67c3e3e8b71fecb8c878a4c37d9558863d8e66a0ca3d01491ba72b06"
+  },
+  "tests/_config_presets.py": {
+    "files": 1,
+    "physical": 59,
+    "code": 48,
+    "group": "tests/support",
+    "sha": "cc395f816b779225fb41366e6bb2a2e9deec8c732e799d1885fe0feaf4a5a10e"
+  },
+  "tests/_runtime_requirements.py": {
+    "files": 1,
+    "physical": 23,
+    "code": 15,
+    "group": "tests/support",
+    "sha": "c951186e4c289d8fbdf34b22539c56e98fc30ebc9504f1ce6aa9601ab0503e51"
+  },
+  "tests/conftest.py": {
+    "files": 1,
+    "physical": 34,
+    "code": 23,
+    "group": "tests/support",
+    "sha": "6811d35c704ebc432181f65d4e843ba50f67043e8a560bccf2531d19d38de578"
+  },
+  "tests/integration/test_benchmark_head_mode_comparison.py": {
+    "files": 1,
+    "physical": 56,
+    "code": 44,
+    "group": "tests/integration",
+    "sha": "69bdd6b4904c9afe3734a6432ebb7acd63b7bfd6275afa415ae07fafa8f765a7"
+  },
+  "tests/integration/test_benchmark_runtime_smoke.py": {
+    "files": 1,
+    "physical": 42,
+    "code": 31,
+    "group": "tests/integration",
+    "sha": "27ab5b8f72fd7d8fe924157fa5cd8ee3dc4f5b3b90ec221e42f5d1453df022e1"
+  },
+  "tests/integration/test_benchmark_smoke.py": {
+    "files": 1,
+    "physical": 226,
+    "code": 211,
+    "group": "tests/integration",
+    "sha": "184167c680d0030108b0863b3f3960203f7a01d33c14c60e9bf267cd836fa540"
+  },
+  "tests/integration/test_benchmark_sweep.py": {
+    "files": 1,
+    "physical": 169,
+    "code": 147,
+    "group": "tests/integration",
+    "sha": "84bbe656677f14e7d6f9cfdcf13908a5f4a9436233c8b46e74ddcfdeba3e67a7"
+  },
+  "tests/integration/test_case_structure_inference.py": {
+    "files": 1,
+    "physical": 465,
+    "code": 444,
+    "group": "tests/integration",
+    "sha": "cc4960f242b7306c8130744f2dc52abbc8345c6b0bc6dc06d0d1a811c292e8ef"
+  },
+  "tests/integration/test_cli_fno_hybrid_smoke.py": {
+    "files": 1,
+    "physical": 79,
+    "code": 71,
+    "group": "tests/integration",
+    "sha": "503b64af2d60a3cbe0eb55b082dae3eefc29a6eee771ba73a06c836077b39555"
+  },
+  "tests/integration/test_cli_model_settings.py": {
+    "files": 1,
+    "physical": 73,
+    "code": 68,
+    "group": "tests/integration",
+    "sha": "93698914d6fc17a16a5432fa874bb6da0082f20f8ec0f5f892ca78afa56ad532"
+  },
+  "tests/integration/test_cli_pipeline_smoke.py": {
+    "files": 1,
+    "physical": 349,
+    "code": 321,
+    "group": "tests/integration",
+    "sha": "70eedc1d4d03a7d9d6ce4a2eb215c38c5a9db517a402ba4a3e8334cd14be0b7c"
+  },
+  "tests/integration/test_cli_time_phase_smoke.py": {
+    "files": 1,
+    "physical": 84,
+    "code": 73,
+    "group": "tests/integration",
+    "sha": "0584bbd1c9d68340c4cd6eb8905b871565f02494ebe1a628f33c94b7ef21e3b2"
+  },
+  "tests/integration/test_cli_unet_smoke.py": {
+    "files": 1,
+    "physical": 72,
+    "code": 64,
+    "group": "tests/integration",
+    "sha": "2166185ceb19a52c82fa5de777d5be29f577b166a75543295aef886a048cf516"
+  },
+  "tests/integration/test_compare_saved_benchmarks.py": {
+    "files": 1,
+    "physical": 132,
+    "code": 124,
+    "group": "tests/integration",
+    "sha": "8c9fe4e0f116c0e1343f9518c09a41fc00ff0ad3ce3d4d126178e3db66453a98"
+  },
+  "tests/integration/test_declared_split_routes.py": {
+    "files": 1,
+    "physical": 129,
+    "code": 115,
+    "group": "tests/integration",
+    "sha": "a5a81ec4e566baee65b16241fbf6b6319db03ba307c4ce7c445786b526bec4be"
+  },
+  "tests/integration/test_frozen_task.py": {
+    "files": 1,
+    "physical": 88,
+    "code": 81,
+    "group": "tests/integration",
+    "sha": "a34de0e43c9bdaa368b8245311fccc5d8d35fb2b4758443f025128e9bb59e2c1"
+  },
+  "tests/integration/test_icp_production.py": {
+    "files": 1,
+    "physical": 166,
+    "code": 154,
+    "group": "tests/integration",
+    "sha": "d51ec40062943355a1fc3d1f543d27999552d42ce3b2dc5b4a00e85415c57e97"
+  },
+  "tests/integration/test_infer_boundary_qoi_smoke.py": {
+    "files": 1,
+    "physical": 264,
+    "code": 233,
+    "group": "tests/integration",
+    "sha": "af39f7776c445cbceb4ac8b834bd2d98f1fc7ace85869b713c6c4ff2e3ac5977"
+  },
+  "tests/integration/test_infer_grid_smoke.py": {
+    "files": 1,
+    "physical": 115,
+    "code": 105,
+    "group": "tests/integration",
+    "sha": "a46c20a325ed53d8b845063b851d209154ff4988692deb3c7a2b92a19be4c284"
+  },
+  "tests/integration/test_infer_smoke.py": {
+    "files": 1,
+    "physical": 57,
+    "code": 46,
+    "group": "tests/integration",
+    "sha": "a7ab51b63e1c89945367a75240940fe5afef72e5f5d5974daa7540834ead6285"
+  },
+  "tests/integration/test_json_results.py": {
+    "files": 1,
+    "physical": 56,
+    "code": 49,
+    "group": "tests/integration",
+    "sha": "368a100184815489309a3ab86a43a40ecf27fa113da55852a178e7f2fc134902"
+  },
+  "tests/integration/test_optimize_csv_smoke.py": {
+    "files": 1,
+    "physical": 83,
+    "code": 74,
+    "group": "tests/integration",
+    "sha": "58ce7a6b4a193fbc406a4cff1c9474d21ebac24acf873bb31f39eb358dc6086f"
+  },
+  "tests/integration/test_optimize_optuna_smoke.py": {
+    "files": 1,
+    "physical": 43,
+    "code": 37,
+    "group": "tests/integration",
+    "sha": "e5746ed3dbe5d26e922be30273d9ad1804cb2cdadfffde1a204f77dfaf5eed7a"
+  },
+  "tests/integration/test_optimize_smoke.py": {
+    "files": 1,
+    "physical": 49,
+    "code": 43,
+    "group": "tests/integration",
+    "sha": "5be61e190a37110f65e4da75f9bb4b39130e8395d17635e5d26559284a420062"
+  },
+  "tests/integration/test_python_inference_reuse.py": {
+    "files": 1,
+    "physical": 121,
+    "code": 112,
+    "group": "tests/integration",
+    "sha": "49739137f79b97a39e2e9a24dc5bcc8cace65afe7ceaf0450dceb54ae6bf6bf8"
+  },
+  "tests/integration/test_shared_training_execution.py": {
+    "files": 1,
+    "physical": 171,
+    "code": 150,
+    "group": "tests/integration",
+    "sha": "ff8adcd8dbad9f9090f35a314f8018ee60bc268a8756cf48f6fa1fd68c25b75b"
+  },
+  "tests/integration/test_sweep_prediction_inputs.py": {
+    "files": 1,
+    "physical": 224,
+    "code": 210,
+    "group": "tests/integration",
+    "sha": "6345bfa87b9468a202f4064cc06d027562d904d32b6eb34d54cbc7c129a1ce9d"
+  },
+  "tests/integration/test_sweep_saved_lanes.py": {
+    "files": 1,
+    "physical": 127,
+    "code": 115,
+    "group": "tests/integration",
+    "sha": "fabbbb991eba5ab655262ff172a745c794f91492dd3153df1ff7d42f0aec47c4"
+  },
+  "tests/integration/test_train_boundary_operator_smoke.py": {
+    "files": 1,
+    "physical": 114,
+    "code": 104,
+    "group": "tests/integration",
+    "sha": "79e6fd40e1c9cd9ac876c6006598fc8672ec621e8b36f11dee0dacac687a2417"
+  },
+  "tests/integration/test_train_coord_mlp_smoke.py": {
+    "files": 1,
+    "physical": 98,
+    "code": 89,
+    "group": "tests/integration",
+    "sha": "a7556550530f8c163497dd9cd8112d287929f8144614db3bd3a412fcc0f38b1c"
+  },
+  "tests/integration/test_train_deeponet_pde_coupled_smoke.py": {
+    "files": 1,
+    "physical": 101,
+    "code": 92,
+    "group": "tests/integration",
+    "sha": "a446e68595595108bbcc0e02105dc97cb6e355dcef61ec698b8160b671cb01c7"
+  },
+  "tests/integration/test_train_ffno_smoke.py": {
+    "files": 1,
+    "physical": 118,
+    "code": 106,
+    "group": "tests/integration",
+    "sha": "51091fec43a588cea32a74f828df24a80ba2c082bdba64ca3be8dd4f83533fa7"
+  },
+  "tests/integration/test_train_fno_smoke.py": {
+    "files": 1,
+    "physical": 108,
+    "code": 95,
+    "group": "tests/integration",
+    "sha": "439ca170730ad2d5ddac44cbcbd5d9f7323ac37b5316414a527ba9c16cfd275c"
+  },
+  "tests/integration/test_train_global_smoke.py": {
+    "files": 1,
+    "physical": 129,
+    "code": 115,
+    "group": "tests/integration",
+    "sha": "efdc79d7d3b9e870fd4dbf4620b9349b60a96b8d0055fff01f3d913848382784"
+  },
+  "tests/integration/test_train_global_vector_smoke.py": {
+    "files": 1,
+    "physical": 140,
+    "code": 127,
+    "group": "tests/integration",
+    "sha": "5ed538b2038ab8ecee2ed58bb9da4e26a5ef1b996569dbfb7c993ee4f23e8410"
+  },
+  "tests/integration/test_train_infer_geom_deeponet_siren_smoke.py": {
+    "files": 1,
+    "physical": 124,
+    "code": 114,
+    "group": "tests/integration",
+    "sha": "53dcc57932bb418ae59203c1f6d45eb5a5e2a37d6821a73e90d4a2273530ed0c"
+  },
+  "tests/integration/test_train_unet_smoke.py": {
+    "files": 1,
+    "physical": 94,
+    "code": 82,
+    "group": "tests/integration",
+    "sha": "1aaff8c3a0ebc4f73a7e1ba7a778a6a4f4cf062e1be4696fee68f6d3e06c5604"
+  },
+  "tests/integration/test_train_unetpp_smoke.py": {
+    "files": 1,
+    "physical": 68,
+    "code": 60,
+    "group": "tests/integration",
+    "sha": "5ab50c09b4515bb117f5282856582df1997f69ba2cb4aa5076bec4374fd43801"
+  },
+  "tests/integration/test_unet_foundation_comparison.py": {
+    "files": 1,
+    "physical": 138,
+    "code": 125,
+    "group": "tests/integration",
+    "sha": "08e8c67d8fa7c0583f162580d2d80cfa80c62cc885160a3860b53b8b066592b3"
+  },
+  "tests/unit/benchmark/test_benchmark_input_mode_metadata_contract.py": {
+    "files": 1,
+    "physical": 67,
+    "code": 58,
+    "group": "tests/benchmark",
+    "sha": "32a73769bc2505c9ec5aa243a101a708107e85b90a52d1ea666444b065f696f1"
+  },
+  "tests/unit/benchmark/test_benchmark_runtime_context.py": {
+    "files": 1,
+    "physical": 52,
+    "code": 42,
+    "group": "tests/benchmark",
+    "sha": "3d66c397a053cf9833d123ea5762d531b9a1a5ebfe7b5406f8e0d84e1caeea14"
+  },
+  "tests/unit/benchmark/test_benchmark_runtime_resolution.py": {
+    "files": 1,
+    "physical": 58,
+    "code": 45,
+    "group": "tests/benchmark",
+    "sha": "7b2995ed9f0b6c0586c564fdbc567412aea0d2a3faf51368ccd6f84763106b8d"
+  },
+  "tests/unit/benchmark/test_eval_geometry.py": {
+    "files": 1,
+    "physical": 348,
+    "code": 321,
+    "group": "tests/benchmark",
+    "sha": "1e6f104ae668877cd5e3178f904fbc8cbc5d5445e4c59bb6ccb431575cff55ab"
+  },
+  "tests/unit/benchmark/test_guardrails.py": {
+    "files": 1,
+    "physical": 52,
+    "code": 42,
+    "group": "tests/benchmark",
+    "sha": "9ebdd0afd4a8fd5202024091cfbd5d2783c795a2a3a0d27393d97e752c04f594"
+  },
+  "tests/unit/benchmark/test_head_mode_configs.py": {
+    "files": 1,
+    "physical": 33,
+    "code": 26,
+    "group": "tests/benchmark",
+    "sha": "518b834694e22261d7ffa7ae3d0e258560562bb4a9a814bb2ced4b1002f36442"
+  },
+  "tests/unit/benchmark/test_manifest_writer.py": {
+    "files": 1,
+    "physical": 41,
+    "code": 35,
+    "group": "tests/benchmark",
+    "sha": "d03ca3bb492874fad417921dc5da6c6b9f40cee6009a91eed959f764ee083b7c"
+  },
+  "tests/unit/benchmark/test_metric_tables.py": {
+    "files": 1,
+    "physical": 55,
+    "code": 48,
+    "group": "tests/benchmark",
+    "sha": "4bb241c22c07389bc620d135276e0605337550a26167d6004889aef1cae45dec"
+  },
+  "tests/unit/benchmark/test_metric_validity.py": {
+    "files": 1,
+    "physical": 219,
+    "code": 184,
+    "group": "tests/benchmark",
+    "sha": "17961bdf36f6a24fb8c5968978c9625c42f3bea613d2c99d8c55e56df2624339"
+  },
+  "tests/unit/benchmark/test_planning.py": {
+    "files": 1,
+    "physical": 80,
+    "code": 60,
+    "group": "tests/benchmark",
+    "sha": "26279d5fc576cc933ff64d9a584e827ca0445b6d25bade61dddf6fe680aae7d5"
+  },
+  "tests/unit/benchmark/test_profiles.py": {
+    "files": 1,
+    "physical": 37,
+    "code": 29,
+    "group": "tests/benchmark",
+    "sha": "404df686f2515bf4c5981f046414bdd8668c61de31c5feb8816c0d74e5c2e11a"
+  },
+  "tests/unit/benchmark/test_tuning_selection.py": {
+    "files": 1,
+    "physical": 112,
+    "code": 90,
+    "group": "tests/benchmark",
+    "sha": "459cd31d73e3ba3d0241ffeabe0bb00aa653e96b60674b9bfd1e5f748cd2c98e"
+  },
+  "tests/unit/benchmark/test_validation_comparison_conditions.py": {
+    "files": 1,
+    "physical": 279,
+    "code": 229,
+    "group": "tests/benchmark",
+    "sha": "af213fcefed784e479c92c065c5ac9849143f5f7b8fd2712d20abfc51c2519a3"
+  },
+  "tests/unit/core/conftest.py": {
+    "files": 1,
+    "physical": 51,
+    "code": 44,
+    "group": "tests/core",
+    "sha": "e885a1316629378b6e7c761ea147f8c3a0f9248e199a8b8e6b494a8c28087da8"
+  },
+  "tests/unit/core/test_artifact_store.py": {
+    "files": 1,
+    "physical": 29,
+    "code": 21,
+    "group": "tests/core",
+    "sha": "764f8cc967b07a92123d40470c9725686162229df756dca6a0689a795b3b247a"
+  },
+  "tests/unit/core/test_contracts.py": {
+    "files": 1,
+    "physical": 133,
+    "code": 105,
+    "group": "tests/core",
+    "sha": "f288b5db726494681988afbd29da227a970b5efae280e51c311ed304a559226a"
+  },
+  "tests/unit/core/test_data_cleaning_audit.py": {
+    "files": 1,
+    "physical": 74,
+    "code": 63,
+    "group": "tests/core",
+    "sha": "26f0e20ba1372cda0672de5bd2cadd9c6318ea13e11bd474b10936251ba03753"
+  },
+  "tests/unit/core/test_dataset_io.py": {
+    "files": 1,
+    "physical": 254,
+    "code": 215,
+    "group": "tests/core",
+    "sha": "ad2f720a6fb695096632979d14b19ad2ba399c5e4380c8b00268c2f67940e5c3"
+  },
+  "tests/unit/core/test_dataset_target_metadata.py": {
+    "files": 1,
+    "physical": 68,
+    "code": 61,
+    "group": "tests/core",
+    "sha": "9da98adc2d3db20a2cab2ab33a913e48c736dfda1a1a5395444c2c8e966b520e"
+  },
+  "tests/unit/core/test_input_modes.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 161,
+    "group": "tests/core",
+    "sha": "53c9423fb612855e6b17aa5691224f16d25ade10e892de1a8d70bebd83a49c28"
+  },
+  "tests/unit/core/test_model_input_policy.py": {
+    "files": 1,
+    "physical": 117,
+    "code": 99,
+    "group": "tests/core",
+    "sha": "8f3dbc405796c3d1f6fe20f7e8e704ad5708fb45dd715f71d1e561ee2b6f1459"
+  },
+  "tests/unit/core/test_model_specs.py": {
+    "files": 1,
+    "physical": 130,
+    "code": 119,
+    "group": "tests/core",
+    "sha": "8c1d012699723494c5fc358da71dcf1bc5d7374a510c267420ffa4de2fbd30c5"
+  },
+  "tests/unit/core/test_physics_contract.py": {
+    "files": 1,
+    "physical": 225,
+    "code": 184,
+    "group": "tests/core",
+    "sha": "5c3004ddae4d256cbaaa5ad8ab0a57b293aace02c196593533706e65908d5aa8"
+  },
+  "tests/unit/core/test_run_bundle.py": {
+    "files": 1,
+    "physical": 163,
+    "code": 128,
+    "group": "tests/core",
+    "sha": "e652810c4d8a6b9b3a6fa04dcd533395432d44ba9270eebd3ac54f8ade955b4a"
+  },
+  "tests/unit/core/test_target_groups.py": {
+    "files": 1,
+    "physical": 244,
+    "code": 212,
+    "group": "tests/core",
+    "sha": "3c010f2db9073917588fa3905f7dccf078a82cf02a9959648eab023f8b1bd271"
+  },
+  "tests/unit/core/test_task_spec.py": {
+    "files": 1,
+    "physical": 35,
+    "code": 25,
+    "group": "tests/core",
+    "sha": "825209f585226e4ffdf1aaa20d864d8b42417b313429ae331e975e4d48c5a401"
+  },
+  "tests/unit/core/test_torch_backend.py": {
+    "files": 1,
+    "physical": 33,
+    "code": 24,
+    "group": "tests/core",
+    "sha": "664346451ee7f2a4686f58d82ca5157846636bafa2bd272a3d7d77dd2870dbd7"
+  },
+  "tests/unit/data/test_distance_fallback.py": {
+    "files": 1,
+    "physical": 15,
+    "code": 11,
+    "group": "tests/data",
+    "sha": "4bf19dbba96d82727deb406ae5babb33ec2c2ea22b1ea501ed36503a1281b02d"
+  },
+  "tests/unit/data/test_feature_store_cache.py": {
+    "files": 1,
+    "physical": 34,
+    "code": 29,
+    "group": "tests/data",
+    "sha": "2309bf08994c242bb1528b3aebcc76075d9e8ea3152d93016bce868c095e3621"
+  },
+  "tests/unit/data/test_geometry_context_distance.py": {
+    "files": 1,
+    "physical": 20,
+    "code": 15,
+    "group": "tests/data",
+    "sha": "cda40d4c8b7442172251f77e56975b85005efac32553af26db2b12e389045595"
+  },
+  "tests/unit/data/test_geometry_provider.py": {
+    "files": 1,
+    "physical": 47,
+    "code": 39,
+    "group": "tests/data",
+    "sha": "2093b74d54a6601de8e1ad2cca4434c3959c7bec935f95a54ebe2d306493ea8f"
+  },
+  "tests/unit/eval/test_case_pairs.py": {
+    "files": 1,
+    "physical": 92,
+    "code": 76,
+    "group": "tests/eval",
+    "sha": "8f350c3e5d9e9ce8fc7015647bf9f8e59a0d0d4f0e2fb09e8edea18b61b123b5"
+  },
+  "tests/unit/eval/test_eval_metrics.py": {
+    "files": 1,
+    "physical": 1411,
+    "code": 1259,
+    "group": "tests/eval",
+    "sha": "c1014f6aac75b59edf6c1d59cd2e1ae906890244c884ffa6abb641dc2e5908ec"
+  },
+  "tests/unit/eval/test_metric_finiteness.py": {
+    "files": 1,
+    "physical": 70,
+    "code": 48,
+    "group": "tests/eval",
+    "sha": "90d6764877b48c80594f06c4279d317564f881c1df0056538daed38bfd1a5348"
+  },
+  "tests/unit/eval/test_sanity_checks.py": {
+    "files": 1,
+    "physical": 20,
+    "code": 15,
+    "group": "tests/eval",
+    "sha": "fd34b4665991168e0c811f2e2c313f5dc83c1e54f62e0fb93321e23b22579886"
+  },
+  "tests/unit/experiments/test_axisymmetric_vacuum_field.py": {
+    "files": 1,
+    "physical": 57,
+    "code": 49,
+    "group": "tests/experiments",
+    "sha": "2321d1109d3e01827fc173eac93edae6c1530506bc13d3c6dce4fcf72e0a9c85"
+  },
+  "tests/unit/experiments/test_icp_bohm_direct_centers.py": {
+    "files": 1,
+    "physical": 54,
+    "code": 44,
+    "group": "tests/experiments",
+    "sha": "918b2144236879607823de3b759b225222354d869639c0e2ff1862a3ac79660b"
+  },
+  "tests/unit/experiments/test_icp_bohm_flux_core.py": {
+    "files": 1,
+    "physical": 63,
+    "code": 47,
+    "group": "tests/experiments",
+    "sha": "bed7881f912296d479107c2b8345eeea02774cdc3308d866f197e633fa4ac79a"
+  },
+  "tests/unit/experiments/test_icp_bohm_insertion_beam.py": {
+    "files": 1,
+    "physical": 85,
+    "code": 66,
+    "group": "tests/experiments",
+    "sha": "c778e59d1c58a6750767ea191875596bb63c79a3d3a5d9244e03d02a4580d5b6"
+  },
+  "tests/unit/experiments/test_icp_bohm_supported_beam.py": {
+    "files": 1,
+    "physical": 62,
+    "code": 50,
+    "group": "tests/experiments",
+    "sha": "4fe9c9c951be791d92920106c4cd54676aa3d637de121bb300bfe0480e2a7204"
+  },
+  "tests/unit/experiments/test_icp_bohm_variable_size.py": {
+    "files": 1,
+    "physical": 101,
+    "code": 84,
+    "group": "tests/experiments",
+    "sha": "d45036278f0ecbf524b699747699f189b04887990c0ed41f10e7c1245e418270"
+  },
+  "tests/unit/experiments/test_icp_conditional_volterra_jacobian_v41.py": {
+    "files": 1,
+    "physical": 66,
+    "code": 55,
+    "group": "tests/experiments",
+    "sha": "0c4dd9099a0658e5aa6e6a5c488457c1e4d86cd95700c55f289b679b68aa7440"
+  },
+  "tests/unit/experiments/test_icp_representation_source_mean.py": {
+    "files": 1,
+    "physical": 130,
+    "code": 105,
+    "group": "tests/experiments",
+    "sha": "f4741e1756f19cfd55debc936dfa94f0be115b0ec9760b36fd2b5311cedf940d"
+  },
+  "tests/unit/experiments/test_icp_v45_evaluation.py": {
+    "files": 1,
+    "physical": 47,
+    "code": 37,
+    "group": "tests/experiments",
+    "sha": "0188f40167b88c093ea8050b8f5d4993e61303ba541e6ace6357a2087e74306c"
+  },
+  "tests/unit/experiments/test_independent_coil_layout.py": {
+    "files": 1,
+    "physical": 417,
+    "code": 367,
+    "group": "tests/experiments",
+    "sha": "babca35b7f552d30bf535172afed5b4484f84a1ce321990fa22071cb3d794062"
+  },
+  "tests/unit/experiments/test_linear_profile_assimilation.py": {
+    "files": 1,
+    "physical": 125,
+    "code": 97,
+    "group": "tests/experiments",
+    "sha": "a8b0839b577008945cb931260f44c93202d684c24cbb261c433d25fb60b678d7"
+  },
+  "tests/unit/experiments/test_spatial_evaluation.py": {
+    "files": 1,
+    "physical": 61,
+    "code": 49,
+    "group": "tests/experiments",
+    "sha": "da9f31e0844720a3bec0c77af16cbc48bd478547d2cd5d127043fc96ac17d6c5"
+  },
+  "tests/unit/features/test_geometry_feature_store.py": {
+    "files": 1,
+    "physical": 93,
+    "code": 77,
+    "group": "tests/features",
+    "sha": "4bbdc3dd7b0dbeaedd54e0abc04c96b187357f5e9cde70c3e532307ec35d0b22"
+  },
+  "tests/unit/features/test_structure_descriptors.py": {
+    "files": 1,
+    "physical": 170,
+    "code": 143,
+    "group": "tests/features",
+    "sha": "8e494c2ba9799ba23f8738cc7903fa834e7385b12e36f4fe4c9efb3ea7d2a6fa"
+  },
+  "tests/unit/features/test_structure_feature_registry.py": {
+    "files": 1,
+    "physical": 202,
+    "code": 170,
+    "group": "tests/features",
+    "sha": "afa9180bf99f24122140ae32f0788e638560cd7b28bb6753dcdeb598fac71386"
+  },
+  "tests/unit/infer/test_axis_aggregation.py": {
+    "files": 1,
+    "physical": 142,
+    "code": 125,
+    "group": "tests/infer",
+    "sha": "22c3183dcca81a3f4ed5ddb2a11a0075403dbed9d0a492c579166e3fd839bc61"
+  },
+  "tests/unit/infer/test_case_key_deterministic.py": {
+    "files": 1,
+    "physical": 98,
+    "code": 83,
+    "group": "tests/infer",
+    "sha": "6e20c74f71c386b551336f1cdeab5c78baf7589df04ad2b342359bc9f7d475dd"
+  },
+  "tests/unit/infer/test_coord_feature_channel_registry.py": {
+    "files": 1,
+    "physical": 23,
+    "code": 13,
+    "group": "tests/infer",
+    "sha": "b759f7200eaca210b162d713fac784e4ad4cd515766e80baaa4ec791ee5ca7c6"
+  },
+  "tests/unit/infer/test_deeponet_phi_mode_contract.py": {
+    "files": 1,
+    "physical": 40,
+    "code": 35,
+    "group": "tests/infer",
+    "sha": "ad648c1a84db9e3b9b69cc97e900652782ef5013e1f8c619042ca2b6373568d3"
+  },
+  "tests/unit/infer/test_deeponet_phi_mode_torch_head.py": {
+    "files": 1,
+    "physical": 93,
+    "code": 80,
+    "group": "tests/infer",
+    "sha": "de106c8c3c679ddce6f01464b738e074b00c92e6b429c1065d56b5acf22386dd"
+  },
+  "tests/unit/infer/test_deeponet_plasma_spatial_rehydration.py": {
+    "files": 1,
+    "physical": 109,
+    "code": 91,
+    "group": "tests/infer",
+    "sha": "2ade80afd3321095700cdcfed4bdd4cc43bf449f740bfdc395b19bffd2bf3def"
+  },
+  "tests/unit/infer/test_derived_fields.py": {
+    "files": 1,
+    "physical": 128,
+    "code": 96,
+    "group": "tests/infer",
+    "sha": "937498219c0a9145ead7ad41221a249750c8f63f9fa426566873b647f7084205"
+  },
+  "tests/unit/infer/test_descriptor_inference.py": {
+    "files": 1,
+    "physical": 120,
+    "code": 99,
+    "group": "tests/infer",
+    "sha": "017f42b937e0f47a89b39aed3574093649bb938ef1a7dd68da7912a932c61ec6"
+  },
+  "tests/unit/infer/test_field_statistics.py": {
+    "files": 1,
+    "physical": 104,
+    "code": 82,
+    "group": "tests/infer",
+    "sha": "42456c427e7ac9e40f8bc0f4e93dcd8344fa9e80fceeab37c44534f9aa18a7ff"
+  },
+  "tests/unit/infer/test_geom_space_contract.py": {
+    "files": 1,
+    "physical": 429,
+    "code": 365,
+    "group": "tests/infer",
+    "sha": "a309fc222141e7ed75a57e6c1459738c9b3b5729b4025ea32c90344bd3f3c546"
+  },
+  "tests/unit/infer/test_geometry_provider_modes.py": {
+    "files": 1,
+    "physical": 324,
+    "code": 281,
+    "group": "tests/infer",
+    "sha": "1f46466dd67f02869f36e91a081a4731094f87dd8219bf485caaa9ef4f96fcc5"
+  },
+  "tests/unit/infer/test_inference_cases.py": {
+    "files": 1,
+    "physical": 111,
+    "code": 88,
+    "group": "tests/infer",
+    "sha": "3c7b1284258222245a1a6fafef1fb5fdb50a49dfb9df52ce595ee0bf8d35e1e6"
+  },
+  "tests/unit/infer/test_input_mode_metadata_contract.py": {
+    "files": 1,
+    "physical": 111,
+    "code": 94,
+    "group": "tests/infer",
+    "sha": "919b71980c1ea7d3555d28bb664307b4f9015994ba4850ae876ecc906609a76c"
+  },
+  "tests/unit/infer/test_objectives.py": {
+    "files": 1,
+    "physical": 145,
+    "code": 111,
+    "group": "tests/infer",
+    "sha": "369ebda1b549593b6c171379a99e84cdb62fafbcc7362574f420b80285f29097"
+  },
+  "tests/unit/infer/test_optimize_backends.py": {
+    "files": 1,
+    "physical": 400,
+    "code": 332,
+    "group": "tests/infer",
+    "sha": "507ea758bb4ac153a25bf17318af6b5551fb7e2d2ccbf16f4c2dd198282ab07a"
+  },
+  "tests/unit/infer/test_predictor_dispatch.py": {
+    "files": 1,
+    "physical": 22,
+    "code": 16,
+    "group": "tests/infer",
+    "sha": "1f808a690a7a8ec51cc47800be8aef6e9c217a578a2609f82020e302583de441"
+  },
+  "tests/unit/infer/test_qoi_wafer_near.py": {
+    "files": 1,
+    "physical": 60,
+    "code": 47,
+    "group": "tests/infer",
+    "sha": "ad5e3a8971d3b032d198c0c085c5212a62b436a83251f664f811c7598fcb0d83"
+  },
+  "tests/unit/models/test_auxiliary_losses.py": {
+    "files": 1,
+    "physical": 59,
+    "code": 49,
+    "group": "tests/models",
+    "sha": "b4f4e417265cbf5327f2f26f680b9c602b33bdaa1d2f30d6e7081f879a58ab16"
+  },
+  "tests/unit/models/test_boundary_operator_torch.py": {
+    "files": 1,
+    "physical": 40,
+    "code": 34,
+    "group": "tests/models",
+    "sha": "eb6608522aa96cecd7a781a832866d963f6886c7af1d7092c21a07833f05a7c6"
+  },
+  "tests/unit/models/test_checkpoint_input_mode_meta.py": {
+    "files": 1,
+    "physical": 58,
+    "code": 49,
+    "group": "tests/models",
+    "sha": "069ee7f103783244c822eb4422897091489a0dab21483a4b776341fb85e627b6"
+  },
+  "tests/unit/models/test_cno_model.py": {
+    "files": 1,
+    "physical": 21,
+    "code": 17,
+    "group": "tests/models",
+    "sha": "b65804410cc2d4388ffa82f6ed1919ca92795a19792fe9a5a77da0f879b22d37"
+  },
+  "tests/unit/models/test_coord_mlp_model.py": {
+    "files": 1,
+    "physical": 574,
+    "code": 515,
+    "group": "tests/models",
+    "sha": "a39b2ce2527abca8e7cac889858eb63aaa799fcf234f975003389bc15d45e398"
+  },
+  "tests/unit/models/test_coord_mlp_pod_residual_aux_eval.py": {
+    "files": 1,
+    "physical": 163,
+    "code": 144,
+    "group": "tests/models",
+    "sha": "ad3f8e8c34d173f3b61ceb970438656c361778922756b69db3343746c770f5fe"
+  },
+  "tests/unit/models/test_deeponet_plasma_torch.py": {
+    "files": 1,
+    "physical": 313,
+    "code": 276,
+    "group": "tests/models",
+    "sha": "1451cef5f3601e2809bb6bc643ce2c6829548735becfb330f5ab72114c280841"
+  },
+  "tests/unit/models/test_deeponet_poisson_head_torch.py": {
+    "files": 1,
+    "physical": 112,
+    "code": 94,
+    "group": "tests/models",
+    "sha": "331ae9be52f6b65a3d9f193b6d93a3fcd9ac43b27bf9f11be8c9d65c2ffe88cf"
+  },
+  "tests/unit/models/test_factory_first_class.py": {
+    "files": 1,
+    "physical": 235,
+    "code": 215,
+    "group": "tests/models",
+    "sha": "ef8f6a41506450e3fff4d64608b54979fd507fb80669d4521b956ad4d6cf3d16"
+  },
+  "tests/unit/models/test_ffno_model.py": {
+    "files": 1,
+    "physical": 223,
+    "code": 197,
+    "group": "tests/models",
+    "sha": "bc8774a2984efea3f24df6d9d13f392d5a0cfefa03fe839075ccab00e24d9349"
+  },
+  "tests/unit/models/test_geom_deeponet_siren_model.py": {
+    "files": 1,
+    "physical": 84,
+    "code": 72,
+    "group": "tests/models",
+    "sha": "7d74077ec992041d11198033682084262b4086f387fe09b462e44b297043c4fc"
+  },
+  "tests/unit/models/test_global_mlp_backward.py": {
+    "files": 1,
+    "physical": 99,
+    "code": 84,
+    "group": "tests/models",
+    "sha": "a1abbee848f76650aa9d9f3f4a2bf7717ddc9533ffe88564c89efa6493cf2da1"
+  },
+  "tests/unit/models/test_global_vector_mlp.py": {
+    "files": 1,
+    "physical": 139,
+    "code": 113,
+    "group": "tests/models",
+    "sha": "057f187632f9599514bbb078ae031f8dd10c258d334107116518914275eb517a"
+  },
+  "tests/unit/models/test_model_config_validation.py": {
+    "files": 1,
+    "physical": 148,
+    "code": 131,
+    "group": "tests/models",
+    "sha": "590406f8724d132d91d61160749cc32bb1f1907d3ea62ffd4bfbb3e048663aab"
+  },
+  "tests/unit/models/test_operator_response.py": {
+    "files": 1,
+    "physical": 67,
+    "code": 61,
+    "group": "tests/models",
+    "sha": "8b22c0309c8214da0440f9b92d4ab4861820d1a31bfe35475c2bc2486b834ed3"
+  },
+  "tests/unit/models/test_output_head_group_options.py": {
+    "files": 1,
+    "physical": 91,
+    "code": 71,
+    "group": "tests/models",
+    "sha": "9271b9733fee47c63e2ae6fc227b3d26fddf0800b6ebf2dee31c29a32d03ec48"
+  },
+  "tests/unit/models/test_pod_deeponet_model.py": {
+    "files": 1,
+    "physical": 673,
+    "code": 596,
+    "group": "tests/models",
+    "sha": "5dbfc5fa0e53254e5c8d528de4bf7faff840444e3c9c8526a35a0f3b9514eb4a"
+  },
+  "tests/unit/models/test_role_grouped_output_heads.py": {
+    "files": 1,
+    "physical": 471,
+    "code": 397,
+    "group": "tests/models",
+    "sha": "f103c5bd53bee305ff26d2b88b6195b89494ec149448a98d0e08f7f8ff9267ba"
+  },
+  "tests/unit/models/test_unet_operator_v2_model.py": {
+    "files": 1,
+    "physical": 178,
+    "code": 155,
+    "group": "tests/models",
+    "sha": "9779cc9fddd79667b7e0b696777dbfbf3e93561cecf7b02f755f2cd0e0eb7069"
+  },
+  "tests/unit/models/test_unet_torch_model.py": {
+    "files": 1,
+    "physical": 232,
+    "code": 208,
+    "group": "tests/models",
+    "sha": "6c2a805f920230ec3ef5eee8b67c4f3cdd0c5193ed8df853de30d7ab5ce6e763"
+  },
+  "tests/unit/models/test_unetpp_model.py": {
+    "files": 1,
+    "physical": 200,
+    "code": 182,
+    "group": "tests/models",
+    "sha": "4a8d887818e6b305b66cf8fc2e60ddbd2662cac36c9101a2e4f7738a6a52ceef"
+  },
+  "tests/unit/models/test_uno_model.py": {
+    "files": 1,
+    "physical": 71,
+    "code": 59,
+    "group": "tests/models",
+    "sha": "eabcdf98b2c889ba3ade7b00a040ea1ed5ef057d461677c91b95e2323d663dbc"
+  },
+  "tests/unit/pipeline/test_feature_applicability.py": {
+    "files": 1,
+    "physical": 78,
+    "code": 67,
+    "group": "tests/pipeline",
+    "sha": "8a5c797bd5fe59bd1944b442c1905e3cc26e55ef67664750cd1d6870e103abc5"
+  },
+  "tests/unit/pipeline/test_runtime_context.py": {
+    "files": 1,
+    "physical": 612,
+    "code": 538,
+    "group": "tests/pipeline",
+    "sha": "27376fab0aae40aeb2a542d73d97c1217ba00c6be990a9784395f1ebe5c1ac48"
+  },
+  "tests/unit/preprocessing/test_case_spatial_feature_pack.py": {
+    "files": 1,
+    "physical": 979,
+    "code": 903,
+    "group": "tests/preprocessing",
+    "sha": "5d66ae28540d97bf376a6484e996cc341dd7346f948c55a9f820068d752f826a"
+  },
+  "tests/unit/preprocessing/test_deeponet_indices.py": {
+    "files": 1,
+    "physical": 24,
+    "code": 18,
+    "group": "tests/preprocessing",
+    "sha": "0464868044c4e280c11a4a83f79109c9d6aad42060e68dd7fdbceeadc52290dc"
+  },
+  "tests/unit/preprocessing/test_deeponet_task_cache.py": {
+    "files": 1,
+    "physical": 90,
+    "code": 76,
+    "group": "tests/preprocessing",
+    "sha": "2f4ce55fbd7db713d967ea2887255e10d8aca87cbbd8afc926ef72b8c938b85e"
+  },
+  "tests/unit/preprocessing/test_descriptor_artifact_contract.py": {
+    "files": 1,
+    "physical": 228,
+    "code": 205,
+    "group": "tests/preprocessing",
+    "sha": "0684cbbcf838ea1e77f0d52851f8be211329427d24c82d42fd4a367a20a4df4c"
+  },
+  "tests/unit/preprocessing/test_output_layout.py": {
+    "files": 1,
+    "physical": 182,
+    "code": 167,
+    "group": "tests/preprocessing",
+    "sha": "309677142882c18ebdb033b035ad85f2a524cad605eae4da987a23eb790ef2f0"
+  },
+  "tests/unit/preprocessing/test_point_pools.py": {
+    "files": 1,
+    "physical": 15,
+    "code": 11,
+    "group": "tests/preprocessing",
+    "sha": "ebd834029305a451b30fc25e1241b7ab6e732e2601d879f30b4eac845606b49a"
+  },
+  "tests/unit/preprocessing/test_raw_spatial_supervision.py": {
+    "files": 1,
+    "physical": 193,
+    "code": 159,
+    "group": "tests/preprocessing",
+    "sha": "855ed3ac5edb1feca897883ceda279fb73b3628b93cec7d8f61a9dcc068ca692"
+  },
+  "tests/unit/preprocessing/test_scalers.py": {
+    "files": 1,
+    "physical": 366,
+    "code": 319,
+    "group": "tests/preprocessing",
+    "sha": "3009fc074e919e14e50add74122b6d2e5f5f1364f34bce147fd3fbc3af73f3c1"
+  },
+  "tests/unit/preprocessing/test_spatial_features.py": {
+    "files": 1,
+    "physical": 101,
+    "code": 75,
+    "group": "tests/preprocessing",
+    "sha": "c5185d4ce710c1c1ce529a16ac8fad4897753dcca0c2284dc976528a5345639f"
+  },
+  "tests/unit/preprocessing/test_split_leakage.py": {
+    "files": 1,
+    "physical": 194,
+    "code": 172,
+    "group": "tests/preprocessing",
+    "sha": "9f80dc9772cacec72538fa9fa6f4a506c95e1109d8e137678b97e8d9373b2553"
+  },
+  "tests/unit/preprocessing/test_split_plan.py": {
+    "files": 1,
+    "physical": 129,
+    "code": 104,
+    "group": "tests/preprocessing",
+    "sha": "9014d66823e8be177e20434abacd4cb89b6b0b85da8c27fdf66fdc5e4f282cbe"
+  },
+  "tests/unit/preprocessing/test_table_only_runtime_contract.py": {
+    "files": 1,
+    "physical": 148,
+    "code": 128,
+    "group": "tests/preprocessing",
+    "sha": "10cd6a7bcff5beecbc605c3476f77e163796bc3f6cc4a4dac22b06c79bede6cb"
+  },
+  "tests/unit/preprocessing/test_temporal_pairs.py": {
+    "files": 1,
+    "physical": 46,
+    "code": 37,
+    "group": "tests/preprocessing",
+    "sha": "ae77279418b1f185ddbfba6d653efca68c228a076f5d1870dcd0f7e630ee39e8"
+  },
+  "tests/unit/scripts/test_build_icp_axisymmetric_bohm_formal_multiseed_conference_v1.py": {
+    "files": 1,
+    "physical": 144,
+    "code": 118,
+    "group": "tests/scripts",
+    "sha": "e5a6828621311c5753091edcb33566f83f866980ab8d77481b7412d4fc600a9e"
+  },
+  "tests/unit/scripts/test_compare_selected_models.py": {
+    "files": 1,
+    "physical": 170,
+    "code": 148,
+    "group": "tests/scripts",
+    "sha": "3202b7c48481b14bbf8caa2496db4708e096a1ac100ec32da54e232fe050671b"
+  },
+  "tests/unit/scripts/test_convert_icp_causal_em_dataset.py": {
+    "files": 1,
+    "physical": 191,
+    "code": 168,
+    "group": "tests/scripts",
+    "sha": "b92c8ba586cf3bc5eb8a52a91e7ad03a928cd52738a3a7e9e1a883074ed8b1ba"
+  },
+  "tests/unit/scripts/test_convert_outputs_icp_stage4_enriched_core4.py": {
+    "files": 1,
+    "physical": 85,
+    "code": 68,
+    "group": "tests/scripts",
+    "sha": "9fd0cb778c53514bf106c22d72059123a1b5fbac46e630480e534345b94ca065"
+  },
+  "tests/unit/scripts/test_convert_outputs_merged_td_to_csv_npz.py": {
+    "files": 1,
+    "physical": 294,
+    "code": 266,
+    "group": "tests/scripts",
+    "sha": "c6fea458c41e115a141ad3a2e97f7b6f3e5bf38b5112c4cdcb68a8077c2a5085"
+  },
+  "tests/unit/scripts/test_gec_ccp_density_plots_linear.py": {
+    "files": 1,
+    "physical": 46,
+    "code": 32,
+    "group": "tests/scripts",
+    "sha": "e25593f49a0c3c95c77bb1ac20ca0a42f9b5e6185de2146ff485a3ebb7a42214"
+  },
+  "tests/unit/scripts/test_gec_nongrid_validation_selection.py": {
+    "files": 1,
+    "physical": 108,
+    "code": 96,
+    "group": "tests/scripts",
+    "sha": "4e5f7159c2ce226f322da8c6671f21e85f56968fdcc1959a14c90f628b9c5996"
+  },
+  "tests/unit/scripts/test_generate_benchmarkrun_ext0520_configs.py": {
+    "files": 1,
+    "physical": 311,
+    "code": 289,
+    "group": "tests/scripts",
+    "sha": "ddd1c62691645215524f730f97b3f23583e5a30c35f738a0d84e0d0bb11d535f"
+  },
+  "tests/unit/scripts/test_generate_icp_stage4_axisymmetric_dimension_v4.py": {
+    "files": 1,
+    "physical": 33,
+    "code": 28,
+    "group": "tests/scripts",
+    "sha": "0caa4117247565cccd0becce826140e9e05cd5436468290aff65f510825be9dc"
+  },
+  "tests/unit/scripts/test_generate_icp_stage4_axisymmetric_neumann_v4.py": {
+    "files": 1,
+    "physical": 27,
+    "code": 22,
+    "group": "tests/scripts",
+    "sha": "98cbaca6f26215992c08af240fa399286f39bf593a4c59d6feabbb2451e4f6f2"
+  },
+  "tests/unit/scripts/test_generate_icp_stage4_count_neutral_sdf_v3.py": {
+    "files": 1,
+    "physical": 26,
+    "code": 21,
+    "group": "tests/scripts",
+    "sha": "65e070655e1ad6d8c6cacd7bbeecf211be306b460b20de7b0fe7fa3eadab210c"
+  },
+  "tests/unit/scripts/test_generate_icp_stage4_nested_sdf_source_v2.py": {
+    "files": 1,
+    "physical": 11,
+    "code": 9,
+    "group": "tests/scripts",
+    "sha": "ab12a25d837561cf79ceff9ea2563b9476874aa565c40f7518d72a6345f94d3d"
+  },
+  "tests/unit/scripts/test_generate_icp_stage4_vacuum_density_v1.py": {
+    "files": 1,
+    "physical": 30,
+    "code": 25,
+    "group": "tests/scripts",
+    "sha": "5c760eeb648feb9dfbdee154b5f467fc99c4a3ff30e553d38bdee543130360b2"
+  },
+  "tests/unit/scripts/test_generate_icp_unetpp_bohm_case_v1.py": {
+    "files": 1,
+    "physical": 47,
+    "code": 38,
+    "group": "tests/scripts",
+    "sha": "fb0f73660f8ddccc838919a654221797bd71da198cc2d0af7a4d96bacec021f0"
+  },
+  "tests/unit/scripts/test_generate_independent_coil_layout_comparison_configs.py": {
+    "files": 1,
+    "physical": 35,
+    "code": 29,
+    "group": "tests/scripts",
+    "sha": "f16348f127076c09b568845863579d8b47bb21d673a924befc4a0199fdcfb307"
+  },
+  "tests/unit/scripts/test_generate_independent_coil_layout_pilot.py": {
+    "files": 1,
+    "physical": 34,
+    "code": 27,
+    "group": "tests/scripts",
+    "sha": "fb500ac4d19a7177c3b09a5abd2b1008c5015c2f5e7620241dfdfdb28e041395"
+  },
+  "tests/unit/scripts/test_generate_regular_layout_representation_v1.py": {
+    "files": 1,
+    "physical": 26,
+    "code": 19,
+    "group": "tests/scripts",
+    "sha": "7c4a3ea0cbb368ebe2b9a6853e4ddfc13591c2224abfa44932af73590c9bd7c4"
+  },
+  "tests/unit/scripts/test_icp_part_sdf_shape_optimize.py": {
+    "files": 1,
+    "physical": 120,
+    "code": 96,
+    "group": "tests/scripts",
+    "sha": "6a122667147b33906d577e78bcaaff236f8cfc6fd8a04ed99fa7881b6b9d3430"
+  },
+  "tests/unit/scripts/test_icp_stage4_differentiable_shape_optimize.py": {
+    "files": 1,
+    "physical": 92,
+    "code": 72,
+    "group": "tests/scripts",
+    "sha": "da92d299f16ead1888993385e913c1f7dc0e50f3f435c09afd8ab796e7e0ca98"
+  },
+  "tests/unit/scripts/test_icp_stage4_protocol_reliability.py": {
+    "files": 1,
+    "physical": 522,
+    "code": 485,
+    "group": "tests/scripts",
+    "sha": "1e7b13e68a68f6c5f7ad85e396552d4a9ef20c2b5e4a26937564b9f9c83cd6be"
+  },
+  "tests/unit/scripts/test_plot_gec_ccp_geometry_overview.py": {
+    "files": 1,
+    "physical": 117,
+    "code": 98,
+    "group": "tests/scripts",
+    "sha": "39fe38a2a5ad67cf0096ed0f13ceb3d5d7e272e8b47d6ed4b1cc727a618cabf0"
+  },
+  "tests/unit/scripts/test_plot_gec_ccp_publication_fields.py": {
+    "files": 1,
+    "physical": 316,
+    "code": 272,
+    "group": "tests/scripts",
+    "sha": "ca69175f342e85ccb11b852b50435b5c60fdadaa3ef6d18828e6a3f839075085"
+  },
+  "tests/unit/scripts/test_plot_gec_conference_independent_assets.py": {
+    "files": 1,
+    "physical": 223,
+    "code": 192,
+    "group": "tests/scripts",
+    "sha": "4b8edd20d3c0922f9a33e81d2e00dfda9a93c7a1b721feade4fb36965a817f5c"
+  },
+  "tests/unit/scripts/test_plot_gec_conference_materials.py": {
+    "files": 1,
+    "physical": 234,
+    "code": 195,
+    "group": "tests/scripts",
+    "sha": "dea8430762f389df7e7597265b06f3b4676985a7b0cbd498ea09fe3193342c7c"
+  },
+  "tests/unit/scripts/test_plot_gec_icp_representation_model_details.py": {
+    "files": 1,
+    "physical": 70,
+    "code": 50,
+    "group": "tests/scripts",
+    "sha": "07516c7044f36561f121ebf6b4832a48894dc0874cb638e1a2367d908bcfae98"
+  },
+  "tests/unit/scripts/test_plot_icp_axisymmetric_bohm_model_case_v1_sdf_components.py": {
+    "files": 1,
+    "physical": 185,
+    "code": 161,
+    "group": "tests/scripts",
+    "sha": "0d730bacd0587edde210702f8c01ddd460c655d5af7c5cc56b93ea07dd54e3cc"
+  },
+  "tests/unit/scripts/test_plot_icp_stage4_geometry_overview.py": {
+    "files": 1,
+    "physical": 179,
+    "code": 155,
+    "group": "tests/scripts",
+    "sha": "1c6322d6ab0a70524d828bbf3079fcae824f7e3a182588fe70ecad8154b3275e"
+  },
+  "tests/unit/scripts/test_plot_icp_stage4_part_sdf_distributions.py": {
+    "files": 1,
+    "physical": 432,
+    "code": 373,
+    "group": "tests/scripts",
+    "sha": "2327e68a782a89fce8cbc6b454ae5cb8cd00e5c8c612941848d26149c4f78d87"
+  },
+  "tests/unit/scripts/test_prepare_gec_ccp_ffno_joint_vs_independent.py": {
+    "files": 1,
+    "physical": 45,
+    "code": 37,
+    "group": "tests/scripts",
+    "sha": "18bc148e890860da66f933572f09342104233d5eb8ae942cea64fe823089e529"
+  },
+  "tests/unit/scripts/test_prepare_gec_ccp_nn_operator_comparison_v1_configs.py": {
+    "files": 1,
+    "physical": 371,
+    "code": 331,
+    "group": "tests/scripts",
+    "sha": "8ca9f8a873e5ed2eb458d52fc714898f6ab06c685351370c7a2f49d446de09ec"
+  },
+  "tests/unit/scripts/test_prepare_gec_ccp_spatial_v3_configs.py": {
+    "files": 1,
+    "physical": 153,
+    "code": 135,
+    "group": "tests/scripts",
+    "sha": "6097aae4418cdd2fd1bf7dbff8a056ec3c3a8931d0b43ca2f87720a6288bc7c0"
+  },
+  "tests/unit/scripts/test_prepare_icp_stage4_part_lite_dataset.py": {
+    "files": 1,
+    "physical": 71,
+    "code": 59,
+    "group": "tests/scripts",
+    "sha": "6c0644e380484a2d38427d3840303f307b435897c916d2bd7e54e9a5ffd2e8d4"
+  },
+  "tests/unit/scripts/test_resume_icp_stage4_benchmark_postprocess.py": {
+    "files": 1,
+    "physical": 36,
+    "code": 29,
+    "group": "tests/scripts",
+    "sha": "32ba24503533325d3a479d0f9b848f4f2f9423994a061d659f79ff397b491976"
+  },
+  "tests/unit/scripts/test_run_benchmarkrun_ext0520.py": {
+    "files": 1,
+    "physical": 70,
+    "code": 59,
+    "group": "tests/scripts",
+    "sha": "73afda06415cd5f7c7765e4f19108743509f722394decc79c614ba123d85ac7a"
+  },
+  "tests/unit/scripts/test_run_conference_reproduction.py": {
+    "files": 1,
+    "physical": 67,
+    "code": 57,
+    "group": "tests/scripts",
+    "sha": "fced51d96a3d2316f50416e403b424669eaa9a0830d45eecacf42af6c7b4ab17"
+  },
+  "tests/unit/scripts/test_run_frozen_task.py": {
+    "files": 1,
+    "physical": 72,
+    "code": 66,
+    "group": "tests/scripts",
+    "sha": "724a67e1bd1a1c84f1e79654791c286cc780778cd7b5f347deb86911a4c101d4"
+  },
+  "tests/unit/scripts/test_run_gec_ccp_pod_branch_tuning_v2.py": {
+    "files": 1,
+    "physical": 358,
+    "code": 315,
+    "group": "tests/scripts",
+    "sha": "894c342d131f7bf9a24967e3b041617f6bc8137032ab99a930ec05cb25da5a61"
+  },
+  "tests/unit/scripts/test_run_gec_spatial_accuracy.py": {
+    "files": 1,
+    "physical": 99,
+    "code": 80,
+    "group": "tests/scripts",
+    "sha": "6204bfdd165a0f99999bdc23fd4e0c175a6e99a173dbbb57aeb083ff9219f17e"
+  },
+  "tests/unit/scripts/test_run_icp_axisymmetric_operator_case_v1.py": {
+    "files": 1,
+    "physical": 41,
+    "code": 33,
+    "group": "tests/scripts",
+    "sha": "27c32cf42bd6404bd7f67e3d9cf3726cd6bc242d54acdc091e2540838736b95d"
+  },
+  "tests/unit/scripts/test_run_icp_stage4_coil_structure_v1.py": {
+    "files": 1,
+    "physical": 107,
+    "code": 94,
+    "group": "tests/scripts",
+    "sha": "d924a31366c1cc7021e7e0939de9c6e23de20394594b982108864c66cc142b70"
+  },
+  "tests/unit/scripts/test_run_icp_stage4_scalar_structure_plan.py": {
+    "files": 1,
+    "physical": 401,
+    "code": 357,
+    "group": "tests/scripts",
+    "sha": "ccf5eac585ae60f3b1b295698ddcad49b62af7ce41adcba43ae30a3b7023ed43"
+  },
+  "tests/unit/scripts/test_run_icp_stage4_spatial_learning_plan.py": {
+    "files": 1,
+    "physical": 128,
+    "code": 112,
+    "group": "tests/scripts",
+    "sha": "76d376c1f6feb91d099fcd1bf03054f4b81738db0ce5ccc12700607e7190dd88"
+  },
+  "tests/unit/scripts/test_summarize_gec_ccp_nn_operator_comparison_v1.py": {
+    "files": 1,
+    "physical": 284,
+    "code": 257,
+    "group": "tests/scripts",
+    "sha": "663660063eb3b41404328099ca84d686eb39a4eadd4af157843211298f31ac38"
+  },
+  "tests/unit/scripts/test_summarize_gec_ccp_spatial_v3_seed_matrix.py": {
+    "files": 1,
+    "physical": 354,
+    "code": 323,
+    "group": "tests/scripts",
+    "sha": "25438fc2825cc0f8f427ce39da89089966f8cc210bc7cda972bd2f774dfb4e3f"
+  },
+  "tests/unit/scripts/test_summarize_gec_ccp_trustworthy.py": {
+    "files": 1,
+    "physical": 272,
+    "code": 242,
+    "group": "tests/scripts",
+    "sha": "abf9ef7224c33e5779ac2c46365a5da0501298d8eeef8de3e5516a33a4f7db94"
+  },
+  "tests/unit/scripts/test_summarize_icp_stage4_spatial_learning.py": {
+    "files": 1,
+    "physical": 50,
+    "code": 39,
+    "group": "tests/scripts",
+    "sha": "05c904ebb83778fff8835f317f45903764e71da6f9f237ae947039621c946baf"
+  },
+  "tests/unit/train/test_case_spatial_batches.py": {
+    "files": 1,
+    "physical": 719,
+    "code": 631,
+    "group": "tests/train",
+    "sha": "242e9c229dbd75a61b156a3fb2ef20b48e2a992d8daea5dcd27ea7e3f66ae61e"
+  },
+  "tests/unit/train/test_deeponet_mainline_feature_contract.py": {
+    "files": 1,
+    "physical": 84,
+    "code": 68,
+    "group": "tests/train",
+    "sha": "015933ea10cac3c71466b1f2468520fdd05fadac3ab12a1ec0ea4d5e1c8bbcb9"
+  },
+  "tests/unit/train/test_execution_targets.py": {
+    "files": 1,
+    "physical": 53,
+    "code": 44,
+    "group": "tests/train",
+    "sha": "cbd94ba60524b898ca6cbd8d2577fc5a33fb4586fc132f443e1b713173cbebd3"
+  },
+  "tests/unit/train/test_group_selection.py": {
+    "files": 1,
+    "physical": 86,
+    "code": 66,
+    "group": "tests/train",
+    "sha": "f739c4270bcf4f8c8d83fe7c727413b4736a950635b59a7b9f419ce0eb1b69d7"
+  },
+  "tests/unit/train/test_loss_composer.py": {
+    "files": 1,
+    "physical": 699,
+    "code": 600,
+    "group": "tests/train",
+    "sha": "68e913ec39610abfc13824fde399aeee0b652997a3c4f8e1559b9b3ab70fe850"
+  },
+  "tests/unit/train/test_loss_protocol_v3.py": {
+    "files": 1,
+    "physical": 195,
+    "code": 165,
+    "group": "tests/train",
+    "sha": "6cba33245b225c9e711903798082d14d8163b90dd286338970d83af752f044ef"
+  },
+  "tests/unit/train/test_loss_protocols.py": {
+    "files": 1,
+    "physical": 15,
+    "code": 8,
+    "group": "tests/train",
+    "sha": "3e985726a848bcb5d34132f4a20a413858447d18422a3d87f003277f31823950"
+  },
+  "tests/unit/train/test_model_adapters.py": {
+    "files": 1,
+    "physical": 45,
+    "code": 37,
+    "group": "tests/train",
+    "sha": "c374066a4c03c507556d76d7067f7860b2aa85a2131fc268c78394233b123ea1"
+  },
+  "tests/unit/train/test_model_artifacts.py": {
+    "files": 1,
+    "physical": 47,
+    "code": 39,
+    "group": "tests/train",
+    "sha": "cb36b2c747f23bb27bd7becb99141741c8cb6a1f4d0857b3ffb8b830bbb59e3a"
+  },
+  "tests/unit/train/test_model_dispatch.py": {
+    "files": 1,
+    "physical": 1005,
+    "code": 889,
+    "group": "tests/train",
+    "sha": "3ea5daa8291be9386b5b7287874db1b69fc1c0bba4d81a1479f070befe051650"
+  },
+  "tests/unit/train/test_physics_losses.py": {
+    "files": 1,
+    "physical": 267,
+    "code": 233,
+    "group": "tests/train",
+    "sha": "ef37db7de646b7eb673f4d6e2ae84cb2c8566978605bb255a7c43d045eebc8e6"
+  },
+  "tests/unit/train/test_physics_terms.py": {
+    "files": 1,
+    "physical": 70,
+    "code": 53,
+    "group": "tests/train",
+    "sha": "da4b5629a7831022e08fa82c264da0e26181361e479cccff9d250d401c8ee2fe"
+  },
+  "tests/unit/train/test_pod_descriptor_training_contract.py": {
+    "files": 1,
+    "physical": 174,
+    "code": 145,
+    "group": "tests/train",
+    "sha": "39c570c0bd6fa8c5d2abfbdec622eb0b4b6bc4eef19d485637947bc70e18e054"
+  },
+  "tests/unit/train/test_spatial_loss_v3.py": {
+    "files": 1,
+    "physical": 386,
+    "code": 333,
+    "group": "tests/train",
+    "sha": "00c265285a022b1bbdc248850ea749646e085cdd6f83485a2880acdfcd150d18"
+  },
+  "tests/unit/train/test_spatial_selection.py": {
+    "files": 1,
+    "physical": 378,
+    "code": 332,
+    "group": "tests/train",
+    "sha": "993faddb23f3df9cc28b6c090f345206d390da6e67695932a39d7cbcd69cf415"
+  },
+  "tests/unit/train/test_spatial_supervision.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 160,
+    "group": "tests/train",
+    "sha": "714cdaee65512068f5587b6f9590f2fc47ad35f1be9e5ec3e63be7d1c2a93ea7"
+  },
+  "tests/unit/train/test_tensor_supervision.py": {
+    "files": 1,
+    "physical": 91,
+    "code": 80,
+    "group": "tests/train",
+    "sha": "4fc3528b789ba1325b83004896f2e8a15141688d730e40c9981a4e0ab35dd2e1"
+  },
+  "tests/unit/train/test_torch_physics_losses.py": {
+    "files": 1,
+    "physical": 226,
+    "code": 199,
+    "group": "tests/train",
+    "sha": "5d0744c5a3f027840e673c686f66982a501c45ef1ad64bd45c13a4a56c880ec4"
+  },
+  "tests/unit/train/test_trainer_global_scaling.py": {
+    "files": 1,
+    "physical": 121,
+    "code": 102,
+    "group": "tests/train",
+    "sha": "344d35d7dd087c6553375f47110a113ad0941691af68933d5f8deab9c09d5cbc"
+  },
+  "tests/unit/train/test_training_diagnostics.py": {
+    "files": 1,
+    "physical": 50,
+    "code": 40,
+    "group": "tests/train",
+    "sha": "6ec9aa66c4144f7004b9f9af83ebc3d700c4e751f2753e15a58fef407b713554"
+  },
+  "scripts/animate_gec_ccp_conference_optimization_fields.py": {
+    "files": 1,
+    "physical": 134,
+    "code": 115,
+    "group": "scripts",
+    "sha": "0015bc9add04e539da639b7ff9a444c0fb7bd1dcc52ef3c1ef1c8b1c9d05996f"
+  },
+  "scripts/animate_gec_ccp_pap_field_loss_trials.py": {
+    "files": 1,
+    "physical": 173,
+    "code": 152,
+    "group": "scripts",
+    "sha": "e0a0ad3d7129e8def835f6c332f22402c667a6cada9e839432d2074db2fef437"
+  },
+  "scripts/animate_gec_ccp_pap_inverse_trials.py": {
+    "files": 1,
+    "physical": 329,
+    "code": 303,
+    "group": "scripts",
+    "sha": "ca6efd6c9dfb31f964ac06b30ddaec36d2a35e9a5f77ee4c2d77b8e4af442936"
+  },
+  "scripts/animate_icp_bohm_sdf_trials.py": {
+    "files": 1,
+    "physical": 488,
+    "code": 452,
+    "group": "scripts",
+    "sha": "9681ca0597cd99743c373de459fb2365a8cd7cfcbc64dcade6aa8dee07bd2d27"
+  },
+  "scripts/audit_icp_stage4_core4_dataset.py": {
+    "files": 1,
+    "physical": 183,
+    "code": 160,
+    "group": "scripts",
+    "sha": "f9e40ee8d946b35eebe15cb5501c63fa14b9aa77a67a4d40bfe60298c68e7861"
+  },
+  "scripts/audit_icp_stage4_ignition_regimes.py": {
+    "files": 1,
+    "physical": 133,
+    "code": 114,
+    "group": "scripts",
+    "sha": "b9985e75b27ccc0b6743a9f3209f381279c68107685cbef5c2b1ddac5223ad0b"
+  },
+  "scripts/build_gec_ccp_linear_density_physics_paper.py": {
+    "files": 1,
+    "physical": 1396,
+    "code": 1316,
+    "group": "scripts",
+    "sha": "cb02249bc50900c39391e5b9061d62a1b316504b4c379104e25a6695964d824f"
+  },
+  "scripts/build_gec_ccp_uncertainty_physics_validation.py": {
+    "files": 1,
+    "physical": 284,
+    "code": 255,
+    "group": "scripts",
+    "sha": "525aa7b96358cbc790e3afdc6a8e7b1b46b51124adf282d9c9667234e5e5983e"
+  },
+  "scripts/build_icp_axisymmetric_bohm_conference_v1.py": {
+    "files": 1,
+    "physical": 1150,
+    "code": 1072,
+    "group": "scripts",
+    "sha": "1aab8855adfdef451ecaf8aefe63e4d44ec668ee38dcab4c00c6ee7eab1c6d85"
+  },
+  "scripts/build_icp_axisymmetric_bohm_formal_multiseed_conference_v1.py": {
+    "files": 1,
+    "physical": 1870,
+    "code": 1705,
+    "group": "scripts",
+    "sha": "9bff259aa628576d47f26d5d474055e0871cba43272a4ab8c261dcb47626930a"
+  },
+  "scripts/compare_selected_models.py": {
+    "files": 1,
+    "physical": 281,
+    "code": 257,
+    "group": "scripts/tools",
+    "sha": "8feb5380b7f7bcbee1c65565acfaacb239595f31eadb8b1e7141a7f40de0a591"
+  },
+  "scripts/compose_spatial_distribution_report.py": {
+    "files": 1,
+    "physical": 129,
+    "code": 111,
+    "group": "scripts",
+    "sha": "f20e4abd1b6fe5795d28db92bd6c146fb92409e49ddb3a1ee9ca4e18245d71f0"
+  },
+  "scripts/convert_outputs_icp_stage4_enriched_to_csv_npz_core4.py": {
+    "files": 1,
+    "physical": 596,
+    "code": 541,
+    "group": "scripts",
+    "sha": "e2ece58234a8ead7260d3fa2a4c1a18547d086469c62b9df8a5b3c9368e924ff"
+  },
+  "scripts/convert_outputs_icp_stage4_enriched_to_multifield_structure_npz.py": {
+    "files": 1,
+    "physical": 806,
+    "code": 715,
+    "group": "scripts",
+    "sha": "bf6336086105b087cef9b6ec6d38f91dca0db93ad93ec151edb035ce88fa21f2"
+  },
+  "scripts/convert_outputs_merged_td_to_csv_npz.py": {
+    "files": 1,
+    "physical": 485,
+    "code": 424,
+    "group": "scripts",
+    "sha": "869116e13b3619f681295f5c7246a4c969573ee516e00ab1df87ba759e197a7d"
+  },
+  "scripts/evaluate_gec_ccp_ffno_joint_vs_independent_v1.py": {
+    "files": 1,
+    "physical": 674,
+    "code": 613,
+    "group": "scripts",
+    "sha": "86c187a77797e8dcacd5054fa2e1c2ffb2ad7f3846ab77d6c5f4b6991365b6b8"
+  },
+  "scripts/generate_benchmarkrun_ext0520_configs.py": {
+    "files": 1,
+    "physical": 412,
+    "code": 371,
+    "group": "scripts/tools",
+    "sha": "a9aba221d49274b6875705b3f27b5ac326a6c1e5146da39e576dce3fc5069499"
+  },
+  "scripts/plot_ffno_vs_global_spatial_summary.py": {
+    "files": 1,
+    "physical": 328,
+    "code": 298,
+    "group": "scripts",
+    "sha": "a8f0ad5c05d1287dc2aea557a2c0ab899fc9076a1d532aa63c4a18a655a699de"
+  },
+  "scripts/plot_gec_ccp_adopted_loss_equation_v1.py": {
+    "files": 1,
+    "physical": 60,
+    "code": 47,
+    "group": "scripts",
+    "sha": "175d6ec45af123eb89ef89d37c12a8e7239dbcf80bb6a939ec75a7a8a5759d5c"
+  },
+  "scripts/plot_gec_ccp_all_best_publication_fields.py": {
+    "files": 1,
+    "physical": 1260,
+    "code": 1151,
+    "group": "scripts",
+    "sha": "1bc68cfd7211a6a6d822fafac2a764eb2d6d952375275b880dfc77753c92aec7"
+  },
+  "scripts/plot_gec_ccp_density_training_size_comparison.py": {
+    "files": 1,
+    "physical": 312,
+    "code": 285,
+    "group": "scripts",
+    "sha": "cefe75f5de6965b99fb8b0c968c39e4286bd4f320e5d5641e49b75265ac19c46"
+  },
+  "scripts/plot_gec_ccp_linear_density_scaling_ablation.py": {
+    "files": 1,
+    "physical": 984,
+    "code": 901,
+    "group": "scripts",
+    "sha": "4ca472a26cefa4a7fc2a3b00494912c946f207329f6ea499ab194604f5659772"
+  },
+  "scripts/plot_gec_ccp_loss_coefficient_conference_v1.py": {
+    "files": 1,
+    "physical": 144,
+    "code": 120,
+    "group": "scripts",
+    "sha": "385305bb09b9f39851064a79f9add616fea1133f4e5c1e40e61d34aa39842015"
+  },
+  "scripts/plot_gec_ccp_loss_direct_effect_v1.py": {
+    "files": 1,
+    "physical": 137,
+    "code": 112,
+    "group": "scripts",
+    "sha": "ef6b019dbcfa0a3e83f116e7066d8e5e1d852339e60376795aa2ba9ca821dc3a"
+  },
+  "scripts/plot_gec_ccp_loss_explained_figures_en_v1.py": {
+    "files": 1,
+    "physical": 332,
+    "code": 248,
+    "group": "scripts",
+    "sha": "de93a113309b52e453096a97dde58c0e5e0d678937135a60fa9a3c388b8c10d1"
+  },
+  "scripts/plot_gec_ccp_loss_explained_figures_v1.py": {
+    "files": 1,
+    "physical": 184,
+    "code": 141,
+    "group": "scripts",
+    "sha": "836be924e612fca596026c6bde15aa2ef1c1ca211704132b0449f44f2a576963"
+  },
+  "scripts/plot_gec_ccp_method_spatial_triplets.py": {
+    "files": 1,
+    "physical": 394,
+    "code": 345,
+    "group": "scripts",
+    "sha": "3f693fa347ae1338c368a632f851fb38975f211217c3ee42c4e446c7ea154547"
+  },
+  "scripts/plot_gec_ccp_n54_model_density_comparison.py": {
+    "files": 1,
+    "physical": 310,
+    "code": 274,
+    "group": "scripts",
+    "sha": "9a6520d5a8f8e2d307fb983e88149c2726b47dc6d27eefc72b85745283eb25b5"
+  },
+  "scripts/plot_gec_ccp_pap_pca_trajectory.py": {
+    "files": 1,
+    "physical": 271,
+    "code": 240,
+    "group": "scripts",
+    "sha": "c0df1d93cd99f3933cb3a1dd14d4bcb3a21e37a16112adcc51bec4dab2df8655"
+  },
+  "scripts/plot_gec_ccp_pap_problem_setup.py": {
+    "files": 1,
+    "physical": 221,
+    "code": 193,
+    "group": "scripts",
+    "sha": "ac39426798dcb8f8dbaa806a2d6da88f8e89acacd908038974417db9caa37142"
+  },
+  "scripts/plot_gec_ccp_simple_validation_takeaways.py": {
+    "files": 1,
+    "physical": 205,
+    "code": 181,
+    "group": "scripts",
+    "sha": "ed02f0e079a5a0d126bfafd4c44254571f9bc30c102c3056aff774849eaf55de"
+  },
+  "scripts/plot_gec_ccp_spatial_loss_field_comparison_v1.py": {
+    "files": 1,
+    "physical": 210,
+    "code": 184,
+    "group": "scripts",
+    "sha": "db3a1eb73ec1a3a3bf4932fca691bfe7293334874c5b5e6b39d4a011224c32df"
+  },
+  "scripts/plot_gec_ccp_target_distribution_effect.py": {
+    "files": 1,
+    "physical": 218,
+    "code": 191,
+    "group": "scripts",
+    "sha": "0a56cc2eab581c81124a32201a0820e5389961904bbc707f02f803222153b7ad"
+  },
+  "scripts/plot_gec_ccp_target_preprocessing_ablation.py": {
+    "files": 1,
+    "physical": 578,
+    "code": 517,
+    "group": "scripts",
+    "sha": "b009e5e9a7545a52efd2fcfd18cb51ad07776adcc0fc98ab2e582216c5b85d1e"
+  },
+  "scripts/plot_gec_ccp_target_preprocessing_seed_confirmation.py": {
+    "files": 1,
+    "physical": 318,
+    "code": 287,
+    "group": "scripts",
+    "sha": "effaaeaaa70d7450abecb3b4df9c25010d3dee3dfcc67261b7255df42355035b"
+  },
+  "scripts/plot_gec_ccp_tpe_trial_profiles.py": {
+    "files": 1,
+    "physical": 525,
+    "code": 480,
+    "group": "scripts",
+    "sha": "bb47104f1c6b27d87c7371759d2ac92fe7f12498783cd2fcee8df8fccab14b10"
+  },
+  "scripts/plot_gec_ccp_training_size_case_macro_errors.py": {
+    "files": 1,
+    "physical": 373,
+    "code": 343,
+    "group": "scripts",
+    "sha": "f84af6404e90f81af86d4922fc4331071d032814dd6a59774d36a8f357dd21ff"
+  },
+  "scripts/plot_icp_adopted_optimization_constraints.py": {
+    "files": 1,
+    "physical": 213,
+    "code": 160,
+    "group": "scripts",
+    "sha": "9af9417fbfb52dccab5e48e081fc7f8473b5cc9de18a4c7a258fe8fbe2dace53"
+  },
+  "scripts/plot_icp_adopted_optimization_explainers.py": {
+    "files": 1,
+    "physical": 420,
+    "code": 386,
+    "group": "scripts",
+    "sha": "218b853e858fba3c033df4b63629e727c7c7c26f3c2576fc4225c9dcca847745"
+  },
+  "scripts/plot_icp_adopted_problem_intuitive.py": {
+    "files": 1,
+    "physical": 449,
+    "code": 408,
+    "group": "scripts",
+    "sha": "aeeaddf849f3873e279b56805306d322158b7f10a5b57b03c3478778179008c2"
+  },
+  "scripts/plot_icp_best_2d_field_comparison.py": {
+    "files": 1,
+    "physical": 367,
+    "code": 335,
+    "group": "scripts",
+    "sha": "cbbce2ed059f89b0a235af3f5b4f5b05ff6d14b329afd4a6a04d4e6b3677cd5f"
+  },
+  "scripts/plot_icp_bohm_optimization_problem_setup.py": {
+    "files": 1,
+    "physical": 335,
+    "code": 307,
+    "group": "scripts",
+    "sha": "617f8eafd243889c27bd669a62de2a3aa52a7a56516f63e9582107c11979ed93"
+  },
+  "scripts/plot_icp_bohm_uniformity_conference_comparison.py": {
+    "files": 1,
+    "physical": 393,
+    "code": 349,
+    "group": "scripts",
+    "sha": "b20e865628645629fa55564acb11f19838ec7a66d6aaefa0d94d2a8e77a180a2"
+  },
+  "scripts/plot_icp_coil_count_conference_variants.py": {
+    "files": 1,
+    "physical": 290,
+    "code": 264,
+    "group": "scripts",
+    "sha": "0cdb2185eadaeb913253bf90c5c30ece1c020e38ec0e8a47e3c576d1ac4f2de6"
+  },
+  "scripts/plot_icp_sdf8x_coil_subset_case.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 166,
+    "group": "scripts",
+    "sha": "c40a3043012532579da251d6038e8bf0876bd9e79727a856ff93ad1c80141c7f"
+  },
+  "scripts/plot_icp_sdf8x_vs_dimension.py": {
+    "files": 1,
+    "physical": 411,
+    "code": 369,
+    "group": "scripts",
+    "sha": "044d2f2379f94e1e33acd14dfb68fa3e453cd7e3b1a1501924cd93948376003b"
+  },
+  "scripts/plot_icp_size_min1_evaluation.py": {
+    "files": 1,
+    "physical": 155,
+    "code": 138,
+    "group": "scripts",
+    "sha": "c77b08aefcb973224d08ea591f533aeb1c76f2a78f7e0fbaabe1dd60448ca68c"
+  },
+  "scripts/plot_icp_uniformity_success_robustness.py": {
+    "files": 1,
+    "physical": 503,
+    "code": 466,
+    "group": "scripts",
+    "sha": "86697dc96f813291cee54f19d211cfc9774a229c8a212d34297bb7fed7452596"
+  },
+  "scripts/plot_spatial_distribution_summary.py": {
+    "files": 1,
+    "physical": 449,
+    "code": 380,
+    "group": "scripts",
+    "sha": "c109300afb01ab833a1c19993844ce540cc80afabc9e1e9199d522b7c37e0411"
+  },
+  "scripts/prepare_gec_ccp_global_mlp_regularized_v1.py": {
+    "files": 1,
+    "physical": 317,
+    "code": 281,
+    "group": "scripts",
+    "sha": "4db8fcae17914fbd9d6d541758f2d7d1671460d7b2af06de5a23e6efafb75ea9"
+  },
+  "scripts/prepare_gec_ccp_loss_ablation_v1.py": {
+    "files": 1,
+    "physical": 71,
+    "code": 53,
+    "group": "scripts",
+    "sha": "8f1f06f5f5a8268783d904c5cc20aac9aa7504cf66d94bbc71b0ffcd5de6b730"
+  },
+  "scripts/prepare_gec_ccp_loss_coefficient_sweep_v1.py": {
+    "files": 1,
+    "physical": 68,
+    "code": 54,
+    "group": "scripts",
+    "sha": "9b90d579e127f6f2c7a2a4dc5efd9c98dc7fbcccdc657a22d07cb32fe5367d65"
+  },
+  "scripts/prepare_gec_ccp_nn_operator_comparison_v1_configs.py": {
+    "files": 1,
+    "physical": 846,
+    "code": 777,
+    "group": "scripts",
+    "sha": "eeca18760fe148217bc409ea89688ed57ed533b8f9b7da9433f176e513823343"
+  },
+  "scripts/prepare_gec_ccp_spatial_v3_configs.py": {
+    "files": 1,
+    "physical": 361,
+    "code": 313,
+    "group": "scripts",
+    "sha": "c462b1754d660df895324e9660063f0fa6e2982f3c85aedc7e4b7641e852040f"
+  },
+  "scripts/prepare_gec_ccp_training_size_ablation.py": {
+    "files": 1,
+    "physical": 309,
+    "code": 275,
+    "group": "scripts",
+    "sha": "d297ffb02fd8d9b80769706aeeccf8d7dfd0d503ae36d42053295048fd11cbd8"
+  },
+  "scripts/prepare_icp_stage4_part_lite_dataset.py": {
+    "files": 1,
+    "physical": 228,
+    "code": 198,
+    "group": "scripts",
+    "sha": "7d11acf2e23a386c33fd271c9820d32868dfb4f59ca1e5b924ec5750055d72e4"
+  },
+  "scripts/prepare_icp_stage4_vacuum_field_dataset.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 162,
+    "group": "scripts",
+    "sha": "57f42860e8e048d936e85c927502ccd442fc6a30be3fea8a7cd2f8c7fe53d047"
+  },
+  "scripts/run_benchmarkrun_ext0520.py": {
+    "files": 1,
+    "physical": 246,
+    "code": 219,
+    "group": "scripts/tools",
+    "sha": "e69015573aef00459e5f0dca8c96b941cccd3588d871a6bfa63d4410bd76b3f6"
+  },
+  "scripts/run_gec_ccp_ffno_pap_inverse_example.py": {
+    "files": 1,
+    "physical": 871,
+    "code": 805,
+    "group": "scripts",
+    "sha": "3bcf2693f6f5f1ff1e2dfcaf7a7411e9f3c6ca20df7de6412c2a02d4cfe9b325"
+  },
+  "scripts/run_gec_ccp_linear_density_scaling_ablation.py": {
+    "files": 1,
+    "physical": 261,
+    "code": 227,
+    "group": "scripts",
+    "sha": "3c806adb9904d13ad8704bfd1e1bce8b19271b23c7f5a728354e7b6ad42b7415"
+  },
+  "scripts/run_gec_ccp_multi_sensor_input_optimization.py": {
+    "files": 1,
+    "physical": 939,
+    "code": 881,
+    "group": "scripts",
+    "sha": "e712d0bc8c2c0f528786722b3b78bd98951f4ba2a52d0d8049cc731cd6b976be"
+  },
+  "scripts/run_gec_ccp_multi_sensor_optimizer_seed_study.py": {
+    "files": 1,
+    "physical": 576,
+    "code": 522,
+    "group": "scripts",
+    "sha": "1e017127004d54d8b1246f3f9e3e227dcd447136f23aee3619547413d9a8eeb6"
+  },
+  "scripts/run_gec_ccp_ne_profile_assimilation.py": {
+    "files": 1,
+    "physical": 649,
+    "code": 584,
+    "group": "scripts",
+    "sha": "d9834f79304e81559de85b34498c9764e6f3a7e82bd74166856a77fc0aa765b1"
+  },
+  "scripts/run_gec_ccp_pod_branch_tuning_v2.py": {
+    "files": 1,
+    "physical": 806,
+    "code": 711,
+    "group": "scripts",
+    "sha": "e1ffdc7be95c78b03b265b75af6f96c9f099446a04d4796c82476674dced381d"
+  },
+  "scripts/run_gec_ccp_pod_spatial_tuning.py": {
+    "files": 1,
+    "physical": 764,
+    "code": 690,
+    "group": "scripts",
+    "sha": "637a17400e26c80b701ffd539b16c8c6ed6b2c066312f76a1dd2b89cc981b16e"
+  },
+  "scripts/run_gec_ccp_radial_uniformity_optimization.py": {
+    "files": 1,
+    "physical": 146,
+    "code": 124,
+    "group": "scripts",
+    "sha": "d41ac5d5fe0acadbb2c4a63bc3f59293b6ac5fba4c164356dc700d934af7f106"
+  },
+  "scripts/run_gec_ccp_selected_v2_seed_matrix.py": {
+    "files": 1,
+    "physical": 171,
+    "code": 145,
+    "group": "scripts",
+    "sha": "3349a8e93f60b7b2cdad3d851b98b4822670e1fe4ffa5a66e178da55729b5caf"
+  },
+  "scripts/run_gec_ccp_sensor_input_optimization.py": {
+    "files": 1,
+    "physical": 660,
+    "code": 605,
+    "group": "scripts",
+    "sha": "46dca5d27671af785c5ddb838614fc7dc2ba1cf48d95e8535731679d0f21dbee"
+  },
+  "scripts/run_gec_ccp_target_preprocessing_ablation.py": {
+    "files": 1,
+    "physical": 164,
+    "code": 143,
+    "group": "scripts",
+    "sha": "5e0a2e4275f2ffce246cd9844fd267e3ed08d291193ff6145a0fe5a88feee6c9"
+  },
+  "scripts/run_gec_ccp_wafer_bohm_optimization.py": {
+    "files": 1,
+    "physical": 258,
+    "code": 231,
+    "group": "scripts",
+    "sha": "3d3a3100b43a0221759427303b2ef9cafedbebffce3499ffd485a53019a580c3"
+  },
+  "scripts/run_gec_ccp_wafer_bohm_optimization_v2.py": {
+    "files": 1,
+    "physical": 305,
+    "code": 273,
+    "group": "scripts",
+    "sha": "9dae6a31c518ef8ad624e525375b9af84e0469e715f7acdb179fbe5f38fc1535"
+  },
+  "scripts/run_icp_regular_layout_representation_v1_sequence.py": {
+    "files": 1,
+    "physical": 120,
+    "code": 106,
+    "group": "scripts",
+    "sha": "8334bad7120bc251b391a39a95798e1c9bccd2ecf962305d1646044ebcf01a6d"
+  },
+  "scripts/run_icp_sdf_8x_search.py": {
+    "files": 1,
+    "physical": 227,
+    "code": 204,
+    "group": "scripts",
+    "sha": "766bec2adc14ba1bc46f18dfe504e9a499f78bcf891d11caeacfa0e4afb27f56"
+  },
+  "scripts/run_icp_size_min1_seed8191.py": {
+    "files": 1,
+    "physical": 167,
+    "code": 149,
+    "group": "scripts",
+    "sha": "4f82faadb8a97425698bff92a8ecd742cde04544cfe0d5c10b45472b0165767d"
+  },
+  "scripts/run_icp_stage4_vacuum_density_v1_sequence.py": {
+    "files": 1,
+    "physical": 161,
+    "code": 144,
+    "group": "scripts",
+    "sha": "163086e6d87abe156a29d815792e7b0f8019c01ac72edeeea5745cc08fd3733e"
+  },
+  "scripts/setup_cuda_env.ps1": {
+    "files": 1,
+    "physical": 46,
+    "code": 39,
+    "group": "scripts/tools",
+    "sha": "d09817e33c6a717d3c62c3df379f8847824e3cf232ca19022b4635d807afd8fe"
+  },
+  "scripts/summarize_gec_ccp_global_mlp_regularized_v1.py": {
+    "files": 1,
+    "physical": 358,
+    "code": 326,
+    "group": "scripts",
+    "sha": "0317d1343831e9de849a41cef56940ec26a755c063ddd22e9efd48ab9469cfaa"
+  },
+  "scripts/summarize_gec_ccp_loss_ablation_v1.py": {
+    "files": 1,
+    "physical": 121,
+    "code": 102,
+    "group": "scripts",
+    "sha": "e9499bbdd9a5e2d85e867867ab687132d0e4d0f4c627e69b16cf1facb8efed05"
+  },
+  "scripts/summarize_gec_ccp_loss_coefficient_sweep_v1.py": {
+    "files": 1,
+    "physical": 123,
+    "code": 105,
+    "group": "scripts",
+    "sha": "a83d9fac434168ed67be585576ab47bd1eacf0e2b9d74701d0b2c0e0be809b00"
+  },
+  "scripts/summarize_gec_ccp_nn_operator_comparison_v1.py": {
+    "files": 1,
+    "physical": 681,
+    "code": 610,
+    "group": "scripts",
+    "sha": "f9a6ec4f74f4ffeb3d071a5377b90be8c4c6b0a8a6722fe0e2d7b62919782dca"
+  },
+  "scripts/summarize_gec_ccp_prechat_spatial_plots.py": {
+    "files": 1,
+    "physical": 433,
+    "code": 385,
+    "group": "scripts",
+    "sha": "f4c276d62be23a1c2767a47de12055f7a1aadc22931c293897282171a4bf9719"
+  },
+  "scripts/summarize_gec_ccp_selected_v2_seed_matrix.py": {
+    "files": 1,
+    "physical": 652,
+    "code": 580,
+    "group": "scripts",
+    "sha": "75d9025dd4aa1952eac2290cc6fad0c0f8f5898e61c052b4dd82502814cbe1fb"
+  },
+  "scripts/summarize_gec_ccp_spatial_v3_seed_matrix.py": {
+    "files": 1,
+    "physical": 922,
+    "code": 833,
+    "group": "scripts",
+    "sha": "cc91bb0b81685f245cd4541ea3a7e7ac246f556026421e2a01d9a6dee1c263e5"
+  },
+  "scripts/summarize_gec_ccp_training_size_ablation.py": {
+    "files": 1,
+    "physical": 594,
+    "code": 548,
+    "group": "scripts",
+    "sha": "4eaa417d3d623305c71edf4d48ed88890c4a77d3307d08dccbcd474aa6caa3b8"
+  },
+  "scripts/summarize_gec_ccp_training_size_ablation_all_models.py": {
+    "files": 1,
+    "physical": 465,
+    "code": 423,
+    "group": "scripts",
+    "sha": "1715e243478274c26a9aca28d89d7b0b7ed8a5359ed057fd5f719185ec95092a"
+  },
+  "scripts/summarize_gec_ccp_trustworthy.py": {
+    "files": 1,
+    "physical": 592,
+    "code": 526,
+    "group": "scripts",
+    "sha": "1425b0699578e114e5c0cffd497b3fcdcffc78b9de298fde8f4be7a62d11f7fd"
+  },
+  "scripts/test_matrix.ps1": {
+    "files": 1,
+    "physical": 20,
+    "code": 16,
+    "group": "scripts/tools",
+    "sha": "d44ba9f33cbb68e94b73c0dccbf77dc830a4c2b4c1b3fc179c5bab607b574d63"
+  },
+  "scripts/test_matrix.sh": {
+    "files": 1,
+    "physical": 20,
+    "code": 15,
+    "group": "scripts/tools",
+    "sha": "c1d575ce20d0f94502038c7969a9f2ebd5253026d678946d29650b3b5072dd61"
+  },
+  "experiments/conference/analysis/analyze_icp_height_em_bottleneck_v39.py": {
+    "files": 1,
+    "physical": 166,
+    "code": 134,
+    "group": "experiments/conference",
+    "sha": "1d81a49c3f392125f4f863b8f47f7f45f442a1f95094376e8fd2f2476e75feba"
+  },
+  "experiments/conference/analysis/analyze_icp_v38_radical_design_v41.py": {
+    "files": 1,
+    "physical": 234,
+    "code": 206,
+    "group": "experiments/conference",
+    "sha": "34b1f65ce608f4a53d089a3d197d1f8e3ff3f8b83cf8502208ad6fb49c3d4fe6"
+  },
+  "experiments/conference/analysis/build_icp_conditional_volterra_jacobian_v41_report.py": {
+    "files": 1,
+    "physical": 428,
+    "code": 399,
+    "group": "experiments/conference",
+    "sha": "7e6a2d4ab029d9470fd56f041610fe48e23a95f293dc92026b18d38b8a14df23"
+  },
+  "experiments/conference/analysis/diagnose_structural_identifiability_v38.py": {
+    "files": 1,
+    "physical": 299,
+    "code": 255,
+    "group": "experiments/conference",
+    "sha": "d51afffda04d7f8a66ef913114112b4fcf0c8701cb7d3a76670d19f56daef1c8"
+  },
+  "experiments/conference/analysis/probe_v38_moment_ridge.py": {
+    "files": 1,
+    "physical": 237,
+    "code": 205,
+    "group": "experiments/conference",
+    "sha": "94bd5484e4a227ca529080c664dc3ac4290262d9e3e85fb0c3c5f1c30310509a"
+  },
+  "experiments/conference/scripts/analyze_icp_bohm_physics_bottleneck_v24.py": {
+    "files": 1,
+    "physical": 319,
+    "code": 270,
+    "group": "experiments/conference",
+    "sha": "bf873e6626577bcb2e6bb0409898a396500955fa63dcd0e72f69e4cbe3c168c0"
+  },
+  "experiments/conference/scripts/analyze_icp_left_asymmetry_root_cause_v28.py": {
+    "files": 1,
+    "physical": 260,
+    "code": 225,
+    "group": "experiments/conference",
+    "sha": "9c05fcab84491514de98658901b506f1e4989af1c7f889387901a3512445b61d"
+  },
+  "experiments/conference/scripts/analyze_icp_local_field_drivers_v30.py": {
+    "files": 1,
+    "physical": 209,
+    "code": 178,
+    "group": "experiments/conference",
+    "sha": "3933d5addd616a84b9426dd4d98f87498e0faae9e272e1df218712eb217769ff"
+  },
+  "experiments/conference/scripts/analyze_icp_r2_causal_bottleneck_v26.py": {
+    "files": 1,
+    "physical": 372,
+    "code": 323,
+    "group": "experiments/conference",
+    "sha": "49822f394ef332359b6c9972a2e3d344dea86e713a91ab9356100127e8c7ff20"
+  },
+  "experiments/conference/scripts/analyze_icp_sdf_retraining_feasibility_v15.py": {
+    "files": 1,
+    "physical": 331,
+    "code": 273,
+    "group": "experiments/conference",
+    "sha": "f4b728ee1785f889163996d7faf1ddbbc268408ae9a49aa58373229c33019588"
+  },
+  "experiments/conference/scripts/build_icp_bohm_accuracy_improvement_report_v24.py": {
+    "files": 1,
+    "physical": 643,
+    "code": 602,
+    "group": "experiments/conference",
+    "sha": "68f108f874748fdef53795e222d2f0e36da6b11962aa82032b3cd53e37cc0956"
+  },
+  "experiments/conference/scripts/build_icp_left_asymmetry_improvement_report_v28.py": {
+    "files": 1,
+    "physical": 231,
+    "code": 209,
+    "group": "experiments/conference",
+    "sha": "d0a9609f61e8aef8a42dd6df28295e5bbdb50047ad45b9d899b451fd04d58365"
+  },
+  "experiments/conference/scripts/build_icp_local_field_driver_report_v30.py": {
+    "files": 1,
+    "physical": 303,
+    "code": 283,
+    "group": "experiments/conference",
+    "sha": "d4975d4836caf8ee394a5471f5db043ffbdbbc06d3b710410f1bc746b74a2d65"
+  },
+  "experiments/conference/scripts/build_icp_sdf_retraining_plan_report_v15.py": {
+    "files": 1,
+    "physical": 335,
+    "code": 311,
+    "group": "experiments/conference",
+    "sha": "3914e0330d00e576be215ed95cca5f7a48fc59d62556e839f0b88f9247eb5341"
+  },
+  "experiments/conference/scripts/compare_icp_uno_left_right_spacing_comsol_v2.py": {
+    "files": 1,
+    "physical": 1203,
+    "code": 1111,
+    "group": "experiments/conference",
+    "sha": "87107b69185b979879040a55a93dbe36e5aed615623621678330d140d483df64"
+  },
+  "experiments/conference/scripts/compare_icp_uno_three_geometry_comsol_v1.py": {
+    "files": 1,
+    "physical": 703,
+    "code": 624,
+    "group": "experiments/conference",
+    "sha": "820e7ca128cb8fb38f3c00ce714090dd4ad2f2358b96276d8691c8405ab66506"
+  },
+  "experiments/conference/scripts/diagnose_icp_uno_sdf_multiseed_left_right_v13.py": {
+    "files": 1,
+    "physical": 278,
+    "code": 239,
+    "group": "experiments/conference",
+    "sha": "adec658c6507b7c893af2c1a46ccb03ef49398adeca1f4389ec568b364c0aa93"
+  },
+  "experiments/conference/scripts/evaluate_icp_local_field_size_height_v31.py": {
+    "files": 1,
+    "physical": 540,
+    "code": 477,
+    "group": "experiments/conference",
+    "sha": "00e213c69fc9c75d4e2b63d8697d37f0f5a508d114cce7cf8f3bee83f49a9b98"
+  },
+  "experiments/conference/scripts/evaluate_icp_uno_gradient_geometry_v32.py": {
+    "files": 1,
+    "physical": 241,
+    "code": 207,
+    "group": "experiments/conference",
+    "sha": "263a8aab9bdcb80e6caf370f85ab2c698cbaa5d04f8dbeef8f37f001d65914c1"
+  },
+  "experiments/conference/scripts/evaluate_icp_uno_sdf_magnetic_field_v18.py": {
+    "files": 1,
+    "physical": 697,
+    "code": 621,
+    "group": "experiments/conference",
+    "sha": "92b0bb4d05ec12a9eb55b643ed2abdb48f28047fafd0adcc158147988a4f0fd0"
+  },
+  "experiments/conference/scripts/evaluate_icp_uno_structural_delta_response_v12.py": {
+    "files": 1,
+    "physical": 499,
+    "code": 442,
+    "group": "experiments/conference",
+    "sha": "c6e5fe4ed7def399ce74f5609475ec5d57ae1ff4c78505214dd2d91975539db5"
+  },
+  "experiments/conference/scripts/export_icp_uno_magnetic_truth_v18.py": {
+    "files": 1,
+    "physical": 169,
+    "code": 143,
+    "group": "experiments/conference",
+    "sha": "ec91e7ab7f98d6cde08a9b7c88b8061a9d9c3c59404ea215224606b50a250a64"
+  },
+  "experiments/conference/scripts/fit_icp_sdf_validation_ensemble_v17.py": {
+    "files": 1,
+    "physical": 194,
+    "code": 165,
+    "group": "experiments/conference",
+    "sha": "b0684ffb684064fa342e20c0d6f0f75ce8e5a94fdf8090fe2ceb7abb1b4e354a"
+  },
+  "experiments/conference/scripts/plot_gec_ccp_model_comparison_scatter.py": {
+    "files": 1,
+    "physical": 635,
+    "code": 571,
+    "group": "experiments/conference",
+    "sha": "88fb4e4f8654ad067173421cb67ddd74b85416c2fcb8d35ad59ce123c5af1705"
+  },
+  "experiments/conference/scripts/plot_gec_ccp_n54_fieldwise_rmse.py": {
+    "files": 1,
+    "physical": 302,
+    "code": 270,
+    "group": "experiments/conference",
+    "sha": "aeb5359c9758a60a3a4a53b9968352802787a19d1b2812c94246b95c5789a987"
+  },
+  "experiments/conference/scripts/plot_gec_ccp_selected_model_details.py": {
+    "files": 1,
+    "physical": 235,
+    "code": 202,
+    "group": "experiments/conference",
+    "sha": "68770e41720bd943db12e147074ff8ca79085659c969a4f99cf7db4d07665a59"
+  },
+  "experiments/conference/scripts/plot_gec_conference_dataset_and_formula.py": {
+    "files": 1,
+    "physical": 780,
+    "code": 680,
+    "group": "experiments/conference",
+    "sha": "66b4b6114a21ba7c7e9ff9042ad0a2808e07525f22e7121241c7c2f33ec10db9"
+  },
+  "experiments/conference/scripts/plot_gec_conference_independent_assets.py": {
+    "files": 1,
+    "physical": 1103,
+    "code": 978,
+    "group": "experiments/conference",
+    "sha": "9856909f4bbff37bf6255b6d9458f402e8eb015f4ddd5057fb73683fab8170f6"
+  },
+  "experiments/conference/scripts/plot_gec_conference_simple.py": {
+    "files": 1,
+    "physical": 854,
+    "code": 772,
+    "group": "experiments/conference",
+    "sha": "c13b47fed581cc1031ffb181d2456b62c21efdae2d3dc1d6b7267a918d61e320"
+  },
+  "experiments/conference/scripts/plot_gec_data_and_features.py": {
+    "files": 1,
+    "physical": 1098,
+    "code": 998,
+    "group": "experiments/conference",
+    "sha": "b1f846ba9b66202baf06231c4122a2bf590bad3c397cbde19b415ccfe25f0675"
+  },
+  "experiments/conference/scripts/plot_gec_dataset_quality.py": {
+    "files": 1,
+    "physical": 891,
+    "code": 800,
+    "group": "experiments/conference",
+    "sha": "d1329bce2ea951d639f8cd8a6bee74625f03a62fa024d9636dfd4c332293b935"
+  },
+  "experiments/conference/scripts/plot_gec_icp_representation_model_details.py": {
+    "files": 1,
+    "physical": 1165,
+    "code": 1042,
+    "group": "experiments/conference",
+    "sha": "50d9dc4e0e2b0f4a325f85a875ed729bcd0e816c672e08ac66879087eb83f226"
+  },
+  "experiments/conference/scripts/plot_gec_loss_design.py": {
+    "files": 1,
+    "physical": 746,
+    "code": 664,
+    "group": "experiments/conference",
+    "sha": "d7a2aa9abec4b57e111223534f5fec7245f25187bb6c0b0942a9a52429910339"
+  },
+  "experiments/conference/scripts/plot_icp_axisymmetric_dimension_sdf_bohm_model_case_v1.py": {
+    "files": 1,
+    "physical": 351,
+    "code": 310,
+    "group": "experiments/conference",
+    "sha": "da092fd7a22d52ade22ad2c1ad9e9077ee32a4d18981369e5641674202c73192"
+  },
+  "experiments/conference/scripts/plot_icp_comsol_three_structure_comparison_v22.py": {
+    "files": 1,
+    "physical": 208,
+    "code": 182,
+    "group": "experiments/conference",
+    "sha": "77cce2921471701998669b0f73341338d72b978015643491d5575e53f583aa71"
+  },
+  "experiments/conference/scripts/plot_icp_dimension_sdf_fieldwise_rmse.py": {
+    "files": 1,
+    "physical": 561,
+    "code": 517,
+    "group": "experiments/conference",
+    "sha": "29781a3cec2202120d2a65bc6f8fc1ad92fa1e6265f0b3b52f5011121e0ff7a1"
+  },
+  "experiments/conference/scripts/plot_icp_ffno_structure_optimization.py": {
+    "files": 1,
+    "physical": 229,
+    "code": 199,
+    "group": "experiments/conference",
+    "sha": "10677d2f6a215f1caa3ccc1a8c48e7ffe48a5659678ed58b9144c5f0d7a66803"
+  },
+  "experiments/conference/scripts/plot_icp_uno_bohm_flux_1d_comparison_v23.py": {
+    "files": 1,
+    "physical": 393,
+    "code": 344,
+    "group": "experiments/conference",
+    "sha": "c1119ced95e6e0b3a6df52508497b4b47797f8f5453dcce601ae79d9cd9da48c"
+  },
+  "experiments/conference/scripts/plot_icp_uno_data_driven_comparison_v2.py": {
+    "files": 1,
+    "physical": 729,
+    "code": 628,
+    "group": "experiments/conference",
+    "sha": "e6ec9146034314651a84325e0d3d885bcb89970cda702282d6eaed07280bd530"
+  },
+  "experiments/conference/scripts/plot_icp_uno_expressiveness_summary_v6.py": {
+    "files": 1,
+    "physical": 464,
+    "code": 394,
+    "group": "experiments/conference",
+    "sha": "72a64e1c39df5b3582daa79788ac3b6f731cf794312817bc73beea4e460b40b4"
+  },
+  "experiments/conference/scripts/plot_icp_uno_hidden_geometry_response_v3.py": {
+    "files": 1,
+    "physical": 1564,
+    "code": 1416,
+    "group": "experiments/conference",
+    "sha": "31044d257fb8f81d89047440ef6ba4d4933b82e6637f7010f42a93520bd4fe93"
+  },
+  "experiments/conference/scripts/plot_icp_uno_magnetic_retraining_summary_v21.py": {
+    "files": 1,
+    "physical": 97,
+    "code": 81,
+    "group": "experiments/conference",
+    "sha": "cf90fdcc3d1fa45eb900bb54cc92f065883b2fc91ce2c1042e961447985ee7ae"
+  },
+  "experiments/conference/scripts/plot_icp_uno_representation_support_options.py": {
+    "files": 1,
+    "physical": 1111,
+    "code": 1011,
+    "group": "experiments/conference",
+    "sha": "1b0eb6f7f83a72660dc5ddcb3227c6ea6ccf69a6c38ffce068ade33d93f8dc77"
+  },
+  "experiments/conference/scripts/plot_icp_uno_sdf_retraining_summary_v14.py": {
+    "files": 1,
+    "physical": 275,
+    "code": 229,
+    "group": "experiments/conference",
+    "sha": "9b13fbeec098af2e493c1701317ec62829d153c9e818d7a8bf22cf9fe5732c88"
+  },
+  "experiments/conference/scripts/plot_icp_uno_structural_support_suite_v4.py": {
+    "files": 1,
+    "physical": 799,
+    "code": 712,
+    "group": "experiments/conference",
+    "sha": "64a56e6f23ab5cc9ff7b7d107cc95e6c1261b987a75082251bcbcde81126a63a"
+  },
+  "experiments/conference/scripts/plot_icp_uno_structural_support_suite_v5.py": {
+    "files": 1,
+    "physical": 771,
+    "code": 665,
+    "group": "experiments/conference",
+    "sha": "cb775c8735f1849e1bbaab07c286c28ec0bdc9e56e8a6a17e22530820e0c4a7f"
+  },
+  "experiments/conference/scripts/plot_icp_uno_structure_target_clarity_v13.py": {
+    "files": 1,
+    "physical": 448,
+    "code": 389,
+    "group": "experiments/conference",
+    "sha": "4795c1f3ebd41e89f474b9dd3af6d61737b8adb980e1cf7e9d9109c6b32956a1"
+  },
+  "experiments/conference/scripts/plot_icp_uno_three_geometry_freedoms_v7.py": {
+    "files": 1,
+    "physical": 434,
+    "code": 372,
+    "group": "experiments/conference",
+    "sha": "870650b1d82fe50a9bc10c14e499c7439ca67ffd46ffba225b1a68f937cecedd"
+  },
+  "experiments/conference/scripts/plot_icp_uno_three_geometry_truth_overlay_v8.py": {
+    "files": 1,
+    "physical": 398,
+    "code": 341,
+    "group": "experiments/conference",
+    "sha": "77b6573466b33b6bd1081158dbbe34226455903c2e604889a2331e8f9b04bb32"
+  },
+  "experiments/conference/scripts/plot_icp_uno_unequal_spacing_direct_comparison_v9.py": {
+    "files": 1,
+    "physical": 799,
+    "code": 713,
+    "group": "experiments/conference",
+    "sha": "4cebb8c8485ae3914be8f09fa08df8c7cc6480659f417189af8a6544339823fb"
+  },
+  "experiments/conference/scripts/prepare_icp_uno_gradient_geometry_inference_v32.py": {
+    "files": 1,
+    "physical": 289,
+    "code": 252,
+    "group": "experiments/conference",
+    "sha": "781dbd0cf7c2de3a28d410eec338412af1be4a85b4b68ddd4333a83a7a03ee6f"
+  },
+  "experiments/conference/scripts/run_icp_additive_response_operator_v36.py": {
+    "files": 1,
+    "physical": 681,
+    "code": 607,
+    "group": "experiments/conference",
+    "sha": "1abfe552e0d2625645b2235f719bc24d486ebcb65351a252e4b49438fdfe291c"
+  },
+  "experiments/conference/scripts/run_icp_conditional_volterra_jacobian_v41.py": {
+    "files": 1,
+    "physical": 1195,
+    "code": 1077,
+    "group": "experiments/conference",
+    "sha": "b7bdb298819d6a2615c22b8c9e8a6777181075bfdedf2adee9adea0f748411d1"
+  },
+  "experiments/conference/scripts/run_icp_exact_source_em_bottleneck_v39.py": {
+    "files": 1,
+    "physical": 1243,
+    "code": 1097,
+    "group": "experiments/conference",
+    "sha": "4542b0b357686f8135dd7e734ee6174b51ca8c83a4e862903bdff09f96506078"
+  },
+  "experiments/conference/scripts/run_icp_geometry_path_response_v40.py": {
+    "files": 1,
+    "physical": 843,
+    "code": 752,
+    "group": "experiments/conference",
+    "sha": "1ef4b329643ef71838960fdd3ec7a6d42ba70227a49d47c8c0c119f927467c66"
+  },
+  "experiments/conference/scripts/run_icp_interaction_query_operators_v37.py": {
+    "files": 1,
+    "physical": 882,
+    "code": 778,
+    "group": "experiments/conference",
+    "sha": "7d6638588d94ed7e60920aa44a0d4f2984a760763661fadd59fd9c3b191ed329"
+  },
+  "experiments/conference/scripts/run_icp_local_field_operator_v29.py": {
+    "files": 1,
+    "physical": 793,
+    "code": 673,
+    "group": "experiments/conference",
+    "sha": "bbf9c4f204685e3cb06e262db3ff8b8c857c9dd87990f1b51889357cf0b6451d"
+  },
+  "experiments/conference/scripts/run_icp_local_frame_green_v40.py": {
+    "files": 1,
+    "physical": 821,
+    "code": 728,
+    "group": "experiments/conference",
+    "sha": "f0a1e3cf030ec6063fd7933362ad35c258952867e2177b1850be7bd98ee84676"
+  },
+  "experiments/conference/scripts/run_icp_response_preserving_operator_v35.py": {
+    "files": 1,
+    "physical": 1013,
+    "code": 892,
+    "group": "experiments/conference",
+    "sha": "949706b15606f447beb27e2dcc6902138e93ec1d5c6382dc6dca4deaf943d2c9"
+  },
+  "experiments/conference/scripts/run_icp_shared_coil_lowrank_v38.py": {
+    "files": 1,
+    "physical": 1019,
+    "code": 913,
+    "group": "experiments/conference",
+    "sha": "d2300edc9fc42372f0a91918ea93201d1494b5277e0372484e67561df47eb999"
+  },
+  "experiments/conference/scripts/run_icp_strict_causal_oof_v27.py": {
+    "files": 1,
+    "physical": 686,
+    "code": 582,
+    "group": "experiments/conference",
+    "sha": "6dcbce4e7ea6820c2e55af9ac31cfe1a6e6d0077f638e6b1747b5b7afe4c7abd"
+  },
+  "experiments/conference/scripts/run_icp_two_route_accuracy_v25.py": {
+    "files": 1,
+    "physical": 1049,
+    "code": 930,
+    "group": "experiments/conference",
+    "sha": "f4f6c7e303b1c28a3d9be5dbf48acbfc9ff348d12e0810fd815e6c3530b01e4f"
+  },
+  "experiments/conference/scripts/run_icp_uno_gradient_geometry_comsol_v32.py": {
+    "files": 1,
+    "physical": 390,
+    "code": 336,
+    "group": "experiments/conference",
+    "sha": "2ebeae577ea52000f7cd064d2695f83bddf86d8a020af081fd5036b4a63f36f7"
+  },
+  "experiments/conference/scripts/run_icp_uno_left_spacing_comsol_v2.py": {
+    "files": 1,
+    "physical": 145,
+    "code": 116,
+    "group": "experiments/conference",
+    "sha": "15f00f44c2f91be6a1ae9750c9db9f1d5f77d83a6a492d9972afcebe8f137bed"
+  },
+  "experiments/conference/scripts/run_icp_uno_sdf_bohm_retraining_v14.py": {
+    "files": 1,
+    "physical": 267,
+    "code": 232,
+    "group": "experiments/conference",
+    "sha": "93045d9eac89c4aba4188d5c8423c08245e632048cbca947025fbc19529a30a6"
+  },
+  "experiments/conference/scripts/run_icp_uno_sdf_condition_residual_retraining_v16.py": {
+    "files": 1,
+    "physical": 490,
+    "code": 432,
+    "group": "experiments/conference",
+    "sha": "b665433b4098e4a3be0788e72e09e70f229625b2724604026a82c62b28ce45cd"
+  },
+  "experiments/conference/scripts/run_icp_uno_sdf_magnetic_field_v18.py": {
+    "files": 1,
+    "physical": 476,
+    "code": 421,
+    "group": "experiments/conference",
+    "sha": "beae6754d3cfaa00655f841f1361321f005516936547cd7be05a8ba806a208b8"
+  },
+  "experiments/conference/scripts/run_icp_uno_sdf_magnetic_field_v19.py": {
+    "files": 1,
+    "physical": 235,
+    "code": 190,
+    "group": "experiments/conference",
+    "sha": "d341705841b50ad1ec1feadfefdcb90dc230cb269347c95db0dbad68e3455e6f"
+  },
+  "experiments/conference/scripts/run_icp_uno_sdf_magnetic_field_v20.py": {
+    "files": 1,
+    "physical": 122,
+    "code": 88,
+    "group": "experiments/conference",
+    "sha": "b6ecd8be8cea302036b2e417333f0cd2edcdd66f3b4212aeafe38f4c8da1cfbb"
+  },
+  "experiments/conference/scripts/run_icp_uno_sdf_magnetic_field_v21.py": {
+    "files": 1,
+    "physical": 277,
+    "code": 236,
+    "group": "experiments/conference",
+    "sha": "3d6b264d7f08a18d4b954c8cc28d1e6bd5829080e8da72279907f7b3ab579bf3"
+  },
+  "experiments/conference/scripts/run_icp_uno_three_geometry_comsol_v1.py": {
+    "files": 1,
+    "physical": 349,
+    "code": 278,
+    "group": "experiments/conference",
+    "sha": "8672df0ae37065d5e1152de1d384a942e8dfed18ba286634de74e4cb511f5496"
+  },
+  "experiments/conference/scripts/summarize_icp_strict_causal_v27.py": {
+    "files": 1,
+    "physical": 127,
+    "code": 100,
+    "group": "experiments/conference",
+    "sha": "e43f2f21175c103d67efde05e9bc9c5364ccac2366d43448d8c151a8470dd54c"
+  },
+  "experiments/foundation/run_conference_reproduction.py": {
+    "files": 1,
+    "physical": 177,
+    "code": 150,
+    "group": "experiments/foundation",
+    "sha": "bf03fa3f449fd2eb0c5d6474cbacffc6f76dd7bc5f695135dfff52cd43eb60f4"
+  },
+  "experiments/foundation/run_frozen_task.py": {
+    "files": 1,
+    "physical": 202,
+    "code": 180,
+    "group": "experiments/foundation",
+    "sha": "b4955b9b11eb72d932d138e7d18f9a5baa1a693603d9ea59e2e83f8ae10cf524"
+  },
+  "experiments/foundation/run_gec_spatial_accuracy.py": {
+    "files": 1,
+    "physical": 280,
+    "code": 258,
+    "group": "experiments/foundation",
+    "sha": "6920591423eb26616bceec94008027e2da193beae564736e40a2d046d1c19649"
+  },
+  "experiments/foundation/run_icp_production.py": {
+    "files": 1,
+    "physical": 460,
+    "code": 423,
+    "group": "experiments/foundation",
+    "sha": "f12f44fac3869fcca9ac28b924ca750c093107856dcb3c17e703c495f98edf55"
+  },
+  "experiments/foundation/run_unet_foundation_comparison.py": {
+    "files": 1,
+    "physical": 414,
+    "code": 376,
+    "group": "experiments/foundation",
+    "sha": "c1aa4072a21e04a33a50f7cb3bc88663ff0f6208741877b2ef4acf805a73dbb2"
+  },
+  "experiments/foundation/spatial_evaluation.py": {
+    "files": 1,
+    "physical": 265,
+    "code": 239,
+    "group": "experiments/foundation",
+    "sha": "28c3fb71f79de4279b34ea784613bf76a2177393aa02fd013476921380586815"
+  },
+  "experiments/foundation/verify_conference_reproduction.py": {
+    "files": 1,
+    "physical": 254,
+    "code": 232,
+    "group": "experiments/foundation",
+    "sha": "23cf8943b17aa4b159409cd156bab5d35bffc65a223fc0295b036e23066702f6"
+  },
+  "experiments/foundation/verify_current_benchmarks.py": {
+    "files": 1,
+    "physical": 146,
+    "code": 131,
+    "group": "experiments/foundation",
+    "sha": "5ad9d9ef17870bee22b318b544c795b58fd6e923aebfda65ced7a97ad7733d3e"
+  },
+  "experiments/foundation/verify_icp_public.py": {
+    "files": 1,
+    "physical": 98,
+    "code": 86,
+    "group": "experiments/foundation",
+    "sha": "5d41c621b82820a61f06669be52e0268880226becb079a3b64fb4f41a497351c"
+  },
+  "experiments/gec_ccp/assimilation.py": {
+    "files": 1,
+    "physical": 176,
+    "code": 153,
+    "group": "experiments/gec_ccp",
+    "sha": "76d55b71cd9891a33f6b1ab9af9817b45999469a0c02388e9e6faf4a63b93779"
+  },
+  "experiments/gec_ccp/geometry_pilot/GecCcpGeometryPilot.java": {
+    "files": 1,
+    "physical": 58,
+    "code": 52,
+    "group": "experiments/gec_ccp",
+    "sha": "957d4bd9316ca284ec2bc4c1faabb95b0f38d148811770cd3bc2afaa0208f1b2"
+  },
+  "experiments/gec_ccp/scripts/analyze_gec_ccp_spatial_errors.py": {
+    "files": 1,
+    "physical": 179,
+    "code": 149,
+    "group": "experiments/gec_ccp",
+    "sha": "cd74d4139ecf5ae75676071452b944a134d2a3b92935936474ad89d85ab51bfe"
+  },
+  "experiments/gec_ccp/scripts/plot_gec_ccp_geometry_overview.py": {
+    "files": 1,
+    "physical": 724,
+    "code": 651,
+    "group": "experiments/gec_ccp",
+    "sha": "86dd923a8f7df8d7f8d0f05f230feb66c790416144e9c1c29baccba9af3de21a"
+  },
+  "experiments/gec_ccp/scripts/plot_gec_ccp_method_spatial_comparison.py": {
+    "files": 1,
+    "physical": 400,
+    "code": 352,
+    "group": "experiments/gec_ccp",
+    "sha": "1145a06cdd4b6f6974bc42cdafc87372533533f7e64a4bada0bf36da7021f01b"
+  },
+  "experiments/gec_ccp/scripts/plot_gec_ccp_spatial_truth_pred.py": {
+    "files": 1,
+    "physical": 334,
+    "code": 285,
+    "group": "experiments/gec_ccp",
+    "sha": "ef8a966d0a1c97c30a0fea1e305d8834dfbe68c653143e6b20dab0870a2964c8"
+  },
+  "experiments/gec_ccp/scripts/plot_gec_ccp_trustworthy.py": {
+    "files": 1,
+    "physical": 400,
+    "code": 344,
+    "group": "experiments/gec_ccp",
+    "sha": "b7ef99095beecf176231d1dc5735f6fb0d5eefd5c20b11aa3f231e5b438f5329"
+  },
+  "experiments/gec_ccp/scripts/prepare_gec_ccp_ffno_joint_vs_independent.py": {
+    "files": 1,
+    "physical": 110,
+    "code": 83,
+    "group": "experiments/gec_ccp",
+    "sha": "fd99f70e30c35f41f948df1ca6843f35311f2b0e5200728dd2d0cbf1780fb60e"
+  },
+  "experiments/icp_stage4/axisymmetric_vacuum_field.py": {
+    "files": 1,
+    "physical": 152,
+    "code": 130,
+    "group": "experiments/icp_stage4",
+    "sha": "45d14254d28665a3e4e6d2d7aa60608f57122333fa0be812454c2ef8a4d96815"
+  },
+  "experiments/icp_stage4/comsol_v43/__init__.py": {
+    "files": 1,
+    "physical": 2,
+    "code": 0,
+    "group": "experiments/icp_stage4",
+    "sha": "18417eeecabb0e6db3cafdca5fb12012d2bcc4fe9aaa566e09b46746f03ce19e"
+  },
+  "experiments/icp_stage4/comsol_v43/build_combined_dataset.py": {
+    "files": 1,
+    "physical": 221,
+    "code": 190,
+    "group": "experiments/icp_stage4",
+    "sha": "a1bc86256a1145b4b9fd2a2a729f3bc2fc2f84b2533ea71c7362eae41e66b27d"
+  },
+  "experiments/icp_stage4/comsol_v43/build_execution_report.py": {
+    "files": 1,
+    "physical": 414,
+    "code": 393,
+    "group": "experiments/icp_stage4",
+    "sha": "a63bef692a02bf68e16b3bfb8bab50247a6f6f152e1a6ac6d4c7c52041f4f020"
+  },
+  "experiments/icp_stage4/comsol_v43/build_learning_dataset.py": {
+    "files": 1,
+    "physical": 216,
+    "code": 185,
+    "group": "experiments/icp_stage4",
+    "sha": "f62541ae32e0cd2d01de855c63d4852eb490af56676abc51a95b304aa6bac8e9"
+  },
+  "experiments/icp_stage4/comsol_v43/collect_and_validate.py": {
+    "files": 1,
+    "physical": 383,
+    "code": 346,
+    "group": "experiments/icp_stage4",
+    "sha": "e02f9b8381d72e953452263847951ddd16835c4d1308869f4209155111fdda63"
+  },
+  "experiments/icp_stage4/comsol_v43/generate_design_manifest.py": {
+    "files": 1,
+    "physical": 492,
+    "code": 433,
+    "group": "experiments/icp_stage4",
+    "sha": "d70d184ca27eaa1c097a085cace10d8faab0032ac0e8f1edd18b2ca859138127"
+  },
+  "experiments/icp_stage4/comsol_v43/geometry_adapter.py": {
+    "files": 1,
+    "physical": 193,
+    "code": 172,
+    "group": "experiments/icp_stage4",
+    "sha": "a334569809c0a0e96f0abbbdc42e14d78b452cd2dd9d1b36d4fc5aa7e5c54123"
+  },
+  "experiments/icp_stage4/comsol_v43/probe_initial_solution.py": {
+    "files": 1,
+    "physical": 131,
+    "code": 120,
+    "group": "experiments/icp_stage4",
+    "sha": "1fccd3800ae1325dd44857015928db234a8e91bc0913a4a37696d9ec0fa6a947"
+  },
+  "experiments/icp_stage4/comsol_v43/recover_failed_cases.py": {
+    "files": 1,
+    "physical": 169,
+    "code": 153,
+    "group": "experiments/icp_stage4",
+    "sha": "5538fea48bf2e7c435a13c39e7c2015960574a2271b2ee1a9fe428a15600c628"
+  },
+  "experiments/icp_stage4/comsol_v43/select_adaptive_layouts.py": {
+    "files": 1,
+    "physical": 383,
+    "code": 344,
+    "group": "experiments/icp_stage4",
+    "sha": "38b9874183d1ca13154a1ea024e27a810307e9de7fa257287d3271c8917c21cf"
+  },
+  "experiments/icp_stage4/comsol_v43/test_direct_solver_warm.py": {
+    "files": 1,
+    "physical": 60,
+    "code": 51,
+    "group": "experiments/icp_stage4",
+    "sha": "b0d5ab3b4fc2ec479159e5c1555f19c23e1136129c1d4fbff0233dcacc21f00b"
+  },
+  "experiments/icp_stage4/comsol_v43/test_warm_start_modes.py": {
+    "files": 1,
+    "physical": 68,
+    "code": 59,
+    "group": "experiments/icp_stage4",
+    "sha": "162062e52fb84e2adae4321f6f5ac3f99e864ab354e0f6f06cdd8f10d626402a"
+  },
+  "experiments/icp_stage4/comsol_v43/validate_compact_dataset.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 169,
+    "group": "experiments/icp_stage4",
+    "sha": "97b06564c777de88e46b63e8d55ac3f60fd5d7a002115d0103c6f9df1800dc58"
+  },
+  "experiments/icp_stage4/comsol_v43/warmstart_runner.py": {
+    "files": 1,
+    "physical": 637,
+    "code": 574,
+    "group": "experiments/icp_stage4",
+    "sha": "47d63beb5c446aecaebb192cd9bc5d3c1e66ea0d918f312915ea8fa68137d70c"
+  },
+  "experiments/icp_stage4/conference_continuity_v45/audit_comparison_contract.py": {
+    "files": 1,
+    "physical": 163,
+    "code": 144,
+    "group": "experiments/icp_stage4",
+    "sha": "2776e7ac134db327b079b00543722c5a0438e5099cd3d3268e05a576e02c03c4"
+  },
+  "experiments/icp_stage4/conference_continuity_v45/build_report_artifact.py": {
+    "files": 1,
+    "physical": 338,
+    "code": 308,
+    "group": "experiments/icp_stage4",
+    "sha": "39e3d1e56bf162273d7ece8d1c9d327bb5209a84f99a4996c4781b6f328707d5"
+  },
+  "experiments/icp_stage4/conference_continuity_v45/evaluate_unknown_structures.py": {
+    "files": 1,
+    "physical": 491,
+    "code": 433,
+    "group": "experiments/icp_stage4",
+    "sha": "04a0261ee262c64ea4032735fa8c733650522ad59aa54a5f1fceaf7c9a09b536"
+  },
+  "experiments/icp_stage4/conference_continuity_v45/plot_unknown_structure_results.py": {
+    "files": 1,
+    "physical": 456,
+    "code": 413,
+    "group": "experiments/icp_stage4",
+    "sha": "bae191cfe963bd46869284f47027f4b8c28443938101c78774bb6aa533b1bdbe"
+  },
+  "experiments/icp_stage4/conference_continuity_v45/prepare_dataset_view.py": {
+    "files": 1,
+    "physical": 249,
+    "code": 206,
+    "group": "experiments/icp_stage4",
+    "sha": "a83c91a2fc1ac3dbed0525d3ab99c7d1a193655a7286984c5c46c39f19696d99"
+  },
+  "experiments/icp_stage4/conference_continuity_v45/run_retraining.py": {
+    "files": 1,
+    "physical": 355,
+    "code": 320,
+    "group": "experiments/icp_stage4",
+    "sha": "35eaa0cdf6b3762918ab11aa8fa56e85a20ccb3683108f36dcbaae82cfbaee0e"
+  },
+  "experiments/icp_stage4/conference_continuity_v45/summarize_paired_effects.py": {
+    "files": 1,
+    "physical": 100,
+    "code": 83,
+    "group": "experiments/icp_stage4",
+    "sha": "8eab56827327630d87d4af468509429c9f50d6c3924b1efbe5c81f80fedea86a"
+  },
+  "experiments/icp_stage4/independent_coil_layout.py": {
+    "files": 1,
+    "physical": 181,
+    "code": 135,
+    "group": "experiments/icp_stage4",
+    "sha": "47d17ef17c1fbdd68781ce9d763936f660b0a59c2920b039959845d4215b9d1a"
+  },
+  "experiments/icp_stage4/reeval_v43/build_formal_plan_evidence.py": {
+    "files": 1,
+    "physical": 131,
+    "code": 111,
+    "group": "experiments/icp_stage4",
+    "sha": "d4e9af73be23559fa2d4b11c084c4e113b168d622453a6d7eaa72e48bf716f03"
+  },
+  "experiments/icp_stage4/reeval_v43/build_formal_plan_report.py": {
+    "files": 1,
+    "physical": 303,
+    "code": 281,
+    "group": "experiments/icp_stage4",
+    "sha": "4667102c27c529c13fde90f5273a695957724975347c0f8f61f74ffe7fa46b62"
+  },
+  "experiments/icp_stage4/reeval_v43/reevaluate_legacy_versions.py": {
+    "files": 1,
+    "physical": 192,
+    "code": 160,
+    "group": "experiments/icp_stage4",
+    "sha": "442435913d8e88595cb5d0cdad35c6d6b5ea9eaa7e34b7f59cd1dc159c2f2be7"
+  },
+  "experiments/icp_stage4/reeval_v43/summarize_legacy_reevaluation.py": {
+    "files": 1,
+    "physical": 217,
+    "code": 186,
+    "group": "experiments/icp_stage4",
+    "sha": "b41a539d1c37095fd3440286d4af28891d1194c04b45ff1da54ac3c4a1787a75"
+  },
+  "experiments/icp_stage4/scripts/aggregate_flexible_sdf_multiseed.py": {
+    "files": 1,
+    "physical": 166,
+    "code": 146,
+    "group": "experiments/icp_stage4",
+    "sha": "c0e15dc3db88409fb79d368aadbd44094937a1e87e8b79d285d3bcb545db5c67"
+  },
+  "experiments/icp_stage4/scripts/bohm_flux_core.py": {
+    "files": 1,
+    "physical": 113,
+    "code": 94,
+    "group": "experiments/icp_stage4",
+    "sha": "fc8c5a02929df9b0821d9b76d751a96efd5f7ca5c68d807f84275139f67fa91b"
+  },
+  "experiments/icp_stage4/scripts/build_axisymmetric_neumann_v4_ne_report.py": {
+    "files": 1,
+    "physical": 73,
+    "code": 61,
+    "group": "experiments/icp_stage4",
+    "sha": "4316846ef908c7db4a5bcc48218fc3eec20481f80768415f316e25212e8d9d40"
+  },
+  "experiments/icp_stage4/scripts/build_axisymmetric_representation_v4_comparison.py": {
+    "files": 1,
+    "physical": 115,
+    "code": 97,
+    "group": "experiments/icp_stage4",
+    "sha": "9f002c365c4f2e0c0b58dfb5012f35a5c583cbc85ed9c919864cc81cb83e9682"
+  },
+  "experiments/icp_stage4/scripts/build_bohm_optimization_convergence.py": {
+    "files": 1,
+    "physical": 55,
+    "code": 43,
+    "group": "experiments/icp_stage4",
+    "sha": "8601715bfd8be45b69881f3da0788af761ce5600971948a54e6a60b31e0b8cab"
+  },
+  "experiments/icp_stage4/scripts/build_flexible_sdf_optimization_comparison.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 169,
+    "group": "experiments/icp_stage4",
+    "sha": "1daf89929d44a3d8399986c597c721d62d6ef2c0abc4784c44eb1eba54d9ce63"
+  },
+  "experiments/icp_stage4/scripts/collect_operator_case_spatial_plots.py": {
+    "files": 1,
+    "physical": 133,
+    "code": 111,
+    "group": "experiments/icp_stage4",
+    "sha": "5688b455abd813313fe522230bb5c745f1c62f3fd11ccea5bcfe5575d27f570f"
+  },
+  "experiments/icp_stage4/scripts/compare_icp_stage4_independent_shape_optimizations.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 167,
+    "group": "experiments/icp_stage4",
+    "sha": "32df68ddc7f19a8408ffc2af9cc4b215aae9695a8da18c5b6a4fc8ff65c14e04"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_axisymmetric_dimension_v4.py": {
+    "files": 1,
+    "physical": 87,
+    "code": 67,
+    "group": "experiments/icp_stage4",
+    "sha": "c50d592c7985d162fd5eeb282e120498a11a2c078021efb131bb5c6909dc5344"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_axisymmetric_neumann_v4.py": {
+    "files": 1,
+    "physical": 70,
+    "code": 54,
+    "group": "experiments/icp_stage4",
+    "sha": "faa4c8cc81a771cb33f6a67180698e2db4f14212d109df15a9f7d277d97bdf7b"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_causal_em_v1.py": {
+    "files": 1,
+    "physical": 178,
+    "code": 155,
+    "group": "experiments/icp_stage4",
+    "sha": "47944eddd7617ecceb1092f9d358a955963e284e496f5320c69719f78f6fc856"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_core4_benchmark_configs.py": {
+    "files": 1,
+    "physical": 724,
+    "code": 682,
+    "group": "experiments/icp_stage4",
+    "sha": "0c9b10a054e02c98976e04804bb3a615506ef94fbcb43ae4b6c4a74c859ac690"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_count_neutral_sdf_v3.py": {
+    "files": 1,
+    "physical": 83,
+    "code": 61,
+    "group": "experiments/icp_stage4",
+    "sha": "0e48742d1e5baf525c9ed3c9f2bd171d1b803d6069bf5e5aa3742165a8c5fc95"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_dimension_parameter_v1.py": {
+    "files": 1,
+    "physical": 221,
+    "code": 184,
+    "group": "experiments/icp_stage4",
+    "sha": "2673fe14df76d512a881c9f3aa1a8161ab9ff51535ee374f24509806ff32839b"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_ffno_continuity_v1.py": {
+    "files": 1,
+    "physical": 343,
+    "code": 304,
+    "group": "experiments/icp_stage4",
+    "sha": "cab46376fb13777117faf94ab738b7fb2c61e161f1d7c6ef9c3445bcb4239ffe"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_nested_sdf_source_v2.py": {
+    "files": 1,
+    "physical": 60,
+    "code": 45,
+    "group": "experiments/icp_stage4",
+    "sha": "9149b47eaeaaea22cf687b7abe7136c7e4cb0cf2bb3a73416f60f6bd77adaf71"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_response_inventory_v1.py": {
+    "files": 1,
+    "physical": 54,
+    "code": 38,
+    "group": "experiments/icp_stage4",
+    "sha": "1db7a84f2d9bddba0269d07d2bd438b33dd7303965d1105d0cac09f458a3d7af"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_response_scale_v1.py": {
+    "files": 1,
+    "physical": 83,
+    "code": 66,
+    "group": "experiments/icp_stage4",
+    "sha": "d8ae8a0117d40504f668bac1e29efb7bb458b77ac41a2fa88c68b9958686900f"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_stage4_vacuum_density_v1.py": {
+    "files": 1,
+    "physical": 153,
+    "code": 129,
+    "group": "experiments/icp_stage4",
+    "sha": "d6db5167fb13cf8847a6f22d1b7e35b8f0bf51373123ef5aa1f917453f892f3a"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_unetpp_bohm_case_v1.py": {
+    "files": 1,
+    "physical": 120,
+    "code": 105,
+    "group": "experiments/icp_stage4",
+    "sha": "c460b34c1c40bf10bb96db4b3603355e247a0d53555057806e0dbcb3e8991472"
+  },
+  "experiments/icp_stage4/scripts/generate_icp_unetpp_learned_stem_v1.py": {
+    "files": 1,
+    "physical": 69,
+    "code": 54,
+    "group": "experiments/icp_stage4",
+    "sha": "2a89483520192b2b5c368012c4df768feab849b9c3db189fc116cea27e85c6b9"
+  },
+  "experiments/icp_stage4/scripts/generate_independent_coil_layout_comparison_configs.py": {
+    "files": 1,
+    "physical": 127,
+    "code": 108,
+    "group": "experiments/icp_stage4",
+    "sha": "e978d16dd572e8d8d8ebd0e298d92f213b2eeeec6504e72cfde1186e47f9af23"
+  },
+  "experiments/icp_stage4/scripts/generate_independent_coil_layout_pilot.py": {
+    "files": 1,
+    "physical": 258,
+    "code": 225,
+    "group": "experiments/icp_stage4",
+    "sha": "c2caee4b4aec3e1d83737c39cdff2eff27c5abeac9dfcda5f03e6e6c6b011492"
+  },
+  "experiments/icp_stage4/scripts/generate_regular_layout_representation_v1.py": {
+    "files": 1,
+    "physical": 105,
+    "code": 86,
+    "group": "experiments/icp_stage4",
+    "sha": "73452f163200a243746e559e7af1435a651150d51612546876a5fbeb45ea686b"
+  },
+  "experiments/icp_stage4/scripts/icp_stage4_protocol_reliability.py": {
+    "files": 1,
+    "physical": 384,
+    "code": 324,
+    "group": "experiments/icp_stage4",
+    "sha": "c4d9bc4b0e8781defcc8bb8fdf45bc27f79c5d448884114b0c0db22f65ffe872"
+  },
+  "experiments/icp_stage4/scripts/optimize_bohm_flux_dimension_300trials_v1.py": {
+    "files": 1,
+    "physical": 325,
+    "code": 299,
+    "group": "experiments/icp_stage4",
+    "sha": "57825bf7d947f3a8f4ddc7a2ca8297a31cf3f21d1f98133f0a304f132a0e0d0e"
+  },
+  "experiments/icp_stage4/scripts/optimize_bohm_flux_hybrid_cmaes_lbfgs_v1.py": {
+    "files": 1,
+    "physical": 1183,
+    "code": 1123,
+    "group": "experiments/icp_stage4",
+    "sha": "e9630d6ac9b90e13da6e395768e5aec4de439fd74e1cd8065bdb147072c48986"
+  },
+  "experiments/icp_stage4/scripts/optimize_bohm_flux_representation_v1.py": {
+    "files": 1,
+    "physical": 510,
+    "code": 479,
+    "group": "experiments/icp_stage4",
+    "sha": "e785a2f7c4f2130b77ee8c7f2420ebc91817b2cf31fca3009d65770257306f20"
+  },
+  "experiments/icp_stage4/scripts/optimize_bohm_flux_sdf_500trials_v4.py": {
+    "files": 1,
+    "physical": 694,
+    "code": 639,
+    "group": "experiments/icp_stage4",
+    "sha": "4ed74314ce507d1d4a9fd062f4ee29e2fe580691b61c450339958a77e3da9bf8"
+  },
+  "experiments/icp_stage4/scripts/optimize_bohm_flux_sdf_hierarchical_layout_v1.py": {
+    "files": 1,
+    "physical": 930,
+    "code": 847,
+    "group": "experiments/icp_stage4",
+    "sha": "358464f40df58ad7fd1bd0be2632d5793949e932eb3a6015f3e5a4d97652309d"
+  },
+  "experiments/icp_stage4/scripts/optimize_bohm_flux_sdf_insertion_beam_v1.py": {
+    "files": 1,
+    "physical": 555,
+    "code": 486,
+    "group": "experiments/icp_stage4",
+    "sha": "297a14649c578701d97bd426dc5eac36a8f2998fbc74fbb0713a14982813ddd2"
+  },
+  "experiments/icp_stage4/scripts/optimize_bohm_flux_sdf_supported_beam_v1.py": {
+    "files": 1,
+    "physical": 547,
+    "code": 481,
+    "group": "experiments/icp_stage4",
+    "sha": "70234eb9bb8e4091bf6468efe093a6892906fe723bb5e3cc900d1e677ee353ed"
+  },
+  "experiments/icp_stage4/scripts/optimize_regular_layout_representation_v1.py": {
+    "files": 1,
+    "physical": 868,
+    "code": 793,
+    "group": "experiments/icp_stage4",
+    "sha": "88d41f9ddc8e256782508a1bde018ed435ff897329b79779cdaf0a37993dbb6f"
+  },
+  "experiments/icp_stage4/scripts/optimize_response_inventory_sdf_density.py": {
+    "files": 1,
+    "physical": 671,
+    "code": 601,
+    "group": "experiments/icp_stage4",
+    "sha": "e01e8bcafaf06e07fd97297c436c52dbbdaa8d6d18f6a778832dc3cc0f22c2a5"
+  },
+  "experiments/icp_stage4/scripts/plot_best_bohm_profile_high_resolution.py": {
+    "files": 1,
+    "physical": 446,
+    "code": 406,
+    "group": "experiments/icp_stage4",
+    "sha": "e7df94da6992db7ccf818b83b14bfc4cdea4daefe6b062d1223d03ff2044f76e"
+  },
+  "experiments/icp_stage4/scripts/plot_flexible_sdf_multiseed_geometry.py": {
+    "files": 1,
+    "physical": 184,
+    "code": 166,
+    "group": "experiments/icp_stage4",
+    "sha": "152ee6eb9feadd308751677862c7db842a6da0b22936c93029624273ad619ffb"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_axisymmetric_bohm_model_case_v1_sdf_components.py": {
+    "files": 1,
+    "physical": 1359,
+    "code": 1245,
+    "group": "experiments/icp_stage4",
+    "sha": "ae1ed02ce5c0450cffe7fdb93f22233571b591d7c77e260f37c6f68513aa962e"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_stage4_conference_figures.py": {
+    "files": 1,
+    "physical": 720,
+    "code": 632,
+    "group": "experiments/icp_stage4",
+    "sha": "efdd72e29e7c381093871c4f604cbb62592d9915fa27ad5f35601dc2632e4c55"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_stage4_ffno_publication_figures.py": {
+    "files": 1,
+    "physical": 691,
+    "code": 625,
+    "group": "experiments/icp_stage4",
+    "sha": "0fa105822753182170bdb0e358e429475fae2b19c374cea03bb892fa3f0b306e"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_stage4_geometry_overview.py": {
+    "files": 1,
+    "physical": 720,
+    "code": 650,
+    "group": "experiments/icp_stage4",
+    "sha": "65ee4b30186ebc70fec1cc8fc3936cefc92e06f789af5a1e5353ff369356a9cd"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_stage4_part_sdf_distributions.py": {
+    "files": 1,
+    "physical": 1078,
+    "code": 983,
+    "group": "experiments/icp_stage4",
+    "sha": "9e753b798ce3cb67abe4fbc391dee0efa303785512d65bf9be56a2aad5189bae"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_stage4_selected_models_truth_pred_error.py": {
+    "files": 1,
+    "physical": 438,
+    "code": 387,
+    "group": "experiments/icp_stage4",
+    "sha": "0e547506c76ba1e8c99cace83ee908f7ce30b140cc9a64148b652ef1ddb098ec"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_stage4_spatial_truth_pred_error.py": {
+    "files": 1,
+    "physical": 574,
+    "code": 496,
+    "group": "experiments/icp_stage4",
+    "sha": "0a32f175d70bdaa68a14d7bb8145c82d216d8f7eedd2577f6cac60960959c93a"
+  },
+  "experiments/icp_stage4/scripts/plot_icp_unetpp_bohm_ne_truth_pred_error.py": {
+    "files": 1,
+    "physical": 144,
+    "code": 125,
+    "group": "experiments/icp_stage4",
+    "sha": "99d74a13fa8d8a3649dc9bb7cf2d0f4b2e3935af0d4c072699997535a0677a90"
+  },
+  "experiments/icp_stage4/scripts/resume_icp_stage4_benchmark_postprocess.py": {
+    "files": 1,
+    "physical": 70,
+    "code": 50,
+    "group": "experiments/icp_stage4",
+    "sha": "0375842335a316dd19808489afe5e6f74c9adc171e7f1cada2a7d52fc9d00263"
+  },
+  "experiments/icp_stage4/scripts/run_icp_axisymmetric_operator_case_v1.py": {
+    "files": 1,
+    "physical": 240,
+    "code": 203,
+    "group": "experiments/icp_stage4",
+    "sha": "680a6c8c0887f833e23980e69654f0652d5fc761a3f23b55282529e7f86de5c3"
+  },
+  "experiments/icp_stage4/scripts/run_icp_operator_coil_count_budget_audit.py": {
+    "files": 1,
+    "physical": 211,
+    "code": 185,
+    "group": "experiments/icp_stage4",
+    "sha": "5c6bad84504005ec647598128fcaae6ad42462d139b1a60e342f3bddabbd112e"
+  },
+  "experiments/icp_stage4/scripts/run_icp_part_sdf_shape_optimize.py": {
+    "files": 1,
+    "physical": 1493,
+    "code": 1376,
+    "group": "experiments/icp_stage4",
+    "sha": "1cab9db9b0bc26b2adc4449328e34111e116011acd6c38c515d76f4bc21d402b"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_coil_structure_v1.py": {
+    "files": 1,
+    "physical": 503,
+    "code": 441,
+    "group": "experiments/icp_stage4",
+    "sha": "49c3fc0cf3f0b305ea430ff97b474c93c8e84178d8bd9dff2b20bf1a7ef7d824"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_core4_benchmarks.py": {
+    "files": 1,
+    "physical": 221,
+    "code": 192,
+    "group": "experiments/icp_stage4",
+    "sha": "092c78d7c6be6d0f27f58058d142fc9daade979f02c78618db5f86d6a9b0f25b"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_differentiable_shape_optimize.py": {
+    "files": 1,
+    "physical": 902,
+    "code": 816,
+    "group": "experiments/icp_stage4",
+    "sha": "8347fec11e36c97b84bf91ce2d41662fb598dbc3b73afadfcf6186f613af62cb"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_followup_tuning_plan.py": {
+    "files": 1,
+    "physical": 555,
+    "code": 514,
+    "group": "experiments/icp_stage4",
+    "sha": "072c1e92a052b1b7b1f5da8bc17e67946ac4ac6e00d3a3a8e124ab375b0a0374"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_scalar_structure_plan.py": {
+    "files": 1,
+    "physical": 665,
+    "code": 584,
+    "group": "experiments/icp_stage4",
+    "sha": "f006fa5966d27eff3545eb4a94531832c567ef25dd953c00c2f695610c30223a"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_spatial_learning_plan.py": {
+    "files": 1,
+    "physical": 412,
+    "code": 375,
+    "group": "experiments/icp_stage4",
+    "sha": "fbc6fa62a43708261b11409c1cbec464f2b28586dec323d5367b9403fda1a254"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_struct_suite_plan.py": {
+    "files": 1,
+    "physical": 587,
+    "code": 521,
+    "group": "experiments/icp_stage4",
+    "sha": "200477816697caea62c5bd32db8711f7f882e6078facd1e6333d8dba9390a8b9"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_uno_tuning_plan.py": {
+    "files": 1,
+    "physical": 541,
+    "code": 495,
+    "group": "experiments/icp_stage4",
+    "sha": "16950147acd7f00c9b3a3ce8144835528b79af40341e8b8ba8ef954762938cff"
+  },
+  "experiments/icp_stage4/scripts/run_icp_stage4_when_idle.py": {
+    "files": 1,
+    "physical": 202,
+    "code": 177,
+    "group": "experiments/icp_stage4",
+    "sha": "e312446a6ed77b7bd7136b3cc447ad7739948cf1a62aba94535939ec197a7aa0"
+  },
+  "experiments/icp_stage4/scripts/run_icp_unetpp_bohm_case_v1.py": {
+    "files": 1,
+    "physical": 177,
+    "code": 148,
+    "group": "experiments/icp_stage4",
+    "sha": "413b910f567e7f5c5f8a26ab924aba00d17dd9cf00d2d3174dd442e552790fa7"
+  },
+  "experiments/icp_stage4/scripts/run_icp_unetpp_learned_stem_v1.py": {
+    "files": 1,
+    "physical": 48,
+    "code": 33,
+    "group": "experiments/icp_stage4",
+    "sha": "12c8b978ee377c30cbf2dcafccac82a14858051a74e6ed1f299566806c40676b"
+  },
+  "experiments/icp_stage4/scripts/summarize_bohm_asymmetric_search.py": {
+    "files": 1,
+    "physical": 134,
+    "code": 120,
+    "group": "experiments/icp_stage4",
+    "sha": "90e5b643e92211e7ca3c8163a551c69da90f5b300fcdf55f465a43ec2c420405"
+  },
+  "experiments/icp_stage4/scripts/summarize_bohm_representation_validation.py": {
+    "files": 1,
+    "physical": 169,
+    "code": 146,
+    "group": "experiments/icp_stage4",
+    "sha": "8311291df8ce96b6518943af069f77450b7fbb385de4e07da3f2d8fc364e63b4"
+  },
+  "experiments/icp_stage4/scripts/summarize_icp_stage4_core4_benchmarks.py": {
+    "files": 1,
+    "physical": 569,
+    "code": 513,
+    "group": "experiments/icp_stage4",
+    "sha": "4e5dfedb0738301535cf2bad2b1f4e1197e3c7b0b89843a1e13c29e6da3304fe"
+  },
+  "experiments/icp_stage4/scripts/summarize_icp_stage4_spatial_learning.py": {
+    "files": 1,
+    "physical": 264,
+    "code": 240,
+    "group": "experiments/icp_stage4",
+    "sha": "dfefafd834c12155d6729ccf9c58787f08de911b04cfa9a271d783d00a7e321b"
+  },
+  "experiments/icp_stage4/scripts/summarize_regular_layout_uniformity.py": {
+    "files": 1,
+    "physical": 185,
+    "code": 167,
+    "group": "experiments/icp_stage4",
+    "sha": "b5ca900845d69a529e8c26afcfa227a67ac7686e1d0692921c40ca9b6fa15a43"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/batch_context.py": {
+    "files": 1,
+    "physical": 42,
+    "code": 22,
+    "group": "experiments/icp_stage4",
+    "sha": "b7afa5bbc60b244928a5f265c63818a77602ee6a243ceb6bc40d2e97ef11a39f"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/build_e1_dimension_current_trial_spatial_cache_v52.py": {
+    "files": 1,
+    "physical": 150,
+    "code": 132,
+    "group": "experiments/icp_stage4",
+    "sha": "3a95a8bd8be731766272785543d041777242c17458441e2cf255c1232a26a49f"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/causal_uno.py": {
+    "files": 1,
+    "physical": 397,
+    "code": 358,
+    "group": "experiments/icp_stage4",
+    "sha": "3275a309a53adc48d7fbf87e1c96d5991a83033ee39cd568550dc2a2a4b6340c"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/evaluate_formal_sdf_e1_four_structures.py": {
+    "files": 1,
+    "physical": 1396,
+    "code": 1282,
+    "group": "experiments/icp_stage4",
+    "sha": "bfc55b61dc4d9e375ed04a67f65779d7ea0fd437c28dbc27c46faa3c2fc7323e"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/evaluate_one.py": {
+    "files": 1,
+    "physical": 183,
+    "code": 168,
+    "group": "experiments/icp_stage4",
+    "sha": "742ab8661f24883a4d69bfebacb51112db1598f0d9ed0ac96888dd4aaacd9cf4"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/evaluate_simple_geometries.py": {
+    "files": 1,
+    "physical": 968,
+    "code": 884,
+    "group": "experiments/icp_stage4",
+    "sha": "f3ddd8ac41d05e30e516976ac007d802b2b34a9498836295a9a4ef4471b9cdc0"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/evaluate_study.py": {
+    "files": 1,
+    "physical": 223,
+    "code": 201,
+    "group": "experiments/icp_stage4",
+    "sha": "9103e8b53d67ce347318c3540e374c73b695037d6ff6a4ac864c3a0382497121"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/optimize_e1_dimension_conference_v49.py": {
+    "files": 1,
+    "physical": 982,
+    "code": 882,
+    "group": "experiments/icp_stage4",
+    "sha": "dfce9c3911bcdd79fad4763a886cefcd048fb9bf8a7be8a375d77c94ca5a453f"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/plot_e1_dimension_00.py": {
+    "files": 1,
+    "physical": 182,
+    "code": 159,
+    "group": "experiments/icp_stage4",
+    "sha": "4a6b7cd1e0ad63d94c3c811d62ef9f7453266028262ba3a72a06f969fe0cf58d"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/plot_e1_seed1237.py": {
+    "files": 1,
+    "physical": 712,
+    "code": 645,
+    "group": "experiments/icp_stage4",
+    "sha": "0f3f94c382ee08d5ae09eba33fefddbfe2ef2e5c118829041f7c27359057d817"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/plot_study.py": {
+    "files": 1,
+    "physical": 279,
+    "code": 250,
+    "group": "experiments/icp_stage4",
+    "sha": "7b3f8274a6e92a5c957cb345d74546bcd0ad9cff0692503b49bb1644cdc155f8"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/prepare_assets.py": {
+    "files": 1,
+    "physical": 187,
+    "code": 161,
+    "group": "experiments/icp_stage4",
+    "sha": "c1f78c9c149d0fbcc61531c15fe6a9a4558ec9f0083fc1856f6babd9e4e5510e"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/render_e1_dimension_animation_horizontal_v51.py": {
+    "files": 1,
+    "physical": 703,
+    "code": 652,
+    "group": "experiments/icp_stage4",
+    "sha": "f53af073a4b45a2f4af39b21d7efc7e4034baf4d37364e8c9bcdeccd3bb6bfad"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/render_e1_dimension_animation_v50.py": {
+    "files": 1,
+    "physical": 666,
+    "code": 612,
+    "group": "experiments/icp_stage4",
+    "sha": "09fcaa9bd0b5bfa1e839b11744eec1644aa9bf568c6b9dca7e5dd4423612cff3"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/run_entry.py": {
+    "files": 1,
+    "physical": 285,
+    "code": 239,
+    "group": "experiments/icp_stage4",
+    "sha": "88701f5a1437512c44dc8213a80ace453f9a494287092b7ffa30c05a2beedb1d"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/run_focused_seed1237_detached.ps1": {
+    "files": 1,
+    "physical": 62,
+    "code": 53,
+    "group": "experiments/icp_stage4",
+    "sha": "799513cc08b3913afd880b87291cf0ad9439315a6b73716e38bb13568c96b0ed"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/run_study.py": {
+    "files": 1,
+    "physical": 497,
+    "code": 449,
+    "group": "experiments/icp_stage4",
+    "sha": "7cc1c0f8ff9861030db32df75b2a6d4032b04ccb1633442911fd3bac2bd40c2e"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/smoke_model_contract.py": {
+    "files": 1,
+    "physical": 94,
+    "code": 79,
+    "group": "experiments/icp_stage4",
+    "sha": "0b37a3f342a28717763ff7dd15523e751b33dd98128c74af0dee16e1398dd388"
+  },
+  "experiments/icp_stage4/uno_causal_response_v48/validate_contract.py": {
+    "files": 1,
+    "physical": 119,
+    "code": 98,
+    "group": "experiments/icp_stage4",
+    "sha": "4554eacd7a9ba57943fa27ec04cfda40eda4e734f045457b6a00fc5e365c1961"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/analyze_formal_200epoch_accuracy.py": {
+    "files": 1,
+    "physical": 349,
+    "code": 318,
+    "group": "experiments/icp_stage4",
+    "sha": "92b495e3425a37e1120e39c258db2196018014c9c9ecc7b313ae87f3c1b6dcc7"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/evaluate_formal_200epoch.py": {
+    "files": 1,
+    "physical": 48,
+    "code": 38,
+    "group": "experiments/icp_stage4",
+    "sha": "53f8155bf326f4e0d1b276f20034a085f2a1e41df25026a15633b075a2813535"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/performance_probe_entry.py": {
+    "files": 1,
+    "physical": 98,
+    "code": 74,
+    "group": "experiments/icp_stage4",
+    "sha": "e6223ce8c8411b3d7a4f437b4431204925f255f347176c537b808e6f4b181d13"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/plot_formal_200epoch_00_comsol.py": {
+    "files": 1,
+    "physical": 458,
+    "code": 398,
+    "group": "experiments/icp_stage4",
+    "sha": "fe45f18aa63d9130a71c75e0b449972a3c588a03e81749e9339bcd1a02b58674"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/plot_formal_dimension_sdf_truth_prediction_error_v52.py": {
+    "files": 1,
+    "physical": 447,
+    "code": 406,
+    "group": "experiments/icp_stage4",
+    "sha": "719a64a942b60a54e6eabb086bc3411061590b575aea5ead599782ceb2a7174b"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/run_formal_200epoch.py": {
+    "files": 1,
+    "physical": 258,
+    "code": 220,
+    "group": "experiments/icp_stage4",
+    "sha": "5ea48e6b5862255b6940e0862a2d1c5fe9cb7b25d0b8aeb7998cf00cccaf2a2b"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/run_performance_probe10.py": {
+    "files": 1,
+    "physical": 455,
+    "code": 409,
+    "group": "experiments/icp_stage4",
+    "sha": "b9209440c579fd5bfc50ff6e89e5032b8c60652317b0ea2be9a00f7d13bd0d60"
+  },
+  "experiments/icp_stage4/uno_epoch500_four_model_protocol_v47/verify_portability.py": {
+    "files": 1,
+    "physical": 196,
+    "code": 162,
+    "group": "experiments/icp_stage4",
+    "sha": "8b7ad58e9278f4e2f85605f2ce36acb93958d29536dedc9653ad403ea34bd61b"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/audit_formal_preservation.py": {
+    "files": 1,
+    "physical": 56,
+    "code": 44,
+    "group": "experiments/icp_stage4",
+    "sha": "088212ea4e292c83362d484335235093fd5a2a4b8aa059b3c4a4f08c71835caf"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/build_report.py": {
+    "files": 1,
+    "physical": 199,
+    "code": 156,
+    "group": "experiments/icp_stage4",
+    "sha": "5823a058c0db625a771632868f8ecf9d906c22c1b6ad6764ab07e5b9077b5b96"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/evaluate_unknown_structures.py": {
+    "files": 1,
+    "physical": 307,
+    "code": 275,
+    "group": "experiments/icp_stage4",
+    "sha": "832c4eafec6b61088ce4bd533c4344686c7a10602d580557f4aa81010c167a33"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/experimental_uno.py": {
+    "files": 1,
+    "physical": 555,
+    "code": 497,
+    "group": "experiments/icp_stage4",
+    "sha": "9ac2a9e498e0b131070cc9f62f5291f56283b330ee887c21dd8000a7357535e1"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/plot_results.py": {
+    "files": 1,
+    "physical": 414,
+    "code": 372,
+    "group": "experiments/icp_stage4",
+    "sha": "17aa1eb98fbe511078594581acc9f276e987c2a950d3d430001fc3d55988c0db"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/run_entry.py": {
+    "files": 1,
+    "physical": 182,
+    "code": 135,
+    "group": "experiments/icp_stage4",
+    "sha": "8651c7132715f0c8b4d1a093236eb750d9b8925d784e1ce7ce31d93a2dfc0646"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/run_study.py": {
+    "files": 1,
+    "physical": 423,
+    "code": 375,
+    "group": "experiments/icp_stage4",
+    "sha": "c03228fde124a6704243f78e89c31df5b04e5da5ab13c17fd09e14bb6b1ffe51"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/smoke_model_contract.py": {
+    "files": 1,
+    "physical": 66,
+    "code": 55,
+    "group": "experiments/icp_stage4",
+    "sha": "1204123fdb5ee9a65f77ba809c8dbf67eaa7ad86defbbec909f48662694850b0"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/summarize_results.py": {
+    "files": 1,
+    "physical": 210,
+    "code": 182,
+    "group": "experiments/icp_stage4",
+    "sha": "310352be8e2dcf2e6f4f151b350c99a779bf4b66260276fdcf3153fd25bcfcf1"
+  },
+  "experiments/icp_stage4/uno_structure_em_v46/validate_results.py": {
+    "files": 1,
+    "physical": 123,
+    "code": 104,
+    "group": "experiments/icp_stage4",
+    "sha": "b063b48a241ef0abf223418311a42eac5f32cd543771f290f2a654dff61ca0d2"
+  },
+  "examples/create_temperature_dataset.py": {
+    "files": 1,
+    "physical": 30,
+    "code": 23,
+    "group": "examples",
+    "sha": "2cb380086ba6c7a68a6e635ab971381b46e6c753a7352d6738f743ea2825a666"
+  },
+  "external_tools/structure_converter/convert_mphtxt_to_parametric_parts.py": {
+    "files": 1,
+    "physical": 456,
+    "code": 406,
+    "group": "external_tools",
+    "sha": "c4b0be3fa9732437d6eac48d5d25f5183ee17377d46e9c7f9243e77d92d13707"
+  },
+  "reports/foundation_spatial_accuracy_20261123/plot_sources/plot_icp_final_results.py": {
+    "files": 1,
+    "physical": 390,
+    "code": 357,
+    "group": "reports",
+    "sha": "2a4917b07ceaffea18ed3444e847c02173202e79adb373208b9dfc4f9ccfa889"
+  },
+  "reports/foundation_spatial_accuracy_20261123/plot_sources/plot_initial_results.py": {
+    "files": 1,
+    "physical": 97,
+    "code": 88,
+    "group": "reports",
+    "sha": "5c16f9ab686374c258ffb57921ca8a986165ef595d76deebdcf7e1b6222bac77"
+  }
+}

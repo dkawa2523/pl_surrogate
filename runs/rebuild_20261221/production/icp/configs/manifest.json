@@ -1,0 +1,218 @@
+[
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "u_no",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\u_no\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\u_no\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "u_no",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\u_no\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\u_no\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\u_no\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\u_no\\candidate_2"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "cno",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\cno\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\cno\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "cno",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\cno\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\cno\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\cno\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\cno\\candidate_2"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "ffno",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\ffno\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\ffno\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "ffno",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\ffno\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\ffno\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\ffno\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\ffno\\candidate_2"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "fno",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\fno\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\fno\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "fno",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\fno\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\fno\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "dimension",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\dimension\\fno\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\dimension\\fno\\candidate_2"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "u_no",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\u_no\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\u_no\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "u_no",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\u_no\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\u_no\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "u_no",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\u_no\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\u_no\\candidate_2"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "cno",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\cno\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\cno\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "cno",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\cno\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\cno\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "cno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\cno\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\cno\\candidate_2"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "ffno",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\ffno\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\ffno\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "ffno",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\ffno\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\ffno\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "ffno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\ffno\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\ffno\\candidate_2"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "fno",
+    "candidate": 0,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\fno\\candidate_0.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\fno\\candidate_0"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "fno",
+    "candidate": 1,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\fno\\candidate_1.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\fno\\candidate_1"
+  },
+  {
+    "stage": "screen",
+    "representation": "union_sdf",
+    "model": "fno",
+    "candidate": 2,
+    "seed": 411,
+    "config": "runs\\rebuild_20261221\\production\\icp\\configs\\screen\\union_sdf\\fno\\candidate_2.yaml",
+    "run": "runs\\rebuild_20261221\\production\\icp\\operators\\screen\\union_sdf\\fno\\candidate_2"
+  }
+]

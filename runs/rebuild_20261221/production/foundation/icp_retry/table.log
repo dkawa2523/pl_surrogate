@@ -1,0 +1,2 @@
+Preprocessed {'train': 400, 'val': 75, 'test': 75}; training deeponet_pod for at most 220 epochs
+Locked table epoch 10, tests not requested

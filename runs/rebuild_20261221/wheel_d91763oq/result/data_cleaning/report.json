@@ -1,0 +1,141 @@
+{
+  "axis_hist": {
+    "bins": [
+      0.0,
+      1.0
+    ],
+    "counts": [
+      6
+    ],
+    "mode": "steady"
+  },
+  "cond_range_summary": {
+    "power": {
+      "max": 600.0,
+      "min": 100.0
+    }
+  },
+  "duplicate_case_keys": [],
+  "missing_counts": {
+    "axis": 0,
+    "case_id": 0,
+    "cond": 0,
+    "y": 0,
+    "y_missing_any": 0,
+    "y_temperature": 0
+  },
+  "n_cases": 6,
+  "range_violations": {
+    "axis_non_finite": 0,
+    "axis_out_of_range": 0,
+    "cond_non_finite": 0,
+    "cond_non_numeric": 0
+  },
+  "required_outputs": [
+    "temperature"
+  ],
+  "status": "succeeded",
+  "target_coverage": {
+    "active_domain_validity": "unverified",
+    "fields": [
+      {
+        "case_id": "case_000",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 48,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          6,
+          8
+        ],
+        "target": "temperature",
+        "total_count": 48
+      },
+      {
+        "case_id": "case_001",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 48,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          6,
+          8
+        ],
+        "target": "temperature",
+        "total_count": 48
+      },
+      {
+        "case_id": "case_002",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 48,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          6,
+          8
+        ],
+        "target": "temperature",
+        "total_count": 48
+      },
+      {
+        "case_id": "case_003",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 48,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          6,
+          8
+        ],
+        "target": "temperature",
+        "total_count": 48
+      },
+      {
+        "case_id": "case_004",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 48,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          6,
+          8
+        ],
+        "target": "temperature",
+        "total_count": 48
+      },
+      {
+        "case_id": "case_005",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 48,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          6,
+          8
+        ],
+        "target": "temperature",
+        "total_count": 48
+      }
+    ],
+    "reason": "support_not_selected; preprocessing validates the selected training domain",
+    "scope": "raw_arrays"
+  }
+}

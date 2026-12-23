@@ -1,0 +1,431 @@
+{
+  "axis_hist": {
+    "bins": [
+      0.0,
+      1.0
+    ],
+    "counts": [
+      12
+    ],
+    "mode": "steady"
+  },
+  "cond_range_summary": {
+    "drive": {
+      "max": 2.1,
+      "min": 1.0
+    }
+  },
+  "duplicate_case_keys": [],
+  "missing_counts": {
+    "axis": 0,
+    "case_id": 0,
+    "cond": 0,
+    "y": 0,
+    "y_missing_any": 0,
+    "y_pressure_pa": 0,
+    "y_temperature_kelvin": 0
+  },
+  "n_cases": 12,
+  "range_violations": {
+    "axis_non_finite": 0,
+    "axis_out_of_range": 0,
+    "cond_non_finite": 0,
+    "cond_non_numeric": 0
+  },
+  "required_outputs": [
+    "temperature_kelvin",
+    "pressure_pa"
+  ],
+  "status": "succeeded",
+  "target_coverage": {
+    "active_domain_validity": "unverified",
+    "fields": [
+      {
+        "case_id": "k0",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k0",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k1",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k1",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k2",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k2",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k3",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k3",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k4",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k4",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k5",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k5",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k6",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k6",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k7",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k7",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k8",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k8",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k9",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k9",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k10",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k10",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      },
+      {
+        "case_id": "k11",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "temperature_kelvin",
+        "total_count": 256
+      },
+      {
+        "case_id": "k11",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 256,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          16,
+          16
+        ],
+        "target": "pressure_pa",
+        "total_count": 256
+      }
+    ],
+    "reason": "support_not_selected; preprocessing validates the selected training domain",
+    "scope": "raw_arrays"
+  }
+}

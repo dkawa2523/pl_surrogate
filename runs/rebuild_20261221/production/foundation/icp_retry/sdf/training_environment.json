@@ -1,0 +1,24 @@
+{
+  "scope": "observed in the actual preprocessing/training process",
+  "python": "3.10.10 (tags/v3.10.10:aad5f6a, Feb  7 2023, 17:20:36) [MSC v.1929 64 bit (AMD64)]",
+  "executable": "C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "package_file": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\src\\plasma_surrogate\\__init__.py",
+  "torch": "2.10.0+cu128",
+  "numpy": "2.2.6",
+  "cuda_runtime": "12.8",
+  "cuda_available": true,
+  "host_threads": 4,
+  "cudnn_deterministic": false,
+  "cudnn_benchmark": false,
+  "deterministic_algorithms": false,
+  "matmul_allow_tf32": false,
+  "cudnn_allow_tf32": true,
+  "NVIDIA_TF32_OVERRIDE": "0",
+  "devices": [
+    {
+      "name": "NVIDIA GeForce RTX 5060 Ti",
+      "total_memory": 17102864384
+    }
+  ]
+}

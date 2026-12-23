@@ -1,0 +1,63 @@
+{
+  "model_type": "global_resmlp",
+  "backend": "torch",
+  "impl_version": "global_vector_mlp_v1",
+  "model_cfg": {
+    "width": 32,
+    "blocks": 2,
+    "dropout": 0.0,
+    "weight_decay": 0.0,
+    "activation": "gelu",
+    "residual_scale": 1.0
+  },
+  "input_dim": 4,
+  "grid_shape": [
+    204,
+    201
+  ],
+  "output_keys": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "out_channels": 4,
+  "input_mode_effective": "table_only",
+  "structure_feature_profile_effective": "none",
+  "structure_adapter_mode_effective": "none",
+  "geometry_provider_mode_effective": "fixed",
+  "target_schema_hash": "680254971b39328602fff21cc7c5bb3a2d9961a81503578312101035793f36bc",
+  "feature_schema_hash": "e3c2bd66d5d26a6a569adfe334c737b0e732b6572ee6284637a4938535da2f66",
+  "loss_protocol_effective": "none",
+  "loss_protocol_version": 0,
+  "loss_protocol_definition_hash": "fa58ccc9bdb7078f1707283bdbc4682d8fa918c00de473e42698cccdaef84ec8",
+  "loss_protocol_effective_config": "{\"protocol_effective\":\"none\",\"supervised\":{\"mask\":\"plasma_only\",\"normalization\":\"sample_mean\",\"type\":\"huber\"},\"target_role_schema\":{\"field_family_to_targets\":{\"density\":[\"ne\",\"ni\"],\"electrostatic\":[\"phi\"],\"temperature\":[\"Te\"]},\"positive_targets\":[\"ne\",\"ni\",\"Te\"],\"role_to_targets\":{\"density_electron\":[\"ne\"],\"density_ion\":[\"ni\"],\"potential\":[\"phi\"],\"temperature_electron\":[\"Te\"]},\"targets\":[{\"field_family\":\"density\",\"id\":\"ne\",\"positive\":true,\"role\":\"density_electron\",\"source_key\":\"ne\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"field_family\":\"density\",\"id\":\"ni\",\"positive\":true,\"role\":\"density_ion\",\"source_key\":\"ni\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"field_family\":\"temperature\",\"id\":\"Te\",\"positive\":true,\"role\":\"temperature_electron\",\"source_key\":\"Te\",\"units\":\"eV\",\"value_transform\":\"identity\"},{\"field_family\":\"electrostatic\",\"id\":\"phi\",\"role\":\"potential\",\"source_key\":\"phi\",\"units\":\"V\",\"value_transform\":\"identity\"}],\"vars\":[\"ne\",\"ni\",\"Te\",\"phi\"],\"version\":1}}",
+  "model_id": "global_resmlp",
+  "training_run_id": "3d9e9c0377da4fbc93ecfcf5fbb349b3",
+  "scaler_fit_split": "interp",
+  "scaler_train_only": true,
+  "preprocessing_hash": "c2f508d7a692e74b3493eafe118b3f3d269c2d07",
+  "prediction_config": {
+    "phi_mode": "direct",
+    "phi_hybrid_steps": 1,
+    "input_features": {}
+  },
+  "resolved_train_config": {
+    "model_cfg": {
+      "width": 32,
+      "blocks": 2
+    },
+    "selection": {
+      "mode": "best_val_loss"
+    },
+    "epochs": 4,
+    "lr": 0.001
+  },
+  "effective_seed": 42,
+  "test_evaluation": {
+    "status": "completed",
+    "reserved_case_count": 5,
+    "evaluated_case_count": 5
+  },
+  "weights_sha256": "d09d037576055d65d1a0ba56e0a0aa13daa7fddc16c0d0d694e67a480b1a1e79"
+}

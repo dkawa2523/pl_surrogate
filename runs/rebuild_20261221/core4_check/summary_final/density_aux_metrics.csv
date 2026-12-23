@@ -1,0 +1,3 @@
+dataset_size,model_id,eval_split,status,n_cases,var,target_value_transform,plasma_float64_rmse,plasma_float64_r2,full_float64_rmse,full_float64_r2,checkpoint,error
+smoke,ffno,structure_holdout,ok,12,ne,log10_floor,9.539048403213015e+17,-0.839318961843085,1.231733710696333e+18,-4.408752496854178,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\core4_check\smoke\ffno\models\ffno\eval_protocol\structure_holdout\checkpoints,
+smoke,ffno,structure_holdout,ok,12,ni,log10_floor,9.053156804834842e+17,-0.6567399802805978,7.141918490221663e+17,-0.818427804008184,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\core4_check\smoke\ffno\models\ffno\eval_protocol\structure_holdout\checkpoints,

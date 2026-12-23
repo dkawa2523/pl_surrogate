@@ -1,0 +1,53 @@
+{
+  "objective_radial_range": [
+    0.0,
+    20.0
+  ],
+  "radial_bins": 200,
+  "radial_binning": "uniform_radius",
+  "wafer_layers": 10,
+  "density_threshold": 1e+17,
+  "radius_unit": "cm",
+  "dimension": {
+    "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\icp\\unet\\dimension",
+    "model_id": "unet",
+    "effective_seed": 414,
+    "weights_sha256": "9ebe7450034ef85b367339da2f5585b4137b6cd765e9c2366376cb19685571a9",
+    "optimizer_seed": 411,
+    "result": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\icp\\unet\\optimization\\dimension"
+  },
+  "sdf": {
+    "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\icp\\unet\\union_sdf",
+    "model_id": "unet",
+    "effective_seed": 414,
+    "weights_sha256": "46ad125cb6d99da860ef4309200d5e1e5297ba2a6a3dd747fc4b9de29b334dcf",
+    "center_parameterization": "direct_ordered",
+    "max_height_offset": 0.0,
+    "trust_fraction": 0.25,
+    "result": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\icp\\unet\\optimization\\union_sdf",
+    "optimizer_seed": 823
+  },
+  "display_radial_range": [
+    0.0,
+    20.0
+  ],
+  "valid_wafer_profile_range": [
+    0.0,
+    19.975000381469727
+  ],
+  "full_grid_radial_centres": [
+    0.02500000037252903,
+    29.975000381469727
+  ],
+  "axis_value_at_r0": "reconstructed from first cell centre using axisymmetric zero-gradient boundary",
+  "dimension_active_coils": 2,
+  "sdf_active_coils": 2,
+  "area_binned_points": 128,
+  "source": "full surrogate-grid wafer-band profile with no interpolation",
+  "dimension_points": 401,
+  "dimension_full_grid_max_deviation": 0.16234991507105878,
+  "dimension_area128_max_deviation": 0.15415773966909918,
+  "sdf_points": 401,
+  "sdf_full_grid_max_deviation": 0.04966223865950392,
+  "sdf_area128_max_deviation": 0.049529349236365205
+}

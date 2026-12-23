@@ -1,0 +1,14 @@
+role,case_id,case_key,geom_id,axis_mode,axis_value,uniformity,boundary_gamma_uniformity,potential_grid_laplacian_mae,bc_potential_mae,boundary_operator_proxy_loss,physics_diagnostics_available
+batch,case_td003_pa200_pp0_5_gamma_004__steady,818697d52e14bb1220b9911acc4b61703049389d,default,steady,0.0,,,0.9011689559804115,,,True
+batch,case_td016_pa200_pp0_1_gamma_004__steady,e080f8cab56a619fe13c4bab4ea93357379aca1c,default,steady,0.0,,,0.44019596135332717,,,True
+batch,case_td003_pa200_pp0_1_gamma_010__steady,84d17a5b36f5e87eb153042c29563f94cb5e7a7c,default,steady,0.0,,,0.4292180557114428,,,True
+batch,case_td030_pp0_1_gamma_004__steady,886ebea2f20b09a09611af4b7b0099073f0b8819,default,steady,0.0,,,0.4226494455673849,,,True
+batch,case_td016_pp0_1_gamma_007__steady,eb436aff835ed53f0312aa8006fc3bedc370edf5,default,steady,0.0,,,0.40797680722777685,,,True
+batch,case_td030_pa050_pp0_1_gamma_007__steady,9497ad6661a9108399c17ed8e0060fb34d1508a2,default,steady,0.0,,,0.3979859111384101,,,True
+batch,case_td003_pp0_3_gamma_004__steady,ab773f4aa953edb50035c13d0376262c5b3a509a,default,steady,0.0,,,0.6354506128449359,,,True
+batch,case_td016_pa200_pp0_5_gamma_010__steady,16e82393ff815f3bd4d359cd997011c8eac5f8f8,default,steady,0.0,,,0.9316476988999998,,,True
+batch,case_td016_pa200_pp0_3_gamma_010__steady,16b94e0b0f71ead14fc3966221d2935aaac862da,default,steady,0.0,,,0.7352916031042714,,,True
+batch,case_td030_pa200_pp0_1_gamma_004__steady,c69aff990e39ccfd90d799e33b1b2e997d25ed74,default,steady,0.0,,,0.46274594972599686,,,True
+batch,case_td030_pa200_pp0_5_gamma_004__steady,dae01bce6acc30967947722aa31122e15bcec53f,default,steady,0.0,,,0.9571743644850276,,,True
+batch,case_td003_pa050_pp0_3_gamma_010__steady,722525e4e5ed1180b8131a55082ce8199c6ce713,default,steady,0.0,,,0.5886665183073505,,,True
+batch,case_td003_pp0_5_gamma_007__steady,310bfa3a334611d4458d0a3557261b12c5a59aae,default,steady,0.0,,,0.8257516789047566,,,True

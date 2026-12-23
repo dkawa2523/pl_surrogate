@@ -1,0 +1,133 @@
+{
+  "chamber_band_px": 2.0,
+  "channels": {
+    "boundary_band": {
+      "mean": [
+        0.09362633926205377
+      ],
+      "std": [
+        0.2205122652225486
+      ],
+      "type": "zscore"
+    },
+    "curvature_proxy": {
+      "mean": [
+        -0.031518674665195326
+      ],
+      "std": [
+        0.1671662904493478
+      ],
+      "type": "zscore"
+    },
+    "distance_any": {
+      "mean": [
+        18.096231654105512
+      ],
+      "std": [
+        13.471162350505127
+      ],
+      "type": "zscore"
+    },
+    "distance_signed": {
+      "mean": [
+        18.009520031733437
+      ],
+      "std": [
+        13.586868784944865
+      ],
+      "type": "zscore"
+    },
+    "mask_plasma": {
+      "type": "none"
+    },
+    "normal_x": {
+      "mean": [
+        -0.0113689580969941
+      ],
+      "std": [
+        0.7584390085879988
+      ],
+      "type": "zscore"
+    },
+    "normal_y": {
+      "mean": [
+        0.0
+      ],
+      "std": [
+        0.6472778859687749
+      ],
+      "type": "zscore"
+    },
+    "part_gap_proxy": {
+      "mean": [
+        13.141914584159725
+      ],
+      "std": [
+        10.514436554157859
+      ],
+      "type": "zscore"
+    },
+    "part_sdf_nearest": {
+      "mean": [
+        18.140658468861563
+      ],
+      "std": [
+        13.39623945211958
+      ],
+      "type": "zscore"
+    },
+    "part_sdf_second": {
+      "mean": [
+        31.282573053021288
+      ],
+      "std": [
+        12.933533709408307
+      ],
+      "type": "zscore"
+    },
+    "solid_proximity": {
+      "mean": [
+        0.15564641514435684
+      ],
+      "std": [
+        0.26080011252834284
+      ],
+      "type": "zscore"
+    },
+    "x": {
+      "mean": [
+        0.06487931382550469
+      ],
+      "std": [
+        0.025447031826470838
+      ],
+      "type": "zscore"
+    },
+    "y": {
+      "mean": [
+        0.012707814365903063
+      ],
+      "std": [
+        0.026097205162758784
+      ],
+      "type": "zscore"
+    }
+  },
+  "contract_version": 3,
+  "distance_transform_effective": {
+    "mode": "raw",
+    "proximity_tau": 6.0,
+    "replace_distance_any": true,
+    "signed_tanh_tau": 8.0
+  },
+  "distance_transform_source": "config",
+  "enabled": true,
+  "fit_scope": "train_split",
+  "fit_scope_configured": "train_split",
+  "fit_split": "extrap",
+  "fit_train_case_count": 27,
+  "input_space": "post_distance_transform",
+  "mask_scope": "plasma_plus_band",
+  "mode": "zscore",
+  "train_only": true
+}

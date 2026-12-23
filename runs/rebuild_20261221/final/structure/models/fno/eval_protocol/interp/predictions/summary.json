@@ -1,0 +1,18 @@
+{
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\structure\\models\\fno\\eval_protocol\\interp\\checkpoints",
+  "feature_schema_hash": "fcb0ad18b044e9ae37f1c8fc655a3de89af2771ad389970ae42fa6359153c468",
+  "geometry_provider_mode_effective": "fixed",
+  "inference_case_count": 1,
+  "input_mode_effective": "table_plus_structure",
+  "model_type": "fno",
+  "result_keys": [
+    "cases_summary",
+    "single_qoi"
+  ],
+  "scaler_fit_split": "interp",
+  "status": "succeeded",
+  "structure_adapter_mode_effective": "grid_pack",
+  "structure_feature_profile_effective": "part_lite_v1",
+  "target_schema_hash": "680254971b39328602fff21cc7c5bb3a2d9961a81503578312101035793f36bc",
+  "weights_sha256": "5ffe65ca81e5f3dbd866e4325e65bd04819f513f52db9c5d8f6fe8d1fa9069ee"
+}

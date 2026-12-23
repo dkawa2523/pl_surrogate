@@ -1,0 +1,340 @@
+{
+  "original_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\preprocess_union_sdf_cm.yaml",
+  "captured_config": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\execution_source\\mixed30_sdf_config.original.yaml",
+  "index_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\index_union_sdf_cm.csv",
+  "index_sha256": "c2d49ea4b058059c06b407c23026670ca77acfe408d04ffe4a7d4788107f1d1f",
+  "membership_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\mixed505\\split_membership.json",
+  "membership_sha256": "37f6db323559db18e3a4c2072e85c21b9a303744d3e7fac871ea0635f52165c6",
+  "cases": [
+    {
+      "case_id": "layout_n2_s01_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s01.npz",
+      "base_case_id": "layout_n2_s01",
+      "split_group": "layout_n2_s01"
+    },
+    {
+      "case_id": "layout_n2_s01_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s01.npz",
+      "base_case_id": "layout_n2_s01",
+      "split_group": "layout_n2_s01"
+    },
+    {
+      "case_id": "layout_n2_s01_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s01.npz",
+      "base_case_id": "layout_n2_s01",
+      "split_group": "layout_n2_s01"
+    },
+    {
+      "case_id": "layout_n2_s03_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s03.npz",
+      "base_case_id": "layout_n2_s03",
+      "split_group": "layout_n2_s03"
+    },
+    {
+      "case_id": "layout_n2_s03_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s03.npz",
+      "base_case_id": "layout_n2_s03",
+      "split_group": "layout_n2_s03"
+    },
+    {
+      "case_id": "layout_n2_s03_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n2_s03.npz",
+      "base_case_id": "layout_n2_s03",
+      "split_group": "layout_n2_s03"
+    },
+    {
+      "case_id": "layout_n3_s01_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s01.npz",
+      "base_case_id": "layout_n3_s01",
+      "split_group": "layout_n3_s01"
+    },
+    {
+      "case_id": "layout_n3_s01_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s01.npz",
+      "base_case_id": "layout_n3_s01",
+      "split_group": "layout_n3_s01"
+    },
+    {
+      "case_id": "layout_n3_s01_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s01.npz",
+      "base_case_id": "layout_n3_s01",
+      "split_group": "layout_n3_s01"
+    },
+    {
+      "case_id": "layout_n3_s03_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s03.npz",
+      "base_case_id": "layout_n3_s03",
+      "split_group": "layout_n3_s03"
+    },
+    {
+      "case_id": "layout_n3_s03_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s03.npz",
+      "base_case_id": "layout_n3_s03",
+      "split_group": "layout_n3_s03"
+    },
+    {
+      "case_id": "layout_n3_s03_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n3_s03.npz",
+      "base_case_id": "layout_n3_s03",
+      "split_group": "layout_n3_s03"
+    },
+    {
+      "case_id": "layout_n4_s01_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s01.npz",
+      "base_case_id": "layout_n4_s01",
+      "split_group": "layout_n4_s01"
+    },
+    {
+      "case_id": "layout_n4_s01_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s01.npz",
+      "base_case_id": "layout_n4_s01",
+      "split_group": "layout_n4_s01"
+    },
+    {
+      "case_id": "layout_n4_s01_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s01.npz",
+      "base_case_id": "layout_n4_s01",
+      "split_group": "layout_n4_s01"
+    },
+    {
+      "case_id": "layout_n4_s03_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s03.npz",
+      "base_case_id": "layout_n4_s03",
+      "split_group": "layout_n4_s03"
+    },
+    {
+      "case_id": "layout_n4_s03_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s03.npz",
+      "base_case_id": "layout_n4_s03",
+      "split_group": "layout_n4_s03"
+    },
+    {
+      "case_id": "layout_n4_s03_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n4_s03.npz",
+      "base_case_id": "layout_n4_s03",
+      "split_group": "layout_n4_s03"
+    },
+    {
+      "case_id": "layout_n5_s01_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s01.npz",
+      "base_case_id": "layout_n5_s01",
+      "split_group": "layout_n5_s01"
+    },
+    {
+      "case_id": "layout_n5_s01_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s01.npz",
+      "base_case_id": "layout_n5_s01",
+      "split_group": "layout_n5_s01"
+    },
+    {
+      "case_id": "layout_n5_s01_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s01.npz",
+      "base_case_id": "layout_n5_s01",
+      "split_group": "layout_n5_s01"
+    },
+    {
+      "case_id": "layout_n5_s03_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s03.npz",
+      "base_case_id": "layout_n5_s03",
+      "split_group": "layout_n5_s03"
+    },
+    {
+      "case_id": "layout_n5_s03_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s03.npz",
+      "base_case_id": "layout_n5_s03",
+      "split_group": "layout_n5_s03"
+    },
+    {
+      "case_id": "layout_n5_s03_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n5_s03.npz",
+      "base_case_id": "layout_n5_s03",
+      "split_group": "layout_n5_s03"
+    },
+    {
+      "case_id": "layout_n6_s01_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s01.npz",
+      "base_case_id": "layout_n6_s01",
+      "split_group": "layout_n6_s01"
+    },
+    {
+      "case_id": "layout_n6_s01_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s01.npz",
+      "base_case_id": "layout_n6_s01",
+      "split_group": "layout_n6_s01"
+    },
+    {
+      "case_id": "layout_n6_s01_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s01.npz",
+      "base_case_id": "layout_n6_s01",
+      "split_group": "layout_n6_s01"
+    },
+    {
+      "case_id": "layout_n6_s03_op01",
+      "cond": {
+        "pp": 967.767,
+        "pp0": 0.022995
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s03.npz",
+      "base_case_id": "layout_n6_s03",
+      "split_group": "layout_n6_s03"
+    },
+    {
+      "case_id": "layout_n6_s03_op02",
+      "cond": {
+        "pp": 1870.008,
+        "pp0": 0.051809
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s03.npz",
+      "base_case_id": "layout_n6_s03",
+      "split_group": "layout_n6_s03"
+    },
+    {
+      "case_id": "layout_n6_s03_op03",
+      "cond": {
+        "pp": 2557.74,
+        "pp0": 0.076666
+      },
+      "axis": 0.0,
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\foundation_teacher_preparation_20261123\\prepared_external_views\\new_shape_inputs\\layout_n6_s03.npz",
+      "base_case_id": "layout_n6_s03",
+      "split_group": "layout_n6_s03"
+    }
+  ]
+}

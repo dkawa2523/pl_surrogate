@@ -1,0 +1,56 @@
+{
+  "title": "GEC-CCP pseudo-PAP inverse problem",
+  "source_run": "runs\\rebuild_20261221\\gec_assimilation_check\\pap",
+  "model_run": "runs\\rebuild_20261221\\gec_assimilation_check\\saved",
+  "case_id": "case_td030_pa050_pp0_3_gamma_007__steady",
+  "pseudo_truth_source": "COMSOL held-out test field; not FFNO-generated",
+  "case_is_held_out_interp_test": true,
+  "presentation_scope": "presentation-only shape-contrast selection; not used for aggregate accuracy or checkpoint selection",
+  "measurement": {
+    "quantity": "electron density",
+    "height_mm": 12.7,
+    "radial_positions_mm": [
+      0.0,
+      5.0,
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0,
+      60.0,
+      65.0,
+      70.0,
+      75.0,
+      80.0,
+      85.0,
+      90.0
+    ],
+    "n_points": 19,
+    "point_noise_rel": 0.05,
+    "noise_clip_rel": 0.1,
+    "noise_seed": 20260717
+  },
+  "inverse_variables": [
+    "PP0",
+    "PA",
+    "gamma"
+  ],
+  "fixed_conditions": {
+    "Td": 0.3,
+    "geometry": {
+      "geom_id": "default",
+      "structure_npz": "C:\\Users\\user\\Desktop\\pl_surrogate\\data\\outputs_merged_td_csv_periodic_ext0520_v2\\structure_features\\base2.npz"
+    }
+  },
+  "objective": "linear electron-density profile relative L2; no logarithm",
+  "outputs": [
+    "runs\\rebuild_20261221\\gec_assimilation_check\\pap\\ccp_pseudo_pap_problem_setup.png",
+    "runs\\rebuild_20261221\\gec_assimilation_check\\pap\\ccp_pseudo_pap_problem_setup.pdf",
+    "runs\\rebuild_20261221\\gec_assimilation_check\\pap\\ccp_pseudo_pap_problem_setup.svg"
+  ]
+}

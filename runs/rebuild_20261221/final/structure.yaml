@@ -1,0 +1,174 @@
+seed: 41
+dataset:
+  type: csv_npz
+  root: C:\Users\user\Desktop\pl_surrogate\data\outputs_merged_td_csv_periodic_ext0520_v2
+  index_csv: index_27.csv
+  geometry_root: geometry
+  cond_columns:
+  - PP0
+  - Td
+  - gamma
+  - PA
+  structure_npz_column: structure_npz
+  targets:
+  - id: ne
+    source_key: ne
+    units: m^-3
+    role: density_electron
+    positive: true
+    field_family: density
+  - id: ni
+    source_key: ni
+    units: m^-3
+    role: density_ion
+    positive: true
+    field_family: density
+  - id: Te
+    source_key: Te
+    units: eV
+    role: temperature_electron
+    positive: true
+    field_family: temperature
+  - id: phi
+    source_key: phi
+    units: V
+    role: potential
+    field_family: electrostatic
+eval_protocol:
+  mode: primary_axis
+  primary_split: interp
+eval:
+  mask_metrics: plasma_only
+  save_test_predictions: true
+  quality_score:
+    mode: spatial_huber
+  primary_metric: surrogate_quality_score
+  objective_mode: min
+inference:
+  benchmark_probe:
+    enabled: false
+preprocessing:
+  coord_grid_source: rz_linear
+  scalers:
+    fit_split: interp
+    target_transforms:
+      ne:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      ni:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      Te:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+      phi:
+        value_transform: identity
+        scaler: zscore
+        fit_scope: plasma_only
+        clip:
+          mode: none
+  coord_features:
+    enabled: true
+    channels_from_profile: part_lite_v1
+    distance_transform_stats:
+      enabled: true
+      fit_scope: train_split
+      mask_scope: plasma_only
+    scaling:
+      enabled: true
+      mode: zscore
+      fit_scope: train_split
+      mask_scope: plasma_only
+  split:
+    fixed_interp:
+      only: true
+      membership:
+        train:
+        - case_td003_pa200_pp0_5_gamma_004__steady
+        - case_td003_pa200_pp0_3_gamma_004__steady
+        - case_td003_pa050_pp0_3_gamma_007__steady
+        - case_td030_pa050_pp0_5_gamma_010__steady
+        - case_td003_pp0_1_gamma_010__steady
+        - case_td003_pa200_pp0_3_gamma_007__steady
+        - case_td016_pp0_3_gamma_007__steady
+        - case_td016_pa200_pp0_1_gamma_004__steady
+        - case_td016_pa050_pp0_3_gamma_007__steady
+        - case_td003_pa050_pp0_5_gamma_004__steady
+        - case_td003_pa200_pp0_1_gamma_010__steady
+        - case_td016_pa050_pp0_3_gamma_010__steady
+        - case_td016_pa050_pp0_1_gamma_007__steady
+        - case_td016_pp0_1_gamma_010__steady
+        - case_td030_pp0_1_gamma_004__steady
+        - case_td030_pa200_pp0_3_gamma_010__steady
+        - case_td016_pa200_pp0_3_gamma_004__steady
+        - case_td030_pa200_pp0_1_gamma_007__steady
+        val:
+        - case_td016_pp0_5_gamma_007__steady
+        - case_td030_pp0_3_gamma_007__steady
+        - case_td003_pp0_5_gamma_004__steady
+        - case_td016_pp0_1_gamma_007__steady
+        test:
+        - case_td030_pa050_pp0_3_gamma_007__steady
+        - case_td016_pa050_pp0_1_gamma_004__steady
+        - case_td016_pa200_pp0_3_gamma_007__steady
+        - case_td030_precomputed_saved_0000__steady
+        - case_td030_pa050_pp0_1_gamma_010__steady
+runtime:
+  input_mode: table_plus_structure
+  structure:
+    feature_profile: part_lite_v1
+    descriptor_profile: none
+    adapter_mode: grid_pack
+    provider_mode: fixed
+task_spec:
+  grid_spec:
+    coord_units:
+      r: m
+      z: m
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\structure
+models:
+  fno:
+    target_vars:
+    - ne
+    - ni
+    - Te
+    - phi
+    model_cfg:
+      n_modes: 6
+      spectral_cfg:
+        width: 16
+        n_layers: 2
+    selection:
+      mode: best_val_loss
+  ffno:
+    target_vars:
+    - ne
+    - ni
+    - Te
+    - phi
+    model_cfg:
+      n_modes: 6
+      spectral_cfg:
+        width: 16
+        n_layers: 2
+    selection:
+      mode: best_val_loss
+train:
+  epochs: 4
+  lr: 0.001
+  loss:
+    supervised:
+      type: huber
+      mask: plasma_only
+      normalization: sample_mean
+  unet_like:
+    batch_size_cases: 3

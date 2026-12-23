@@ -1,0 +1,9 @@
+representation,var,units,target_region,n_cases,physical_rel_l2_median,physical_rel_l2_p90,gradient_rel_l2_median,run_dir
+dimension,Te,eV,plasma_only,36,0.06174529596627855,0.10645491778883155,2.581221738326416,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\dimension
+dimension,ne,m^-3,plasma_only,36,0.0947319077120132,0.14802870017386702,0.28285521182838647,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\dimension
+dimension,ni,m^-3,plasma_only,36,0.09384754630321587,0.14623448687341847,0.2819938034676871,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\dimension
+dimension,phi,V,plasma_only,36,0.05395590599603982,0.06474950455894896,0.7501594047655682,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\dimension
+union_sdf,Te,eV,plasma_only,36,0.04434562221774391,0.06682073117678625,1.2779301719185074,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\union_sdf
+union_sdf,ne,m^-3,plasma_only,36,0.17336046039061523,0.24243095733733322,0.31451126765335236,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\union_sdf
+union_sdf,ni,m^-3,plasma_only,36,0.17083653091617507,0.24371462181403775,0.30844005421123166,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\union_sdf
+union_sdf,phi,V,plasma_only,36,0.055771472013003094,0.0731286614656047,0.7148550760665262,C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\icp\unet\union_sdf

@@ -1,0 +1,16 @@
+compare:
+  output_dir: comparison
+  require_same_input_mode: false
+  rows:
+  - leaderboard_csv: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\table\leaderboard.csv
+    model_id: global_mlp
+    name: global_mlp
+  - leaderboard_csv: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\table\leaderboard.csv
+    model_id: global_resmlp
+    name: global_resmlp
+  - leaderboard_csv: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\structure\leaderboard.csv
+    model_id: fno
+    name: fno
+  - leaderboard_csv: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\structure\leaderboard.csv
+    model_id: ffno
+    name: ffno

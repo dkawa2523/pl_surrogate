@@ -1,0 +1,66 @@
+run_dir: ../../../../runs/foundation_icp_production_preflight_20261123/controls50/sdf_evaluation
+runtime:
+  input_mode: table_plus_structure
+  structure:
+    adapter_mode: grid_pack
+    provider_mode: fixed
+    feature_profile: none
+    descriptor_profile: none
+dataset:
+  type: csv_npz
+  root: ../../../../runs/foundation_icp_production_preflight_20261123/controls50
+  index_csv: index_sdf.csv
+  geometry_root: ../../../data/outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1/geometry
+  cond_columns:
+  - pp
+  - pp0
+  base_case_id_column: layout_id
+  split_group_column: layout_id
+  targets:
+  - id: ne
+    units: m^-3
+    role: density_electron
+    positive: true
+    field_family: density
+    default_region: plasma_only
+  - id: ni
+    units: m^-3
+    role: density_ion
+    positive: true
+    field_family: density
+    default_region: plasma_only
+  - id: Te
+    units: eV
+    role: temperature_electron
+    positive: true
+    field_family: temperature
+    default_region: plasma_only
+  - id: phi
+    units: V
+    role: potential
+    positive: false
+    field_family: electrostatic
+    default_region: plasma_only
+  structure_npz_column: structure_npz
+task_spec:
+  grid_spec:
+    coord_units:
+      r: cm
+      z: cm
+  metadata:
+    purpose: Evaluation-only known-shape repeated controls; no transform fitting or
+      learning
+    cohort: same fixed400/75/75 physical geometry membership; final external cohorts
+      evaluated after checkpoint lock
+    teacher_temperature:
+      source_expression: plas.Te
+      source_unit: V
+      declared_target_unit: eV
+      numeric_conversion: none
+      meaning: electron-temperature voltage Te=kBT/e; same numeric electron energy
+        in eV
+    coordinate_unit: cm
+    original_teacher_values_modified: false
+    training_budget: 120 epochs maximum; seed1237; validation75 only
+    target_representation: ne/ni log10 with explicit1e-30 inactive-cell floor; no
+      active train teacher reaches that floor; other targets identity; no clipping

@@ -1,0 +1,70 @@
+{
+  "cond_dim": 2,
+  "cond_stats": {
+    "pp": {
+      "max": 2409.1298828125,
+      "mean": 1771.9329833984375,
+      "min": 1141.2049560546875,
+      "std": 567.0701904296875
+    },
+    "pp0": {
+      "max": 0.04051949828863144,
+      "mean": 0.02272540144622326,
+      "min": 0.007328500039875507,
+      "std": 0.01503579132258892
+    }
+  },
+  "fit_policy": "all",
+  "fit_split": "interp",
+  "fit_train_case_count": 400,
+  "fit_train_case_ids_hash": "f0e47ef7c3bd3dffb2f1a48f3abefb8467a4ff95",
+  "mask_active_ratio": 0.48484848484848486,
+  "mask_applied": true,
+  "mean": [
+    1771.9329345703125,
+    0.02272539921104908
+  ],
+  "std": [
+    567.0701645723268,
+    0.015035791975851143
+  ],
+  "target_transforms": {
+    "Te": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    },
+    "ne": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 1e-30,
+      "scaler": "zscore",
+      "value_transform": "log10_floor"
+    },
+    "ni": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 1e-30,
+      "scaler": "zscore",
+      "value_transform": "log10_floor"
+    },
+    "phi": {
+      "clip": {
+        "mode": "none"
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "zscore",
+      "value_transform": "identity"
+    }
+  },
+  "type": "zscore"
+}

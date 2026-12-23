@@ -1,0 +1,3519 @@
+{
+  "axis_hist": {
+    "bins": [
+      0.0,
+      1.0
+    ],
+    "counts": [
+      54
+    ],
+    "mode": "steady"
+  },
+  "cond_range_summary": {
+    "PA": {
+      "max": 0.2,
+      "min": 0.05
+    },
+    "PP0": {
+      "max": 5.0,
+      "min": 1.0
+    },
+    "Td": {
+      "max": 0.3,
+      "min": 0.03
+    },
+    "gamma": {
+      "max": 0.1,
+      "min": 0.04
+    }
+  },
+  "duplicate_case_keys": [],
+  "missing_counts": {
+    "axis": 0,
+    "case_id": 0,
+    "cond": 0,
+    "y": 0,
+    "y_Te": 0,
+    "y_missing_any": 0,
+    "y_ne": 0,
+    "y_ni": 0,
+    "y_phi": 0
+  },
+  "n_cases": 54,
+  "range_violations": {
+    "axis_non_finite": 0,
+    "axis_out_of_range": 0,
+    "cond_non_finite": 0,
+    "cond_non_numeric": 0
+  },
+  "required_outputs": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "status": "succeeded",
+  "target_coverage": {
+    "active_domain_validity": "unverified",
+    "fields": [
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_5_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa050_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_1_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_1_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_3_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa200_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_precomputed_saved_0000__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pp0_1_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td016_pa200_pp0_5_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td003_pa050_pp0_3_gamma_004__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_5_gamma_010__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ne",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "ni",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "Te",
+        "total_count": 41004
+      },
+      {
+        "case_id": "case_td030_pa200_pp0_3_gamma_007__steady",
+        "dtype": "float32",
+        "errors": [],
+        "finite_count": 41004,
+        "nan_count": 0,
+        "negative_infinity_count": 0,
+        "nonfinite_count": 0,
+        "positive_infinity_count": 0,
+        "shape": [
+          204,
+          201
+        ],
+        "target": "phi",
+        "total_count": 41004
+      }
+    ],
+    "reason": "support_not_selected; preprocessing validates the selected training domain",
+    "scope": "raw_arrays"
+  }
+}

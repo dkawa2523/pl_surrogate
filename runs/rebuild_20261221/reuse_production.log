@@ -1,0 +1,141 @@
+run predict unet_comparison/request
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\predictions\\summary.json",
+  "status": "succeeded",
+  "single_qoi": {},
+  "cases_summary": {
+    "csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\predictions\\cases_summary.csv",
+    "json": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\predictions\\cases_summary.json",
+    "count": 1
+  }
+}
+run plot unet_comparison/request
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison",
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\checkpoints",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\predictions\\cases_summary.json",
+  "case_count": 1,
+  "plots": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\viz\\plots\\loss_curve.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\viz\\plots\\case_0000\\field_000.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\viz\\plots\\case_0000\\field_001.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\viz\\plots\\case_0000\\field_002.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\viz\\plots\\case_0000\\field_003.png"
+  ],
+  "status": "succeeded"
+}
+run evaluate unet_comparison/request
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\candidates\\C\\eval\\summary.json",
+  "status": "succeeded",
+  "target_metrics_valid": true,
+  "predictions_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\unet_comparison\\winner_test\\test_predictions.npz"
+}
+run predict gec_spatial_accuracy/request
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\inference\\summary.json",
+  "status": "succeeded",
+  "single_qoi": {},
+  "cases_summary": {
+    "csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\inference\\cases_summary.csv",
+    "json": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\inference\\cases_summary.json",
+    "count": 1
+  }
+}
+run plot gec_spatial_accuracy/request
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2",
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\checkpoints",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\inference\\cases_summary.json",
+  "case_count": 1,
+  "plots": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\viz\\plots\\loss_curve.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\viz\\plots\\case_0000\\field_000.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\viz\\plots\\case_0000\\field_001.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\viz\\plots\\case_0000\\field_002.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\viz\\plots\\case_0000\\field_003.png"
+  ],
+  "status": "succeeded"
+}
+run evaluate gec_spatial_accuracy/request
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\candidates\\L2\\eval\\summary.json",
+  "status": "succeeded",
+  "target_metrics_valid": true,
+  "predictions_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\gec_spatial_accuracy\\winner_test\\test_predictions.npz"
+}
+run predict icp_production/requests/table
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\inference\\summary.json",
+  "status": "succeeded",
+  "single_qoi": {},
+  "cases_summary": {
+    "csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\inference\\cases_summary.csv",
+    "json": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\inference\\cases_summary.json",
+    "count": 1
+  }
+}
+run plot icp_production/requests/table
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table",
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\checkpoints",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\inference\\cases_summary.json",
+  "case_count": 1,
+  "plots": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\viz\\plots\\loss_curve.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\viz\\plots\\case_0000\\field_000.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\viz\\plots\\case_0000\\field_001.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\viz\\plots\\case_0000\\field_002.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\viz\\plots\\case_0000\\field_003.png"
+  ],
+  "status": "succeeded"
+}
+run evaluate icp_production/requests/table
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\table\\eval\\summary.json",
+  "status": "succeeded",
+  "target_metrics_valid": true,
+  "predictions_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\table\\old75\\test_predictions.npz"
+}
+run predict icp_production/requests/sdf
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\inference\\summary.json",
+  "status": "succeeded",
+  "single_qoi": {},
+  "cases_summary": {
+    "csv": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\inference\\cases_summary.csv",
+    "json": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\inference\\cases_summary.json",
+    "count": 1
+  }
+}
+run plot icp_production/requests/sdf
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf",
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\checkpoints",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\inference\\cases_summary.json",
+  "case_count": 1,
+  "plots": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\viz\\plots\\loss_curve.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\viz\\plots\\case_0000\\field_000.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\viz\\plots\\case_0000\\field_001.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\viz\\plots\\case_0000\\field_002.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\viz\\plots\\case_0000\\field_003.png"
+  ],
+  "status": "succeeded"
+}
+run evaluate icp_production/requests/sdf
+{
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf",
+  "summary": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\sdf\\eval\\summary.json",
+  "status": "succeeded",
+  "target_metrics_valid": true,
+  "predictions_path": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\icp_retry\\evaluation\\sdf\\old75\\test_predictions.npz"
+}
+Verified all four saved checkpoints

@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "77547bc82216d49bcf8ed4113e3e856e7fc8f0d4",
+  "model_id": "geom_deeponet_siren",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 7.021995697412662,
+    "ne": 2042121164729897.0,
+    "ni": 2032183575643198.2,
+    "phi": 23.145073846703315
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 12,
+    "reserved_case_count": 12,
+    "status": "completed"
+  }
+}

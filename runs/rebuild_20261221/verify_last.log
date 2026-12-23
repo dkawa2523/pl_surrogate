@@ -1,0 +1,2 @@
+Verified four models against raw fields and one training-only reference in C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final
+Verified 12 held-out ICP cases, four targets and two inference requests in C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\final\icp

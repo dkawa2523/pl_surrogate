@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "df7c425e9f4af16c5f339f9e7408b0f4ec442f28",
+  "model_id": "global_mlp",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 1.5600723857908303,
+    "ne": 338741542268964.7,
+    "ni": 337113874169088.7,
+    "phi": 4.299730758209679
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 13,
+    "reserved_case_count": 13,
+    "status": "completed"
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "case_channels": [
+    "part_sdf_nearest",
+    "part_sdf_second",
+    "part_gap_proxy",
+    "solid_proximity"
+  ],
+  "case_feature_varies": true,
+  "case_ids": [
+    "case_g001_op01",
+    "case_g001_op02",
+    "case_g001_op03",
+    "case_g001_op04",
+    "case_g001_op05",
+    "case_g001_op06",
+    "case_g002_op01",
+    "case_g002_op02",
+    "case_g002_op03",
+    "case_g002_op04",
+    "case_g002_op05",
+    "case_g002_op06",
+    "case_g003_op01",
+    "case_g003_op02",
+    "case_g003_op03",
+    "case_g003_op04",
+    "case_g003_op05",
+    "case_g003_op06",
+    "case_g004_op01",
+    "case_g004_op02",
+    "case_g004_op03",
+    "case_g004_op04",
+    "case_g004_op05",
+    "case_g004_op06",
+    "case_g005_op01",
+    "case_g005_op02",
+    "case_g005_op03",
+    "case_g005_op04",
+    "case_g005_op05",
+    "case_g005_op06",
+    "case_g006_op01",
+    "case_g006_op02",
+    "case_g006_op03",
+    "case_g006_op04",
+    "case_g006_op05",
+    "case_g006_op06"
+  ],
+  "case_shape": [
+    36,
+    4,
+    440,
+    600
+  ],
+  "channel_stats": {
+    "boundary_band": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": 3.783505853677006e-44
+    },
+    "curvature_proxy": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": -1.3535534143447876
+    },
+    "distance_any": {
+      "case_varying": false,
+      "max": 200.0,
+      "min": 0.0
+    },
+    "distance_signed": {
+      "case_varying": false,
+      "max": 119.0,
+      "min": -200.0
+    },
+    "mask_plasma": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": 0.0
+    },
+    "normal_x": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": -1.0
+    },
+    "normal_y": {
+      "case_varying": false,
+      "max": 1.0,
+      "min": -1.0
+    },
+    "part_gap_proxy": {
+      "case_varying": true,
+      "max": 151.0,
+      "min": 0.0
+    },
+    "part_sdf_nearest": {
+      "case_varying": true,
+      "max": 610.0,
+      "min": 0.0
+    },
+    "part_sdf_second": {
+      "case_varying": true,
+      "max": 760.0,
+      "min": 19.0
+    },
+    "solid_proximity": {
+      "case_varying": true,
+      "max": 1.0,
+      "min": 0.0
+    },
+    "x": {
+      "case_varying": false,
+      "max": 29.975000381469727,
+      "min": 0.02500000037252903
+    },
+    "y": {
+      "case_varying": false,
+      "max": 21.975000381469727,
+      "min": 0.02500000037252903
+    }
+  },
+  "feature_profile": "part_lite_v1",
+  "logical_channels": [
+    "x",
+    "y",
+    "mask_plasma",
+    "distance_signed",
+    "distance_any",
+    "normal_x",
+    "normal_y",
+    "curvature_proxy",
+    "boundary_band",
+    "part_sdf_nearest",
+    "part_sdf_second",
+    "part_gap_proxy",
+    "solid_proximity"
+  ],
+  "logical_shape": [
+    36,
+    13,
+    440,
+    600
+  ],
+  "scaling": {
+    "enabled": true,
+    "fit_scope": "train_split",
+    "mask_scope": "plasma_plus_band",
+    "mode": "zscore"
+  },
+  "static_channels": [
+    "x",
+    "y",
+    "mask_plasma",
+    "distance_signed",
+    "distance_any",
+    "normal_x",
+    "normal_y",
+    "curvature_proxy",
+    "boundary_band"
+  ],
+  "static_shape": [
+    9,
+    440,
+    600
+  ],
+  "storage": "split_static_case"
+}

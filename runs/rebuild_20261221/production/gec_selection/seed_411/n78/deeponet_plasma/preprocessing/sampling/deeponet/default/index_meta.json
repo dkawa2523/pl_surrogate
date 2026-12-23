@@ -1,0 +1,17 @@
+{
+  "coord_source": "rz_linear",
+  "coord_system": "rz",
+  "flatten_order": "C",
+  "grid_shape": [
+    204,
+    201
+  ],
+  "n_points": 41004,
+  "sampling_spec": {
+    "n_queries": 64,
+    "n_sensors": 32,
+    "seed": 411,
+    "strategy": "uniform_fixed"
+  },
+  "task": "default"
+}

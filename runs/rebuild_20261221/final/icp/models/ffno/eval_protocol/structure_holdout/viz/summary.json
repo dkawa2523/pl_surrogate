@@ -1,0 +1,18 @@
+{
+  "case_count": 2,
+  "checkpoint_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\checkpoints",
+  "plots": [
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\loss_curve.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0000\\field_000.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0000\\field_001.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0000\\field_002.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0000\\field_003.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0001\\field_000.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0001\\field_001.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0001\\field_002.png",
+    "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\viz\\plots\\case_0001\\field_003.png"
+  ],
+  "run_dir": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp",
+  "source": "C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\final\\icp\\models\\ffno\\eval_protocol\\structure_holdout\\predictions\\cases_summary.json",
+  "status": "succeeded"
+}

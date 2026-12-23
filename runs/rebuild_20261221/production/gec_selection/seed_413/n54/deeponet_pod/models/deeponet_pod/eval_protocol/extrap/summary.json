@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "8fbab5bfa1dc4617bbe67fac7208f513f18b7ff8",
+  "model_id": "deeponet_pod",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 6.142073842181997,
+    "ne": 1936985278151232.8,
+    "ni": 1929628048367362.5,
+    "phi": 20.642151258915302
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 12,
+    "reserved_case_count": 12,
+    "status": "completed"
+  }
+}

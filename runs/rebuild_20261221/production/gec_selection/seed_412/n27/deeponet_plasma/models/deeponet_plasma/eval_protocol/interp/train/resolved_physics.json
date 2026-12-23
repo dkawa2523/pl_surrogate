@@ -1,0 +1,10 @@
+{
+  "boundary_operator": {
+    "enabled": false,
+    "mode": "operator_prior",
+    "primary_qoi_key": "Gamma_i",
+    "weight": 0.0
+  },
+  "enabled": false,
+  "resolved_terms": []
+}

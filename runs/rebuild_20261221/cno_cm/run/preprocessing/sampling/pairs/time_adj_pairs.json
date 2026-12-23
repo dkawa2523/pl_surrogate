@@ -1,0 +1,9 @@
+{
+  "axis_deltas": [],
+  "axis_unit": null,
+  "fit_split": "random",
+  "index_basis": "dataset_order",
+  "pairs": [],
+  "partition": "train",
+  "trajectory_key": "base_case_id"
+}

@@ -1,0 +1,195 @@
+{
+  "model_type": "coord_mlp_fourier",
+  "backend": "torch",
+  "impl_version": "v4_siren_branch_balanced",
+  "model_cfg": {
+    "cond_hidden": [
+      128,
+      128
+    ],
+    "latent_dim": 128,
+    "decoder_hidden": [
+      256,
+      256,
+      256
+    ],
+    "embedding": {
+      "type": "fourier",
+      "n_frequencies": 8,
+      "include_raw": true,
+      "frequency_scale": 10.0
+    },
+    "siren": {
+      "enabled": false
+    },
+    "decoder_input_norm": {
+      "enabled": true
+    },
+    "residual_head": {
+      "enabled": true,
+      "init_scale": 0.0
+    },
+    "decoder_activation": "gelu"
+  },
+  "input_dim": 4,
+  "grid_shape": [
+    204,
+    201
+  ],
+  "output_keys": [
+    "ne",
+    "ni",
+    "Te",
+    "phi"
+  ],
+  "out_channels": 4,
+  "input_feature_channels": [
+    "x",
+    "y",
+    "mask_plasma",
+    "distance_signed",
+    "distance_any",
+    "normal_x",
+    "normal_y",
+    "curvature_proxy",
+    "boundary_band",
+    "part_sdf_nearest",
+    "part_sdf_second",
+    "part_gap_proxy",
+    "solid_proximity"
+  ],
+  "input_mode_effective": "table_plus_structure",
+  "structure_feature_profile_effective": "part_lite_v1",
+  "structure_adapter_mode_effective": "coord_pack",
+  "geometry_provider_mode_effective": "parametric_parts",
+  "target_schema_hash": "2437e1810927827d288930c31cffd890c1cb7f7641ce448588792ffca2cccad7",
+  "feature_schema_hash": "086199ff4b0d5bb905a5a75ae213ab5b46939f02d5e5f09a91b4b6d586f44d92",
+  "loss_protocol_effective": "plasma_surrogate_v3",
+  "loss_protocol_version": 3,
+  "loss_protocol_definition_hash": "fa85b4f0f30678c67474a90e56121a29d93d074cea03f18f7887a3cade5bb9d3",
+  "loss_protocol_effective_config": "{\"group_weighting\":{\"mode\":\"uniform_by_group\"},\"protocol\":\"plasma_surrogate_v3\",\"protocol_effective\":\"plasma_surrogate_v3\",\"supervised\":{\"huber_delta\":1.0,\"mask\":\"plasma_only\",\"normalization\":\"sample_mean\",\"sample_mean_weight_denominator\":\"weighted\",\"spatial\":{\"boundary_band_px\":2.0,\"boundary_distance_channels\":[\"distance_any\",\"part_sdf_nearest\"],\"boundary_weight\":0.25,\"gradient_spacing\":[1.0,1.0],\"gradient_weight\":0.1,\"multiscale_scales\":[2,4],\"multiscale_weight\":0.05},\"type\":\"huber\"},\"target_role_schema\":{\"field_family_to_targets\":{\"density\":[\"ne\",\"ni\"],\"electrostatic\":[\"phi\"],\"temperature\":[\"Te\"]},\"positive_targets\":[\"ne\",\"ni\",\"Te\"],\"role_to_targets\":{\"density_electron\":[\"ne\"],\"density_ion\":[\"ni\"],\"potential\":[\"phi\"],\"temperature_electron\":[\"Te\"]},\"targets\":[{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"density\",\"id\":\"ne\",\"positive\":true,\"role\":\"density_electron\",\"source_key\":\"ne\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"density\",\"id\":\"ni\",\"positive\":true,\"role\":\"density_ion\",\"source_key\":\"ni\",\"units\":\"m^-3\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"temperature\",\"id\":\"Te\",\"positive\":true,\"role\":\"temperature_electron\",\"source_key\":\"Te\",\"units\":\"eV\",\"value_transform\":\"identity\"},{\"default_region\":\"plasma_only\",\"dtype\":\"float32\",\"field_family\":\"electrostatic\",\"id\":\"phi\",\"positive\":false,\"role\":\"potential\",\"source_key\":\"phi\",\"units\":\"V\",\"value_transform\":\"identity\"}],\"vars\":[\"ne\",\"ni\",\"Te\",\"phi\"],\"version\":1}}",
+  "case_supervision_pack_used": true,
+  "case_supervision_pack_storage": "compact_case_spatial_pack",
+  "case_supervision_channels": [
+    "mask_plasma",
+    "distance_any",
+    "part_sdf_nearest"
+  ],
+  "model_id": "coord_mlp_fourier",
+  "training_run_id": "22d5135ab07e410eade731925c8e555a",
+  "scaler_fit_split": "interp",
+  "scaler_train_only": true,
+  "preprocessing_hash": "a8ba9b4e4b937f1b632c096fdb9eba462c2ad561",
+  "prediction_config": {
+    "phi_mode": "direct",
+    "phi_hybrid_steps": 1,
+    "input_features": {
+      "mode": "geom_feature_pack",
+      "features": [
+        "x",
+        "y",
+        "mask_plasma",
+        "distance_signed",
+        "distance_any",
+        "normal_x",
+        "normal_y",
+        "curvature_proxy",
+        "boundary_band",
+        "part_sdf_nearest",
+        "part_sdf_second",
+        "part_gap_proxy",
+        "solid_proximity"
+      ],
+      "distance_transform": {
+        "mode": "bounded_auto"
+      }
+    }
+  },
+  "resolved_train_config": {
+    "epochs": 80,
+    "lr": 0.0008,
+    "optimizer": {
+      "type": "adamw",
+      "schedule": "cosine",
+      "warmup_epochs": 10
+    },
+    "selection": {
+      "mode": "best_val_spatial_objective",
+      "weights": {
+        "ne": 0.25,
+        "ni": 0.25,
+        "Te": 0.25,
+        "phi": 0.25
+      },
+      "spatial": {
+        "point_weight": 1.0,
+        "gradient_weight": 0.1,
+        "boundary_weight": 0.25,
+        "boundary_band_px": 2.0,
+        "gradient_spacing": [
+          1.0,
+          1.0
+        ]
+      },
+      "case_aggregation": {
+        "median_weight": 1.0,
+        "p90_weight": 0.25,
+        "worst_weight": 0.1
+      }
+    },
+    "input_features": {
+      "mode": "geom_feature_pack",
+      "features": [
+        "x",
+        "y",
+        "mask_plasma",
+        "distance_signed",
+        "distance_any",
+        "normal_x",
+        "normal_y",
+        "curvature_proxy",
+        "boundary_band",
+        "part_sdf_nearest",
+        "part_sdf_second",
+        "part_gap_proxy",
+        "solid_proximity"
+      ],
+      "distance_transform": {
+        "mode": "bounded_auto"
+      }
+    },
+    "model_cfg": {
+      "cond_hidden": [
+        128,
+        128
+      ],
+      "latent_dim": 128,
+      "decoder_hidden": [
+        256,
+        256,
+        256
+      ],
+      "decoder_activation": "gelu",
+      "embedding": {
+        "type": "fourier",
+        "n_frequencies": 8,
+        "include_raw": true,
+        "frequency_scale": 10.0
+      },
+      "decoder_input_norm": {
+        "enabled": true
+      },
+      "residual_head": {
+        "enabled": true,
+        "init_scale": 0.0
+      }
+    }
+  },
+  "effective_seed": 413,
+  "test_evaluation": {
+    "status": "completed",
+    "reserved_case_count": 9,
+    "evaluated_case_count": 9
+  },
+  "weights_sha256": "74610817265943cc414cbaf985ecc2779c00c6552923f652ecb289d85a1112c8"
+}

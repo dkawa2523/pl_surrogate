@@ -1,0 +1,27 @@
+purpose: Improve GEC local field quality using generic supervised target representations.
+kind: gec_spatial_accuracy
+seed: 412
+effective_seed: 413
+split: interp
+host_threads: 4
+expected_split_counts: {train: 54, val: 11, test: 13}
+max_total_epochs: 440
+candidates:
+  - id: L1
+    model: unet_operator_v2
+    config: configs/L1_log_density.yaml
+  - id: L2
+    model: unet_operator_v2
+    config: configs/L2_log_density_relative_gradient.yaml
+baseline:
+  run_dir: ../../../runs/rebuild_20261221/production/foundation/unet_comparison
+  checkpoint_dir: candidates/C/checkpoints
+frozen_reference: ../conference_reproduction/input_reference.json
+macro_reference: ../../../reports/gec_conference_materials/training_size_ablation/ccp_n54_relative_rmse_pair_scatter_data.csv
+target_weights: {ne: 0.16666666666666666, ni: 0.16666666666666666, Te: 0.3333333333333333, phi: 0.3333333333333333}
+selection: Common physical validation score; same 11 cases, units and domain. Inner checkpoint objectives are candidate-specific, not compared across target representations.
+validation_guards: Common physical spatial score and both density gradient mean errors must improve over saved C on validation; each target mean relative RMSE must be <= 1.05 times saved C validation; density negative/floor actions must be zero. If none qualify, stop without test inference.
+floor_policy: Existing explicit log10_floor 1e-30 for density; original zero-filled non-plasma cells remain masked. No active truth or prediction may hit the floor. No output clipping or teacher modification.
+acceptance: After winner lock, compare saved C and the winner on the same known13 cases. Require original four RMSE gates, lower common physical spatial score and both density gradient means, each target relative RMSE <= baseline times1.05, density negative/prediction/truth floor actions zero, and nonnegative Te. Completed computation alone is not spatial accuracy acceptance.
+test_policy: Lock exactly one validation winner before predicting the 13 known regression cases; never retrain or evaluate fallback candidates on test.
+stop_rule: Two predeclared candidates, at most 220 epochs each. Further changes require new validation evidence and a separate recorded plan; no test-guided expansion.

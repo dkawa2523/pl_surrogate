@@ -1,0 +1,2 @@
+role,case_id,case_key,geom_id,axis_mode,axis_value,uniformity,boundary_gamma_uniformity,potential_grid_laplacian_mae,bc_potential_mae,boundary_operator_proxy_loss,physics_diagnostics_available
+single,case_td030_pa050_pp0_3_gamma_007__steady,fc4c71dd74fcff10546212798c4f1989eb7351b2,default,steady,0.0,,,70.44201043536286,,,True

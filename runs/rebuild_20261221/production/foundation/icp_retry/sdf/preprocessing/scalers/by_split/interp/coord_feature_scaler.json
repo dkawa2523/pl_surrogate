@@ -1,0 +1,49 @@
+{
+  "chamber_band_px": 2.0,
+  "channels": {
+    "union_sdf": {
+      "mean": [
+        8.047198516826356
+      ],
+      "std": [
+        5.2940280380186575
+      ],
+      "type": "zscore"
+    },
+    "x": {
+      "mean": [
+        14.999999999990687
+      ],
+      "std": [
+        8.660242010274152
+      ],
+      "type": "zscore"
+    },
+    "y": {
+      "mean": [
+        10.9999999999873
+      ],
+      "std": [
+        6.350836560117961
+      ],
+      "type": "zscore"
+    }
+  },
+  "contract_version": 3,
+  "distance_transform_effective": {
+    "mode": "raw",
+    "proximity_tau": 6.0,
+    "replace_distance_any": true,
+    "signed_tanh_tau": 8.0
+  },
+  "distance_transform_source": "config",
+  "enabled": true,
+  "fit_scope": "train_split",
+  "fit_scope_configured": "train_split",
+  "fit_split": "interp",
+  "fit_train_case_count": 400,
+  "input_space": "post_distance_transform",
+  "mask_scope": "all",
+  "mode": "zscore",
+  "train_only": true
+}

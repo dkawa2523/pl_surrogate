@@ -1,0 +1,229 @@
+dataset:
+  base_case_id_column: layout_id
+  cond_columns:
+  - pp
+  - pp0
+  - coil_01_active
+  - coil_01_r_center
+  - coil_01_z_center
+  - coil_01_width
+  - coil_01_height
+  - coil_02_active
+  - coil_02_r_center
+  - coil_02_z_center
+  - coil_02_width
+  - coil_02_height
+  - coil_03_active
+  - coil_03_r_center
+  - coil_03_z_center
+  - coil_03_width
+  - coil_03_height
+  - coil_04_active
+  - coil_04_r_center
+  - coil_04_z_center
+  - coil_04_width
+  - coil_04_height
+  - coil_05_active
+  - coil_05_r_center
+  - coil_05_z_center
+  - coil_05_width
+  - coil_05_height
+  - coil_06_active
+  - coil_06_r_center
+  - coil_06_z_center
+  - coil_06_width
+  - coil_06_height
+  geometry_root: ../../../data/outputs_icp_v43_structure_600_csv_npz_causal_em_pabs_v1/geometry
+  index_csv: index_clean_550.csv
+  root: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\existing_v43_cohorts
+  split_group_column: layout_id
+  targets:
+  - default_region: plasma_only
+    field_family: density
+    id: ne
+    positive: true
+    role: density_electron
+    units: m^-3
+  - default_region: plasma_only
+    field_family: density
+    id: ni
+    positive: true
+    role: density_ion
+    units: m^-3
+  - default_region: plasma_only
+    field_family: temperature
+    id: Te
+    positive: true
+    role: temperature_electron
+    units: eV
+  - default_region: plasma_only
+    field_family: electrostatic
+    id: phi
+    positive: false
+    role: potential
+    units: V
+  type: csv_npz
+models:
+  deeponet_pod:
+    epochs: 220
+    lr: 0.0003
+    model_cfg:
+      backend: torch
+      basis:
+        center: true
+        coeff_std_floor_rel: 0.01
+        energy_threshold: 0.99999
+        fit_scope: train_only
+        min_rank: 6
+        per_var: true
+        rank: 24
+      branch:
+        activate_last_hidden: true
+        activation: gelu
+        descriptor:
+          condition_dim: 32
+          dim: 0
+          mode: raw
+          normalization: none
+      coeff_loss_weight: 0.02
+      hidden:
+      - 192
+      - 192
+    optimizer:
+      betas:
+      - 0.9
+      - 0.999
+      eps: 1.0e-08
+      lr: 0.0003
+      schedule: cosine
+      type: adamw
+      warmup_epochs: 5
+      weight_decay: 0.0001
+    selection:
+      case_aggregation:
+        median_weight: 1.0
+        p90_weight: 0.25
+        worst_weight: 0.1
+      eval_every_n_epochs: 5
+      group_weights:
+        density: 2.0
+        electrostatic: 1.0
+        temperature: 1.0
+      mode: best_val_spatial_objective
+      spatial:
+        boundary_band_px: 2.0
+        boundary_weight: 0.25
+        gradient_epsilon: 0.05
+        gradient_normalization: target_rms
+        gradient_spacing:
+        - 0.05
+        - 0.05
+        gradient_weight: 0.1
+        point_weight: 1.0
+      warmup_epochs: 5
+      weights:
+        Te: 0.25
+        ne: 0.25
+        ni: 0.25
+        phi: 0.25
+    target_vars:
+    - ne
+    - ni
+    - Te
+    - phi
+preprocessing:
+  coord_features:
+    enabled: false
+  coord_grid_source: rz_linear
+  scalers:
+    cond: zscore
+    fit_split: interp
+    target_transforms:
+      Te:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+      ne:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        floor: 1.0e-30
+        scaler: zscore
+        value_transform: log10_floor
+      ni:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        floor: 1.0e-30
+        scaler: zscore
+        value_transform: log10_floor
+      phi:
+        clip:
+          mode: none
+        fit_scope: plasma_only
+        scaler: zscore
+        value_transform: identity
+  split:
+    fixed_interp:
+      only: true
+      path: C:\Users\user\Desktop\pl_surrogate\runs\foundation_teacher_preparation_20261123\existing_v43_cohorts\split_membership_clean_550.json
+preprocessing_source_hash: 477816d9490aa7b34ad350ed721a074fce8abf82
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\production\foundation\icp_retry\table
+runtime:
+  input_mode: table_only
+  structure:
+    adapter_mode: none
+    descriptor_profile: none
+    feature_profile: none
+    provider_mode: fixed
+seed: 1237
+task_spec:
+  grid_spec:
+    coord_units:
+      r: cm
+      z: cm
+  metadata:
+    cohort: same fixed400/75/75 physical geometry membership; final external cohorts
+      evaluated after checkpoint lock
+    coordinate_unit: cm
+    original_teacher_values_modified: false
+    purpose: production learning and validation-only checkpoint selection for the
+      surrogate foundation
+    target_representation: ne/ni log10 with explicit1e-30 inactive-cell floor; no
+      active train teacher reaches that floor; other targets identity; no clipping
+    teacher_temperature:
+      declared_target_unit: eV
+      meaning: electron-temperature voltage Te=kBT/e; same numeric electron energy
+        in eV
+      numeric_conversion: none
+      source_expression: plas.Te
+      source_unit: V
+    training_budget: 220 epochs maximum; seed1237; validation75 only
+train:
+  loss:
+    group_weighting:
+      mode: uniform_by_target
+    protocol: plasma_surrogate_v3
+    supervised:
+      huber_delta: 1.0
+      mask: plasma_only
+      normalization: sample_mean
+      spatial:
+        gradient_epsilon: 0.05
+        gradient_normalization: target_rms
+        gradient_spacing:
+        - 0.05
+        - 0.05
+        gradient_weight: 0.1
+        multiscale_scales:
+        - 2
+        - 4
+        multiscale_weight: 0.05
+      type: huber
+  physics:
+    enabled: false
+  unet_like:
+    batch_size_cases: 4
+    shuffle_cases: true

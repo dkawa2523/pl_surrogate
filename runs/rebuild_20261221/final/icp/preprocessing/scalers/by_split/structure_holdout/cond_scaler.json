@@ -1,0 +1,86 @@
+{
+  "cond_dim": 2,
+  "cond_stats": {
+    "pp": {
+      "max": 2972.137939453125,
+      "mean": 1785.847900390625,
+      "min": 508.82000732421875,
+      "std": 716.1430053710938
+    },
+    "pp0": {
+      "max": 0.07885599881410599,
+      "mean": 0.026559224352240562,
+      "min": 0.0033470001071691513,
+      "std": 0.023913657292723656
+    }
+  },
+  "fit_policy": "plasma_only",
+  "fit_split": "structure_holdout",
+  "fit_train_case_count": 18,
+  "fit_train_case_ids_hash": "94ac668ed84a8d125a0e758c704d97f879eb5067",
+  "iqr": [
+    1035.8106994628906,
+    0.029918498126789927
+  ],
+  "mask_active_ratio": 0.48484848484848486,
+  "mask_applied": true,
+  "median": [
+    1811.35302734375,
+    0.0168179995380342
+  ],
+  "target_transforms": {
+    "Te": {
+      "clip": {
+        "clip_high": 2.258498432159424,
+        "clip_low": 0.7239647825956345,
+        "mode": "quantile",
+        "q_high": 0.999,
+        "q_low": 0.001
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "robust",
+      "value_transform": "log1p"
+    },
+    "ne": {
+      "clip": {
+        "clip_high": 18.361173639297487,
+        "clip_low": 14.423062292098999,
+        "mode": "quantile",
+        "q_high": 0.999,
+        "q_low": 0.001
+      },
+      "fit_scope": "plasma_only",
+      "floor": 1e-30,
+      "scaler": "zscore",
+      "value_transform": "log10_floor"
+    },
+    "ni": {
+      "clip": {
+        "clip_high": 18.361173639297487,
+        "clip_low": 14.447156853675843,
+        "mode": "quantile",
+        "q_high": 0.999,
+        "q_low": 0.001
+      },
+      "fit_scope": "plasma_only",
+      "floor": 1e-30,
+      "scaler": "zscore",
+      "value_transform": "log10_floor"
+    },
+    "phi": {
+      "clip": {
+        "clip_high": 3.2675960063934326,
+        "clip_low": 0.24720946662127974,
+        "mode": "quantile",
+        "q_high": 0.999,
+        "q_low": 0.001
+      },
+      "fit_scope": "plasma_only",
+      "floor": 0.0,
+      "scaler": "robust",
+      "value_transform": "signed_log1p"
+    }
+  },
+  "type": "robust"
+}

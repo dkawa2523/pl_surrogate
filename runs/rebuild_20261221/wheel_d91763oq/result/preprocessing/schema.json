@@ -1,0 +1,42 @@
+{
+  "axis_schema": {
+    "harmonics": 1,
+    "mode": "steady"
+  },
+  "base_geometry_hash": "38067462e9a98304f41ba8234ff08f83cc441018",
+  "cond_schema": {
+    "order": [
+      "power"
+    ]
+  },
+  "grid_spec": {
+    "axes_order": [
+      "y",
+      "x"
+    ],
+    "coord_components": [
+      "x",
+      "y"
+    ],
+    "coord_grid_hash": "3400c3e2aafdebc1e1166be8d2a077e30d50c72d",
+    "coord_source": "normalized",
+    "coord_system": "cartesian",
+    "coord_units": {
+      "x": "1",
+      "y": "1"
+    },
+    "domain_kind": "all_domain",
+    "shape": [
+      6,
+      8
+    ]
+  },
+  "targets": [
+    {
+      "id": "temperature",
+      "source_key": "temperature",
+      "units": "K",
+      "value_transform": "identity"
+    }
+  ]
+}

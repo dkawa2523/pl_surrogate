@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\check_conference.py", line 11, in <module>
+    subprocess.run([sys.executable,"-B","experiments/foundation/verify_conference_reproduction.py","--run-root",str(Path(__file__).resolve().parent/"production/foundation/conference_fixed")],check=True)
+  File "C:\Users\user\AppData\Local\Programs\Python\Python310\lib\subprocess.py", line 526, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['C:\\Users\\user\\Desktop\\pl_surrogate\\.venv-torch\\Scripts\\python.exe', '-B', 'experiments/foundation/verify_conference_reproduction.py', '--run-root', 'C:\\Users\\user\\Desktop\\pl_surrogate\\runs\\rebuild_20261221\\production\\foundation\\conference_fixed']' returned non-zero exit status 1.

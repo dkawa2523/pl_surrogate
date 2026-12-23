@@ -1,0 +1,3 @@
+representation,nncoil,restart,restart_regime,population_size,sigma,generation,evaluations,best_generation_rank,best_generation_deviation,best_generation_density,best_so_far_rank
+union_sdf,4,0,legacy,6,1.6,0,6,0.02828007936477661,0.02828007936477661,4.276963823887319e+17,0.02828007936477661
+union_sdf,4,0,legacy,6,1.6,1,12,0.020121216773986816,0.020121216773986816,4.2868247252015514e+17,0.020121216773986816

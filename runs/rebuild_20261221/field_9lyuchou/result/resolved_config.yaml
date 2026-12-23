@@ -1,0 +1,110 @@
+dataset:
+  cond_columns:
+  - drive
+  index_csv: index.csv
+  root: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\field_9lyuchou\fields
+  structure_npz_column: structure_npz
+  targets:
+  - id: temperature_kelvin
+    units: K
+  - id: pressure_pa
+    units: Pa
+  type: csv_npz
+inference:
+  qoi:
+    enabled: false
+  single:
+    cond:
+      drive: 1.1
+    geom:
+      structure_npz: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\field_9lyuchou\fields\new.npz
+models:
+  unet_operator_v2:
+    epochs: 80
+    input_features:
+      features:
+      - x
+      - y
+      - conductivity
+      mode: geom_feature_pack
+    lr: 0.003
+    model_cfg:
+      unet_operator_v2_cfg:
+        blocks_per_level: 1
+        depth: 3
+        final_normalization: none
+        max_width: 32
+        use_film: true
+        width: 8
+    optimizer:
+      type: adamw
+      weight_decay: 0.0
+    selection:
+      mode: best_val_loss
+preprocessing:
+  coord_features:
+    case_input_fields:
+      conductivity: S/m
+    channels:
+    - x
+    - y
+    - conductivity
+    enabled: true
+    scaling:
+      enabled: true
+      fit_scope: train_split
+      mask_scope: all
+      mode: zscore
+  coord_grid_source: normalized
+  scalers:
+    target_transforms:
+      pressure_pa:
+        clip:
+          mode: none
+        fit_scope: all
+        scaler: zscore
+        value_transform: identity
+      temperature_kelvin:
+        clip:
+          mode: none
+        fit_scope: all
+        scaler: zscore
+        value_transform: identity
+  split:
+    ratios:
+    - 0.7
+    - 0.15
+    - 0.15
+    seed: 41
+preprocessing_source_hash: 087e82a3971ddc9e40e087e14b418c35040f4338
+run_dir: C:\Users\user\Desktop\pl_surrogate\runs\rebuild_20261221\field_9lyuchou\result
+runtime:
+  input_mode: table_plus_structure
+  structure:
+    adapter_mode: grid_pack
+    descriptor_profile: none
+    feature_profile: none
+    provider_mode: fixed
+seed: 41
+steps:
+- audit
+- prepare
+- fit
+- predict
+- evaluate
+- plot
+task_spec:
+  grid_spec:
+    coord_units:
+      x: '1'
+      y: '1'
+train:
+  loss:
+    supervised:
+      mask: none
+      normalization: sample_mean
+      type: mse
+  physics:
+    enabled: false
+  unet_like:
+    batch_size_cases: 4

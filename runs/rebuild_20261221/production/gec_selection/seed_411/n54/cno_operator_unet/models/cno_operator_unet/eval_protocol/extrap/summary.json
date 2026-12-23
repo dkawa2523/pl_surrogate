@@ -1,0 +1,29 @@
+{
+  "batch_count": 0,
+  "lock_hash": "ee340331caf792022c77211780d90147978373b0",
+  "model_id": "cno_operator_unet",
+  "optimize": {
+    "constraint_violation_total": null,
+    "feasible": false,
+    "objective_mode": "weighted_sum",
+    "objective_value": null,
+    "search_value": null,
+    "skip_reason": "benchmark_probe_disabled",
+    "status": "skipped",
+    "violated_constraints": []
+  },
+  "probe_skip_reason": "benchmark_probe_disabled",
+  "rmse": {
+    "Te": 6.04791482430307,
+    "ne": 2057290198498578.8,
+    "ni": 2041616005192117.2,
+    "phi": 22.656532427313724
+  },
+  "single_diagnostics": {},
+  "single_qoi": {},
+  "test_evaluation": {
+    "evaluated_case_count": 12,
+    "reserved_case_count": 12,
+    "status": "completed"
+  }
+}
