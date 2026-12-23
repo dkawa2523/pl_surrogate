@@ -1,0 +1,115 @@
+"""Command-line operations share the same public Python functions."""
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+
+from .advisory import briefing
+from .data import load, save
+from .design import confirm, search
+from .inference import features, plot, run_prediction, score
+from .models import MODELS
+from .training import audit, fit
+
+
+def _parser():
+    p = argparse.ArgumentParser(
+        description="Learn, inspect and design physical fields on a 2D grid."
+    )
+    p.add_argument("--threads", type=int, default=1, help="Torch CPU threads (default 1)")
+    sub = p.add_subparsers(dest="action", required=True)
+    sub.add_parser("models", help="list available predictors")
+    for action, help_text in {
+        "features": "export raw input channels for new cases",
+        "audit": "check training/validation inputs without opening test labels",
+        "fit": "compare models, stop at validation",
+        "predict": "predict new cases",
+        "evaluate": "first evaluation on held-out cases in the original training JSON",
+        "score": "compare saved predictions against paired reference cases",
+        "search": "screen design variables across all specified loads",
+        "confirm": "reassess designs against independently obtained fields",
+        "plot": "render a physical frame to PNG",
+        "brief": "prepare a local question and selected evidence for optional advice",
+    }.items():
+        q = sub.add_parser(action, help=help_text, description=help_text)
+        if action in {"predict", "evaluate", "search"}:
+            q.add_argument("run", type=Path)
+            q.add_argument("--model", help="trained label, defaults to validation winner")
+        if action in {"score", "confirm", "plot"}:
+            q.add_argument("results", type=Path)
+        if action == "plot":
+            q.add_argument("--field", required=True)
+            q.add_argument("--case", required=True)
+            q.add_argument("--frame", type=int, default=0)
+        else:
+            q.add_argument("source", type=Path, help="JSON input")
+        if action == "brief":
+            q.add_argument("--question", required=True)
+        if action != "audit":
+            q.add_argument(
+                "-o",
+                "--out",
+                type=Path,
+                required=True,
+                help="new output directory (plot/brief: new file)",
+            )
+    return p
+
+
+def main():
+    parser = _parser()
+    a = parser.parse_args()
+    if a.threads < 1:
+        parser.error("positive --threads required")
+    torch.set_num_threads(a.threads)
+    try:
+        if a.action == "models":
+            result = MODELS
+        elif a.action == "audit":
+            result = audit(a.source)
+        elif a.action == "features":
+            report = features(a.source, a.out)
+            result = {"cases": len(report["cases"]), "index": str(a.out / "index.json")}
+        elif a.action == "fit":
+            result = fit(a.source, a.out)
+        elif a.action in {"predict", "evaluate"}:
+            report = run_prediction(
+                a.run, a.source, a.out, model=a.model, test=a.action == "evaluate"
+            )
+            result = {
+                "stage": report["stage"],
+                "model": report["model"],
+                "cases": len(report["cases"]),
+                "metrics": report.get("metrics"),
+                "index": str(a.out / "index.json"),
+            }
+        elif a.action == "score":
+            result = score(a.results, a.source, a.out)
+        elif a.action in {"search", "confirm"}:
+            report = (
+                search(a.run, a.source, a.out, model=a.model)
+                if a.action == "search"
+                else confirm(a.results, a.source, a.out)
+            )
+            result = {k: v for k, v in report.items() if k not in {"candidates", "errors"}}
+        elif a.action == "brief":
+            if a.out.exists():
+                raise FileExistsError(a.out)
+            save(a.out, briefing(load(a.source), a.question))
+            result = {"briefing": str(a.out)}
+        else:
+            plot(a.results, a.field, a.case, a.frame, a.out)
+            result = {"plot": str(a.out)}
+        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+    except (
+        ValueError,
+        TypeError,
+        OSError,
+        KeyError,
+        RuntimeError,
+        IndexError,
+        ArithmeticError,
+    ) as exc:
+        parser.error(f"{a.action}: {type(exc).__name__}: {exc}")

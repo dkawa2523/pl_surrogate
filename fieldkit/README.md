@@ -1,0 +1,150 @@
+# pl-field　空間分布の予測と設計探索
+
+解析担当が計算・計測データから物理場を学習し、設計担当が未知の部品配置や駆動の応答を予測して、再計算する案を絞るための Python パッケージです。平面または軸対称断面の**固定格子**を使います。各ケースは定常の場、または同じ格子上の時刻列です。運転条件だけ、材料分布だけ、波形だけ、これらの組合せを扱えます。物理項とエージェント連携は任意です。
+
+旧パッケージと別に導入できます。リポジトリの大容量データや旧ラン、外部サービスの認証は例の実行に不要です。旧形式の重みや YAML の直接読込には対応しません。
+
+## 最初の予測
+
+Python 3.10 以上と CPU で動作します。リポジトリの `fieldkit` へ移動し、新しい仮想環境を有効化して実行します。組織で指定の PyTorch 環境があればその環境も使えます。以下は平行平板の電極電圧から電位を求める例です。
+
+```bash
+python -m pip install .
+pl-field models
+python examples/capacitor.py work/plate
+pl-field audit work/plate/train.json
+pl-field fit work/plate/train.json -o work/run
+pl-field predict work/run work/plate/request.json -o work/pred
+pl-field plot work/pred --case new --field phi -o work/phi.png
+pl-field score work/pred work/plate/reference.json -o work/paired
+pl-field evaluate work/run work/plate/train.json -o work/test
+```
+
+`python -m pl_field` でも同じ操作ができます。出力先は新規の名前を使います。失敗した出力は再利用せず、理由を解消して別名で再試行してください。`--threads 4` などはサブコマンドの前に置きます。未指定時は CPU 1 スレッドです。
+
+| 知りたいこと | 読むファイルと判断 |
+|---|---|
+| どの手法を選んだか | `run/summary.json` の `selected` と各候補の検証成績。`run/実行名/validation.json` に学習履歴、選んだ時点のケース別誤差と物理残差 |
+| 4.5 V での予測 | `pred/index.json` の `id=new` が参照する NPZ の `phi[0]` が 5 行 9 列の電位 [V]。左端から右端へ理論上 0〜4.5 V。`outside` は訓練時の入力範囲を出た特徴名。12 V の例も確認する |
+| 新規予測と後日取得した正解の差 | `paired/summary.json`。解析解 $V(x)=4.5x/0.01$ と対応する1件だけを比較し、正解のないもう1件は `unmatched` に残る |
+| 選定後の未使用事例の精度 | `test/index.json`。訓練設定で事前に分けた 4 V と 8 V の正解で評価する。直前に指定した新規2件とは別の母集団 |
+| 学習を伴わない再利用 | `run/model.json` と対象の `run/実行名/weights.npz` を同じ配置で渡す。モデル設定、適合統計、基底、選んだ重みが復元される。複数候補からは `--model operator` などで指定 |
+
+予測を繰り返す場合は、一度だけ読み戻す Python API も使えます。入力辞書を保存する必要はありません。
+
+```python
+from pl_field import Predictor
+
+predictor = Predictor("work/run")
+p = predictor.predict({"id": "probe", "conditions": {"voltage": 4.5}})
+print(p["fields"]["phi"][0], p["units"], p["outside"])
+print(p["physics"]["electrode"]["rms"])
+```
+
+## 自分のデータへ置換する
+
+| 用途 | 出発点 |
+|---|---|
+| 運転表とシミュレーション結果の読込 | [CSV・NPZの最小例](table.md) |
+| 部品配置・物性・接続を選ぶ | [組立の指定・対応形状・距離の単位](geometry.md) |
+| 複数電源、指令・実測、同期とノイズ、短期・長期特徴 | [時刻、窓、一次応答、装置制限](signals.md) |
+| 物理の部分制約と検査 | [電位、電荷、粒子収支、評価式と損失](physics.md) |
+| 組立・波形の生成から独立な照合まで | [2部品・2電源の実行手順](examples/thermal.md) |
+| 選定結果の解釈・再計算の相談 | [任意のエージェント連携](advisory.md) |
+
+`train.json` の最小例を示します。以下のファイル名は自分の格子に対応するものへ置き換えます。相対パスは指定した JSON の場所が基準です。
+
+```json
+{
+  "grid": {"x":[0,0.01,0.02],"y":[0,0.01]},
+  "units": {"power":"W","conductivity":"W/(m K)"},
+  "targets": {"temperature":"K"},
+  "models": {"local":{"kind":"unet","epochs":60},"global":{"kind":"mlp","epochs":60}},
+  "cases": [
+    {"id":"a","split":"train","conditions":{"power":10},"maps":"mat_a.npz","truth":"a.npz"},
+    {"id":"b","split":"train","conditions":{"power":20},"maps":"mat_b.npz","truth":"b.npz"},
+    {"id":"c","split":"val","conditions":{"power":15},"maps":"mat_c.npz","truth":"c.npz"},
+    {"id":"d","split":"test","conditions":{"power":18},"maps":"mat_d.npz","truth":"d.npz"}
+  ]
+}
+```
+
+- `grid.x` と `grid.y` は単調増加する実座標 [m]、各2点以上。`measure` は既定 `cartesian`、回転対称なら `axisymmetric` とし、x を非負の半径、y を軸にする。積分は隣接点中間を境にし両端を格子の端で切る。軸対称では環状面積を用いる。FNO だけは等間隔が必要。
+- `units` は `conditions` のスカラー値と `maps` の各キーの単位。上例の `mat_a.npz` は `conductivity`、`a.npz` は `temperature` を持つ各 [2,3] の実数配列。複数量なら `targets` に全キーと単位を宣言。`np.savez("a.npz", temperature=array)` で作成できる。マップと教師は JSON に数値配列を直接記述することも可能。単位の変換と座標の整列はデータ作成者が行う。
+- 時刻列は `times` に昇順の秒。T 時点、H 行、W 列の教師は [T,H,W]。1時点だけなら [H,W] でもよい。入力マップ [H,W] は全時点で共有。時変マップには [T,H,W] を渡す。時間指定を省いた定常事例と時間指定のある事例を同じモデルに混在させない。計測履歴は `signals`、初期状態や既知の外乱は条件かマップで渡す。
+- `id` は一意な文字列。`split` は `train`、`val`、任意の `test`。同一計算から切った窓・反復計測には同じ `group` を指定する。構造族と波形族をそれぞれ未知とする場合は `"holdout":["structure_family","wave_family"]` とし、各行に両方の族 ID を記す。訓練・検証・試験をまたぐ共有を拒否する。族やグループの実際の独立性は利用者が決める。
+- 教師がない点は浮動小数 NPZ の NaN、JSON の null とする。無効な領域を除外するには例として `"masks":{"temperature":"valid"}` とし、`maps.valid` に0/1を入れる。単位は `"1"`。必要なら `features` で入力から除外する。入力には欠損や無限値を許さない。予測・設計時にも参照できるマスクだけを使う。
+- `geometry`、`signals`、`conditions`、`maps` は必要なものだけ用意する。`features` を省略すると利用可能な全入力を名前順で採用。指定時は名前の配列順に固定。時間は時刻列があれば別に付加。`"drives":{"P":"rf"}` とすれば端子 P の空間重みに rf の実現値を掛けた `drive_P` を作る。部品からの距離重みが電磁応答をそのまま表す保証はない。
+- 入力特徴を単独で見るには `grid`、入力設定、教師・分割列のない `cases` を持つ JSON に `pl-field features input.json -o raw` を使う。`raw/index.json` の `cases[i].available` が全特徴、`cases[i].features` が採用対象、NPZ は正規化前の [T,H,W]。出力する物理量を指定する必要はない。`targets` を省く場合は `masks` と `physical_scales` も省く。
+- 新規予測では同じ入力定義の `{"cases":[...]}` だけを用意する。`truth` と分割指定は外す。後日 `score` を行うときは元の行を保持し、対応する `truth` を加える。入力や時刻を変更した同じ ID は拒否する。`evaluate` は学習時の元設定を使い、全分割の入力マップとケース定義が一致することを確認し、保留分だけを復元予測して評価する。選定を見直したら同じ試験の成績を独立確認に使わない。
+
+入力 NPZ と教師 NPZ は別にしてください。`fit` は保留の教師 NPZ を開きません。JSON 内に直接書いた保留値は JSON の読込自体で読み込まれますが、訓練・変換・選定に渡りません。物理的に隔離する場合は保留の `truth` に後から配置する NPZ のパスを指定します。
+
+## 手法を選ぶ
+
+`models` のキーは利用者が選ぶ実行名です。同じ `kind` で幅や学習率を変えた比較もできます。単独実行なら1件だけを宣言します。
+
+| kind | 使い所と制約 |
+|---|---|
+| `mlp` | 入力を固定格子上で展開して全場を回帰。表、少数条件や小格子向け。大きな格子では全結合のメモリに注意 |
+| `pod` | 訓練場の中心化と特異値分解による基底を保存し、係数を回帰。`rank` 既定16。訓練は全対象の完全な教師が必要 |
+| `unet` | 畳み込みで局所と広い領域を結合。物性場・部品周辺の比較向け |
+| `fno` | 2次元 Fourier 変換の低周波部分と局所経路を結合。`modes` 既定6。格子上の残差で PINO 型学習が可能。非周期境界付近の誤差は別途点検 |
+| `coordinate` | 入力全体を固定条件に圧縮し、滑らかな点別の復号で各座標の値を予測。空間自動微分を使う PINN 型学習に対応 |
+
+`width` は隠れ幅（既定24）、`epochs` は更新回数（100）、`lr` は Adam 学習率（0.003）、`loss` は `mse`、`mae`、`huber`（既定 `mse`）。`every` は検証間隔（5、初回と最終回も確認）。`seed` は設定全体の乱数種（0）。時間方向には、各時点までの実効入力を学習時と推論時で同じ方法で特徴化します。予測を未来の入力として繰り返すシミュレータではありません。
+
+**選定値の意味**　訓練点だけで入力・出力チャンネル別に平均と標準偏差を求めます。ほぼ定数の場合は最大絶対値と1の大きい方を尺度にします。教師損失は観測された点に空間・時間の測度を与え、量別に計算して平均し、物理損失を加えます。訓練は軌道を等重みとして全軌道で1回更新。検証は各量についてケース内の物理重み付き MSE をケース間で等重み平均して平方根をとり、訓練尺度で割った値の量間平均が `score` です。小さい値を選びます。`metrics` の RMSE、MAE、最大絶対誤差は原単位です。観測範囲や入力情報の異なる比較は解釈を分けてください。
+
+[物理式](physics.md)を使う場合は `physics` に複数の項を設定します。予測時は `request.json` で評価式を差し替えられ、`"physics":[]` は評価しない指定です。格子演算は全方式、`method=autograd` は `coordinate` に限ります。入力が条件表でも部品でも複数波形でも、対応する量・領域・係数を指定すれば同じ残差を利用できます。電位の例で座標自動微分を試すには次を実行します。
+
+```bash
+pl-field fit work/plate/pinn.json -o work/smooth
+pl-field predict work/smooth work/plate/request.json -o work/pinn
+pl-field predict work/run work/plate/request.json --model operator -o work/pino
+```
+
+`physical_scales` で対象ごとに正の尺度を明示できます。全訓練点で教師を持たない出力は尺度、当該量へ勾配の流れる方程式または境界項が必要で、中心をゼロとします。教師のない訓練軌道では `truth` を省略できます。**選定には全対象をカバーする独立した検証教師が必要です。** 方程式の閉じ方、一意性、単位の整合は物理担当者が確認します。式の残差だけで予測精度を主張できません。
+
+## 設計案を生成する
+
+[熱回路の例](examples/thermal.md)で `search.json` を生成できます。`cases` は設計を共用する負荷群。`variables` に明記した値だけを全負荷で同じように変えます。機構担当は許可する部品・配置・接触・結線を、電気担当は電源の範囲と時刻刻みを指定してください。使用できる元入力のパスを `.` で区切り、配列添字は0始まりです。
+
+```json
+{
+  "variables": {
+    "geometry.parts.a.material":["light","heavy"],
+    "geometry.links.0.weight":[0,1],
+    "signals.rf.value.0":[6,10,14],
+    "signals.bias.value.1":[8,12,16]
+  },
+  "objectives":[{"field":"T","unit":"K","spatial":"mean","time":"final","goal":"target","target":305}],
+  "constraints":[{"field":"T","unit":"K","spatial":"max","upper":306.5}]
+}
+```
+
+この抜粋に実際の `cases` を加えます。位置や半径、部品ごとの材料と端子、接続、指令の値や切替時刻、運転条件を変更できます。`geometry.parts` の辞書全体を複数用意すると部品数の異なる案も生成できます。候補で有効な材料・端子・特徴名が一致するようにします。指定済みの面対の間隔制限は変えられません。観測チャネルが必要なモデルで未来の入力を設計することはできません。
+
+- リストだけなら直積の全件を列挙します。`budget` を指定するとその回数の乱数試行に変わり、`{"min":0.1,"max":0.2}` の連続一様抽出も使えます。`seed` で固定できます。重複試行はあり得ます。`variables` を省けば固定案の採点です。大きい直積では試行数と結果 NPZ の容量を先に見積もってください。
+- `field` と `unit` が対象と一致するか確認します。`spatial` は `min/max/max_abs/mean/rms/cv`。`cv` は重み付き標準偏差÷絶対平均で単位は `1`。平均がゼロ付近なら未判定。`mask` は入力中の0/1の領域名。`interval:[開始秒,終了秒]` は内部の標本を両端込みで選びます。
+- `time` を省くと `all` で全標本を判定。`final`、`min`、`max`、`mean` は指定した時間集約に対する要求です。平均は指定範囲内の最初と最後の標本の間を台形積分した時間平均で、1点ならその値です。設計上限を全標本に課す場合は `spatial=max` と `upper` を指定し、時間平均を使いません。標本間の保証には別の確認が必要です。
+- `constraints` は一項ごとに `upper` または `lower` を指定。`margins` が負なら違反です。`worst` に最悪の負荷、時点または期間、値、点の極値なら座標も残します。`objectives` は `goal=min/max/target`。各負荷・対象時点で値、符号反転値、目標との絶対差へ変換し、それぞれ最悪のものを最小化します。複数目的は各項に正の `scale` を設定します。尺度で割った後の `weight` 付き和を使い、最小の代表1件が `best`、支配されない候補が `front`。同点許容差は正規化後の絶対・相対とも 1e-12。
+- `summary.json` の `feasible` は指定した条件での適合です。`invalid_input` は組立・入力不可、`unassessed` は採点不能、`infeasible` は制約違反、`indistinguishable` は条件変更をモデル入力で識別できない案です。`outside` は範囲外のため標準では順位から除いた案。`allow_outside:true` で探索対象に含めても外挿の記録は残ります。範囲内でも未知の構造・組合せに対する精度保証はありません。適合がなければ `best` は null です。
+- `requests.json` が再計算する設計と指令、`index.json` の `realized` が実現波形、`plan.json` が採点条件です。負荷ごとの各行に外部で求めた `truth` を足し、`confirm` で同じ制約と目的を採点します。全負荷の正解がそろわない案は `unconfirmed`。`false_accepts` は誤採択、`missed` は取り逃しです。元の NPZ マップを参照している場合は、再計算でも同じ値を読めるようにしてください。
+
+`pl-field brief work/run/summary.json --question "どの仮定を先に検証するか" -o work/question.json` は、外部送信を行わず、比較に使える情報を抽出します。設計の判断や外部計算の実行権限は利用者に残ります。
+
+## 担当範囲と拡張
+
+| 処理 | コードと変更する理由 |
+|---|---|
+| 入力・状態 | `table.py` は行の変換、`data.py` は座標、対象、適合前の入力、教師と分割を担当。`geometry.py` と `signals.py` は実体化と特徴化。`data.case_data` でのみ端子と波形を結合 |
+| 学習・再利用 | `models.py` はモデル、入力適合統計と物理場への復元。`training.py` は訓練、検証選定、保存。`inference.py` は重み照合、単件・一括・正解との対応。再学習や分割決定を呼ばない |
+| 物理と採点 | `physics.py` は項の意味・離散化・損失・報告。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`design.py` は候補生成、保存予測の呼出し、独立確認を担当 |
+| 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |
+
+**同じ区分への追加**　U-Net と FNO は同じ格子入力・出力を使用します。例えば残差畳み込みを追加する場合は `models.py` の計算、`MODELS`、`build`、固有引数があれば `validate` を変更します。共通の入出力なら学習・探索に名前分岐を足しません。非既定の幅で保存復元し、物性マップだけの一括予測と比較を通します。座標勾配や訓練専用の基底を必要とする方式は固有処理も伴います。
+
+**用途が異なる機能の追加**　外部正解を後日受け取る `confirm` は、モデル登録を増やさず実装しました。設計の入力 ID と照合し、負荷が欠けた候補は未確認とします。予測と参照計算の両方で `criteria.assess` を使い、モデルを復元せずに候補を再採点できます。新たな目的を加えるときも、必要な入力と結果の違いから共有範囲を決めます。
+
+配布の確認は `python -m pip wheel . --no-deps -w dist` で作った wheel を別環境へ入れ、`python -m unittest discover -s tests` と上記の利用例を実行します。現時点で実装した範囲、確認結果、外部条件は[設計記録の引継ぎ](../docs/surrogate_platform_design.md#delivery)を参照してください。

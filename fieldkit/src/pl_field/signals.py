@@ -1,0 +1,315 @@
+"""Causal features of asynchronous command and observation records. All times in s."""
+
+import re
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+
+import numpy as np
+
+
+def _vector(values, label):
+    try:
+        v = np.asarray(values, dtype=float)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError(f"{label}: expected numbers") from exc
+    if v.ndim != 1 or not v.size or not np.isfinite(v).all():
+        raise ValueError(f"{label}: expected a nonempty finite vector")
+    return v
+
+
+def _number(value, label, *, positive=False):
+    if isinstance(value, bool) or not isinstance(value, (float, int, np.number)):
+        raise ValueError(f"{label}: expected a number")
+    if not np.isfinite(value) or (positive and value <= 0):
+        raise ValueError(f"{label}: expected a finite{' positive' if positive else ''} value")
+    return float(value)
+
+
+def _check_keys(obj, allowed, label):
+    if not isinstance(obj, dict):
+        raise ValueError(f"{label}: expected a mapping")
+    if extra := obj.keys() - allowed:
+        raise ValueError(f"{label}: unknown keys {extra}")
+
+
+def _event_times(time, offset, delay, tick):
+    # Decimal avoids moving an event at 3 * 0.1 s past a query at 0.3 s.
+    if not (offset or delay or tick):
+        return time
+    shift = Decimal(str(offset)) + Decimal(str(delay))
+    step = Decimal(str(tick))
+    result = []
+    for t in time:
+        v = Decimal(str(t))
+        if tick:
+            v = (v / step).to_integral_value(rounding=ROUND_HALF_UP) * step
+        result.append(float(v + shift))
+    return np.array(result)
+
+
+def _advance(dt, u, slope, y, tau):
+    """Response and its integral for tau*y' + y = u + slope*t over [0, dt]."""
+    if not tau:
+        return u + slope * dt, (u + slope * dt / 2) * dt
+    z = dt / tau
+    beta = -np.expm1(-z)
+    first = dt - tau * beta
+    second = dt**2 / 2 - tau * first
+    # Use the series where subtracting similar terms destroys precision.
+    small = z < 1e-3
+    q = np.minimum(z, 1e-3)
+    first = np.where(small, dt * q * (1 / 2 - q / 6 + q * q / 24 - q**3 / 120), first)
+    second = np.where(small, dt**2 * q * (1 / 6 - q / 24 + q * q / 120 - q**3 / 720), second)
+    return y + (u - y) * beta + slope * first, y * dt + (u - y) * first + slope * second
+
+
+@dataclass
+class _Trace:
+    time: np.ndarray  # events in the common clock, after delay
+    measured: np.ndarray  # source timestamps for observation age
+    drive: np.ndarray  # scheduled command or filtered measurements
+    slope: np.ndarray
+    output: np.ndarray  # right-hand values at events
+    area: np.ndarray  # output integral from the first event
+    cfg: dict
+    kind: str
+    unit: str
+
+    def sample(self, t):
+        i = np.searchsorted(self.time, t, side="right") - 1
+        early = i < 0
+        if early.any() and "initial" not in self.cfg:
+            raise ValueError("no available sample at query time, specify initial or move query")
+        if "max_energy" in self.cfg and np.any(t > self.time[-1]):
+            raise ValueError("query after the energy accounting horizon")
+        i = i.clip(min=0)
+        dt = np.maximum(0, t - self.time[i])
+        y, area = _advance(dt, self.drive[i], self.slope[i], self.output[i], self.cfg.get("tau", 0))
+        return (
+            np.where(early, self.cfg.get("initial", 0), y),
+            np.where(early, 0.0, self.area[i] + area),
+        )
+
+    def age(self, t):
+        i = np.searchsorted(self.time, t, side="right") - 1
+        if np.any(i < 0):
+            raise ValueError("no timestamp for the initial state")
+        age = t - self.measured[i]
+        if "max_age" in self.cfg:
+            # Do not bridge an unobserved interval with a stale filter state.
+            gap = self.time[1:] - self.measured[:-1]
+            if np.any(age > self.cfg["max_age"]) or np.any(gap[: i.max()] > self.cfg["max_age"]):
+                raise ValueError("observation age or gap exceeds max_age, split the trajectory")
+        return age
+
+
+def _trace(record, cfg):
+    kind = record.get("kind", "command") if isinstance(record, dict) else None
+    if kind not in ("command", "observed"):
+        raise ValueError("kind must be command or observed")
+    observed = kind == "observed"
+    _check_keys(
+        record,
+        {"unit", "kind", "time", "value"} | ({"arrival", "valid"} if observed else set()),
+        "record",
+    )
+    controls = {"tick", "min", "max", "min_hold", "max_energy", "max_slew", "interpolation"}
+    _check_keys(
+        cfg,
+        {"unit", "kind", "initial", "offset", "delay", "tau"}
+        | ({"median", "max_age", "age"} if observed else controls),
+        "channel options",
+    )
+    unit = record.get("unit")
+    if not isinstance(unit, str) or not unit.strip() or cfg.get("unit", unit) != unit:
+        raise ValueError("unit missing or inconsistent")
+    if cfg.get("kind", kind) != kind:
+        raise ValueError("kind does not match channel options")
+    for k in cfg.keys() - {"unit", "kind", "age", "interpolation", "median"}:
+        _number(cfg[k], k, positive=k in {"tick", "min_hold", "max_age"})
+    if cfg.get("delay", 0) < 0 or cfg.get("tau", 0) < 0:
+        raise ValueError("delay and tau must be nonnegative")
+    t = _vector(record.get("time"), "time")
+    if np.any(np.diff(t) <= 0):
+        raise ValueError("time must be strictly increasing")
+    raw = np.asarray(record.get("value"))
+    if raw.shape != t.shape:
+        raise ValueError("one value required per time")
+    arrival = t
+    if observed:
+        arrival = _vector(record.get("arrival", t), "arrival")
+        if arrival.shape != t.shape or np.any(arrival < t):
+            raise ValueError("arrival must match time and not precede measurement")
+        valid = np.asarray(record.get("valid", np.ones_like(t, dtype=bool)))
+        if valid.shape != t.shape or valid.dtype.kind != "b":
+            raise ValueError("valid must be a boolean per observation")
+        t, raw, arrival = t[valid], raw[valid], arrival[valid]
+    u = _vector(raw, "value")
+    n = cfg.get("median", 1)
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1 or not n % 2:
+        raise ValueError("median must be a positive odd number of samples")
+    if not isinstance(cfg.get("age", False), bool):
+        raise ValueError("age must be boolean")
+    if n > 1:
+        u = np.array([np.median(u[max(0, i + 1 - n) : i + 1]) for i in range(len(u))])
+
+    offset, tau = cfg.get("offset", 0), cfg.get("tau", 0)
+    events = _event_times(arrival, offset, cfg.get("delay", 0), cfg.get("tick", 0))
+    intervals = np.diff(events)
+    if not np.isfinite(events).all() or np.any(intervals <= 0):
+        raise ValueError("non-increasing arrival times or tick collision")
+    mode = cfg.get("interpolation", "step")
+    if mode not in ("linear", "step"):
+        raise ValueError("interpolation must be step or linear")
+    slope = np.zeros_like(u)
+    if mode == "linear":
+        slope[:-1] = np.diff(u) / intervals
+
+    initial = cfg.get("initial", u[0])
+    y = u.copy()
+    if tau:
+        y[0] = initial
+        for i, dt in enumerate(intervals):
+            y[i + 1], _ = _advance(dt, u[i], slope[i], y[i], tau)
+    _, integrals = _advance(intervals, u[:-1], slope[:-1], y[:-1], tau)
+    area = np.r_[0.0, np.cumsum(integrals)]
+    if not np.isfinite(y).all() or not np.isfinite(area).all() or not np.isfinite(slope).all():
+        raise ValueError("non-finite realized response")
+    if not observed:
+        _power_limits(u, slope, y, intervals, initial, cfg)
+    return _Trace(events, _event_times(t, offset, 0, 0), u, slope, y, area, cfg, kind, unit)
+
+
+def _power_limits(u, slope, y, dt, initial, cfg):
+    if min(u.min(), initial) < cfg.get("min", -np.inf) or max(u.max(), initial) > cfg.get(
+        "max", np.inf
+    ):
+        raise ValueError("command or initial value outside min/max")
+    if "min_hold" in cfg:
+        if cfg.get("interpolation") == "linear" or np.any(dt < cfg["min_hold"] * (1 - 1e-12)):
+            raise ValueError("min_hold requires step commands with adequate spacing")
+    if "max_energy" in cfg:
+        if u.min() < 0 or len(dt) == 0:
+            raise ValueError("max_energy needs nonnegative power and two or more knots")
+        if np.sum(dt * (u[:-1] + slope[:-1] * dt / 2)) > cfg["max_energy"]:
+            raise ValueError("command energy exceeds max_energy")
+    if "max_slew" in cfg:
+        tau = cfg.get("tau", 0)
+        if tau:
+            # Between events y' varies monotonically toward the segment slope.
+            left = (u[:-1] + slope[:-1] * dt - y[1:]) / tau
+            peak = np.max(np.abs(np.r_[left, (u - y) / tau]))
+        elif initial != u[0] or np.any(np.diff(u) != 0) and cfg.get("interpolation") != "linear":
+            peak = np.inf
+        else:
+            peak = np.max(np.abs(slope))
+        if peak > cfg["max_slew"]:
+            raise ValueError("realized slew exceeds max_slew")
+
+
+def _pairs(options, key, signals):
+    items = options.get(key, [])
+    if not isinstance(items, list):
+        raise ValueError(f"{key}: expected pairs of channels")
+    for pair in items:
+        if (
+            not isinstance(pair, list)
+            or len(pair) != 2
+            or pair[0] == pair[1]
+            or any(not isinstance(k, str) or k not in signals for k in pair)
+        ):
+            raise ValueError(f"{key}: expected two different existing channels")
+        yield pair
+
+
+def _traces(signals, options):
+    _check_keys(
+        options, {"channels", "windows", "integral", "products", "exclusive"}, "signals options"
+    )
+    if not isinstance(signals, dict):
+        raise ValueError("signals must be a mapping")
+    channels = options.get("channels", {})
+    _check_keys(channels, set(signals), "channels")
+    traces = {}
+    for name, record in signals.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", name):
+            raise ValueError("channel name must match [A-Za-z_][A-Za-z0-9_-]*")
+        try:
+            tr = _trace(record, channels.get(name, {}))
+            if "max_energy" in tr.cfg and tr.unit != "W":
+                raise ValueError("max_energy requires unit W")
+            traces[name] = tr
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+    for a, b in _pairs(options, "exclusive", traces):
+        x, y = traces[a], traces[b]
+        if any(z.kind != "command" or z.cfg.get("interpolation") == "linear" for z in (x, y)):
+            raise ValueError("exclusive requires two step commands")
+        t = np.union1d(x.time, y.time)
+        active = []
+        for z in (x, y):
+            i = np.searchsorted(z.time, t, side="right") - 1
+            if i[0] < 0 and "initial" not in z.cfg:
+                raise ValueError("exclusive requires an initial level before the first command")
+            active.append(np.where(i < 0, z.cfg.get("initial", 0), z.drive[i]) != 0)
+        if np.any(active[0] & active[1]):
+            raise ValueError(f"exclusive: overlapping commands {a} and {b}")
+    return traces
+
+
+def realize_signals(signals: dict, options: dict) -> dict:
+    """Return JSON-ready realized knot values, schedule and response parameters."""
+    return {
+        name: {
+            "time": tr.time.tolist(),
+            "value": tr.output.tolist(),
+            "unit": tr.unit,
+            "kind": tr.kind,
+            "drive": tr.drive.tolist(),
+            "tau": tr.cfg.get("tau", 0),
+            "interpolation": tr.cfg.get("interpolation", "step"),
+            "initial": tr.cfg.get("initial"),
+        }
+        for name, tr in _traces(signals, options).items()
+    }
+
+
+def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str, np.ndarray]:
+    """Evaluate causal inputs at the requested physical times, retaining channel names."""
+    t = _vector(times, "query times")
+    windows = options.get("windows", []) if isinstance(options, dict) else []
+    if not isinstance(windows, list):
+        raise ValueError("windows must be a list in seconds")
+    windows = [_number(w, "window", positive=True) for w in windows]
+    if len(set(windows)) != len(windows):
+        raise ValueError("duplicate windows")
+    traces = _traces(signals, options)
+    if not isinstance(options.get("integral", False), bool):
+        raise ValueError("integral must be boolean")
+    features = {}
+    for name, tr in traces.items():
+        try:
+            value, area = tr.sample(t)
+            features[name + ".value"] = value
+            if "max_age" in tr.cfg or tr.cfg.get("age"):
+                age = tr.age(t)
+                if tr.cfg.get("age"):
+                    features[name + ".age"] = age
+            if options.get("integral"):
+                features[name + ".integral"] = area
+            for w in windows:
+                start = np.maximum(t - w, tr.time[0])
+                _, before = tr.sample(start)
+                if "initial" in tr.cfg:
+                    known = np.maximum(0, t - start)
+                    avg = (area - before + tr.cfg["initial"] * np.maximum(0, w - known)) / w
+                else:
+                    avg = np.divide(area - before, t - start, out=value.copy(), where=t > start)
+                features[f"{name}.mean_{np.format_float_positional(w, trim='-')}s"] = avg
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+    for a, b in _pairs(options, "products", traces):
+        features[f"{a}*{b}"] = features[a + ".value"] * features[b + ".value"]
+    if not all(np.isfinite(v).all() for v in features.values()):
+        raise ValueError("non-finite signal features")
+    return features

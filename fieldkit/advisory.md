@@ -1,0 +1,42 @@
+# 任意のエージェントに比較結果を相談する
+
+学習担当者が候補の比較理由を確認したいとき、設計者が外部計算の条件を絞りたいときに使う。集計の抽出はローカルで実行できる。学習・推論・物理評価・探索には不要で、通常の操作だけでも元の集計を確認できる。
+
+## まず相談に使う範囲を確認する
+
+下記のパスを学習または探索で作成した `summary.json` に置換する。Python の実行例では外部への通信は行わない。
+
+```python
+from pathlib import Path
+import json
+from pl_field.advisory import briefing
+
+summary = json.loads(Path("run/summary.json").read_text(encoding="utf-8"))
+question = "選定したモデルが他のモデルより大きく外す量は何か。追加試験を一つ挙げてほしい。"
+packet = briefing(summary, question)
+print(json.dumps(packet, ensure_ascii=False, indent=2))
+```
+
+| 対象 | 相談資料に含む情報 | 判定への使い方 |
+|---|---|---|
+| 学習結果 `validation` | 訓練・検証件数、特徴名、モデルと選定時点、検証スコア、量別 RMSE・MAE・最大絶対誤差と単位 | `tradeoffs` は選定モデルより RMSE または最大絶対誤差の小さいモデルを量別に示す。総合評価と局所精度の両立を確認する。差の有意性や原因はこの集計だけから決められない |
+| 探索結果 `design` | 判定別件数、選定案、パレート前線の先頭最大5件、外挿の先頭例、制約別の境界近傍例。それぞれの換算した目的値、実単位での最悪値、余裕、外挿項目 | `near_limit` は各制約で余裕の絶対値が最小の案を抜き出す。マイナス側の違反も対象となる。単位や計算式は探索設定と照合し、採否は独立の計算で確かめる |
+
+モデルの選定中は `validation` を使う。保留集合の評価資料、原データ、保存モデル、全設定を渡さない。質問文・特徴名・量名・単位・ID 等の文字列は指定されたまま含まれるため、扱ってよい内容かを確認する。入力は使用者が管理する公開操作の集計を想定する。
+
+## 使用中の相談先へつなぐ
+
+既存の相談先を利用する場合だけ `advise` を使う。引数の `ask` は上記の辞書1個を受け取り、提案文を返す関数。次はローカルの対話例。外部のクライアントを使う場合は `review` の代わりに、その環境で許可された関数を渡す。クライアントの通信や保存は利用者側で管理する。
+
+```python
+from pl_field.advisory import advise
+
+def review(packet):
+    print(json.dumps(packet, ensure_ascii=False, indent=2))
+    return input("レビュー担当者の提案を入力してください > ")
+
+advice = advise(summary, question, review)
+print(advice["proposal"])
+```
+
+返り値の `briefing` は提案の根拠、`proposal` は回答文。採用する場合は利用者が比較条件や探索要求を変更し、通常の操作で別の出力先に実行する。提案を設定やコードとして実行する機能は持たない。相談を取りやめても集計・重み・選定結果はそのまま利用できる。

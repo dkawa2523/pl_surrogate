@@ -1,0 +1,299 @@
+"""A case is one trajectory. Only the requested split opens its field files."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .geometry import encode_geometry
+from .signals import encode_signals
+
+SPEC = {
+    "grid",
+    "targets",
+    "units",
+    "features",
+    "signal_options",
+    "drives",
+    "physics",
+    "measure",
+    "masks",
+    "geometry_units",
+    "physical_scales",
+}
+CASE = {"id", "times", "conditions", "geometry", "maps", "signals"}
+LABELS = {"truth", "split", "group", "structure_family", "wave_family"}
+
+
+def check_keys(obj, choices, name):
+    if not isinstance(obj, dict):
+        raise ValueError(f"{name}: expected object")
+    unknown = set(obj) - set(choices)
+    if unknown:
+        raise ValueError(f"{name}: unknown keys {sorted(unknown)}")
+
+
+def load(path):
+    def unique(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key}")
+            obj[key] = value
+        return obj
+
+    obj = json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    json.dumps(obj, allow_nan=False)
+    return obj
+
+
+def save(path, obj):
+    Path(path).write_text(
+        json.dumps(obj, allow_nan=False, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def output_dir(path):
+    dest = Path(path)
+    dest.mkdir(parents=True, exist_ok=False)
+    return dest
+
+
+def vector(values, key, minimum=1):
+    a = np.asarray(values, dtype=np.float64)
+    if a.ndim != 1 or len(a) < minimum or not np.isfinite(a).all() or np.any(np.diff(a) <= 0):
+        raise ValueError(f"{key} needs >= {minimum} finite increasing coordinates")
+    return torch.from_numpy(a.copy())
+
+
+def arrays(value, root):
+    if isinstance(value, str):
+        with np.load(Path(root) / value, allow_pickle=False) as z:
+            return {k: z[k] for k in z.files}
+    if not isinstance(value, dict):
+        raise ValueError("expected name -> array or an NPZ path")
+    return value
+
+
+def require_names(names, label):
+    for name in names:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", name) or name in {"x", "y", "t", "file"}:
+            raise ValueError(f"{label}: unsafe or reserved name {name}")
+
+
+def spec_from(config, *, inputs_only=False):
+    spec = {k: v for k, v in config.items() if k in SPEC}
+    check_keys(spec["grid"], {"x", "y"}, "grid")
+    x, _ = (vector(spec["grid"][k], k, 2) for k in ("x", "y"))
+    if spec.get("measure", "cartesian") not in {"cartesian", "axisymmetric"}:
+        raise ValueError("measure must be cartesian or axisymmetric")
+    if spec.get("measure") == "axisymmetric" and x[0] < 0:
+        raise ValueError("axisymmetric x is radius >= 0")
+    for key in ["targets", "units", "geometry_units"]:
+        mapping = spec.get(key, {})
+        if not isinstance(mapping, dict) or any(
+            not isinstance(u, str) or not u.strip() for u in mapping.values()
+        ):
+            raise ValueError(f"{key} must specify units by name")
+        require_names(mapping, key)
+    if inputs_only:
+        spec.setdefault("targets", {})
+    if not inputs_only and not spec["targets"]:
+        raise ValueError("targets cannot be empty")
+    check_keys(spec.get("masks", {}), spec["targets"], "target masks")
+    scales = spec.get("physical_scales", {})
+    check_keys(scales, spec["targets"], "physical_scales")
+    if any(type(s) not in (int, float) or s <= 0 for s in scales.values()):
+        raise ValueError("physical_scales: positive scales required")
+    spec["physics"] = [
+        {"measure": spec.get("measure", "cartesian"), **term} for term in spec.get("physics", [])
+    ]
+    return spec
+
+
+def rows(config, *, training=False):
+    seen = set()
+    for row in config["cases"]:
+        check_keys(row, CASE | LABELS if training else CASE, "case")
+        key = row["id"]
+        if not isinstance(key, str) or not key.strip() or key in seen:
+            raise ValueError(f"empty or duplicate case id: {key}")
+        seen.add(key)
+        yield row
+    if not seen:
+        raise ValueError("cases cannot be empty")
+
+
+def partitions(config):
+    check_keys(config, SPEC | {"cases", "models", "holdout", "seed"}, "training")
+    groups = ["group", *config.get("holdout", [])]
+    if not set(groups) <= {"group", "structure_family", "wave_family"}:
+        raise ValueError("holdout must list structure_family and/or wave_family")
+    assignment = {}
+    result = {"train": [], "val": [], "test": []}
+    for r in rows(config, training=True):
+        part = r["split"]
+        if part not in result:
+            raise ValueError("split must be train/val/test")
+        for name in groups:
+            value = r.get("group", r["id"]) if name == "group" else r[name]
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{r['id']}: invalid {name}")
+            if assignment.setdefault((name, value), part) != part:
+                raise ValueError(f"{name} {value}: split leakage")
+        result[part].append(r)
+    if not result["train"] or not result["val"]:
+        raise ValueError("need independent train and val cases")
+    return result
+
+
+def split_identity(config, root):
+    """Bind names, holdout policy and available inputs without reading any label."""
+    index = {}
+    for row in config["cases"]:
+        value = {k: v for k, v in row.items() if k != "truth"}
+        if isinstance(row.get("maps"), str):
+            with (Path(root) / row["maps"]).open("rb") as handle:
+                digest = sha256()
+                for block in iter(lambda: handle.read(1 << 20), b""):
+                    digest.update(block)
+            value["maps"] = digest.hexdigest()
+        index[row["id"]] = sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+    return {"holdout": sorted(config.get("holdout", [])), "inputs": index}
+
+
+def _array(a, shape, label, *, target=False):
+    v = np.asarray(a, dtype=np.float64)
+    if v.shape == shape[1:] and (not target or shape[0] == 1):
+        v = np.broadcast_to(v, shape)
+    if v.shape != shape or np.isinf(v).any() or (not target and np.isnan(v).any()):
+        raise ValueError(f"{label}: require {shape}, finite inputs, NaN only for missing truth")
+    return torch.from_numpy(v.copy())
+
+
+@dataclass
+class Sample:
+    id: str
+    x: torch.Tensor
+    y: torch.Tensor
+    t: torch.Tensor
+    raw: dict[str, torch.Tensor]
+    names: list[str]
+    signature: dict
+    fingerprint: str
+
+    @property
+    def shape(self):
+        return (len(self.t), len(self.y), len(self.x))
+
+    def tensor(self):
+        return torch.stack([self.raw[k] for k in self.names], dim=1)
+
+
+def case_data(spec, row, root=".", signature=None):
+    """Materialize only information available at prediction time."""
+    x, y = (vector(spec["grid"][k], k, 2) for k in ("x", "y"))
+    t = vector(row.get("times", [0.0]), "times")
+    shape = (len(t), len(y), len(x))
+    cond, waves = row.get("conditions", {}), row.get("signals", {})
+    if waves and "times" not in row:
+        raise ValueError("signals require explicit times")
+    maps = arrays(row.get("maps", {}), root)
+    units = spec.get("units", {})
+    if not isinstance(cond, dict) or not isinstance(waves, dict):
+        raise ValueError("conditions and signals must be mappings")
+    if set(cond) | set(maps) != set(units):
+        raise ValueError(f"{row['id']}: conditions + maps must match units {list(units)}")
+    raw = {}
+
+    def add(name, v):
+        if name in raw or name in spec["targets"] or name in {"x", "y", "t"}:
+            raise ValueError(f"duplicate or reserved feature {name}")
+        raw[name] = _array(v, shape, name)
+
+    for k, v in cond.items():
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError(f"condition {k} must be a scalar")
+        add(k, np.full(shape, v))
+    for k, v in maps.items():
+        add(k, v)
+    geom = row.get("geometry", {})
+    for k, v in encode_geometry(geom, x.numpy(), y.numpy()).items():
+        add(k, v)
+    props = {k for material in geom.get("materials", {}).values() for k in material}
+    missing = props - set(spec.get("geometry_units", {}))
+    if missing:
+        raise ValueError(f"declare geometry_units for material properties {sorted(missing)}")
+    signal_features = encode_signals(waves, t.numpy(), spec.get("signal_options", {}))
+    for k, v in signal_features.items():
+        add(k, np.broadcast_to(v[:, None, None], shape))
+    for port, channel in spec.get("drives", {}).items():
+        add("drive_" + port, (raw["geom_port_" + port] * raw[channel + ".value"]).numpy())
+    names = spec.get("features", sorted(raw))
+    if (
+        not isinstance(names, list)
+        or not names
+        or len(names) != len(set(names))
+        or set(names) - set(raw)
+    ):
+        raise ValueError(f"select nonempty unique features from {sorted(raw)}")
+    for k in spec.get("masks", {}).values():
+        if k not in raw or not ((raw[k] == 0) | (raw[k] == 1)).all():
+            raise ValueError(f"target mask {k} must contain 0/1")
+    sig = {
+        "timed": "times" in row,
+        "conditions": sorted(cond),
+        "maps": sorted(maps),
+        "signals": {k: [v["unit"], v.get("kind", "command")] for k, v in waves.items()},
+        "available": sorted(raw),
+        "features": names,
+    }
+    if signature is not None and signature != sig:
+        raise ValueError(
+            f"{row['id']}: different feature, time or channel definition. Expected {signature}"
+        )
+    digest = sha256(
+        json.dumps(
+            {k: row[k] for k in CASE - {"id", "maps"} if k in row},
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode()
+    )
+    for k in sorted(raw):
+        digest.update(k.encode())
+        digest.update(raw[k].numpy().astype("<f8", copy=False).tobytes())
+    return Sample(row["id"], x, y, t, raw, names, sig, digest.hexdigest())
+
+
+def read_truth(sample, spec, source, root):
+    values = arrays(source, root)
+    check_keys(values, spec["targets"], "truth")
+    result = {}
+    for name, a in values.items():
+        v = _array(a, sample.shape, name, target=True)
+        mask = spec.get("masks", {}).get(name)
+        if mask:
+            v = v.masked_fill(sample.raw[mask] == 0, float("nan"))
+        result[name] = v
+    return result
+
+
+def widths(z):
+    if len(z) == 1:
+        return torch.ones_like(z)
+    edges = torch.cat([z[:1], (z[1:] + z[:-1]) / 2, z[-1:]])
+    return edges.diff()
+
+
+def space_weights(spec, x, y):
+    wx = widths(x)
+    if spec.get("measure") == "axisymmetric":
+        edges = torch.cat([x[:1], (x[1:] + x[:-1]) / 2, x[-1:]])
+        wx = torch.pi * edges.square().diff()
+    return widths(y)[:, None] * wx[None, :]

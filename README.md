@@ -1,5 +1,11 @@
 # Plasma Surrogate project portal
 
+## 新パッケージ pl-field
+
+[導入と最初の予測](fieldkit/README.md)・[部品と2電源の同時設計](fieldkit/examples/thermal.md)・[物理式の設定](fieldkit/physics.md)・[実装範囲と確認結果](docs/surrogate_platform_design.md#delivery)
+
+このブランチのルートで `python -m pip install ./fieldkit` を実行します。新パッケージは下記の過去の学習ランと独立に使えます。例を試すには `fieldkit` へ移動してください。
+
 ## 2026-12-23 の学習データと結果
 
 このブランチは、今回使ったGEC・ICPの学習用データ、分割、保存重み、予測、評価、設計探索結果を含みます。

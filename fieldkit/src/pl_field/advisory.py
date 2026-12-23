@@ -1,0 +1,152 @@
+"""Optional, read-only preparation of evidence for a user-chosen adviser."""
+
+from copy import deepcopy
+from math import isfinite
+
+
+def _label(value):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("expected a nonempty label or question")
+    return value
+
+
+def _number(value):
+    if type(value) not in (int, float) or not isfinite(value):
+        raise ValueError("expected a finite summary statistic")
+    return value
+
+
+def _validation(summary):
+    selected = _label(summary["selected"])
+    models = {}
+    for name, model in summary["models"].items():
+        metrics = {}
+        for target, values in model["metrics"].items():
+            metrics[_label(target)] = {
+                "unit": _label(values["unit"]),
+                **{k: _number(values[k]) for k in ("rmse", "mae", "max_abs")},
+            }
+        models[_label(name)] = {
+            "kind": _label(model["kind"]),
+            "score": _number(model["score"]),
+            "epoch": _number(model["epoch"]),
+            "metrics": metrics,
+        }
+
+    # A low aggregate score can hide larger errors in one physical field.
+    chosen = models[selected]["metrics"]
+    units = {k: m["unit"] for k, m in chosen.items()}
+    for model in models.values():
+        if {k: m["unit"] for k, m in model["metrics"].items()} != units:
+            raise ValueError("models must share validation targets and units")
+    tradeoffs = []
+    for key, values in chosen.items():
+        for metric in ("rmse", "max_abs"):
+            best = min(models, key=lambda name: models[name]["metrics"][key][metric])
+            other = models[best]["metrics"][key][metric]
+            if other < values[metric]:
+                tradeoffs.append(
+                    {
+                        "target": key,
+                        "unit": values["unit"],
+                        "metric": metric,
+                        "alternative": best,
+                        "selected": values[metric],
+                        "alternative_value": other,
+                    }
+                )
+    return {
+        "selected": selected,
+        "counts": {k: _number(summary["counts"][k]) for k in ("train", "val")},
+        "features": [_label(k) for k in summary["features"]],
+        "models": models,
+        "tradeoffs": tradeoffs,
+        "interpretation": "検証集合の結果。score は訓練尺度で割った量別 RMSE の平均で小さい方が良い。",
+        "next": (
+            "選定モデルが個別指標で劣る量を特定し、その量に必要な許容差と比較する。"
+            if tradeoffs
+            else "選定法の差と特徴の寄与を区別する対照試験を組む。"
+        )
+        + "同じ分割と計算予算で一要因だけ変える。保留の結果を選定に使わない。",
+    }
+
+
+def _design(summary):
+    # Compare margins within each constraint. Different limits can use unrelated units.
+    counts = {}
+    nearest = {}
+    examples = {}
+    outside_example = None
+    best = _label(summary["best"]) if summary.get("best") is not None else None
+    front = [_label(k) for k in summary["front"]]
+    focus = set(front[:5]) | {best}
+    for row in summary["candidates"]:
+        status = _label(row["status"])
+        counts[status] = counts.get(status, 0) + 1
+        cid = _label(row["id"])
+        item = {
+            "id": cid,
+            "status": status,
+            "objectives": [_number(v) for v in row.get("objectives", [])],
+            "margins": {_label(k): _number(v) for k, v in row.get("margins", {}).items()},
+            "outside": [_label(k) for k in row.get("outside", [])],
+            "worst": {
+                _label(k): {"value": _number(v["value"]), "unit": _label(v["unit"])}
+                for k, v in row.get("worst", {}).items()
+            },
+        }
+        if item["outside"] and outside_example is None:
+            outside_example = cid
+            focus.add(cid)
+        if cid in focus:
+            examples[cid] = item
+        for key, margin in item["margins"].items():
+            if key not in nearest or abs(margin) < abs(nearest[key]["margins"][key]):
+                nearest[key] = item
+
+    for item in nearest.values():
+        examples[item["id"]] = item
+    return {
+        "best": best,
+        "front_count": len(front),
+        "outside_example": outside_example,
+        "first_front_ids": front[:5],
+        "counts": counts,
+        "examples": examples,
+        "near_limit": {k: r["id"] for k, r in nearest.items()},
+        "interpretation": "設計候補は予測上の結果。objectives は最小化向けに変換・除算した値、worst は実単位の統計。制約は余裕が負なら違反。方向と尺度は plan.json で照合。",
+        "next": (
+            "基準案・候補・境界近傍を同一条件で再計算し、外挿と制約違反を確認する。"
+            if front or best
+            else "適合案を示せない理由を計算不能と制約違反に分け、必要な再計算を絞る。"
+        ),
+    }
+
+
+def briefing(summary: dict, question: str) -> dict:
+    """Extract only approved aggregate columns from fit or search summary.json."""
+    try:
+        stage = summary["stage"]
+        if stage == "validation":
+            evidence = _validation(summary)
+        elif stage == "design":
+            evidence = _design(summary)
+        else:
+            raise ValueError("expected a validation or design summary")
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError("expected an intact fit or search summary.json") from exc
+    return {
+        "question": _label(question),
+        "stage": stage,
+        "evidence": evidence,
+        "request": "根拠のある事実、仮説、不足情報を区別する。次の比較案に固定条件・変更点・判定根拠を示す。",
+    }
+
+
+def advise(summary: dict, question: str, ask) -> dict:
+    """Call the supplied adviser once. Its text never becomes executable input."""
+    packet = briefing(summary, question)
+    proposal = ask(deepcopy(packet))
+    if not isinstance(proposal, str) or not proposal.strip():
+        raise ValueError("ask must return a nonempty proposal as text")
+    return {"briefing": packet, "proposal": proposal}

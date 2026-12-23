@@ -1,0 +1,208 @@
+"""Public operations: a case is an entire trajectory, never a row of pixels."""
+
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+import torch
+
+from pl_field import Predictor, fit, run_prediction, score
+from pl_field.design import confirm, search
+
+
+class PublicWorkflow(unittest.TestCase):
+    def setUp(self):
+        torch.set_num_threads(1)
+        d = TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        self.job = {
+            "grid": {"x": [0.0, 0.1, 0.2], "y": [0.0, 0.1, 0.2]},
+            "targets": {"T": "K"},
+            "models": {"m": {"kind": "unet", "width": 4, "epochs": 2}},
+        }
+
+    def write(self, name, value):
+        p = self.root / name
+        p.write_text(json.dumps(value), encoding="utf8")
+        return p
+
+    def test_map_only_holdout_and_pairing(self):
+        rows = []
+        for i, part in enumerate(["train", "train", "val", "test"]):
+            a = np.arange(9).reshape(3, 3) + i
+            rows.append(dict(id=str(i), split=part, maps={"k": a.tolist()}, truth=f"{i}.npz"))
+            if part != "test":
+                np.savez(self.root / f"{i}.npz", T=a + 300)
+        self.job.update(cases=rows, units={"k": "W/(m K)"})
+        src = self.write("fit.json", self.job)
+        run = self.root / "run"
+        fit(src, run)
+        np.savez(self.root / "3.npz", T=np.arange(9).reshape(3, 3) + 303)
+        result = run_prediction(run, src, self.root / "held", test=True)
+        self.assertEqual(result["metrics"]["T"]["count"], 9)
+        rows[-1]["maps"]["k"][0][0] = 999
+        with self.assertRaisesRegex(ValueError, "split"):
+            run_prediction(run, self.write("altered.json", self.job), self.root / "bad", test=True)
+        p = Predictor(run)
+        req = [dict(id="a", maps=rows[0]["maps"]), dict(id="b", maps=rows[1]["maps"])]
+        pred = p.predict(req[0])["fields"]["T"]
+        self.assertEqual(pred.shape, (1, 3, 3))
+        folder = self.root / "new"
+        report = run_prediction(run, self.write("req.json", {"cases": req[::-1]}), folder)
+        with np.load(folder / report["cases"][1]["file"]) as z:
+            np.testing.assert_allclose(pred, z["T"])
+        labels = dict(req[0], truth={"T": (pred + 2).tolist()})
+        paired = score(folder, self.write("truth.json", {"cases": [labels]}), self.root / "metrics")
+        self.assertAlmostEqual(paired["metrics"]["T"]["rmse"], 2)
+        self.assertEqual(paired["unmatched"], ["b"])
+        labels["maps"] = req[1]["maps"]
+        with self.assertRaisesRegex(ValueError, "changed"):
+            score(folder, self.write("wrong.json", {"cases": [labels]}), self.root / "wrong")
+
+    def test_signal_only_and_transient_design(self):
+        def case(i):
+            return dict(
+                id=str(i),
+                times=[0, 1, 2],
+                signals={
+                    "a": {"time": [0, 1, 2], "value": [0, i, 0], "unit": "W"},
+                    "b": {"time": [0, 2], "value": [1, 0], "unit": "W"},
+                },
+            )
+
+        self.job.update(
+            signal_options={"integral": True, "windows": [1]},
+            cases=[
+                dict(case(i), split=part, truth={"T": np.full((3, 3, 3), 300 + i).tolist()})
+                for i, part in enumerate(["train", "train", "val"], 1)
+            ],
+        )
+        run = self.root / "run"
+        fit(self.write("train.json", self.job), run)
+        p = Predictor(run)
+        a = p.predict(case(1))["fields"]["T"]
+        b = p.predict(case(2))["fields"]["T"]
+        np.testing.assert_allclose(a[0], b[0])
+        self.assertGreater(abs(a[-1] - b[-1]).max(), 1e-8)
+        plan = {
+            "cases": [case(1)],
+            "variables": {"signals.a.value.1": [1, 2]},
+            "objectives": [
+                {"field": "T", "unit": "K", "goal": "min", "spatial": "mean", "time": "final"}
+            ],
+            "constraints": [{"field": "T", "unit": "K", "spatial": "max", "upper": 350}],
+        }
+        folder = self.root / "search"
+        search(run, self.write("plan.json", plan), folder)
+        refs = json.loads((folder / "requests.json").read_text())
+        for row in refs["cases"]:
+            row["truth"] = {"T": [np.full((3, 3), v).tolist() for v in (300, 400, 300)]}
+        checked = confirm(folder, self.write("verify.json", refs), self.root / "check")
+        self.assertIsNone(checked["best"])
+        for item in checked["candidates"]:
+            self.assertEqual(item["margins"]["constraints.0"], -50)
+            self.assertEqual(item["worst"]["constraints.0"]["time"], 1)
+        plan["constraints"][0]["unit"] = "eV"
+        with self.assertRaisesRegex(ValueError, "expected K"):
+            search(run, self.write("bad.json", plan), self.root / "bad")
+
+    def test_pinn_without_training_labels_and_fixed_evaluation(self):
+        # Uniform drive with constant solution. Val has one independent measured pixel.
+        self.job.update(
+            units={"drive": "K"},
+            models={"pin": {"kind": "coordinate", "epochs": 2}},
+            physical_scales={"T": 300},
+            physics=[
+                dict(
+                    name="bulk",
+                    expr="laplace(T)",
+                    region="interior",
+                    method="autograd",
+                    unit="K/m2",
+                    scale=30000,
+                    weight=1,
+                ),
+                dict(name="edges", expr="T-drive", region="left", unit="K", scale=300, weight=1),
+            ],
+            cases=[
+                dict(id="heat", split="train", conditions={"drive": 300}),
+                dict(
+                    id="probe",
+                    split="val",
+                    conditions={"drive": 310},
+                    truth={"T": [[None] * 3, [None, 310, None], [None] * 3]},
+                ),
+            ],
+        )
+        path = self.root / "pinn"
+        summary = fit(self.write("task.json", self.job), path)
+        self.assertEqual(summary["models"]["pin"]["metrics"]["T"]["count"], 1)
+        result = Predictor(path).predict(dict(id="replay", conditions={"drive": 300}))
+        left = result["fields"]["T"][0, :, 0] - 300
+        self.assertAlmostEqual(
+            result["physics"]["edges"]["rms"], np.sqrt(np.average(left**2, weights=[1, 2, 1]))
+        )
+
+    def test_reject_shared_structure_despite_unseen_wave_pair(self):
+        self.job.update(
+            units={"p": "Pa"},
+            holdout=["structure_family", "wave_family"],
+            cases=[
+                dict(
+                    id=str(i),
+                    split=part,
+                    structure_family="shared",
+                    wave_family=f"wave{i}",
+                    conditions={"p": i},
+                )
+                for i, part in enumerate(["train", "val"])
+            ],
+        )
+        with self.assertRaisesRegex(ValueError, "structure_family"):
+            fit(self.write("train.json", self.job), self.root / "bad")
+
+    def test_geometry_only_and_lost_design_features(self):
+        def case(i):
+            return dict(
+                id=str(i),
+                geometry={
+                    "materials": {"a": {"k": 1}, "b": {"k": 3}},
+                    "parts": {
+                        "probe": {
+                            "shape": "circle",
+                            "center": [0.1, 0.1],
+                            "radius": i / 100,
+                            "material": "a",
+                        }
+                    },
+                },
+            )
+
+        self.job.update(
+            geometry_units={"k": "1"},
+            features=["geom_sdf"],
+            cases=[
+                dict(case(i), truth={"T": np.full((3, 3), 300 + i).tolist()}, split=part)
+                for i, part in enumerate(["train", "train", "val"], 1)
+            ],
+        )
+        run = self.root / "run"
+        fit(self.write("train.json", self.job), run)
+        plan = {
+            "cases": [case(1)],
+            "variables": {"geometry.parts.probe.material": ["a", "b"]},
+            "objectives": [{"field": "T", "unit": "K", "goal": "min", "spatial": "mean"}],
+        }
+        result = search(run, self.write("plan.json", plan), self.root / "search")
+        self.assertIsNone(result["best"])
+        self.assertEqual(result["counts"], {"indistinguishable": 2})
+        plan["variables"] = {"geometry.parts.probe.radius": [0.01, 0.02]}
+        result = search(run, self.write("plan.json", plan), self.root / "radii")
+        self.assertEqual(result["counts"], {"feasible": 2})
+
+
+if __name__ == "__main__":
+    unittest.main()
