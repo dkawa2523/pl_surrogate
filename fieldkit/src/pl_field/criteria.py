@@ -35,8 +35,6 @@ def validate_criteria(spec, plan):
             if rule.get("spatial") == "profile":
                 raise ValueError("a design criterion must be scalar")
             name = rule["field"]
-            if name not in spec["targets"]:
-                raise ValueError(f"unknown field {name}")
             unit = observation_unit(spec, rule)
             if rule["unit"] != unit:
                 raise ValueError(f"{name}: expected {unit}, got {rule['unit']}")
@@ -142,12 +140,14 @@ def ranking(candidates):
 
     def dominates(a, b):
         pairs = list(zip(a["objectives"], b["objectives"]))
-        return all(x <= y or tied(x, y) for x, y in pairs) and any(
+        # Allowing small regressions in each component can create dominance cycles.
+        return all(x <= y for x, y in pairs) and any(
             x < y and not tied(x, y) for x, y in pairs
         )
 
-    front = [r["id"] for r in valid if not any(dominates(s, r) for s in valid)]
+    front = [r for r in valid if not any(dominates(s, r) for s in valid)]
     if not valid:
-        return None, front
-    low = min(r["score"] for r in valid)
-    return next(r["id"] for r in valid if tied(r["score"], low)), front
+        return None, []
+    low = min(r["score"] for r in front)
+    best = next(r["id"] for r in front if tied(r["score"], low))
+    return best, [r["id"] for r in front]

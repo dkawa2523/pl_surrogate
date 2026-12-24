@@ -33,7 +33,13 @@ def _validation(summary):
             "score": _number(model["score"]),
             "epoch": _number(model["epoch"]),
             "metrics": metrics,
+            "features": [_label(k) for k in model.get("features", summary["features"])],
+            "unmet": [_label(k) for k in model.get("unmet", [])],
         }
+        if "selection_metrics" in model:
+            models[name]["selection_rmse"] = {
+                _label(k): _number(v["rmse"]) for k, v in model["selection_metrics"].items()
+            }
 
     if selected is None:
         return {
@@ -70,7 +76,7 @@ def _validation(summary):
         "features": [_label(k) for k in summary["features"]],
         "models": models,
         "tradeoffs": tradeoffs,
-        "interpretation": "検証集合の結果。score は共通の選定尺度で割った量別 RMSE の平均で小さい方が良い。",
+        "interpretation": "metrics と tradeoffs は全検証域。score は selection_rmse があればその領域の値を使い、量別 RMSE を選定尺度で割った平均。",
         "next": (
             "選定モデルが個別指標で劣る量を特定し、その量に必要な許容差と比較する。"
             if tradeoffs

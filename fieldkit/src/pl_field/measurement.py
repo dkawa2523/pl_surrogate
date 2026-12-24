@@ -10,6 +10,7 @@ from .data import (
     check_keys,
     load,
     output_dir,
+    physics_terms,
     read_truth,
     save,
     spec_from,
@@ -48,12 +49,6 @@ def _external(folder):
         yield spec, s, read_truth(s, spec, row["fields"], folder)
 
 
-def _saved(folder, index):
-    spec = index["spec"]
-    for item in index["cases"]:
-        yield spec, stored_sample(folder, item, spec), stored_fields(folder, item, spec)
-
-
 def measure(results, source, out):
     """Use either index.json plus fields or an external fields.json, without model weights."""
     folder = Path(results)
@@ -68,24 +63,14 @@ def measure(results, source, out):
     if external and (folder / "index.json").exists():
         raise ValueError("choose external or saved fields only")
     idx = {} if external else load(folder / "index.json")
-    records = _external(folder) if external else _saved(folder, idx)
     result = dict(
         stage="measurement",
         origin=idx.get("stage", "external"),
         request=request,
         cases={},
     )
-    if "criteria" in request:
-        if external:
-            raise ValueError("new criteria require saved search results")
-        result["design"] = reassess(folder, idx, request["criteria"])
-        if not rules and not request.get("physics"):
-            result["cases"] = {item["id"]: {} for item in idx["cases"]}
-            records = []
-            spec = idx["spec"]
-    if idx:
-        result.update(model=idx["model"], weight_id=idx["weight_id"])
-    for spec, s, fields in records:
+
+    def record(spec, s, fields):
         if not isinstance(s.id, str) or not s.id or s.id in result["cases"]:
             raise ValueError("missing or duplicate case id")
         outputs = {}
@@ -94,9 +79,30 @@ def measure(results, source, out):
             outputs[name] = observe(spec, s, fields, rule)
         result["cases"][s.id] = outputs
         if request.get("physics"):
-            terms = [{"measure": spec.get("measure", "cartesian"), **t} for t in request["physics"]]
-            _, report = evaluate_physics(terms, fields, s.raw, s.x, s.y, s.t)
+            terms = physics_terms(spec, request["physics"])
+            _, report = evaluate_physics(terms, fields, s.raw, s.x, s.y, s.t, grid=spec["grid"])
             result.setdefault("physics", {})[s.id] = report
+
+    if external:
+        if "criteria" in request:
+            raise ValueError("new criteria require saved search results")
+        for spec, s, fields in _external(folder):
+            record(spec, s, fields)
+    else:
+        spec = idx["spec"]
+        result.update(model=idx["model"], weight_id=idx["weight_id"])
+
+        def read_case(item):
+            s = stored_sample(folder, item, spec)
+            fields = stored_fields(folder, item, spec, s)
+            record(spec, s, fields)
+            return s, fields
+
+        if "criteria" in request:
+            result["design"] = reassess(folder, idx, request["criteria"], read_case)
+        else:
+            for item in idx["cases"]:
+                read_case(item)
     if not result["cases"]:
         raise ValueError("no field cases")
     result.update(

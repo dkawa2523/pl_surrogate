@@ -23,6 +23,9 @@ class TestSignals(unittest.TestCase):
         self.assertAlmostEqual(z["bias.mean_1s"][1], 1.2)
         with self.assertRaisesRegex(ValueError, "overlap"):
             realize_signals(signals, {"exclusive": [["main", "bias"]]})
+        signals["bias"]["value"] = np.array([2j, 0, 0])
+        with self.assertRaisesRegex(ValueError, "real"):
+            encode_signals(signals, [0.5], options)
 
     def test_late_observation_and_causal_filter(self):
         record = {
@@ -76,3 +79,27 @@ class TestSignals(unittest.TestCase):
         signal["p"]["time"][1] = 0.2
         with self.assertRaisesRegex(ValueError, "collision"):
             realize_signals(signal, opts)
+
+    def test_decimal_limits_are_inclusive(self):
+        ramp = dict(unit="W", time=[0, 0.1, 0.2, 0.3, 0.4], value=[0, 1, 2, 3, 4])
+        sensor = dict(ramp, kind="observed", time=[3600 + t for t in ramp["time"]])
+        step = dict(unit="W", time=[0, 0.1, 0.2], value=[1, 2, 0])
+        # A short window at a large clock offset, with and without a long prior integral.
+        for start in (36000, 0):
+            pulse = dict(unit="W", time=[start, 36000.00000001], value=[1, 0])
+            z = encode_signals({"p": pulse}, [pulse["time"][-1]], {"windows": [1e-8]})
+            self.assertAlmostEqual(z["p.mean_0.00000001s"][0], 1)
+        for record, config, limit in [
+            (sensor, {"max_age": 0.1}, "max_age"),
+            (ramp, {"interpolation": "linear", "max_slew": 10}, "max_slew"),
+            (dict(unit="W", time=[0, 1], value=[1, 2]),
+             {"interpolation": "linear", "tau": 1e-6, "max_slew": 1}, "max_slew"),
+            (step, {"max_energy": 0.3}, "max_energy"),
+        ]:
+            with self.subTest(limit=limit):
+                end = record["time"][-1]
+                options = {"channels": {"p": config}}
+                encode_signals({"p": record}, [end], options)
+                config[limit] *= 1 - 1e-8
+                with self.assertRaisesRegex(ValueError, limit):
+                    encode_signals({"p": record}, [end], options)

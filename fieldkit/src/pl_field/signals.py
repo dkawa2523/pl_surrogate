@@ -6,8 +6,13 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 
+# Decimal event times can round in differences, slopes and integrals.
+_LIMIT_RTOL = 1e-12
+
 
 def _vector(values, label):
+    if np.iscomplexobj(values):
+        raise ValueError(f"{label}: real values required")
     try:
         v = np.asarray(values, dtype=float)
     except (ValueError, TypeError, OverflowError) as exc:
@@ -18,7 +23,7 @@ def _vector(values, label):
 
 
 def _number(value, label, *, positive=False):
-    if isinstance(value, bool) or not isinstance(value, (float, int, np.number)):
+    if isinstance(value, bool) or not isinstance(value, (float, int, np.integer, np.floating)):
         raise ValueError(f"{label}: expected a number")
     if not np.isfinite(value) or (positive and value <= 0):
         raise ValueError(f"{label}: expected a finite{' positive' if positive else ''} value")
@@ -47,6 +52,15 @@ def _event_times(time, offset, delay, tick):
     return np.array(result)
 
 
+def _elapsed(end, start):
+    """Recover short decimal intervals when the clock resolution dominates the limit tolerance."""
+    dt = end - start
+    ulp = np.spacing(np.maximum(np.abs(end), np.abs(start)))
+    for i in np.flatnonzero((dt > 0) & (ulp > dt * _LIMIT_RTOL)):
+        dt[i] = float(Decimal(str(end[i])) - Decimal(str(start[i])))
+    return dt
+
+
 def _advance(dt, u, slope, y, tau):
     """Response and its integral for tau*y' + y = u + slope*t over [0, dt]."""
     if not tau:
@@ -70,7 +84,7 @@ class _Trace:
     drive: np.ndarray  # scheduled command or filtered measurements
     slope: np.ndarray
     output: np.ndarray  # right-hand values at events
-    area: np.ndarray  # output integral from the first event
+    integrals: np.ndarray  # output integral per complete event interval
     cfg: dict
     kind: str
     unit: str
@@ -83,22 +97,34 @@ class _Trace:
         if "max_energy" in self.cfg and np.any(t > self.time[-1]):
             raise ValueError("query after the energy accounting horizon")
         i = i.clip(min=0)
-        dt = np.maximum(0, t - self.time[i])
+        dt = np.maximum(0, _elapsed(t, self.time[i]))
         y, area = _advance(dt, self.drive[i], self.slope[i], self.output[i], self.cfg.get("tau", 0))
-        return (
-            np.where(early, self.cfg.get("initial", 0), y),
-            np.where(early, 0.0, self.area[i] + area),
-        )
+        return np.where(early, self.cfg.get("initial", 0), y), i, area
+
+    def window_area(self, start, duration, last, tail):
+        # Subtracting two lifetime integrals can erase an entire short pulse.
+        # Integrate the first fragment locally, then add whole intervals and the tail.
+        y, first, _ = self.sample(start)
+        offset = _elapsed(start, self.time[first])
+        drive = self.drive[first] + self.slope[first] * offset
+        end = self.time[np.minimum(first + 1, last)]
+        dt = np.where(first == last, duration, _elapsed(end, start))
+        _, area = _advance(dt, drive, self.slope[first], y, self.cfg.get("tau", 0))
+        area += np.where(first == last, 0, tail)
+        for k in np.flatnonzero(last > first + 1):
+            area[k] += self.integrals[first[k] + 1:last[k]].sum()
+        return area
 
     def age(self, t):
         i = np.searchsorted(self.time, t, side="right") - 1
         if np.any(i < 0):
             raise ValueError("no timestamp for the initial state")
-        age = t - self.measured[i]
+        age = _elapsed(t, self.measured[i])
         if "max_age" in self.cfg:
             # Do not bridge an unobserved interval with a stale filter state.
-            gap = self.time[1:] - self.measured[:-1]
-            if np.any(age > self.cfg["max_age"]) or np.any(gap[: i.max()] > self.cfg["max_age"]):
+            gap = _elapsed(self.time[1:], self.measured[:-1])
+            limit = self.cfg["max_age"] * (1 + _LIMIT_RTOL)
+            if np.any(age > limit) or np.any(gap[: i.max()] > limit):
                 raise ValueError("observation age or gap exceeds max_age, split the trajectory")
         return age
 
@@ -163,7 +189,7 @@ def _trace(record, cfg):
 
     offset, tau = cfg.get("offset", 0), cfg.get("tau", 0)
     events = _event_times(arrival, offset, cfg.get("delay", 0), cfg.get("tick", 0))
-    intervals = np.diff(events)
+    intervals = _elapsed(events[1:], events[:-1])
     if not np.isfinite(events).all() or np.any(intervals <= 0):
         raise ValueError("non-increasing arrival times or tick collision")
     mode = cfg.get("interpolation", "step")
@@ -180,38 +206,45 @@ def _trace(record, cfg):
         for i, dt in enumerate(intervals):
             y[i + 1], _ = _advance(dt, u[i], slope[i], y[i], tau)
     _, integrals = _advance(intervals, u[:-1], slope[:-1], y[:-1], tau)
-    area = np.r_[0.0, np.cumsum(integrals)]
-    if not np.isfinite(y).all() or not np.isfinite(area).all() or not np.isfinite(slope).all():
+    if not np.isfinite(y).all() or not np.isfinite(integrals).all() or not np.isfinite(slope).all():
         raise ValueError("non-finite realized response")
     if not observed:
-        _power_limits(u, slope, y, intervals, initial, cfg)
-    return _Trace(events, _event_times(t, offset, 0, 0), u, slope, y, area, cfg, kind, unit)
+        _power_limits(u, slope, intervals, initial, cfg)
+    return _Trace(events, _event_times(t, offset, 0, 0), u, slope, y, integrals, cfg, kind, unit)
 
 
-def _power_limits(u, slope, y, dt, initial, cfg):
+def _power_limits(u, slope, dt, initial, cfg):
     if min(u.min(), initial) < cfg.get("min", -np.inf) or max(u.max(), initial) > cfg.get(
         "max", np.inf
     ):
         raise ValueError("command or initial value outside min/max")
     if "min_hold" in cfg:
-        if cfg.get("interpolation") == "linear" or np.any(dt < cfg["min_hold"] * (1 - 1e-12)):
+        if cfg.get("interpolation") == "linear" or np.any(dt < cfg["min_hold"] * (1 - _LIMIT_RTOL)):
             raise ValueError("min_hold requires step commands with adequate spacing")
     if "max_energy" in cfg:
         if u.min() < 0 or len(dt) == 0:
             raise ValueError("max_energy needs nonnegative power and two or more knots")
-        if np.sum(dt * (u[:-1] + slope[:-1] * dt / 2)) > cfg["max_energy"]:
+        energy = np.sum(dt * (u[:-1] + slope[:-1] * dt / 2))
+        if energy > cfg["max_energy"] * (1 + _LIMIT_RTOL):
             raise ValueError("command energy exceeds max_energy")
     if "max_slew" in cfg:
         tau = cfg.get("tau", 0)
         if tau:
-            # Between events y' varies monotonically toward the segment slope.
-            left = (u[:-1] + slope[:-1] * dt - y[1:]) / tau
-            peak = np.max(np.abs(np.r_[left, (u - y) / tau]))
+            # Propagate y' directly. Subtracting two nearly equal levels
+            # and dividing by a short tau loses the slope of a ramp.
+            rate = (u[0] - initial) / tau
+            peak = abs(rate)
+            for i, fraction in enumerate(-np.expm1(-dt / tau)):
+                rate += (slope[i] - rate) * fraction
+                peak = max(peak, abs(rate))
+                if cfg.get("interpolation") != "linear":
+                    rate += (u[i + 1] - u[i]) / tau
+                    peak = max(peak, abs(rate))
         elif initial != u[0] or np.any(np.diff(u) != 0) and cfg.get("interpolation") != "linear":
             peak = np.inf
         else:
             peak = np.max(np.abs(slope))
-        if peak > cfg["max_slew"]:
+        if peak > cfg["max_slew"] * (1 + _LIMIT_RTOL):
             raise ValueError("realized slew exceeds max_slew")
 
 
@@ -321,24 +354,24 @@ def _relaxation(tr, t, tau):
         return expm(dt * generator)[0] @ [h, tr.output[i], tr.drive[i], tr.slope[i]]
 
     state = [tr.cfg.get("initial", tr.output[0])]
-    for i, dt in enumerate(np.diff(tr.time)):
+    for i, dt in enumerate(_elapsed(tr.time[1:], tr.time[:-1])):
         state.append(step(i, dt, state[-1]))
+    indices = np.searchsorted(tr.time, t, side="right") - 1
+    elapsed = _elapsed(t, tr.time[indices.clip(min=0)])
     return np.array(
-        [
-            state[0] if i < 0 else step(i, now - tr.time[i], state[i])
-            for now, i in zip(t, np.searchsorted(tr.time, t, side="right") - 1)
-        ]
+        [state[0] if i < 0 else step(i, dt, state[i]) for i, dt in zip(indices, elapsed)]
     )
 
 
 def _features(traces, times, options):
     t = _vector(times, "query times")
-    windows = options.get("windows", []) if isinstance(options, dict) else []
+    windows = options.get("windows", [])
     if not isinstance(windows, list):
         raise ValueError("windows must be a list in seconds")
     windows = [_number(w, "window", positive=True) for w in windows]
     if len(set(windows)) != len(windows):
         raise ValueError("duplicate windows")
+    starts = {w: _event_times(t, -w, 0, 0) for w in windows}
     if not isinstance(options.get("integral", False), bool):
         raise ValueError("integral must be boolean")
     relax = options.get("relaxations", [])
@@ -350,26 +383,28 @@ def _features(traces, times, options):
     features = {}
     for name, tr in traces.items():
         try:
-            value, area = tr.sample(t)
+            value, last, tail = tr.sample(t)
             features[name + ".value"] = value
             if "max_age" in tr.cfg or tr.cfg.get("age"):
                 age = tr.age(t)
                 if tr.cfg.get("age"):
                     features[name + ".age"] = age
             if options.get("integral"):
-                features[name + ".integral"] = area
+                features[name + ".integral"] = np.r_[0.0, tr.integrals.cumsum()][last] + tail
             for tau in relax:
                 features[f"{name}.memory_{np.format_float_positional(tau, trim='-')}s"] = (
                     _relaxation(tr, t, tau)
                 )
-            for w in windows:
-                start = np.maximum(t - w, tr.time[0])
-                _, before = tr.sample(start)
+            for w, left in starts.items():
+                start = np.maximum(left, tr.time[0])
+                known = np.maximum(0, _elapsed(t, start))
+                if np.any((known == 0) & (t > tr.time[0])):
+                    raise ValueError("window below clock resolution, shift the time origin")
+                area = tr.window_area(start, known, last, tail)
                 if "initial" in tr.cfg:
-                    known = np.maximum(0, t - start)
-                    avg = (area - before + tr.cfg["initial"] * np.maximum(0, w - known)) / w
+                    avg = (area + tr.cfg["initial"] * np.maximum(0, w - known)) / w
                 else:
-                    avg = np.divide(area - before, t - start, out=value.copy(), where=t > start)
+                    avg = np.divide(area, known, out=value.copy(), where=known > 0)
                 features[f"{name}.mean_{np.format_float_positional(w, trim='-')}s"] = avg
         except ValueError as exc:
             raise ValueError(f"{name}: {exc}") from exc

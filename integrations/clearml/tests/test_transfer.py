@@ -9,10 +9,48 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 import pl_field
-from pl_field_clearml import assets, operations, worker
+from pl_field_clearml import assets, operations, pipelines, worker
 
 
 class TransferTests(unittest.TestCase):
+    def test_templates_and_submission_require_a_fixed_release(self):
+        pins = "pl-field==0.2.0\npl-field-clearml==0.2.0\nclearml==2.4.2\ntorch==2.10.0+cpu"
+        inputs = {"dataset_id": "dev", "source_rel": "train.json"}
+        plan = {
+            "fit": dict(template="fit", queue="cpu", **inputs),
+            "evaluate": dict(template="evaluate", queue="test", test_dataset_id="held"),
+        }
+        tasks = {key: Mock() for key in plan}
+        for key, task in tasks.items():
+            task.data.script = Mock(
+                entry_point=f"-m pl_field_clearml run {key}",
+                repository="https://example.org/repo.git",
+                version_num="a" * 40, diff="", requirements={"pip": pins},
+            )
+        with (
+            patch.object(pipelines.Task, "running_locally", return_value=True),
+            patch.object(pipelines.Task, "get_task", side_effect=lambda task_id: tasks[task_id]),
+            patch.object(pipelines, "PipelineController") as controller,
+            patch.object(pipelines.Task, "clone", return_value=Mock(id="job")),
+            patch.object(pipelines.Task, "enqueue", return_value=Mock(queued=0)),
+        ):
+            control = controller.return_value
+            control.connect_configuration.return_value = plan
+            second = tasks["evaluate"].data.script
+            second.version_num = "b" * 40
+            with self.assertRaises(ValueError):
+                pipelines.pipeline("fit-evaluate", plan, "local")
+            second.version_num = "a" * 40
+            second.requirements = {"pip": pins.replace("+cpu", "+cu130")}
+            with self.assertRaises(ValueError):
+                pipelines.pipeline("fit-evaluate", plan, "local")
+            control.start_locally.assert_not_called()
+            second.requirements = {"pip": pins}
+            pipelines.pipeline("fit-evaluate", plan, "local")
+            control.start_locally.assert_called_once()
+            with self.assertRaises(RuntimeError):
+                pipelines.submit("fit", "fit", "cpu", {"Inputs": inputs}, None)
+
     def test_all_candidates_portable_and_model_config_tampering_detected(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

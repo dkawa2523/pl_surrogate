@@ -10,14 +10,9 @@ import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
 from .data import arrays, check_keys, load, output_dir, rows, save
-from .inference import (
-    Predictor,
-    pair_results,
-    save_fields,
-    stored_fields,
-    stored_sample,
-)
+from .inference import Predictor, pair_results, save_fields
 from .metrics import summarize
+from .models import design_inputs
 from .table import read_task
 
 
@@ -56,27 +51,28 @@ def _gap_rules(case):
     }
 
 
-def _effective(samples):
+def _effective(p, samples):
     digest = sha256()
     for s in samples:
-        digest.update(s.tensor().numpy().tobytes())
+        values = design_inputs(p.model, s, p.stats).numpy()
+        values[values == 0] = 0  # signed zeros are the same model input
+        digest.update(values)
     return digest.digest()
 
 
-def _invisible(p, base, change, samples, root, assemblies):
+def _invisible(p, base, change, trial, actual, root, assemblies):
     # Detect an ignored design freedom even if another one changes the inputs.
     invisible = []
-    actual = _effective(samples)
-    actual_rows = _trial(base, change, assemblies)
     for key in change:
         alt = _trial(base, {path: v for path, v in change.items() if path != key}, assemblies)
-        if alt == actual_rows:
+        if alt == trial:
             continue
         try:
             other = [p.sample(r, root) for r in alt]
-        except (KeyError, ValueError):
+            key_without_change = _effective(p, other)
+        except (KeyError, ValueError, FloatingPointError):
             continue  # this individual change cannot be made in isolation
-        if _effective(other) == actual:
+        if key_without_change == actual:
             invisible.append(key)
     return invisible
 
@@ -219,7 +215,7 @@ def _assess_prediction(item, plan, spec, loads):
             item["status"] = "outside"
 
 
-def reassess(folder, index, criteria):
+def reassess(folder, index, criteria, read_case):
     """Only the objectives and bounds may change. Preserve design support and exclusions."""
     check_keys(criteria, {"objectives", "constraints"}, "criteria")
     if index["stage"] != "design":
@@ -252,13 +248,7 @@ def reassess(folder, index, criteria):
         }
         if "identifiable" not in item:
             raise ValueError("reassessment requires 0.2 design metadata")
-        loads = [
-            (
-                stored_sample(folder, entries[k], spec),
-                stored_fields(folder, entries[k], spec),
-            )
-            for k in item["cases"]
-        ]
+        loads = [read_case(entries[k]) for k in item["cases"]]
         _assess_prediction(item, plan, spec, loads)
         items.append(item)
     return _summary(items, "design")
@@ -315,17 +305,17 @@ def search(run, source, out, *, model=None):
         item = {"id": label, "changes": change}
         items.append(item)
         trial = _trial(base, change, assemblies)
-        for r in trial:
-            r["id"] = label + "/" + r["id"]
+        cases = [dict(r, id=label + "/" + r["id"]) for r in trial]
         try:
             if any(_gap_rules(r) != _gap_rules(b) for r, b in zip(trial, base)):
                 raise ValueError("design cannot change the specified pair clearance limits")
-            samples = [p.sample(r, root) for r in trial]
+            samples = [p.sample(r, root) for r in cases]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             item.update(status="invalid_input", reason=str(exc))
             continue
         try:
-            invisible = _invisible(p, base, change, samples, root, assemblies)
+            key = _effective(p, samples)
+            invisible = _invisible(p, base, change, trial, key, root, assemblies)
             predictions = [p.forward(s) for s in samples]
             outside = sorted(set().union(*(m["outside"] for _, m in predictions)))
             item.update(
@@ -340,18 +330,25 @@ def search(run, source, out, *, model=None):
         except (ValueError, FloatingPointError, KeyError) as exc:
             item.update(status="unassessed", reason=str(exc))
             continue
-        key = _effective(samples)
-        previous = inputs_seen.setdefault(key, item)
-        if change != previous["changes"]:
-            for candidate, other in ((previous, item), (item, previous)):
-                candidate.update(identifiable=False, same_input_as=other["id"])
-                if candidate["status"] in {"feasible", "outside", "indistinguishable"}:
-                    candidate.update(status="indistinguishable", same_input_as=other["id"])
+        inputs_seen.setdefault(key, []).append(item)
         item["cases"] = [s.id for s in samples]
-        for r, s, (f, meta) in zip(trial, samples, predictions, strict=True):
+        for r, s, (f, meta) in zip(cases, samples, predictions, strict=True):
             meta["conditions"] = r.get("conditions", {})
-            entries.append(save_fields(folder, len(entries), f, meta, s, p.spec, extra_masks))
+            # A removed role can make a criterion unavailable. Keep the other evidence.
+            masks = extra_masks & s.raw.keys()
+            entries.append(save_fields(folder, len(entries), f, meta, s, p.spec, masks))
             requests.append(r)
+    # A repeated draw of the same design must share any ambiguity found later.
+    for group in inputs_seen.values():
+        first = group[0]
+        other = next((c for c in group if c["changes"] != first["changes"]), None)
+        if other is None:
+            continue
+        for candidate in group:
+            peer = other if candidate["changes"] == first["changes"] else first
+            candidate.update(identifiable=False, same_input_as=peer["id"])
+            if candidate["feasibility"] == "feasible":
+                candidate["status"] = "indistinguishable"
     result = _summary(items, "design")
     save(folder / "requests.json", {"cases": requests})
     save(
@@ -410,6 +407,7 @@ def confirm(folder, source, out):
         verified.append(item)
     result = _summary(verified, "reference")
     result.update(
+        weight_id=idx.get("weight_id"),
         predicted_best=previous["best"],
         comparable=sum(
             r["predicted_status"] in ("feasible", "infeasible")

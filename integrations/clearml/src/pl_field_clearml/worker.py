@@ -10,6 +10,8 @@ from clearml import Task
 
 from . import assets, operations, reporting
 
+VERSIONED_PACKAGES = ("pl-field", "pl-field-clearml", "clearml", "torch")
+
 
 def _inputs(operation, settings):
     if set(settings) - {"Inputs", "Runtime"} or set(settings.get("Runtime", {})) - {
@@ -52,7 +54,7 @@ def run(
     try:
         if not task.output_uri:
             task.output_uri = output_uri or True
-        for pkg in ("pl-field", "pl-field-clearml", "clearml", "torch"):
+        for pkg in VERSIONED_PACKAGES:
             task.set_parameter(f"Versions/{pkg}", version(pkg))
         if work is not None:
             work.mkdir(parents=True, exist_ok=False)

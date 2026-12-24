@@ -101,7 +101,7 @@ pl-field-clearml run confirm work/check.json
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.0`、`pl-field-clearml==0.2.0`、`clearml==2.4.2`、使用する CPU 版 Torch 等を確認します。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.7`、`pl-field-clearml==0.2.0`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
 release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)
@@ -110,7 +110,7 @@ pl-field-clearml template evaluate "${release[@]}"
 pl-field-clearml submit fit work/fit.json --template 'fit の template_id' --queue cpu
 ```
 
-`template` は操作ごとの下書き Task を作成します。`submit` は同じ操作のテンプレートを複製し、設定を適用してキューに投入します。投入成功は計算の完了を意味しません。別の入力や条件で再試行するときは再度複製します。`Inputs` と `Runtime` は UI でも編集できます。学習方式が増えても、対応する配布版と設定を用意すれば同じ操作を利用できます。
+`template` は操作ごとの下書き Task を作成します。`submit` は同じ操作のテンプレートを複製し、設定を適用してキューに投入します。両操作で Git リポジトリ、40 桁のコミット ID と、上記 4 パッケージを各 1 行の `名前==版` で指定した pip 要件を確認します。未コミット差分のあるテンプレートは使えません。キューへの投入が確認できなければ、表示された Task ID を調べてから再試行してください。投入後の計算結果は完了した Task で確認します。`Inputs` と `Runtime` は UI でも編集できます。
 
 ### 二工程を連続実行する場合
 
@@ -133,6 +133,8 @@ pl-field-clearml submit fit work/fit.json --template 'fit の template_id' --que
 ```
 
 既定の Controller は手元で待機し、子 Task は指定した Agent で実行します。`--controller-queue services "${release[@]}"` を付けると Controller も遠隔投入します。サービス用キューと計算用キューを分けてください。`Workflow` は Controller 用の設定です。子 Task は単独実行と同じ入口を使います。
+
+開始前に両工程のテンプレートと、遠隔投入する場合は Controller の指定について、リポジトリ、コミット、上記 4 パッケージの版を照合します。Torch の `+cpu` なども含めてそろえてください。これで確認するのは投入設定です。実行先では Task の `Versions` と、同じ重み・要求からの予測結果も照合してください。
 
 ## 保守と確認
 

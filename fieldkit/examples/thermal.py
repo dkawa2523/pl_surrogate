@@ -118,7 +118,11 @@ def generate(folder):
     save(
         folder / "train.json",
         {
-            "grid": {"x": X, "y": Y},
+            "grid": {
+                "x": X, "y": Y,
+                "x_edges": [0, 0.25, 0.5, 0.75, 1],
+                "y_edges": [0, 0.5, 1],
+            },
             "targets": {"T": "K"},
             "units": {"h": "W/K"},
             "geometry_units": {"C": "J/K", "link": "W/K", "drive": "W"},

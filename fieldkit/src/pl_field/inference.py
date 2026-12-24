@@ -1,6 +1,5 @@
 """Read-only predictor and physical-unit outputs, including independent scoring."""
 
-from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -12,11 +11,14 @@ from .data import (
     arrays,
     case_data,
     check_keys,
+    file_digest,
+    label_paths,
     legacy_id,
     load,
     output_dir,
     partitions,
     physical_id,
+    physics_terms,
     read_truth,
     require_names,
     rows,
@@ -25,6 +27,7 @@ from .data import (
     split_identity,
     vector,
 )
+from .grid import edges
 from .metrics import errors, summarize
 from .models import build, check_physics, predict_fields
 from .physics import evaluate_physics
@@ -38,6 +41,12 @@ class Predictor:
         info = load(self.folder / "model.json")
         self.info = info
         self.spec = info["spec"]
+        if "target_order" in info:
+            order = info["target_order"]
+            units = self.spec["targets"]
+            if len(order) != len(units) or set(order) != units.keys():
+                raise ValueError("model output order does not match target units")
+            self.spec["targets"] = {name: units[name] for name in order}
         self.label = model or info["selected"]
         if self.label is None:
             raise ValueError(
@@ -51,7 +60,7 @@ class Predictor:
         self.signature = layout["signature"]
         self.model = build(self.options, layout["shape"], spec=self.spec)
         weights = self.folder / self.label / "weights.npz"
-        self.weight_id = sha256(weights.read_bytes()).hexdigest()
+        self.weight_id = file_digest(weights)
         if self.weight_id != info["weights"][self.label]:
             raise ValueError(f"{self.label}: weights differ from the selected training run")
         with np.load(weights, allow_pickle=False) as state:
@@ -61,30 +70,42 @@ class Predictor:
 
     def sample(self, row, root="."):
         spec = {**self.spec, "features": self.signature["features"]}
-        return case_data(spec, row, root, self.signature)
+        signature = self.signature
+        signals = signature.get("signals", {})
+        omitted = {k for k, (_, kind) in signals.items()
+                   if kind == "observed" and k not in row.get("signals", {})}
+        if omitted:
+            # A comparison may include sensors that the chosen candidate never uses.
+            # case_data still requires every feature, drive, saved channel and mask.
+            options = dict(spec.get("signal_options", {}))
+            options["channels"] = {
+                k: v for k, v in options.get("channels", {}).items() if k not in omitted
+            }
+            options["products"] = [
+                pair for pair in options.get("products", []) if omitted.isdisjoint(pair)
+            ]
+            spec["signal_options"] = options
+            signature = {**signature, "signals": {k: v for k, v in signals.items() if k not in omitted}}
+        return case_data(spec, row, root, signature, legacy_units="target_order" not in self.info)
 
     def forward(self, s, physics=None):
-        terms = (
-            self.spec["physics"]
-            if physics is None
-            else [{"measure": self.spec.get("measure", "cartesian"), **term} for term in physics]
-        )
+        terms = self.spec["physics"] if physics is None else physics_terms(self.spec, physics)
         deriv = any(term.get("method") == "autograd" for term in terms)
         check_physics(self.options["kind"], terms)
         with torch.set_grad_enabled(deriv):
             pred, coords = predict_fields(
                 self.model, s, self.spec["targets"], self.stats, derivatives=deriv
             )
-            _, report = evaluate_physics(terms, pred, s.raw, s.x, s.y, s.t, coordinates=coords)
+            _, report = evaluate_physics(
+                terms, pred, s.raw, s.x, s.y, s.t, coordinates=coords, grid=self.spec["grid"]
+            )
         fields = {n: v.detach() for n, v in pred.items()}
-        if not all(torch.isfinite(v).all() for v in fields.values()):
-            raise FloatingPointError(f"{s.id}: nonfinite physical prediction")
         meta = {
             "id": s.id,
             "times": s.t.tolist(),
             "input_id": s.fingerprint,
             "realized": s.realized,
-            "outside": range_flags(s, self.stats),
+            "outside": range_flags(s, self.stats, self.model.log_features),
             "physics": report,
         }
         return fields, meta
@@ -130,9 +151,11 @@ def run_prediction(run, source, out, *, model=None, test=False):
     if test:
         if p.label != p.info["selected"]:
             raise ValueError("held-out evaluation requires the validation winner")
-        split = partitions(obj)
+        split = partitions(obj, root)
         if p.spec != spec_from(obj) or p.info["identity"] != split_identity(obj, root):
             raise ValueError("held-out evaluation requires the original task and split")
+        if "label_paths" in p.info and p.info["label_paths"] != label_paths(obj):
+            raise ValueError("held-out evaluation requires the original label paths")
         cases = split["test"]
         if not cases:
             raise ValueError("no held-out cases")
@@ -176,12 +199,19 @@ def _local(folder, name):
     return file
 
 
-def stored_fields(folder, entry, spec):
+def stored_fields(folder, entry, spec, sample=None):
     with np.load(_local(folder, entry["file"]), allow_pickle=False) as z:
         fields = {k: torch.from_numpy(z[k]) for k in spec["targets"]}
     shape = (len(entry["times"]), len(spec["grid"]["y"]), len(spec["grid"]["x"]))
-    if any(tuple(v.shape) != shape or not torch.isfinite(v).all() for v in fields.values()):
-        raise ValueError("invalid saved prediction")
+    for k, value in fields.items():
+        if tuple(value.shape) != shape or torch.isinf(value).any():
+            raise ValueError("invalid saved prediction")
+        if torch.isnan(value).any():
+            mask = spec.get("masks", {}).get(k)
+            if sample is None:
+                sample = stored_sample(folder, entry, spec)
+            if mask not in sample.raw or not torch.equal(torch.isnan(value), sample.raw[mask] == 0):
+                raise ValueError("invalid saved prediction")
     return fields
 
 
@@ -226,14 +256,14 @@ def pair_results(folder, index, source):
             sample = stored_sample(folder, entry, spec)
             identity = physical_id(spec, row, arrays(row.get("maps", {}), root))
         elif "pairing" not in entry:
-            sample = case_data(spec, row, root)
+            sample = case_data(spec, row, root, legacy_units=True)
             identity = legacy_id(row, sample.raw)
         else:
             raise ValueError("unknown result pairing method")
         if identity != entry["input_id"]:
             raise ValueError(f"{row['id']}: changed conditions, times or design")
         truth = read_truth(sample, spec, row["truth"], root)
-        differences = errors(spec, sample, stored_fields(folder, entry, spec), truth)
+        differences = errors(spec, sample, stored_fields(folder, entry, spec, sample), truth)
         yield sample, truth, differences
 
 
@@ -248,6 +278,7 @@ def score(folder, source, out):
     result = {
         "stage": "paired",
         "model": index["model"],
+        "weight_id": index.get("weight_id"),
         "cases": reports,
         "metrics": summarize(reports.values()),
         "unmatched": sorted({e["id"] for e in index["cases"]} - set(reports)),
@@ -267,9 +298,15 @@ def plot(folder, field, case_id, frame, out):
     case = next((e for e in index["cases"] if e["id"] == case_id), None)
     if not case or field not in spec["targets"] or not 0 <= frame < len(case["times"]):
         raise ValueError("select an existing case, field and zero-based frame")
-    z = stored_fields(folder, case, spec)[field][frame].numpy()
+    sample = stored_sample(folder, case, spec)
+    z = stored_fields(folder, case, spec, sample)[field][frame].numpy()
+    if mask := spec.get("masks", {}).get(field):
+        z = np.ma.masked_where(sample.raw[mask][frame].numpy() == 0, z)
     fig, ax = plt.subplots(layout="constrained")
-    im = ax.pcolormesh(spec["grid"]["x"], spec["grid"]["y"], z, shading="nearest")
+    grid = spec["grid"]
+    im = ax.pcolormesh(
+        edges(sample.x, grid.get("x_edges")), edges(sample.y, grid.get("y_edges")), z, shading="flat"
+    )
     fig.colorbar(im, ax=ax, label=field + " [" + spec["targets"][field] + "]")
     ax.set(xlabel="x [m]", ylabel="y [m]", title=f"{case_id}, t={case['times'][frame]} s")
     with Path(out).open("xb") as fp:

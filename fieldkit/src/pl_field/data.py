@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import re
 from dataclasses import dataclass
 from hashlib import sha256
@@ -19,6 +21,7 @@ SPEC = {
     "targets",
     "units",
     "features",
+    "reciprocals",
     "signal_options",
     "drives",
     "physics",
@@ -77,9 +80,12 @@ def vector(values, key, minimum=1):
 def arrays(value, root):
     if isinstance(value, str):
         with np.load(Path(root) / value, allow_pickle=False) as z:
-            return {k: z[k] for k in z.files}
+            value = {k: z[k] for k in z.files}
     if not isinstance(value, dict):
         raise ValueError("expected name -> array or an NPZ path")
+    for key, a in value.items():
+        if np.iscomplexobj(a):
+            raise ValueError(f"{key}: real arrays required, separate real and imaginary parts")
     return value
 
 
@@ -94,13 +100,30 @@ def require_names(names, label):
             raise ValueError(f"{label}: unsafe or reserved name {name}")
 
 
+def physics_terms(spec, terms):
+    return [{"measure": spec.get("measure", "cartesian"), **term} for term in terms]
+
+
 def spec_from(config, *, inputs_only=False):
     spec = {k: v for k, v in config.items() if k in SPEC}
-    check_keys(spec["grid"], {"x", "y"}, "grid")
-    x, _ = (vector(spec["grid"][k], k, 2) for k in ("x", "y"))
+    grid = spec["grid"]
+    check_keys(grid, {"x", "y", "x_edges", "y_edges"}, "grid")
+    x, y = (vector(grid[k], k, 2) for k in ("x", "y"))
+    if "x_edges" in grid or "y_edges" in grid:
+        for key, centers in (("x_edges", x), ("y_edges", y)):
+            faces = vector(grid.get(key), key, 3)
+            if len(faces) != len(centers) + 1:
+                raise ValueError(f"{key} requires one more face than centers")
+            step = (faces[-1] - faces[0]) / len(centers)
+            # Accept single-precision coordinates, but never move the samples.
+            tol = 1e-4 * step
+            if (faces.diff() - step).abs().max() > tol or (
+                centers - (faces[1:] + faces[:-1]) / 2
+            ).abs().max() > tol:
+                raise ValueError(f"{key} requires uniform cells sampled at their centers")
     if spec.get("measure", "cartesian") not in {"cartesian", "axisymmetric"}:
         raise ValueError("measure must be cartesian or axisymmetric")
-    if spec.get("measure") == "axisymmetric" and x[0] < 0:
+    if spec.get("measure") == "axisymmetric" and grid.get("x_edges", x)[0] < 0:
         raise ValueError("axisymmetric x is radius >= 0")
     for key in ["targets", "units", "geometry_units"]:
         mapping = spec.get(key, {})
@@ -121,9 +144,7 @@ def spec_from(config, *, inputs_only=False):
     check_keys(scales, spec["targets"], "physical_scales")
     if any(type(s) not in (int, float) or s <= 0 for s in scales.values()):
         raise ValueError("physical_scales: positive scales required")
-    spec["physics"] = [
-        {"measure": spec.get("measure", "cartesian"), **term} for term in spec.get("physics", [])
-    ]
+    spec["physics"] = physics_terms(spec, spec.get("physics", []))
     return spec
 
 
@@ -140,17 +161,34 @@ def rows(config, *, training=False):
         raise ValueError("cases cannot be empty")
 
 
-def partitions(config):
+def partitions(config, root):
     check_keys(config, SPEC | {"cases", "models", "holdout", "seed", "selection"}, "training")
     groups = ["group", *config.get("holdout", [])]
     if not set(groups) <= {"group", "structure_family", "wave_family"}:
         raise ValueError("holdout must list structure_family and/or wave_family")
     assignment = {}
+    owners = {}
     result = {"train": [], "val": [], "test": []}
     for r in rows(config, training=True):
         part = r["split"]
         if part not in result:
             raise ValueError("split must be train/val/test")
+        for key in ("maps", "truth"):
+            if not isinstance(r.get(key), str):
+                continue
+            path = (Path(root) / r[key]).resolve()
+            owner = part if key == "truth" else "input"
+            # A withheld label may not have been delivered yet. Do not open it.
+            identities = [path]
+            try:
+                stat = path.stat()
+            except (FileNotFoundError, PermissionError):
+                pass
+            else:
+                if stat.st_ino:
+                    identities.append((stat.st_dev, stat.st_ino))
+            if any(owners.setdefault(k, owner) != owner for k in identities):
+                raise ValueError(f"{r['id']}: shared label across splits or inputs: {r[key]}")
         for name in groups:
             value = r.get("group", r["id"]) if name == "group" else r[name]
             if not isinstance(value, str) or not value.strip():
@@ -163,19 +201,31 @@ def partitions(config):
     return result
 
 
+def file_digest(path):
+    digest = sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def split_identity(config, root):
     """Bind names, holdout policy and available inputs without reading any label."""
     index = {}
     for row in config["cases"]:
         value = {k: v for k, v in row.items() if k != "truth"}
         if isinstance(row.get("maps"), str):
-            with (Path(root) / row["maps"]).open("rb") as handle:
-                digest = sha256()
-                for block in iter(lambda: handle.read(1 << 20), b""):
-                    digest.update(block)
-            value["maps"] = digest.hexdigest()
+            value["maps"] = file_digest(Path(root) / row["maps"])
         index[row["id"]] = sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
     return {"holdout": sorted(config.get("holdout", [])), "inputs": index}
+
+
+def label_paths(config):
+    """Bind declared NPZ references without reading any teacher values."""
+    return {
+        row["id"]: sha256(os.path.normpath(row["truth"]).replace("\\", "/").encode()).hexdigest()
+        for row in config["cases"] if isinstance(row.get("truth"), str)
+    }
 
 
 def _array(a, shape, label, *, target=False):
@@ -207,11 +257,8 @@ class Sample:
     def shape(self):
         return (len(self.t), len(self.y), len(self.x))
 
-    def tensor(self):
-        return torch.stack([self.raw[k] for k in self.names], dim=1)
 
-
-def case_data(spec, row, root=".", signature=None):
+def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
     """Materialize only information available at prediction time."""
     x, y = (vector(spec["grid"][k], k, 2) for k in ("x", "y"))
     t = vector(row.get("times", [0.0]), "times")
@@ -236,6 +283,19 @@ def case_data(spec, row, root=".", signature=None):
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             raise ValueError(f"condition {k} must be a scalar")
         add(k, v)
+    inverse = spec.get("reciprocals", {})
+    if not isinstance(inverse, dict):
+        raise ValueError("reciprocals must map feature names to condition names")
+    require_names(inverse, "reciprocals")
+    for name, factors in inverse.items():
+        if not isinstance(factors, list) or not factors or not all(
+            isinstance(k, str) and k in cond for k in factors
+        ):
+            raise ValueError(f"{name}: list the scalar conditions in the denominator")
+        denominator = math.prod(float(cond[k]) for k in factors)
+        if not math.isfinite(denominator) or denominator == 0:
+            raise ValueError(f"{row['id']}: invalid denominator for {name}")
+        add(name, 1.0 / denominator)
     for k, v in maps.items():
         if np.shape(v) not in (shape, shape[1:]):
             raise ValueError(f"{k}: maps require [H,W] or [T,H,W]")
@@ -245,13 +305,20 @@ def case_data(spec, row, root=".", signature=None):
         add(k, v)
     props = {k for material in geom.get("materials", {}).values() for k in material}
     props |= {"link_" + k for link in geom.get("links", []) for k in link.get("couplings", {})}
+    if not legacy_units:
+        if any(link.get("weight") for link in geom.get("links", [])):
+            props.add("link")
+        if any(geom.get("terminals", {}).values()):
+            props.add("drive")
     missing = props - set(spec.get("geometry_units", {}))
     if missing:
-        raise ValueError(f"declare geometry_units for material properties {sorted(missing)}")
+        raise ValueError(f"declare geometry_units for {sorted(missing)}")
     signal_features, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}))
     for k, v in signal_features.items():
         add(k, v[:, None, None])
     for port, channel in spec.get("drives", {}).items():
+        if port not in geom.get("terminals", {}) or channel not in waves:
+            raise ValueError(f"{row['id']}: drives requires terminal {port} and signal {channel}")
         add(
             "drive_" + port,
             (raw["geom_port_" + port] * raw[channel + ".value"]).numpy(),
@@ -271,7 +338,7 @@ def case_data(spec, row, root=".", signature=None):
             raise ValueError(f"target mask {k} must contain 0/1")
     sig = {
         "timed": "times" in row,
-        "conditions": sorted(cond),
+        "conditions": sorted(set(cond) | set(inverse)),
         "maps": sorted(maps),
         "signals": {k: [v["unit"], v.get("kind", "command")] for k, v in waves.items()},
         "available": sorted(raw),
@@ -292,7 +359,8 @@ def physical_id(spec, row, maps):
     scope = {
         k: spec[k] for k in ("grid", "units", "measure", "geometry_units", "drives") if k in spec
     }
-    scope["channels"] = spec.get("signal_options", {}).get("channels", {})
+    channels = spec.get("signal_options", {}).get("channels", {})
+    scope["channels"] = {k: v for k, v in channels.items() if k in row.get("signals", {})}
 
     def canonical(value):
         if isinstance(value, dict):

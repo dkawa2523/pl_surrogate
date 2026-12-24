@@ -1,10 +1,12 @@
 import json
 import math
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch
 
-from pl_field.physics import evaluate_physics
+from pl_field import evaluate_physics, fit
 
 
 def vec(*a):
@@ -66,6 +68,51 @@ class EquationChecks(unittest.TestCase):
             (grad,) = torch.autograd.grad(loss, param, retain_graph=True)
             self.assertAlmostEqual(float(loss.detach()), 0.75)
             self.assertAlmostEqual(float(grad), 3.0)
+
+    def test_unobserved_field_needs_an_active_gradient(self):
+        # This checks learning a gradient only. An absolute voltage needs a reference.
+        train = dict(id="a", split="train", conditions={"sigma": 1})
+        job = dict(
+            grid=dict(x=[0, 1], y=[0, 1]),
+            targets={"V": "V"},
+            physical_scales={"V": 1},
+            units={"sigma": "S/m"},
+            models={"pin": dict(kind="coordinate", epochs=1, width=4)},
+            physics=[
+                dict(name="flux", expr="sigma*(dx(V)-1)", method="autograd", unit="A/m2", weight=1)
+            ],
+            cases=[
+                train,
+                dict(id="b", split="val", conditions={"sigma": 2}, truth={"V": [[0, 1], [0, 1]]}),
+            ],
+        )
+        with TemporaryDirectory() as root:
+            src = Path(root) / "task.json"
+            src.write_text(json.dumps(job))
+            fit(src, Path(root) / "conducting")
+            train["conditions"]["sigma"] = 0
+            src.write_text(json.dumps(job))
+            with self.assertRaisesRegex(ValueError, "gradient"):
+                fit(src, Path(root) / "insulator")
+
+    def test_grid_residual_needs_only_its_stencil(self):
+        v = self.X.clone()
+        v[:, :, [0, -1]] = float("nan")
+        terms = [dict(name="field", expr="dx(V)-1", mask="center", unit="V/m")]
+        masks = {"center": self.X == 0.4}
+        _, result = evaluate_physics(terms, {"V": v}, masks, *self.axes)
+        self.assertLess(result["field"]["max_abs"], 1e-12)
+        v[:, :, 1] = float("nan")
+        with self.assertRaises(ValueError):
+            evaluate_physics(terms, {"V": v}, masks, *self.axes)
+
+    def test_masked_time_integral_excludes_inactive_intervals(self):
+        t = vec(0, 1, 3, 4, 5, 8)
+        valid = ((t != 0) & (t != 4))[:, None, None].expand(-1, len(self.y), len(self.x))
+        term = dict(name="linear", expr="t", mask="valid", unit="s")
+        _, result = evaluate_physics([term], {}, {"valid": valid}, self.x, self.y, t)
+        # Integrate t over [1,3] and [5,8] on a 0.8 x 0.9 rectangle.
+        self.assertAlmostEqual(result["linear"]["signed_integral"], (4 + 19.5) * 0.8 * 0.9)
 
     def test_boundary_normalization_partial_constraint_and_units(self):
         # Constant 2 V error over the entire left side, independent of grid width.

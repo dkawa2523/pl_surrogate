@@ -3,7 +3,7 @@
 import torch
 
 from .data import check_keys
-from .grid import edges, gradient, space_weights, widths
+from .grid import gradient, space_weights, widths
 
 OBSERVATION_KEYS = {
     "field",
@@ -61,7 +61,7 @@ def observation_unit(spec, rule):
     return unit
 
 
-def _slice(z, valid, sample, section, radial, how):
+def _slice(z, valid, sample, section, spec, how):
     """Interpolate across a cut, using both sides only if the cut is off-node."""
     vertical = section["axis"] == "x"
     across, along = (sample.x, sample.y) if vertical else (sample.y, sample.x)
@@ -76,15 +76,17 @@ def _slice(z, valid, sample, section, radial, how):
         frac = (at - across[j - 1]) / (across[j] - across[j - 1])
         part = torch.lerp(z.select(dim, j - 1), part, frac)
         mask = mask & valid.select(dim, j - 1)
-    lo, hi = section.get("span", [along[0], along[-1]])
-    if not along[0] <= lo < hi <= along[-1]:
+    faces = spec["grid"].get("y_edges" if vertical else "x_edges")
+    bounds = along if faces is None else faces
+    lo, hi = section.get("span", (bounds[0], bounds[-1]))
+    if not bounds[0] <= lo < hi <= bounds[-1]:
         raise ValueError("span outside grid or empty")
     if how in ("profile", "max", "max_abs", "min"):
         return part, mask & (along >= lo) & (along <= hi), torch.ones_like(along), along
-    bounds = edges(along).clamp(min=float(lo), max=float(hi))
-    w = bounds.diff()
-    if radial:
-        w = w * (2 * torch.pi * at) if vertical else torch.pi * bounds.square().diff()
+    radial = spec.get("measure") == "axisymmetric"
+    w = widths(along, faces, radial=radial and not vertical, span=section.get("span"))
+    if radial and vertical:
+        w = w * (2 * torch.pi * at)
     if not w.sum() > 0:
         raise ValueError("zero section measure")
     return part * section.get("normal", 1), mask & (w > 0), w, along
@@ -103,7 +105,7 @@ def _reduce(z, w, mode):
         mean = (w * z.square()).sum().sqrt()
     elif mode == "cv":
         if mean.abs() <= z.abs().max() * 1e-12:
-            raise ValueError("coefficient of variation has near-zero denominator")
+            return None, None
         mean = (w * (z - mean).square()).sum().sqrt() / mean.abs()
     return float(mean), None
 
@@ -138,11 +140,10 @@ def observe(spec, s, fields, rule):
     if "mask" in rule:
         valid = valid & support(rule["mask"])
     section = rule.get("section")
-    weights = space_weights(spec, s.x, s.y)
     if section:
-        z, valid, weights, along = _slice(
-            z, valid, s, section, spec.get("measure") == "axisymmetric", how
-        )
+        z, valid, weights, along = _slice(z, valid, s, section, spec, how)
+    else:
+        weights = space_weights(spec, s.x, s.y)
     left, right = rule.get("interval", [s.t[0], s.t[-1]])
     if not s.t[0] <= left <= right <= s.t[-1]:
         raise ValueError("interval outside trajectory")
@@ -155,6 +156,7 @@ def observe(spec, s, fields, rule):
     if mode == "integral" and (len(times) < 2 or times[0] != left or times[-1] != right):
         raise ValueError("time integral requires at least two samples and sampled endpoints")
     values, missing = [], []
+    spatial_bound = "upper" if how == "min" else "lower"
     for i in frames:
         loc = {"time": float(s.t[i])}
         use = valid[i]
@@ -175,6 +177,9 @@ def observe(spec, s, fields, rule):
         if not ok.any() or not complete and how not in ("max", "max_abs", "min"):
             continue
         value, index = _reduce(z[i][ok], weights[ok], how)
+        if value is None:  # undefined CV at this frame only
+            missing.append(loc["time"])
+            continue
         if index is not None:
             pos = ok.nonzero()[index]
             if section:
@@ -184,19 +189,24 @@ def observe(spec, s, fields, rule):
             else:
                 loc.update(x=float(s.x[pos[1]]), y=float(s.y[pos[0]]))
         if not complete:
-            loc["bound"] = "upper" if how == "min" else "lower"
+            loc["bound"] = spatial_bound
         values.append(dict(loc, value=value))
 
     if mode in ("max", "min"):
-        bound = "lower" if mode == "max" else "upper"
-        eligible = [p for p in values if p.get("bound", bound) == bound]
-        if eligible:
-            winner = (max if mode == "max" else min)(eligible, key=lambda p: p["value"])
-            values = [dict(winner, bound=bound) if missing else winner]
-        else:
-            values = []
+        reduce = max if mode == "max" else min
+        # One sample can bound a maximum from below (minimum from above).
+        # The opposite bound needs evidence at every requested time.
+        points, values = values, []
+        partial_bound = "lower" if mode == "max" else "upper"
+        for bound in ("lower", "upper"):
+            eligible = [p for p in points if p.get("bound", bound) == bound]
+            if eligible and (bound == partial_bound or len(eligible) == len(times)):
+                winner = reduce(eligible, key=lambda p: p["value"])
+                values.append(dict(winner, bound=bound) if missing else winner)
+                if not missing:
+                    break
     if mode in ("mean", "integral"):
-        if missing:
+        if len(values) != len(times):
             values = []
         else:
             w = widths(times)
@@ -204,10 +214,8 @@ def observe(spec, s, fields, rule):
             value = (w * v).sum()
             if mode == "mean":
                 value = value / w.sum()
-            values = [
-                {
-                    "value": float(value),
-                    "sample_span": [float(times[0]), float(times[-1])],
-                }
-            ]
+            point = {"value": float(value), "sample_span": [float(times[0]), float(times[-1])]}
+            if missing:  # positive quadrature weights preserve spatial extrema bounds
+                point["bound"] = spatial_bound
+            values = [point]
     return dict(unit=unit, values=values, complete=not missing, incomplete_times=missing)

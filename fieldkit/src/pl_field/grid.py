@@ -1,25 +1,46 @@
-"""Nodal control volumes and derivatives in physical coordinates (m and s)."""
+"""Nodal or cell volumes and derivatives in physical coordinates (m and s)."""
 
 import torch
 
 
-def edges(z):
+def edges(z, faces=None):
+    if faces is not None:
+        return z.new_tensor(faces)
     return torch.cat([z[:1], (z[1:] + z[:-1]) / 2, z[-1:]])
 
 
-def widths(z):
-    return torch.ones_like(z) if len(z) == 1 else edges(z).diff()
-
-
-def radial_weights(x):
-    if x[0] < 0:
+def widths(z, faces=None, *, radial=False, span=None):
+    """Nodal or cell weights, optionally clipped to a section of the axis."""
+    if radial and (z[0] if faces is None else faces[0]) < 0:
         raise ValueError("radius must be nonnegative")
-    return torch.pi * edges(x).square().diff()
+    if faces is not None:
+        bounds = z.new_tensor(faces)
+        if span is not None:
+            bounds = bounds.clamp(*span)
+        return torch.pi * bounds.square().diff() if radial else bounds.diff()
+    if len(z) == 1:
+        return torch.ones_like(z)
+    # Keep each face relative to its node. Subtracting rounded absolute
+    # midpoints can erase a short interval far from the coordinate origin.
+    half = z.diff() / 2
+    zero = z.new_zeros(1)
+    left, right = torch.cat((zero, -half)), torch.cat((half, zero))
+    if span is not None:
+        left = torch.maximum(left, span[0] - z)
+        right = torch.minimum(right, span[1] - z)
+    w = (right - left).clamp_min(0)
+    return torch.pi * w * (2 * z + left + right) if radial else w
+
+
+def space_widths(spec, x, y):
+    grid = spec.get("grid", {})
+    wx = widths(x, grid.get("x_edges"), radial=spec.get("measure") == "axisymmetric")
+    return wx, widths(y, grid.get("y_edges"))
 
 
 def space_weights(spec, x, y):
-    wx = radial_weights(x) if spec.get("measure") == "axisymmetric" else widths(x)
-    return widths(y)[:, None] * wx[None, :]
+    wx, wy = space_widths(spec, x, y)
+    return wy[:, None] * wx
 
 
 def gradient(value, axis, dim):
@@ -33,7 +54,7 @@ def flux_balance(v, axis, dim, radial=False):
     q = v.movedim(dim, -1)
     faces = torch.cat([q[..., :1], (q[..., 1:] + q[..., :-1]) / 2, q[..., -1:]], -1)
     if radial:
-        div = (faces * (2 * torch.pi * edges(axis))).diff() / radial_weights(axis)
+        div = (faces * (2 * torch.pi * edges(axis))).diff() / widths(axis, radial=True)
     else:
         div = faces.diff() / widths(axis)
     return div.movedim(-1, dim)

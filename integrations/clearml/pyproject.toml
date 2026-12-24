@@ -8,7 +8,7 @@ version = "0.2.0"
 description = "ClearML workers and reproducible transfers for pl-field"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["pl-field>=0.2,<0.3", "clearml>=2.4.2,<3"]
+dependencies = ["pl-field>=0.2,<0.3", "clearml>=2.4.2,<3", "packaging>=20"]
 
 [project.scripts]
 pl-field-clearml = "pl_field_clearml.__main__:main"

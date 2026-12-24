@@ -6,7 +6,7 @@ import operator
 
 import torch
 
-from .grid import diffusion, flux_balance, gradient, space_weights, widths
+from .grid import diffusion, flux_balance, gradient, space_widths
 
 
 def _number(value, label):
@@ -15,7 +15,7 @@ def _number(value, label):
     return float(value)
 
 
-def _support(term, inputs, x, y, t):
+def _support(term, inputs, x, y, t, grid):
     """Select residual samples separately from the stencil used to compute them."""
     region = term.get("region", "all")
     measure = term.get("measure", "cartesian")
@@ -34,6 +34,8 @@ def _support(term, inputs, x, y, t):
     }
     if region in boundaries:
         dim, index = boundaries[region]
+        if dim and "x_edges" in grid:
+            raise ValueError("cell centers do not sample spatial boundaries")
         keep.fill_(False)
         keep.select(dim, index).fill_(True)
     elif region in ("interior", "axis_interior"):
@@ -46,11 +48,9 @@ def _support(term, inputs, x, y, t):
     elif region != "all":
         raise ValueError(f"unknown region {region}")
 
-    time = keep.any(dim=(1, 2))
     if "time" in term:
         start, end = (_number(v, "time") for v in term["time"])
-        time &= (start <= t) & (t <= end)
-        keep &= time[:, None, None]
+        keep &= ((start <= t) & (t <= end))[:, None, None]
     if "mask" in term:
         mask = inputs[term["mask"]]
         if not ((mask == 0) | (mask == 1)).all():
@@ -62,21 +62,29 @@ def _support(term, inputs, x, y, t):
         raise ValueError("no applicable points")
     if measure == "samples":
         return keep, torch.ones_like(keep[keep], dtype=x.dtype)
+    # Integrate the spatial total only over adjacent, applicable frames.
+    time = keep.any(dim=(1, 2))
     wt = torch.zeros_like(t)
-    wt[time] = widths(t[time])
-    area = space_weights({"measure": measure}, x, y)
+    if time.sum() == 1:
+        wt[time] = 1
+    else:
+        half = t.diff() * (time[1:] & time[:-1]) / 2
+        wt[1:] += half
+        wt[:-1] += half
+        if (wt[time] == 0).any():
+            raise ValueError("isolated times require separate terms or measure=samples")
+    wx, wy = space_widths({"measure": measure, "grid": grid}, x, y)
     if region in ("left", "right"):
         wx = 2 * math.pi * x if measure == "axisymmetric" else torch.ones_like(x)
-        area = widths(y)[:, None] * wx[None, :]
     elif region in ("bottom", "top"):
-        area = area / widths(y)[:, None]
-    w = (wt[:, None, None] * area[None, :, :])[keep]
+        wy = torch.ones_like(y)
+    w = (wt[:, None, None] * (wy[:, None] * wx))[keep]
     if not torch.isfinite(w).all() or w.sum() <= 0:
         raise ValueError("nonfinite or zero measure")
     return keep, w
 
 
-def _residual(term, fields, inputs, x, y, t, coordinates, keep):
+def _residual(term, fields, inputs, x, y, t, coordinates, keep, training, cells):
     method = term.get("method", "grid")
     if method not in ("grid", "autograd"):
         raise ValueError(f"unknown method {method}")
@@ -127,7 +135,7 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep):
         return diffusion(value, torch.ones_like(value), axis, dim)
 
     def poisson(v, eps, rho, radial=False):
-        if not (eps > 0).all():
+        if (eps <= 0).any():
             raise ValueError("poisson requires positive absolute permittivity")
         if auto:
             if radial:
@@ -151,6 +159,8 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep):
     def cylindrical(jr, jz):
         if auto:
             raise ValueError("cylindrical finite-volume flux requires grid")
+        if cells and (keep[:, [0, -1], :].any() or keep[:, :, [0, -1]].any()):
+            raise ValueError("cell-centered flux requires interior support, boundary flux unknown")
         return flux_balance(jr, x, 2, True) + flux_balance(jz, y, 1)
 
     def continuity(n, jx, jy, source):
@@ -230,7 +240,16 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep):
         ):
             raise ValueError("detached spatially varying coefficient in autograd derivative")
         if not torch.isfinite(value).all():
-            raise ValueError("nonfinite operand or residual")
+            # Missing external samples propagate through grid stencils. Never
+            # drop a requested residual or pass a NaN through backpropagation.
+            if (
+                training
+                or auto
+                or not derivatives
+                or torch.isinf(value).any()
+                or not torch.isfinite(value[keep]).all()
+            ):
+                raise ValueError("nonfinite operand or residual")
         return value
 
     result = read(tree.body)
@@ -256,7 +275,7 @@ _KEYS = {
 }
 
 
-def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, training=False):
+def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, training=False, grid=None):
     """Return a differentiable weighted loss and per-term physical diagnostics."""
     total = x.new_zeros(())
     reports = {}
@@ -299,7 +318,7 @@ def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, traini
                 raise ValueError("need weight >= 0 and scale > 0")
             if training and weight == 0:
                 continue
-            keep, w = _support(term, inputs, x, y, t)
+            keep, w = _support(term, inputs, x, y, t, grid or {})
             if w is None:
                 reports[name] = {
                     "unit": unit,
@@ -308,7 +327,10 @@ def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, traini
                     "reason": "empty_support",
                 }
                 continue
-            r = _residual(term, fields, inputs, x, y, t, coordinates, keep)
+            r = _residual(
+                term, fields, inputs, x, y, t, coordinates, keep, training,
+                cells=bool(grid and "x_edges" in grid),
+            )
             relation = term.get("relation", "eq")
             if relation == "le":
                 r = r.relu()

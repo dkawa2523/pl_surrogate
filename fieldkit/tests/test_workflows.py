@@ -43,6 +43,11 @@ class PublicWorkflow(unittest.TestCase):
         np.savez(self.root / "3.npz", T=np.arange(9).reshape(3, 3) + 303)
         result = run_prediction(run, src, self.root / "held", test=True)
         self.assertEqual(result["metrics"]["T"]["count"], 9)
+        for wrong in ("./0.npz", "other.npz"):
+            rows[-1]["truth"] = wrong
+            with self.assertRaisesRegex(ValueError, "label"):
+                run_prediction(run, self.write("wrong.json", self.job), self.root / "bad", test=True)
+        rows[-1]["truth"] = "3.npz"
         rows[-1]["maps"]["k"][0][0] = 999
         with self.assertRaisesRegex(ValueError, "split"):
             run_prediction(run, self.write("altered.json", self.job), self.root / "bad", test=True)
@@ -61,6 +66,9 @@ class PublicWorkflow(unittest.TestCase):
         labels["maps"] = req[1]["maps"]
         with self.assertRaisesRegex(ValueError, "changed"):
             score(folder, self.write("wrong.json", {"cases": [labels]}), self.root / "wrong")
+        np.savez(self.root / "complex.npz", k=np.array(req[0]["maps"]["k"]) + 1j)
+        with self.assertRaisesRegex(ValueError, "real"):
+            p.predict({"id": "a", "maps": "complex.npz"}, root=self.root)
 
     def test_signal_only_and_transient_design(self):
         def case(i):
@@ -108,6 +116,21 @@ class PublicWorkflow(unittest.TestCase):
         plan["constraints"][0]["unit"] = "eV"
         with self.assertRaisesRegex(ValueError, "expected K"):
             search(run, self.write("bad.json", plan), self.root / "bad")
+
+        # A comparison with measurements must still allow command-only planning.
+        for row in self.job["cases"]:
+            row["signals"]["sensor"] = dict(row["signals"]["b"], kind="observed")
+        self.job["signal_options"]["channels"] = {"sensor": {"max_age": 3}}
+        self.job["models"] = {
+            "commands": dict(kind="vector", features=["a.value", "a.integral"], epochs=1),
+            "sensor": dict(kind="vector", features=["sensor.value"], epochs=1),
+        }
+        fit(self.write("comparison.json", self.job), self.root / "compare")
+        search(self.root / "compare", self.root / "plan.json", self.root / "cmd", model="commands")
+        confirmed = confirm(self.root / "cmd", self.root / "verify.json", self.root / "recheck")
+        self.assertIsNone(confirmed["best"])
+        with self.assertRaises(ValueError):
+            Predictor(self.root / "compare", "sensor").predict(case(1))
 
     def test_pinn_without_training_labels_and_fixed_evaluation(self):
         # Uniform drive with constant solution. Val has one independent measured pixel.
@@ -189,6 +212,7 @@ class PublicWorkflow(unittest.TestCase):
                 for i, part in enumerate(["train", "train", "val"], 1)
             ],
         )
+        self.job["models"]["m"]["precision"] = "float32"
         run = self.root / "run"
         fit(self.write("train.json", self.job), run)
         plan = {
@@ -199,9 +223,11 @@ class PublicWorkflow(unittest.TestCase):
         result = search(run, self.write("plan.json", plan), self.root / "search")
         self.assertIsNone(result["best"])
         self.assertEqual(result["counts"], {"indistinguishable": 2})
-        plan["variables"] = {"geometry.parts.probe.radius": [0.01, 0.02]}
+        # The first two radii coincide after standardization and the cast to float32.
+        plan["variables"] = {"geometry.parts.probe.radius": [0.01, 0.01 + 1e-12, 0.02]}
         result = search(run, self.write("plan.json", plan), self.root / "radii")
-        self.assertEqual(result["counts"], {"feasible": 2})
+        self.assertEqual(result["counts"], {"indistinguishable": 2, "feasible": 1})
+        self.assertEqual(result["best"], "d000002")
 
 
 if __name__ == "__main__":

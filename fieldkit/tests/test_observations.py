@@ -61,6 +61,39 @@ class PhysicalCases(unittest.TestCase):
         self.assertAlmostEqual(values["area"], np.pi)
         self.assertLess(report["physics"]["sample"]["balance"]["max_abs"], 1e-10)
 
+    def test_trapezoid_near_large_coordinate_and_clock_offsets(self):
+        times = [36000, 36000 + 1e-9]
+        self.write("fields.json", dict(
+            grid=dict(x=[1, 1 + 2e-12], y=[0, 1]), targets={"V": "V"},
+            cases=[dict(id="a", times=times, fields={"V": [[[0, 1]] * 2, [[1, 2]] * 2]})],
+        ))
+        rule = dict(field="V", spatial="mean", time="mean")
+        request = self.write("read.json", dict(observations=dict(
+            bulk=rule, cut=dict(rule, section=dict(axis="y", at=0.5)),
+        )))
+        report = measure(self.base, request, self.base / "out")
+        for item in report["cases"]["a"].values():
+            self.assertAlmostEqual(item["values"][0]["value"], 1.0)
+
+    def test_cell_centered_cylinder(self):
+        grid = dict(x=[0.25, 0.75], y=[0.5, 1.5], x_edges=[0, 0.5, 1], y_edges=[0, 1, 2])
+        external = dict(
+            grid=grid, targets={"j": "A/m2"}, measure="axisymmetric",
+            cases=[dict(id="one", fields={"j": [[1, 1], [1, 1]]})],
+        )
+        self.write("fields.json", external)
+        request = self.write("cut.json", dict(
+            observations=dict(disk=dict(field="j", section=dict(axis="y", at=1), spatial="integral")),
+            physics=[dict(name="bulk", expr="j", unit="A/m2")],
+        ))
+        result = measure(self.base, request, self.base / "out")
+        self.assertAlmostEqual(result["cases"]["one"]["disk"]["values"][0]["value"], np.pi)
+        self.assertAlmostEqual(result["physics"]["one"]["bulk"]["signed_integral"], 2 * np.pi)
+        grid["x_edges"][0] = 0.1
+        self.write("fields.json", external)
+        with self.assertRaisesRegex(ValueError, "x_edges"):
+            measure(self.base, request, self.base / "invalid")
+
     def test_role_contacts_and_response_at_equal_time_constants(self):
         def disk(x, role):
             return dict(shape="circle", role=role, center=[x, 1], radius=0.5)
@@ -152,3 +185,69 @@ class PhysicalCases(unittest.TestCase):
             self.assertIsNone(result["best"])
             self.assertIsNone(result["candidates"][0]["score"])
             request["truth"]["T"][0][0] = 300
+
+    def test_repeated_zero_drive_and_partial_limits(self):
+        # Reversing a terminal with no drive changes the sign of zero only.
+        row = dict(
+            id="idle", times=[0, 1, 2],
+            signals={"rf": dict(time=[0, 2], value=[0, 0], unit="W")},
+            geometry=dict(
+                terminals={"P": 0},
+                parts={"a": dict(shape="circle", center=[0, 0], radius=1, terminal="P", gain=1)},
+            ),
+        )
+        active = dict(row, id="active", signals={"rf": dict(time=[0, 2], value=[0, 1], unit="W")})
+        task = dict(
+            grid=dict(x=[0, 1], y=[0, 1]), targets={"T": "K"},
+            drives={"P": "rf"}, features=["drive_P"],
+            models={"m": dict(kind="mlp", epochs=1)},
+            cases=[
+                dict(active, split="train", truth={"T": np.ones((3, 2, 2)).tolist()}),
+                dict(row, split="val", truth={"T": np.zeros((3, 2, 2)).tolist()}),
+            ],
+        )
+        run, folder = self.base / "run", self.base / "search"
+        fit(self.write("train.json", task), run)
+        plan = dict(
+            cases=[row], variables={"geometry.parts.a.gain": [1, 1, -1]},
+            objectives=[dict(field="T", unit="K", spatial="max", goal="min")],
+            constraints=[
+                dict(field="T", unit="1", spatial="cv", upper=0.5),
+                dict(field="T", unit="K", spatial="max", time="mean", upper=2),
+            ],
+        )
+        result = search(run, self.write("search.json", plan), folder)
+        self.assertIsNone(result["best"])
+        self.assertTrue(all(not c["identifiable"] for c in result["candidates"]))
+        ref = json.loads((folder / "requests.json").read_text())["cases"][0]
+        ref["truth"] = {"T": [[[0, 4], [0, 4]], [[0, 0], [0, 0]], [[5, None], [5, 3]]]}
+        check = confirm(folder, self.write("ref.json", {"cases": [ref]}), self.base / "check")
+        candidate = check["candidates"][0]
+        self.assertEqual(candidate["confirmation"], "partial")
+        self.assertEqual(candidate["status"], "infeasible")
+        self.assertEqual(candidate["margins"], {"constraints.0": -0.5, "constraints.1": -0.25})
+
+    def test_tied_scores_still_select_a_nondominated_design(self):
+        # Three sections trade off within the score tolerance. The first
+        # design loses to the second on the left without gaining elsewhere.
+        rows = [dict(id=str(i), conditions={"power": i}) for i in range(4)]
+        task = dict(
+            grid=dict(x=[0, 1, 2], y=[0, 1]), units={"power": "W"}, targets={"V": "V"},
+            models={"m": dict(kind="mlp", epochs=1, width=4)},
+            cases=[dict(row, split="val" if i == 1 else "train", truth={"V": [[i]*3]*2})
+                   for i, row in enumerate(rows)],
+        )
+        plan = dict(
+            cases=rows[:1], variables={"conditions.power": [0, 1, 2, 3]},
+            objectives=[dict(field="V", unit="V", spatial="max", section=dict(axis="x", at=i),
+                             goal="min", scale=1) for i in range(3)],
+        )
+        run, folder = self.base / "run", self.base / "search"
+        fit(self.write("train.json", task), run)
+        search(run, self.write("plan.json", plan), folder)
+        requests = json.loads((folder / "requests.json").read_text())["cases"]
+        for row, offsets in zip(requests, [(2, 1, 2), (0, 1, 2), (2, 0, 1), (1, 2, 0)]):
+            row["truth"] = {"V": [[1 + 0.75e-12 * k for k in offsets]] * 2}
+        result = confirm(folder, self.write("ref.json", dict(cases=requests)), self.base / "ref")
+        self.assertEqual(result["front"], ["d000001", "d000002", "d000003"])
+        self.assertEqual(result["best"], "d000001")

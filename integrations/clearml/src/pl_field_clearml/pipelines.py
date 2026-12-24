@@ -2,12 +2,15 @@
 
 import json
 import re
+from pathlib import Path
 
 from clearml import Task
 from clearml.automation import PipelineController
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 
 from . import assets, operations
-from .worker import _inputs
+from .worker import VERSIONED_PACKAGES, _inputs
 
 FLOWS = ("fit-evaluate", "predict-score")
 
@@ -15,14 +18,31 @@ FLOWS = ("fit-evaluate", "predict-score")
 def _check_release(repo, commit, requirements):
     if (
         not repo
+        or not repo.strip()
         or not re.fullmatch("[0-9a-fA-F]{40}", commit or "")
         or not requirements
     ):
         raise ValueError(
             "provide --repo, --commit (full SHA) and --requirements for remote code"
         )
-    if not requirements.read_text(encoding="utf-8").strip():
-        raise ValueError("empty requirements file")
+    if isinstance(requirements, Path):
+        requirements = requirements.read_text(encoding="utf-8-sig")
+    pins = {}
+    for line in requirements.splitlines():
+        line = line.partition("#")[0].strip()
+        match = re.match(r"[\w.-]+", line)
+        if not match or (name := canonicalize_name(match[0])) not in VERSIONED_PACKAGES:
+            continue
+        spec = line[match.end() :].strip()
+        if name in pins or not spec.startswith("=="):
+            raise ValueError(f"pin {name} once with == in pip requirements")
+        try:
+            pins[name] = Version(spec[2:].strip())
+        except InvalidVersion:
+            raise ValueError(f"expected an exact pip version for {name}") from None
+    if missing := set(VERSIONED_PACKAGES) - pins.keys():
+        raise ValueError(f"missing pip version pins for {sorted(missing)}")
+    return repo, commit.lower(), pins
 
 
 def template(action, project, name, repo, commit, requirements):
@@ -42,9 +62,15 @@ def template(action, project, name, repo, commit, requirements):
 
 
 def _check_template(action, base):
-    entry = Task.get_task(task_id=base).get_script()["entry_point"]
-    if entry != f"-m pl_field_clearml run {action}":
+    # Task.get_script() omits version_num, diff and requirements in SDK 2.4.2.
+    script = Task.get_task(task_id=base).data.script
+    if not script or script.entry_point != f"-m pl_field_clearml run {action}":
         raise ValueError(f"expected a {action} base Task")
+    if script.diff:
+        raise ValueError(f"{action} template has uncommitted changes")
+    return _check_release(
+        script.repository, script.version_num, (script.requirements or {}).get("pip")
+    )
 
 
 def submit(action, base, queue, settings, name, override=None):
@@ -52,12 +78,12 @@ def submit(action, base, queue, settings, name, override=None):
     operations.validate(action, config["Inputs"])
     if bool(override) != (config["Inputs"].get("training_config") == "TrainingJSON"):
         raise ValueError("use --training-json with training_config=TrainingJSON")
+    _check_template(action, base)
     if override:
         refs = config["Inputs"]
         dataset = assets.fetch_dataset(refs["dataset_id"])
         source = assets.input_file(dataset, refs["source_rel"], training=True)
         operations.check_replacement(source, override)
-    _check_template(action, base)
     job = Task.clone(source_task=base, name=name or f"pl-field {action}")
     job.set_parameters_as_dict(config)
     if override:
@@ -66,7 +92,9 @@ def submit(action, base, queue, settings, name, override=None):
             config_type="json",
             config_text=override.read_text(encoding="utf-8"),
         )
-    Task.enqueue(job, queue_name=queue)
+    response = Task.enqueue(job, queue_name=queue)
+    if not response or response.queued != 1:
+        raise RuntimeError(f"enqueue not confirmed for Task {job.id}, check the queue")
     return {"task_id": job.id, "queue": queue}
 
 
@@ -81,8 +109,9 @@ def pipeline(
 ):
     """Schedule exactly two independently useful steps. No implicit test after normal fits."""
     local = Task.running_locally()
+    release = None
     if local and controller_queue:
-        _check_release(repo, commit, requirements)
+        release = _check_release(repo, commit, requirements)
     controller = PipelineController(
         name=f"pl-field {flow}",
         project=project,
@@ -108,7 +137,10 @@ def pipeline(
         queue = step.pop("queue")
         if not base or not queue:
             raise ValueError(f"{action} requires template and queue")
-        _check_template(action, base)
+        current = _check_template(action, base)
+        if release is not None and current != release:
+            raise ValueError(f"{action} template does not match the workflow release")
+        release = current
         if action == second:
             parent = "fit_task_id" if first == "fit" else "result_task_id"
             if parent in step:
