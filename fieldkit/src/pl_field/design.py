@@ -9,10 +9,15 @@ from pathlib import Path
 import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
-from .data import case_data, check_keys, load, output_dir, read_truth, rows, save
-from .inference import Predictor, save_fields, stored_fields
-from .metrics import errors, summarize
-from .signals import realize_signals
+from .data import arrays, check_keys, load, output_dir, rows, save
+from .inference import (
+    Predictor,
+    pair_results,
+    save_fields,
+    stored_fields,
+    stored_sample,
+)
+from .metrics import summarize
 from .table import read_task
 
 
@@ -23,7 +28,12 @@ def _replace(row, path, value):
         raise ValueError(f"invalid design path: {path}")
     if keys[0] == "signals" and (len(keys) < 3 or keys[2] not in {"time", "value"}):
         raise ValueError("only command time and value may vary")
-    if keys[0] == "geometry" and keys[1] not in {"parts", "links", "background", "terminals"}:
+    if keys[0] == "geometry" and keys[1] not in {
+        "parts",
+        "links",
+        "background",
+        "terminals",
+    }:
         raise ValueError("choose parts, links, background or terminals")
     parent = row
     for key in keys:
@@ -37,7 +47,10 @@ def _replace(row, path, value):
 
 def _gap_rules(case):
     return {
-        tuple(sorted((link["a"], link["b"]))): (link.get("min_gap"), link.get("max_gap"))
+        tuple(sorted((link["a"], link["b"]))): (
+            link.get("min_gap"),
+            link.get("max_gap"),
+        )
         for link in case.get("geometry", {}).get("links", [])
         if "min_gap" in link or "max_gap" in link
     }
@@ -50,13 +63,13 @@ def _effective(samples):
     return digest.digest()
 
 
-def _invisible(p, base, change, samples, root):
+def _invisible(p, base, change, samples, root, assemblies):
     # Detect an ignored design freedom even if another one changes the inputs.
     invisible = []
     actual = _effective(samples)
-    actual_rows = _trial(base, change)
+    actual_rows = _trial(base, change, assemblies)
     for key in change:
-        alt = _trial(base, {path: v for path, v in change.items() if path != key})
+        alt = _trial(base, {path: v for path, v in change.items() if path != key}, assemblies)
         if alt == actual_rows:
             continue
         try:
@@ -68,16 +81,24 @@ def _invisible(p, base, change, samples, root):
     return invisible
 
 
-def _trial(base, change):
+def _trial(base, change, assemblies):
     trial = deepcopy(base)
     for r in trial:
+        if "assembly" in change:
+            assembly = assemblies[change["assembly"]]
+            r["geometry"] = deepcopy(assembly["geometry"])
+            if "maps" in assembly:
+                r["maps"] = assembly["maps"][r["id"]]
         for path, v in change.items():
-            _replace(r, path, v)
+            if path != "assembly":
+                _replace(r, path, v)
     return trial
 
 
 def _proposals(plan):
-    space = plan.get("variables", {})
+    space = dict(plan.get("variables", {}))
+    if "assemblies" in plan:
+        space["assembly"] = list(plan["assemblies"])
     paths = list(space)
     for k in paths:
         if any(p.startswith(k + ".") for p in paths):
@@ -92,6 +113,20 @@ def _proposals(plan):
         budget = plan["budget"]
         if type(budget) is not int or budget < 1:
             raise ValueError("budget must be a positive integer")
+        if plan.get("sampling") == "sobol":
+            from scipy.stats import qmc
+
+            if not paths:
+                raise ValueError("sobol requires variables")
+            seq = qmc.Sobol(len(paths), seed=plan.get("seed", 0))
+            for point in seq.random_base2((budget - 1).bit_length())[:budget]:
+                yield {
+                    k: v[int(x * len(v))]
+                    if isinstance(v, list)
+                    else float(v["min"] + x * (v["max"] - v["min"]))
+                    for x, (k, v) in zip(point, space.items())
+                }
+            return
         rng = np.random.default_rng(plan.get("seed", 0))
         for _ in range(budget):
             yield {
@@ -116,38 +151,170 @@ def _summary(items, stage):
     }
 
 
+def _prepare_variants(plan, base):
+    """A map must stay fixed by declaration or travel with its assembly."""
+    variants = plan.get("assemblies", {})
+    paths = plan.get("variables", {})
+    if "assemblies" in plan and (not isinstance(variants, dict) or not variants):
+        raise ValueError("assemblies must name one or more complete assemblies")
+    if type(plan.get("fixed_maps", False)) is not bool:
+        raise ValueError("fixed_maps must be boolean")
+    if variants and any(path.startswith("geometry.") for path in paths):
+        raise ValueError("choose complete assemblies or geometry variables")
+    if any("maps" in r for r in base) and (paths or variants) and not plan.get("fixed_maps"):
+        if not variants or any("maps" not in a for a in variants.values()):
+            raise ValueError(
+                "declare fixed_maps=true for invariant maps or supply maps with every assembly"
+            )
+    for key, assembly in variants.items():
+        check_keys(assembly, {"geometry", "maps"}, key)
+        if not key or not isinstance(assembly.get("geometry"), dict):
+            raise ValueError("each assembly needs a name and geometry")
+        if "maps" in assembly:
+            if plan.get("fixed_maps") or set(assembly["maps"]) != {r["id"] for r in base}:
+                raise ValueError("provide one map per load and omit fixed_maps")
+        for r in base:
+            for k in ("min_gap", "bounds"):
+                if assembly["geometry"].get(k) != r.get("geometry", {}).get(k):
+                    raise ValueError(f"assembly cannot change {k}")
+    return variants
+
+
+def _bundle_maps(base, assemblies, root, folder):
+    """Keep a single relative copy per distinct input file across candidate requests."""
+    copies = {}
+
+    def copy(ref):
+        if not isinstance(ref, str):
+            return ref
+        if ref not in copies:
+            # Copy numeric NPZ maps only, including variants skipped by a finite budget.
+            maps = arrays(ref, root)
+            if any(a.dtype.kind not in "biuf" or a.ndim not in (2, 3) for a in maps.values()):
+                raise ValueError(f"invalid design maps: {ref}")
+            data = (root / ref).read_bytes()
+            filename = "maps/" + sha256(data).hexdigest() + ".npz"
+            dest = folder / filename
+            if not dest.exists():
+                dest.parent.mkdir(exist_ok=True)
+                dest.write_bytes(data)
+            copies[ref] = filename
+        return copies[ref]
+
+    for r in base:
+        if "maps" in r:
+            r["maps"] = copy(r["maps"])
+    for a in assemblies.values():
+        if "maps" in a:
+            a["maps"] = {key: copy(v) for key, v in a["maps"].items()}
+
+
+def _assess_prediction(item, plan, spec, loads):
+    item.update(assess(plan, spec, loads))
+    item["feasibility"] = item["status"]
+    if item["status"] == "feasible":
+        if not item["identifiable"]:
+            item["status"] = "indistinguishable"
+        elif item["outside"] and not plan.get("allow_outside"):
+            item["status"] = "outside"
+
+
+def reassess(folder, index, criteria):
+    """Only the objectives and bounds may change. Preserve design support and exclusions."""
+    check_keys(criteria, {"objectives", "constraints"}, "criteria")
+    if index["stage"] != "design":
+        raise ValueError("new criteria require saved search results")
+    spec = index["spec"]
+    validate_criteria(spec, criteria)
+    plan = {
+        **criteria,
+        "allow_outside": load(folder / "plan.json").get("allow_outside", False),
+    }
+    entries = {e["id"]: e for e in index["cases"]}
+    items = []
+    for old in load(folder / "summary.json")["candidates"]:
+        if "cases" not in old:
+            items.append(old)
+            continue
+        item = {
+            k: old[k]
+            for k in (
+                "id",
+                "cases",
+                "changes",
+                "outside",
+                "inactive",
+                "identifiable",
+                "same_input_as",
+                "confirmation",
+            )
+            if k in old
+        }
+        if "identifiable" not in item:
+            raise ValueError("reassessment requires 0.2 design metadata")
+        loads = [
+            (
+                stored_sample(folder, entries[k], spec),
+                stored_fields(folder, entries[k], spec),
+            )
+            for k in item["cases"]
+        ]
+        _assess_prediction(item, plan, spec, loads)
+        items.append(item)
+    return _summary(items, "design")
+
+
 def search(run, source, out, *, model=None):
     p = Predictor(run, model)
     plan = read_task(source)
     root = Path(source).resolve().parent
     check_keys(
         plan,
-        {"variables", "budget", "cases", "constraints", "objectives", "seed", "allow_outside"},
+        {
+            "variables",
+            "budget",
+            "cases",
+            "constraints",
+            "objectives",
+            "seed",
+            "allow_outside",
+            "sampling",
+            "assemblies",
+            "fixed_maps",
+        },
         "design",
     )
     if type(plan.get("allow_outside", False)) is not bool:
         raise ValueError("allow_outside must be boolean")
     validate_criteria(p.spec, plan)
+    if "sampling" in plan and (plan["sampling"] not in ("random", "sobol") or "budget" not in plan):
+        raise ValueError("sampling needs random/sobol and a budget")
     base = list(rows(plan))
+    assemblies = _prepare_variants(plan, base)
+    extra_masks = {
+        r["mask"] for k in ("objectives", "constraints") for r in plan.get(k, []) if "mask" in r
+    }
     for r in base:
         if any(ch.get("kind") == "observed" for ch in r.get("signals", {}).values()):
             raise ValueError("design cannot require future observations")
-        if isinstance(r.get("maps"), str):
-            r["maps"] = str((root / r["maps"]).resolve())
         sample = p.sample(r, root)
         # Fail before search if model or criterion is not applicable to this task.
         fields, _ = p.forward(sample)
+        if extra_masks - sample.raw.keys():
+            raise ValueError("unknown criterion mask")
         assess(plan, p.spec, [(sample, fields)])
         for path in plan.get("variables", {}):
             _replace(deepcopy(r), path, 0)
     folder = output_dir(out)
+    _bundle_maps(base, assemblies, root, folder)
+    root = folder
     requests, entries, items = [], [], []
     inputs_seen = {}
     for i, change in enumerate(_proposals(plan)):
         label = f"d{i:06}"
         item = {"id": label, "changes": change}
         items.append(item)
-        trial = _trial(base, change)
+        trial = _trial(base, change, assemblies)
         for r in trial:
             r["id"] = label + "/" + r["id"]
         try:
@@ -158,36 +325,45 @@ def search(run, source, out, *, model=None):
             item.update(status="invalid_input", reason=str(exc))
             continue
         try:
-            invisible = _invisible(p, base, change, samples, root)
+            invisible = _invisible(p, base, change, samples, root, assemblies)
             predictions = [p.forward(s) for s in samples]
             outside = sorted(set().union(*(m["outside"] for _, m in predictions)))
-            item.update(assess(plan, p.spec, [(s, f) for s, (f, _) in zip(samples, predictions)]))
-            item["outside"] = outside
-            if outside and not plan.get("allow_outside") and item["status"] == "feasible":
-                item["status"] = "outside"
+            item.update(
+                outside=outside,
+                inactive=invisible,
+                identifiable=not invisible,
+                confirmation="pending",
+            )
+            _assess_prediction(
+                item, plan, p.spec, [(s, f) for s, (f, _) in zip(samples, predictions)]
+            )
         except (ValueError, FloatingPointError, KeyError) as exc:
             item.update(status="unassessed", reason=str(exc))
             continue
-        if invisible and item["status"] == "feasible":
-            item.update(status="indistinguishable", inactive=invisible)
         key = _effective(samples)
         previous = inputs_seen.setdefault(key, item)
         if change != previous["changes"]:
             for candidate, other in ((previous, item), (item, previous)):
+                candidate.update(identifiable=False, same_input_as=other["id"])
                 if candidate["status"] in {"feasible", "outside", "indistinguishable"}:
                     candidate.update(status="indistinguishable", same_input_as=other["id"])
         item["cases"] = [s.id for s in samples]
-        for r, (f, meta) in zip(trial, predictions):
-            meta["realized"] = realize_signals(
-                r.get("signals", {}), p.spec.get("signal_options", {})
-            )
-            entries.append(save_fields(folder, len(entries), f, meta))
+        for r, s, (f, meta) in zip(trial, samples, predictions, strict=True):
+            meta["conditions"] = r.get("conditions", {})
+            entries.append(save_fields(folder, len(entries), f, meta, s, p.spec, extra_masks))
             requests.append(r)
     result = _summary(items, "design")
     save(folder / "requests.json", {"cases": requests})
     save(
         folder / "index.json",
-        dict(stage="design", model=p.label, weight_id=p.weight_id, spec=p.spec, cases=entries),
+        dict(
+            stage="design",
+            model=p.label,
+            features=p.signature["features"],
+            weight_id=p.weight_id,
+            spec=p.spec,
+            cases=entries,
+        ),
     )
     save(folder / "plan.json", plan)
     save(folder / "summary.json", result)
@@ -201,16 +377,11 @@ def confirm(folder, source, out):
     spec = idx["spec"]
     plan = load(folder / "plan.json")
     previous = load(folder / "summary.json")
-    entries = {e["id"]: e for e in idx["cases"]}
     paired = {}
     discrepancies = {}
-    for r in rows(read_task(source), training=True):
-        s = case_data(spec, r, Path(source).parent)
-        if s.id not in entries or entries[s.id]["input_id"] != s.fingerprint:
-            raise ValueError(f"{s.id}: unknown or changed design/load/time")
-        truth = read_truth(s, spec, r["truth"], Path(source).parent)
+    for s, truth, report in pair_results(folder, idx, source):
         paired[s.id] = (s, truth)
-        discrepancies[s.id] = errors(spec, s, stored_fields(folder, entries[s.id], spec), truth)
+        discrepancies[s.id] = report
     verified = []
     for candidate in previous["candidates"]:
         if "cases" not in candidate:
@@ -221,17 +392,31 @@ def confirm(folder, source, out):
             "predicted_status": candidate["status"],
             "predicted_score": candidate["score"],
         }
+        present = [paired[k] for k in candidate["cases"] if k in paired]
+        if present:
+            item.update(assess(plan, spec, present))
+        partial = missing or item.get("reasons")
+        item["confirmation"] = "none" if not present else ("partial" if partial else "complete")
         if missing:
-            item.update(status="unconfirmed", missing=missing)
-        else:
-            try:
-                item.update(assess(plan, spec, [paired[k] for k in candidate["cases"]]))
-            except (ValueError, KeyError) as exc:
-                item.update(status="unassessed", reason=str(exc))
+            item.update(missing=missing, score=None, objectives=[])
+            if "margins" in item:
+                item["observed_margins"] = item["margins"]
+                item["margins"] = {k: v for k, v in item["margins"].items() if v < 0}
+            if item.get("status") != "infeasible":
+                item["status"] = "unconfirmed"
+        item["feasibility"] = (
+            item["status"] if item["status"] in {"feasible", "infeasible"} else "unknown"
+        )
         verified.append(item)
     result = _summary(verified, "reference")
     result.update(
         predicted_best=previous["best"],
+        comparable=sum(
+            r["predicted_status"] in ("feasible", "infeasible")
+            and r["status"] in ("feasible", "infeasible")
+            for r in verified
+        ),
+        incomplete=sum(r["confirmation"] != "complete" for r in verified),
         metrics=summarize(discrepancies.values()),
         errors=discrepancies,
         false_accepts=[

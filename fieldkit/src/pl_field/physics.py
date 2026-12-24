@@ -6,7 +6,7 @@ import operator
 
 import torch
 
-from .data import space_weights, widths
+from .grid import diffusion, flux_balance, gradient, space_weights, widths
 
 
 def _number(value, label):
@@ -76,23 +76,6 @@ def _support(term, inputs, x, y, t):
     return keep, w
 
 
-def _flux_div(u, eps, axis, dim, radial=False):
-    """Nodal finite volumes. End entries except r=0 extend the nearest stencil."""
-    if len(axis) < 3:
-        raise ValueError("second derivative needs at least three nodes")
-    u, eps = u.movedim(dim, -1), eps.movedim(dim, -1)
-    a, b = eps[..., :-1], eps[..., 1:]
-    flux = (2 * a * b / (a + b)) * u.diff() / axis.diff()
-    faces = (axis[1:] + axis[:-1]) / 2
-    if radial:
-        flux = flux * faces
-        div = 2 * flux.diff() / faces.square().diff()
-    else:
-        div = flux.diff() / faces.diff()
-    first = 2 * flux[..., :1] / faces[0].square() if radial and axis[0] == 0 else div[..., :1]
-    return torch.cat((first, div, div[..., -1:]), dim=-1).movedim(-1, dim)
-
-
 def _residual(term, fields, inputs, x, y, t, coordinates, keep):
     method = term.get("method", "grid")
     if method not in ("grid", "autograd"):
@@ -135,17 +118,13 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep):
             )[0]
             return torch.zeros_like(value) if grad is None else grad
         dim, axis = axes[key]
-        if len(axis) < 2:
-            raise ValueError(f"d{key} requires two or more samples")
-        return torch.gradient(value, spacing=(axis,), dim=(dim,), edge_order=min(2, len(axis) - 1))[
-            0
-        ]
+        return gradient(value, axis, dim)
 
     def second(value, key):
         if auto:
             return derivative(derivative(value, key), key)
         dim, axis = axes[key]
-        return _flux_div(value, torch.ones_like(value), axis, dim)
+        return diffusion(value, torch.ones_like(value), axis, dim)
 
     def poisson(v, eps, rho, radial=False):
         if not (eps > 0).all():
@@ -167,7 +146,17 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep):
             )
         if radial and x[0] < 0:
             raise ValueError("radius must be nonnegative")
-        return -_flux_div(v, eps, x, 2, radial) - _flux_div(v, eps, y, 1) - rho
+        return -diffusion(v, eps, x, 2, radial) - diffusion(v, eps, y, 1) - rho
+
+    def cylindrical(jr, jz):
+        if auto:
+            raise ValueError("cylindrical finite-volume flux requires grid")
+        return flux_balance(jr, x, 2, True) + flux_balance(jz, y, 1)
+
+    def continuity(n, jx, jy, source):
+        if term.get("measure") == "axisymmetric":
+            raise ValueError("choose continuity_rz or explicitly set measure=cartesian")
+        return derivative(n, "t") + derivative(jx, "x") + derivative(jy, "y") - source
 
     funcs = {
         "abs": torch.abs,
@@ -179,8 +168,10 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep):
         "laplace": lambda v: second(v, "x") + second(v, "y"),
         "poisson": lambda v, eps, rho: poisson(v, eps, rho),
         "poisson_rz": lambda v, eps, rho: poisson(v, eps, rho, True),
-        "continuity": lambda n, jx, jy, source: (
-            derivative(n, "t") + derivative(jx, "x") + derivative(jy, "y") - source
+        "continuity": continuity,
+        "div_rz": cylindrical,
+        "continuity_rz": lambda n, jr, jz, source: (
+            derivative(n, "t") + cylindrical(jr, jz) - source
         ),
     }
     ops = {
@@ -218,9 +209,12 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep):
                     raise ValueError("take spatial derivatives before time differences")
                 # A spatially varying *source* is valid, even when PINN
                 # differentiation of the detached source would be invalid.
-                diff_args = {"poisson": (0,), "continuity": (1, 2), "dt": (), "abs": ()}.get(
-                    name, (0,)
-                )
+                diff_args = {
+                    "poisson": (0,),
+                    "continuity": (1, 2),
+                    "dt": (),
+                    "abs": (),
+                }.get(name, (0,))
                 value = funcs[name](
                     *(read(arg, spatial_diff or i in diff_args) for i, arg in enumerate(node.args))
                 )

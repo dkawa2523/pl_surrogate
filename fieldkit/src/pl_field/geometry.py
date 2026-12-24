@@ -162,6 +162,7 @@ def _assemble(parts):
                     "angle_deg",
                     "terminal",
                     "gain",
+                    "role",
                 },
                 name,
             )
@@ -210,7 +211,7 @@ def _clearances(geometry, bodies, tol):
     if not isinstance(pairs, list) or not all(isinstance(pair, dict) for pair in pairs):
         raise ValueError("links must be a list of objects")
     for link in pairs:
-        _keys(link, {"a", "b", "min_gap", "max_gap", "weight"}, "link")
+        _keys(link, {"a", "b", "min_gap", "max_gap", "weight", "couplings"}, "link")
         a, b = link.get("a"), link.get("b")
         if a == b or any(not isinstance(k, str) or k not in bodies for k in (a, b)):
             raise ValueError(f"invalid link {a}, {b}")
@@ -292,8 +293,19 @@ def encode_geometry(geometry: dict, x: np.ndarray, y: np.ndarray) -> dict[str, n
         raise ValueError("x and y must be non-empty, strictly increasing vectors in m")
     points = np.stack(np.meshgrid(x, y), axis=-1)
     shape = points.shape[:2]
-    fields = {"geom_count": np.full(shape, float(len(parts))), "geom_sdf": np.full(shape, np.inf)}
+    fields = {
+        "geom_count": np.full(shape, float(len(parts))),
+        "geom_sdf": np.full(shape, np.inf),
+    }
+    roles = {p["role"] for p in parts.values() if "role" in p}
+    relations = {
+        k for link in links.values() for k in _mapping(link.get("couplings", {}), "couplings")
+    }
+    if any(not isinstance(k, str) or not k.isidentifier() for k in roles | relations):
+        raise ValueError("roles and coupling names must be identifiers")
     names = ["link", "drive", "exposure"]
+    names += ["link_" + k for k in sorted(relations)]
+    names += ["solid_" + k for k in sorted(roles)] + ["sdf_" + k for k in sorted(roles)]
     names += ["port_" + k for k in sorted(ports)]
     names += sorted(props) + ["near_" + k for k in sorted(props)]
     for name in names:
@@ -302,6 +314,8 @@ def encode_geometry(geometry: dict, x: np.ndarray, y: np.ndarray) -> dict[str, n
             raise ValueError(f"property name conflicts with channel {key}")
         fields[key] = np.zeros(shape)
 
+    for role in roles:
+        fields["geom_sdf_" + role].fill(np.inf)
     # Smooth geometric descriptors reach grid points outside a part. They do
     # not model fields produced by a unit current or solve a circuit.
     length = max(np.ptp(x), np.ptp(y), scale if shape == (1, 1) else 0)
@@ -314,6 +328,11 @@ def encode_geometry(geometry: dict, x: np.ndarray, y: np.ndarray) -> dict[str, n
         sdf = bodies[name].sdf(points)
         inside = sdf <= tol
         masks += inside
+        if "role" in part:
+            role = part["role"]
+            fields["geom_solid_" + role][inside] = 1.0
+            key = "geom_sdf_" + role
+            fields[key] = np.minimum(fields[key], sdf)
         fields["geom_sdf"] = np.minimum(fields["geom_sdf"], sdf)
         influence = (1 + np.maximum(sdf, 0) / length) ** -2
         fields["geom_exposure"] += influence
@@ -346,6 +365,8 @@ def encode_geometry(geometry: dict, x: np.ndarray, y: np.ndarray) -> dict[str, n
     for a, b in sorted(links):
         weight = _number(links[a, b].get("weight", 0), "weight")
         fields["geom_link"] += weight * weights[a] * weights[b]
+        for kind, coeff in links[a, b].get("couplings", {}).items():
+            fields["geom_link_" + kind] += _number(coeff, kind) * weights[a] * weights[b]
     if any(not np.isfinite(v).all() for v in fields.values()):
         raise ValueError("non-finite geometry feature")
     return fields

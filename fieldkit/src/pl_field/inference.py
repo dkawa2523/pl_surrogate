@@ -8,21 +8,28 @@ import torch
 
 from .data import (
     CASE,
+    Sample,
+    arrays,
     case_data,
     check_keys,
+    legacy_id,
     load,
     output_dir,
     partitions,
+    physical_id,
     read_truth,
+    require_names,
     rows,
     save,
     spec_from,
     split_identity,
+    vector,
 )
 from .metrics import errors, summarize
-from .models import build, predict_fields, range_flags
+from .models import build, check_physics, predict_fields
 from .physics import evaluate_physics
 from .table import read_task
+from .transforms import range_flags
 
 
 class Predictor:
@@ -32,10 +39,17 @@ class Predictor:
         self.info = info
         self.spec = info["spec"]
         self.label = model or info["selected"]
+        if self.label is None:
+            raise ValueError(
+                "no candidate met validation criteria, inspect summary.json or specify a model for exploratory predictions"
+            )
         if self.label not in info["models"]:
             raise ValueError(f"choose one of {list(info['models'])}")
+        require_names([self.label], "model label")
         self.options = info["models"][self.label]
-        self.model = build(self.options, info["shape"])
+        layout = info["inputs"][self.label] if "inputs" in info else info
+        self.signature = layout["signature"]
+        self.model = build(self.options, layout["shape"], spec=self.spec)
         weights = self.folder / self.label / "weights.npz"
         self.weight_id = sha256(weights.read_bytes()).hexdigest()
         if self.weight_id != info["weights"][self.label]:
@@ -43,10 +57,11 @@ class Predictor:
         with np.load(weights, allow_pickle=False) as state:
             self.model.load_state_dict({k: torch.from_numpy(state[k]) for k in state.files})
         self.model.eval()
-        self.stats = {k: torch.tensor(v, dtype=torch.float64) for k, v in info["stats"].items()}
+        self.stats = {k: torch.tensor(v, dtype=torch.float64) for k, v in layout["stats"].items()}
 
     def sample(self, row, root="."):
-        return case_data(self.spec, row, root, self.info["signature"])
+        spec = {**self.spec, "features": self.signature["features"]}
+        return case_data(spec, row, root, self.signature)
 
     def forward(self, s, physics=None):
         terms = (
@@ -55,8 +70,7 @@ class Predictor:
             else [{"measure": self.spec.get("measure", "cartesian"), **term} for term in physics]
         )
         deriv = any(term.get("method") == "autograd" for term in terms)
-        if deriv and self.options["kind"] != "coordinate":
-            raise ValueError("autograd requires a coordinate model")
+        check_physics(self.options["kind"], terms)
         with torch.set_grad_enabled(deriv):
             pred, coords = predict_fields(
                 self.model, s, self.spec["targets"], self.stats, derivatives=deriv
@@ -69,6 +83,7 @@ class Predictor:
             "id": s.id,
             "times": s.t.tolist(),
             "input_id": s.fingerprint,
+            "realized": s.realized,
             "outside": range_flags(s, self.stats),
             "physics": report,
         }
@@ -81,6 +96,7 @@ class Predictor:
         return {
             **meta,
             "model": self.label,
+            "features": self.signature["features"],
             "weight_id": self.weight_id,
             "grid": self.spec["grid"],
             "units": self.spec["targets"],
@@ -88,7 +104,20 @@ class Predictor:
         }
 
 
-def save_fields(folder, index, fields, meta):
+def save_fields(folder, index, fields, meta, sample, spec, extra_masks=()):
+    """Keep physical support independent of the current feature generator."""
+    keys = set(spec.get("masks", {}).values()) | set(extra_masks) | set(sample.signature["maps"])
+    keys.update(spec.get("save_inputs", []))
+    support = {}
+    for key in sorted(keys):
+        a = sample.raw[key]
+        support[key] = (a[0] if a.stride(0) == 0 else a).numpy()
+    if support:
+        name = f"support_{index:06}.npz"
+        np.savez_compressed(folder / name, **support)
+        meta["support"] = name
+    meta["pairing"] = "physical"
+    meta["timed"] = sample.signature["timed"]
     filename = f"fields_{index:06}.npz"
     np.savez(folder / filename, **{k: v.numpy() for k, v in fields.items()})
     return dict(meta, file=filename)
@@ -99,6 +128,8 @@ def run_prediction(run, source, out, *, model=None, test=False):
     obj = read_task(source)
     root = Path(source).resolve().parent
     if test:
+        if p.label != p.info["selected"]:
+            raise ValueError("held-out evaluation requires the validation winner")
         split = partitions(obj)
         if p.spec != spec_from(obj) or p.info["identity"] != split_identity(obj, root):
             raise ValueError("held-out evaluation requires the original task and split")
@@ -121,14 +152,15 @@ def run_prediction(run, source, out, *, model=None, test=False):
             if not meta["errors"]:
                 raise ValueError(f"{s.id}: no test observations")
         meta["conditions"] = r.get("conditions", {})
-        index.append(save_fields(folder, i, fields, meta))
+        index.append(save_fields(folder, i, fields, meta, s, p.spec))
     result = dict(
         stage="test" if test else "prediction",
         model=p.label,
+        features=p.signature["features"],
         weight_id=p.weight_id,
         spec=p.spec,
         cases=index,
-        source=str(Path(source).resolve()),
+        source=Path(source).name,
         terms=p.spec["physics"] if terms is None else terms,
     )
     if test:
@@ -137,8 +169,15 @@ def run_prediction(run, source, out, *, model=None, test=False):
     return result
 
 
+def _local(folder, name):
+    file = (Path(folder) / name).resolve()
+    if not file.is_relative_to(Path(folder).resolve()):
+        raise ValueError("result refers to files outside its directory")
+    return file
+
+
 def stored_fields(folder, entry, spec):
-    with np.load(Path(folder) / entry["file"], allow_pickle=False) as z:
+    with np.load(_local(folder, entry["file"]), allow_pickle=False) as z:
         fields = {k: torch.from_numpy(z[k]) for k in spec["targets"]}
     shape = (len(entry["times"]), len(spec["grid"]["y"]), len(spec["grid"]["x"]))
     if any(tuple(v.shape) != shape or not torch.isfinite(v).all() for v in fields.values()):
@@ -146,29 +185,72 @@ def stored_fields(folder, entry, spec):
     return fields
 
 
-def score(folder, source, out):
-    """Match later labels against predicted trajectories, not against row order."""
-    index = load(Path(folder) / "index.json")
+def stored_sample(folder, entry, spec):
+    x, y = (vector(spec["grid"][key], key, 2) for key in ("x", "y"))
+    t = vector(entry["times"], "times")
+    shape = (len(t), len(y), len(x))
+    raw = {}
+    if "support" in entry:
+        for key, v in arrays(str(_local(folder, entry["support"])), folder).items():
+            if v.shape not in (shape, shape[1:]) or not np.isfinite(v).all():
+                raise ValueError("invalid stored support")
+            raw[key] = torch.as_tensor(v, dtype=x.dtype).expand(shape)
+    for key, value in entry.get("conditions", {}).items():
+        raw[key] = torch.full(shape, value, dtype=x.dtype)
+    return Sample(
+        entry["id"],
+        x,
+        y,
+        t,
+        raw,
+        [],
+        {"timed": entry.get("timed", len(t) > 1)},
+        entry["input_id"],
+    )
+
+
+def pair_results(folder, index, source):
+    """Read later labels after matching by case ID and physical input, never row number."""
     spec = index["spec"]
     obj = read_task(source)
     check_keys(obj, {"cases"}, "reference")
-    by_id = {e["id"]: e for e in index["cases"]}
+    entries = {e["id"]: e for e in index["cases"]}
+    if len(entries) != len(index["cases"]):
+        raise ValueError("duplicate prediction id")
+    root = Path(source).parent
+    for row in rows(obj, training=True):
+        entry = entries.get(row["id"])
+        if not entry:
+            raise ValueError(f"{row['id']}: unknown id")
+        if entry.get("pairing") == "physical":
+            sample = stored_sample(folder, entry, spec)
+            identity = physical_id(spec, row, arrays(row.get("maps", {}), root))
+        elif "pairing" not in entry:
+            sample = case_data(spec, row, root)
+            identity = legacy_id(row, sample.raw)
+        else:
+            raise ValueError("unknown result pairing method")
+        if identity != entry["input_id"]:
+            raise ValueError(f"{row['id']}: changed conditions, times or design")
+        truth = read_truth(sample, spec, row["truth"], root)
+        differences = errors(spec, sample, stored_fields(folder, entry, spec), truth)
+        yield sample, truth, differences
+
+
+def score(folder, source, out):
+    """Match later labels against predicted trajectories, not against row order."""
+    index = load(Path(folder) / "index.json")
     reports = {}
-    for r in rows(obj, training=True):
-        s = case_data(spec, r, Path(source).parent)
-        e = by_id.get(s.id)
-        if not e or e["input_id"] != s.fingerprint:
-            raise ValueError(f"{s.id}: unknown id or changed conditions, times or design")
-        labels = read_truth(s, spec, r["truth"], Path(source).parent)
-        reports[s.id] = errors(spec, s, stored_fields(folder, e, spec), labels)
-        if not reports[s.id]:
+    for s, _, report in pair_results(folder, index, source):
+        if not report:
             raise ValueError(f"{s.id}: no observations")
+        reports[s.id] = report
     result = {
         "stage": "paired",
         "model": index["model"],
         "cases": reports,
         "metrics": summarize(reports.values()),
-        "unmatched": sorted(set(by_id) - set(reports)),
+        "unmatched": sorted({e["id"] for e in index["cases"]} - set(reports)),
     }
     save(output_dir(out) / "summary.json", result)
     return result

@@ -4,12 +4,16 @@ from .advisory import advise, briefing
 from .design import confirm, search
 from .geometry import encode_geometry
 from .inference import Predictor, features, plot, run_prediction, score
+from .measurement import measure
 from .physics import evaluate_physics
 from .signals import encode_signals, realize_signals
+from .table import read_task
 from .training import audit, fit
 
 __all__ = [
+    "read_task",
     "audit",
+    "measure",
     "fit",
     "features",
     "plot",

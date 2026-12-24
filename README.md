@@ -6,6 +6,10 @@
 
 このブランチのルートで `python -m pip install ./fieldkit` を実行します。新パッケージは下記の過去の学習ランと独立に使えます。例を試すには `fieldkit` へ移動してください。
 
+[モデル比較](fieldkit/models.md)・[保存場の断面・積分・再採点](fieldkit/observations.md)・[ClearML を使う場合の別パッケージ](integrations/clearml/README.md)
+
+本体だけで特徴化、訓練、保留評価、推論、設計探索、外部計算との照合が完結します。チームで資産を共有する環境では `python -m pip install ./fieldkit ./integrations/clearml` で任意の連携を導入できます。
+
 ## 2026-12-23 の学習データと結果
 
 このブランチは、今回使ったGEC・ICPの学習用データ、分割、保存重み、予測、評価、設計探索結果を含みます。

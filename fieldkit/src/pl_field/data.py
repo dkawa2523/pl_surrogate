@@ -12,7 +12,7 @@ import numpy as np
 import torch
 
 from .geometry import encode_geometry
-from .signals import encode_signals
+from .signals import signal_data
 
 SPEC = {
     "grid",
@@ -26,6 +26,7 @@ SPEC = {
     "masks",
     "geometry_units",
     "physical_scales",
+    "save_inputs",
 }
 CASE = {"id", "times", "conditions", "geometry", "maps", "signals"}
 LABELS = {"truth", "split", "group", "structure_family", "wave_family"}
@@ -55,7 +56,8 @@ def load(path):
 
 def save(path, obj):
     Path(path).write_text(
-        json.dumps(obj, allow_nan=False, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(obj, allow_nan=False, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
     )
 
 
@@ -83,7 +85,12 @@ def arrays(value, root):
 
 def require_names(names, label):
     for name in names:
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", name) or name in {"x", "y", "t", "file"}:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", name) or name in {
+            "x",
+            "y",
+            "t",
+            "file",
+        }:
             raise ValueError(f"{label}: unsafe or reserved name {name}")
 
 
@@ -106,6 +113,9 @@ def spec_from(config, *, inputs_only=False):
         spec.setdefault("targets", {})
     if not inputs_only and not spec["targets"]:
         raise ValueError("targets cannot be empty")
+    extra = spec.get("save_inputs", [])
+    if not isinstance(extra, list) or not all(isinstance(k, str) for k in extra):
+        raise ValueError("save_inputs must list input channels")
     check_keys(spec.get("masks", {}), spec["targets"], "target masks")
     scales = spec.get("physical_scales", {})
     check_keys(scales, spec["targets"], "physical_scales")
@@ -131,7 +141,7 @@ def rows(config, *, training=False):
 
 
 def partitions(config):
-    check_keys(config, SPEC | {"cases", "models", "holdout", "seed"}, "training")
+    check_keys(config, SPEC | {"cases", "models", "holdout", "seed", "selection"}, "training")
     groups = ["group", *config.get("holdout", [])]
     if not set(groups) <= {"group", "structure_family", "wave_family"}:
         raise ValueError("holdout must list structure_family and/or wave_family")
@@ -170,8 +180,12 @@ def split_identity(config, root):
 
 def _array(a, shape, label, *, target=False):
     v = np.asarray(a, dtype=np.float64)
-    if v.shape == shape[1:] and (not target or shape[0] == 1):
-        v = np.broadcast_to(v, shape)
+    if not target and v.shape in ((), shape[1:], (shape[0], 1, 1)):
+        if not np.isfinite(v).all():
+            raise ValueError(f"{label}: finite inputs required")
+        return torch.tensor(v.copy(), dtype=torch.float64).expand(shape)
+    if v.shape == shape[1:] and shape[0] == 1:
+        v = v[None]
     if v.shape != shape or np.isinf(v).any() or (not target and np.isnan(v).any()):
         raise ValueError(f"{label}: require {shape}, finite inputs, NaN only for missing truth")
     return torch.from_numpy(v.copy())
@@ -187,6 +201,7 @@ class Sample:
     names: list[str]
     signature: dict
     fingerprint: str
+    realized: dict | None = None
 
     @property
     def shape(self):
@@ -220,21 +235,27 @@ def case_data(spec, row, root=".", signature=None):
     for k, v in cond.items():
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             raise ValueError(f"condition {k} must be a scalar")
-        add(k, np.full(shape, v))
+        add(k, v)
     for k, v in maps.items():
+        if np.shape(v) not in (shape, shape[1:]):
+            raise ValueError(f"{k}: maps require [H,W] or [T,H,W]")
         add(k, v)
     geom = row.get("geometry", {})
     for k, v in encode_geometry(geom, x.numpy(), y.numpy()).items():
         add(k, v)
     props = {k for material in geom.get("materials", {}).values() for k in material}
+    props |= {"link_" + k for link in geom.get("links", []) for k in link.get("couplings", {})}
     missing = props - set(spec.get("geometry_units", {}))
     if missing:
         raise ValueError(f"declare geometry_units for material properties {sorted(missing)}")
-    signal_features = encode_signals(waves, t.numpy(), spec.get("signal_options", {}))
+    signal_features, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}))
     for k, v in signal_features.items():
-        add(k, np.broadcast_to(v[:, None, None], shape))
+        add(k, v[:, None, None])
     for port, channel in spec.get("drives", {}).items():
-        add("drive_" + port, (raw["geom_port_" + port] * raw[channel + ".value"]).numpy())
+        add(
+            "drive_" + port,
+            (raw["geom_port_" + port] * raw[channel + ".value"]).numpy(),
+        )
     names = spec.get("features", sorted(raw))
     if (
         not isinstance(names, list)
@@ -243,6 +264,8 @@ def case_data(spec, row, root=".", signature=None):
         or set(names) - set(raw)
     ):
         raise ValueError(f"select nonempty unique features from {sorted(raw)}")
+    if missing := set(spec.get("save_inputs", [])) - raw.keys():
+        raise ValueError(f"unavailable save_inputs: {sorted(missing)}")
     for k in spec.get("masks", {}).values():
         if k not in raw or not ((raw[k] == 0) | (raw[k] == 1)).all():
             raise ValueError(f"target mask {k} must contain 0/1")
@@ -254,10 +277,44 @@ def case_data(spec, row, root=".", signature=None):
         "available": sorted(raw),
         "features": names,
     }
-    if signature is not None and signature != sig:
+    if signature is not None and signature != {
+        k: v for k, v in sig.items() if k != "available" or k in signature
+    }:
         raise ValueError(
             f"{row['id']}: different feature, time or channel definition. Expected {signature}"
         )
+    return Sample(row["id"], x, y, t, raw, names, sig, physical_id(spec, row, maps), realized)
+
+
+def physical_id(spec, row, maps):
+    """Pair raw physical inputs, independently of engineered channels and labels."""
+    supplied = {k: row[k] for k in CASE - {"id", "maps"} if k in row}
+    scope = {
+        k: spec[k] for k in ("grid", "units", "measure", "geometry_units", "drives") if k in spec
+    }
+    scope["channels"] = spec.get("signal_options", {}).get("channels", {})
+
+    def canonical(value):
+        if isinstance(value, dict):
+            return {k: canonical(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [canonical(v) for v in value]
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        return value
+
+    digest = sha256(
+        json.dumps(canonical([scope, supplied]), sort_keys=True, allow_nan=False).encode()
+    )
+    for name in sorted(maps):
+        arr = np.asarray(maps[name], dtype="<f8")
+        digest.update(json.dumps([name, arr.shape]).encode())
+        digest.update(arr.tobytes())
+    return digest.hexdigest()
+
+
+def legacy_id(row, raw):
+    """Only pre-0.2 results relied on derived channels for pairing."""
     digest = sha256(
         json.dumps(
             {k: row[k] for k in CASE - {"id", "maps"} if k in row},
@@ -268,7 +325,7 @@ def case_data(spec, row, root=".", signature=None):
     for k in sorted(raw):
         digest.update(k.encode())
         digest.update(raw[k].numpy().astype("<f8", copy=False).tobytes())
-    return Sample(row["id"], x, y, t, raw, names, sig, digest.hexdigest())
+    return digest.hexdigest()
 
 
 def read_truth(sample, spec, source, root):
@@ -282,18 +339,3 @@ def read_truth(sample, spec, source, root):
             v = v.masked_fill(sample.raw[mask] == 0, float("nan"))
         result[name] = v
     return result
-
-
-def widths(z):
-    if len(z) == 1:
-        return torch.ones_like(z)
-    edges = torch.cat([z[:1], (z[1:] + z[:-1]) / 2, z[-1:]])
-    return edges.diff()
-
-
-def space_weights(spec, x, y):
-    wx = widths(x)
-    if spec.get("measure") == "axisymmetric":
-        edges = torch.cat([x[:1], (x[1:] + x[:-1]) / 2, x[-1:]])
-        wx = torch.pi * edges.square().diff()
-    return widths(y)[:, None] * wx[None, :]

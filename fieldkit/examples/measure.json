@@ -1,0 +1,10 @@
+{
+  "observations": {
+    "potential": {"field":"phi", "spatial":"profile", "section":{"axis":"y","at":0.002}},
+    "mean_Ex": {"field":"phi", "spatial":"mean", "derivative":"-dx"},
+    "midplane": {"field":"phi", "spatial":"mean", "section":{"axis":"x","at":0.005}}
+  },
+  "physics": [
+    {"name":"ground","expr":"phi","region":"left","unit":"V"}
+  ]
+}

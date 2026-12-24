@@ -113,7 +113,15 @@ def _trace(record, cfg):
         {"unit", "kind", "time", "value"} | ({"arrival", "valid"} if observed else set()),
         "record",
     )
-    controls = {"tick", "min", "max", "min_hold", "max_energy", "max_slew", "interpolation"}
+    controls = {
+        "tick",
+        "min",
+        "max",
+        "min_hold",
+        "max_energy",
+        "max_slew",
+        "interpolation",
+    }
     _check_keys(
         cfg,
         {"unit", "kind", "initial", "offset", "delay", "tau"}
@@ -224,7 +232,9 @@ def _pairs(options, key, signals):
 
 def _traces(signals, options):
     _check_keys(
-        options, {"channels", "windows", "integral", "products", "exclusive"}, "signals options"
+        options,
+        {"channels", "windows", "integral", "products", "exclusive", "relaxations"},
+        "signals options",
     )
     if not isinstance(signals, dict):
         raise ValueError("signals must be a mapping")
@@ -259,6 +269,10 @@ def _traces(signals, options):
 
 def realize_signals(signals: dict, options: dict) -> dict:
     """Return JSON-ready realized knot values, schedule and response parameters."""
+    return _knots(_traces(signals, options))
+
+
+def _knots(traces):
     return {
         name: {
             "time": tr.time.tolist(),
@@ -270,12 +284,54 @@ def realize_signals(signals: dict, options: dict) -> dict:
             "interpolation": tr.cfg.get("interpolation", "step"),
             "initial": tr.cfg.get("initial"),
         }
-        for name, tr in _traces(signals, options).items()
+        for name, tr in traces.items()
     }
 
 
 def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str, np.ndarray]:
     """Evaluate causal inputs at the requested physical times, retaining channel names."""
+    return _features(_traces(signals, options), times, options)
+
+
+def signal_data(signals, times, options):
+    traces = _traces(signals, options)
+    return _features(traces, times, options), _knots(traces)
+
+
+def _relaxation(tr, t, tau):
+    """Exact process memory of the realized response, including inter-query events."""
+    # h'=(y-h)/tau, actuator y'=(drive-y)/delay_tau, linear drive per interval.
+    # Matrix exponential handles equal and nearly equal time constants.
+    from scipy.linalg import expm
+
+    actuator = tr.cfg.get("tau", 0)
+    if actuator:
+        generator = np.array(
+            [
+                [-1 / tau, 1 / tau, 0, 0],
+                [0, -1 / actuator, 1 / actuator, 0],
+                [0, 0, 0, 1],
+                [0, 0, 0, 0],
+            ]
+        )
+
+    def step(i, dt, h):
+        if not actuator:
+            return _advance(dt, tr.drive[i], tr.slope[i], h, tau)[0]
+        return expm(dt * generator)[0] @ [h, tr.output[i], tr.drive[i], tr.slope[i]]
+
+    state = [tr.cfg.get("initial", tr.output[0])]
+    for i, dt in enumerate(np.diff(tr.time)):
+        state.append(step(i, dt, state[-1]))
+    return np.array(
+        [
+            state[0] if i < 0 else step(i, now - tr.time[i], state[i])
+            for now, i in zip(t, np.searchsorted(tr.time, t, side="right") - 1)
+        ]
+    )
+
+
+def _features(traces, times, options):
     t = _vector(times, "query times")
     windows = options.get("windows", []) if isinstance(options, dict) else []
     if not isinstance(windows, list):
@@ -283,9 +339,14 @@ def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str,
     windows = [_number(w, "window", positive=True) for w in windows]
     if len(set(windows)) != len(windows):
         raise ValueError("duplicate windows")
-    traces = _traces(signals, options)
     if not isinstance(options.get("integral", False), bool):
         raise ValueError("integral must be boolean")
+    relax = options.get("relaxations", [])
+    if not isinstance(relax, list):
+        raise ValueError("relaxations must be a list of times in seconds")
+    relax = [_number(a, "relaxation", positive=True) for a in relax]
+    if len(set(relax)) != len(relax):
+        raise ValueError("duplicate relaxation time")
     features = {}
     for name, tr in traces.items():
         try:
@@ -297,6 +358,10 @@ def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str,
                     features[name + ".age"] = age
             if options.get("integral"):
                 features[name + ".integral"] = area
+            for tau in relax:
+                features[f"{name}.memory_{np.format_float_positional(tau, trim='-')}s"] = (
+                    _relaxation(tr, t, tau)
+                )
             for w in windows:
                 start = np.maximum(t - w, tr.time[0])
                 _, before = tr.sample(start)

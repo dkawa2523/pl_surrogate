@@ -17,7 +17,9 @@ def _number(value):
 
 
 def _validation(summary):
-    selected = _label(summary["selected"])
+    selected = summary["selected"]
+    if selected is not None:
+        _label(selected)
     models = {}
     for name, model in summary["models"].items():
         metrics = {}
@@ -33,6 +35,13 @@ def _validation(summary):
             "metrics": metrics,
         }
 
+    if selected is None:
+        return {
+            "selected": None,
+            "models": models,
+            "interpretation": "検証基準を満たす候補なし。",
+            "next": "基準を満たさない物理量と領域を検討し、保留データを選定に使わない。",
+        }
     # A low aggregate score can hide larger errors in one physical field.
     chosen = models[selected]["metrics"]
     units = {k: m["unit"] for k, m in chosen.items()}
@@ -61,7 +70,7 @@ def _validation(summary):
         "features": [_label(k) for k in summary["features"]],
         "models": models,
         "tradeoffs": tradeoffs,
-        "interpretation": "検証集合の結果。score は訓練尺度で割った量別 RMSE の平均で小さい方が良い。",
+        "interpretation": "検証集合の結果。score は共通の選定尺度で割った量別 RMSE の平均で小さい方が良い。",
         "next": (
             "選定モデルが個別指標で劣る量を特定し、その量に必要な許容差と比較する。"
             if tradeoffs

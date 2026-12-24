@@ -2,9 +2,8 @@
 
 import math
 
-import torch
-
-from .data import check_keys, space_weights, widths
+from .data import check_keys
+from .observables import OBSERVATION_KEYS, observation_unit, observe
 
 
 def validate_criteria(spec, plan):
@@ -13,7 +12,7 @@ def validate_criteria(spec, plan):
         raise ValueError("specify design objectives")
     for kind in ["objectives", "constraints"]:
         for rule in plan.get(kind, []):
-            keys = {"field", "unit", "spatial", "time", "interval", "mask"}
+            keys = OBSERVATION_KEYS | {"unit"}
             if kind == "constraints":
                 check_keys(rule, keys | {"upper", "lower"}, kind)
                 if ("upper" in rule) == ("lower" in rule):
@@ -27,102 +26,22 @@ def validate_criteria(spec, plan):
                     raise ValueError("objective goal: min/max/target")
                 if (rule["goal"] == "target") != ("target" in rule):
                     raise ValueError("set target only for goal=target")
+                if "target" in rule and type(rule["target"]) not in (int, float):
+                    raise ValueError("numeric target required")
                 if rule.get("weight", 1) < 0 or rule.get("scale", 1) <= 0:
                     raise ValueError("need positive scale and nonnegative weights")
                 if len(criteria) > 1 and "scale" not in rule:
                     raise ValueError("each objective needs a scale when combining objectives")
-            if rule.get("spatial") not in {"mean", "max", "min", "max_abs", "rms", "cv"}:
-                raise ValueError("specify spatial mean/max/min/max_abs/rms/cv")
+            if rule.get("spatial") == "profile":
+                raise ValueError("a design criterion must be scalar")
             name = rule["field"]
             if name not in spec["targets"]:
                 raise ValueError(f"unknown field {name}")
-            unit = "1" if rule["spatial"] == "cv" else spec["targets"][name]
+            unit = observation_unit(spec, rule)
             if rule["unit"] != unit:
                 raise ValueError(f"{name}: expected {unit}, got {rule['unit']}")
-            if rule.get("time", "all") not in {"all", "final", "mean", "max", "min"}:
-                raise ValueError("time: all/final/mean/max/min")
     if not sum(r.get("weight", 1) for r in criteria) > 0:
         raise ValueError("objective weights cannot all be zero")
-
-
-def _series(spec, s, fields, rule, incomplete):
-    name = rule["field"]
-    data = fields[name]
-    mask = torch.ones_like(data, dtype=torch.bool)
-    for k in (spec.get("masks", {}).get(name), rule.get("mask")):
-        if k is not None:
-            a = s.raw[k]
-            if not ((a == 0) | (a == 1)).all():
-                raise ValueError(f"not a binary mask: {k}")
-            mask &= a.bool()
-    region = torch.ones_like(s.t, dtype=torch.bool)
-    if "interval" in rule:
-        left, right = rule["interval"]
-        if left < s.t[0] or right > s.t[-1] or left > right:
-            raise ValueError("interval outside trajectory")
-        region = (s.t >= left) & (s.t <= right)
-    if not region.any():
-        raise ValueError("no samples within interval")
-    if rule.get("time") == "final":
-        last = torch.where(region)[0][-1]
-        region[:last] = False
-    area = space_weights(spec, s.x, s.y)
-    values = []
-    locations = []
-    mode = rule["spatial"]
-    for frame in torch.where(region)[0]:
-        m = mask[frame]
-        z = data[frame][m]
-        if not len(z) or not torch.isfinite(z).all():
-            reason = f"{name}: incomplete spatial support at {float(s.t[frame])} s"
-            if rule.get("time", "all") != "all":
-                raise ValueError(reason)
-            incomplete.append(reason)
-            if not len(z) or not (
-                (mode in ("max", "max_abs") and "upper" in rule)
-                or (mode == "min" and "lower" in rule)
-            ):
-                continue
-            m = m & torch.isfinite(data[frame])
-            z = data[frame][m]
-            if not len(z):
-                continue
-        w = area[m] / area[m].sum()
-        avg = (w * z).sum()
-        loc = {"time": float(s.t[frame])}
-        if mode in ("max", "min", "max_abs"):
-            if mode == "max_abs":
-                z = z.abs()
-            i = z.argmin() if mode == "min" else z.argmax()
-            iy, ix = torch.nonzero(m)[i]
-            loc.update(x=float(s.x[ix]), y=float(s.y[iy]))
-            value = z[i]
-        elif mode == "rms":
-            value = (z.square() * w).sum().sqrt()
-        elif mode == "cv":
-            if avg.abs() <= z.abs().max() * 1e-12:
-                raise ValueError("coefficient of variation has near-zero denominator")
-            value = (((z - avg).square() * w).sum()).sqrt() / avg.abs()
-        else:
-            value = avg
-        values.append(value)
-        locations.append(loc)
-    if not values:
-        raise ValueError(f"{name}: no complete samples")
-    vals = torch.stack(values)
-    mode = rule.get("time", "all")
-    if mode == "mean":
-        w = widths(s.t[region])
-        return [
-            (
-                (vals * w).sum().item() / w.sum().item(),
-                {"sample_span": [locations[0]["time"], locations[-1]["time"]]},
-            )
-        ]
-    if mode != "all":
-        i = -1 if mode == "final" else int(vals.argmax() if mode == "max" else vals.argmin())
-        return [(float(vals[i]), locations[i])]
-    return list(zip(vals.tolist(), locations))
 
 
 def _objective_loss(rule, v):
@@ -131,35 +50,65 @@ def _objective_loss(rule, v):
     return -v if rule["goal"] == "max" else v
 
 
+def _worst(rule, samples):
+    if "goal" in rule:
+        return max(samples, key=lambda pair: _objective_loss(rule, pair[0]))
+    return (max if "upper" in rule else min)(samples, key=lambda pair: pair[0])
+
+
 def assess(plan, spec, loads):
     """loads are pairs of a physical input sample and predicted or reference fields."""
     reasons = {}
     margins = {}
     worst = {}
     objectives = []
+    load_values = {s.id: {} for s, _ in loads}
     for kind in ("constraints", "objectives"):
         for index, rule in enumerate(plan.get(kind, [])):
             key = f"{kind}.{index}"
             samples = []
             for s, fields in loads:
                 try:
-                    incomplete = []
-                    series = _series(spec, s, fields, rule, incomplete)
-                    if incomplete:
-                        reasons[f"{key}/{s.id}"] = " | ".join(incomplete)
-                    if not all(math.isfinite(v) for v, _ in series):
-                        raise ValueError("nonfinite statistic")
-                    samples.extend((v, dict(loc, case=s.id)) for v, loc in series)
+                    observation = observe(spec, s, fields, rule)
+                    if not observation["complete"]:
+                        reasons[f"{key}/{s.id}"] = (
+                            f"incomplete at times {observation['incomplete_times']}"
+                        )
+                    usable = []
+                    for point in observation["values"]:
+                        v = point["value"]
+                        if not math.isfinite(v):
+                            raise ValueError("nonfinite statistic")
+                        bound = point.get("bound")
+                        if bound and not (
+                            bound == "lower"
+                            and "upper" in rule
+                            or bound == "upper"
+                            and "lower" in rule
+                        ):
+                            continue
+                        usable.append((v, dict(point, case=s.id)))
+                    if usable:
+                        v, loc = _worst(rule, usable)
+                        load_values[s.id][key] = dict(loc, unit=rule["unit"])
+                        if kind == "constraints":
+                            mark = "margin" if observation["complete"] else "margin_upper_bound"
+                            load_values[s.id][key][mark] = (
+                                rule["upper"] - v if "upper" in rule else v - rule["lower"]
+                            )
+                        samples.append((v, loc))
                 except (ValueError, KeyError) as exc:
                     reasons[f"{key}/{s.id}"] = str(exc)
             if not samples:
                 continue
+            v, where = _worst(rule, samples)
             if kind == "constraints":
-                high = "upper" in rule
-                v, where = (max if high else min)(samples, key=lambda pair: pair[0])
-                margins[key] = rule["upper"] - v if high else v - rule["lower"]
+                margin = rule["upper"] - v if "upper" in rule else v - rule["lower"]
+                if any(k.startswith(key + "/") for k in reasons):
+                    where["margin_upper_bound"] = margin
+                if margin < 0 or "margin_upper_bound" not in where:
+                    margins[key] = margin
             else:
-                v, where = max(samples, key=lambda pair: _objective_loss(rule, pair[0]))
                 objectives.append(_objective_loss(rule, v) / rule.get("scale", 1.0))
             worst[key] = dict(where, value=v, unit=rule["unit"])
     violation = any(m < 0 for m in margins.values())
@@ -171,11 +120,13 @@ def assess(plan, spec, loads):
             margins=margins,
             worst=worst,
             reasons=reasons,
+            loads=load_values,
         )
     score = sum(v * r.get("weight", 1.0) for v, r in zip(objectives, plan["objectives"]))
     return dict(
         status="infeasible" if violation else "feasible",
         score=score,
+        loads=load_values,
         objectives=objectives,
         margins=margins,
         worst=worst,

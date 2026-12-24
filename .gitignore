@@ -72,3 +72,10 @@ reports/gec_conference_materials/training_size_ablation/*
 # Local datasets and generated conversion outputs
 # Keep source and tests in nested data/ packages visible to Git.
 /data/
+
+# pl-field wheel builds and local examples
+/fieldkit/build/
+/fieldkit/dist/
+/fieldkit/work/
+/integrations/clearml/build/
+/integrations/clearml/dist/

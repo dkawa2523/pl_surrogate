@@ -1,0 +1,6 @@
+{
+  "criteria": {
+    "objectives":[{"field":"T","unit":"K","spatial":"mean","time":"final","goal":"target","target":305}],
+    "constraints":[{"field":"T","unit":"K","spatial":"max","upper":306}]
+  }
+}

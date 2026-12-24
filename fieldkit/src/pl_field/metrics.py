@@ -5,7 +5,7 @@ from collections import defaultdict
 
 import torch
 
-from .data import space_weights, widths
+from .grid import space_weights, widths
 
 
 def errors(spec, sample, fields, truth):
