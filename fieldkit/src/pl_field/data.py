@@ -267,10 +267,18 @@ class Sample:
     signature: dict
     fingerprint: str
     realized: dict | None = None
+    spatial: tuple[str, ...] = ()
 
     @property
     def shape(self):
         return (len(self.t), len(self.y), len(self.x))
+
+
+def feature_names(names, raw):
+    if (not isinstance(names, list) or not names or not all(isinstance(k, str) for k in names)
+            or len(names) != len(set(names)) or set(names) - raw.keys()):
+        raise ValueError(f"select nonempty unique features from {sorted(raw)}")
+    return names
 
 
 def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
@@ -285,12 +293,21 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
     units = spec.get("units", {})
     if not isinstance(cond, dict) or not isinstance(waves, dict):
         raise ValueError("conditions and signals must be mappings")
-    if set(cond) | set(maps) != set(units):
+    omitted = set()
+    sensors = set()
+    if signature is not None:
+        # A fitted predictor may use a subset of the inputs compared during training.
+        # Preserve the origin of every supplied channel and never synthesize a missing one.
+        omitted = units.keys() - cond.keys() - maps.keys()
+        sensors = {k for k, (_, kind) in signature["signals"].items()
+                   if kind == "observed" and k not in waves}
+    supplied = cond.keys() | maps.keys()
+    if supplied - units.keys() or (signature is None and supplied != units.keys()):
         raise ValueError(f"{row['id']}: conditions + maps must match units {list(units)}")
     raw = {}
 
     def add(name, v):
-        if name in raw or name in spec["targets"] or name in {"x", "y", "t"}:
+        if name in raw or name in omitted or name in spec["targets"] or name in {"x", "y", "t"}:
             raise ValueError(f"duplicate or reserved feature {name}")
         raw[name] = _array(v, shape, name)
 
@@ -304,9 +321,12 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
     require_names(inverse, "reciprocals")
     for name, factors in inverse.items():
         if not isinstance(factors, list) or not factors or not all(
-            isinstance(k, str) and k in cond for k in factors
+            isinstance(k, str) and (k in cond or k in omitted) for k in factors
         ):
             raise ValueError(f"{name}: list the scalar conditions in the denominator")
+        if omitted.intersection(factors):
+            omitted.add(name)  # No other source may stand in for this derived feature.
+            continue
         denominator = math.prod(float(cond[k]) for k in factors)
         if not math.isfinite(denominator) or denominator == 0:
             raise ValueError(f"{row['id']}: invalid denominator for {name}")
@@ -316,7 +336,8 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
             raise ValueError(f"{k}: maps require [H,W] or [T,H,W]")
         add(k, v)
     geom = row.get("geometry", {})
-    for k, v in encode_geometry(geom, x.numpy(), y.numpy()).items():
+    geometry = encode_geometry(geom, x.numpy(), y.numpy())
+    for k, v in geometry.items():
         add(k, v)
     props = {k for material in geom.get("materials", {}).values() for k in material}
     props |= {"link_" + k for link in geom.get("links", []) for k in link.get("couplings", {})}
@@ -328,7 +349,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
     missing = props - set(spec.get("geometry_units", {}))
     if missing:
         raise ValueError(f"declare geometry_units for {sorted(missing)}")
-    signal_features, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}))
+    signal_features, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}), omitted=sensors)
     for k, v in signal_features.items():
         add(k, v[:, None, None])
     for port, channel in spec.get("drives", {}).items():
@@ -338,34 +359,26 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
             "drive_" + port,
             (raw["geom_port_" + port] * raw[channel + ".value"]).numpy(),
         )
-    names = spec.get("features", sorted(raw))
-    if (
-        not isinstance(names, list)
-        or not names
-        or len(names) != len(set(names))
-        or set(names) - set(raw)
-    ):
-        raise ValueError(f"select nonempty unique features from {sorted(raw)}")
+    names = feature_names(signature["features"] if signature is not None else spec.get("features", sorted(raw)), raw)
     if missing := set(spec.get("save_inputs", [])) - raw.keys():
         raise ValueError(f"unavailable save_inputs: {sorted(missing)}")
     for k in spec.get("masks", {}).values():
-        if k not in raw or not ((raw[k] == 0) | (raw[k] == 1)).all():
-            raise ValueError(f"target mask {k} must contain 0/1")
+        binary_mask(raw, k)
     sig = {
         "timed": "times" in row,
-        "conditions": sorted(set(cond) | set(inverse)),
+        "conditions": sorted(set(cond) | (inverse.keys() & raw.keys())),
         "maps": sorted(maps),
         "signals": {k: [v["unit"], v.get("kind", "command")] for k, v in waves.items()},
         "available": sorted(raw),
         "features": names,
     }
-    if signature is not None and signature != {
-        k: v for k, v in sig.items() if k not in ("available", "features") or k in signature
-    }:
-        raise ValueError(
-            f"{row['id']}: different feature, time or channel definition. Expected {signature}"
-        )
-    return Sample(row["id"], x, y, t, raw, names, sig, physical_id(spec, row, maps), realized)
+    if signature is not None:
+        expected = {k: v for k, v in signature["signals"].items() if k not in sensors}
+        if (sig["signals"] != expected or sig["timed"] != signature["timed"]
+                or set(cond) - set(signature["conditions"]) or set(maps) - set(signature["maps"])):
+            raise ValueError(f"{row['id']}: different feature, time or channel definition. Expected {signature}")
+    return Sample(row["id"], x, y, t, raw, names, sig, physical_id(spec, row, maps), realized,
+                  (*maps, *geometry))
 
 
 def physical_id(spec, row, maps):
@@ -411,13 +424,27 @@ def legacy_id(row, raw):
     return digest.hexdigest()
 
 
+def binary_mask(inputs, key):
+    mask = inputs.get(key) if isinstance(key, str) else None
+    if mask is None:
+        raise ValueError(f"mask not available: {key}")
+    if not ((mask == 0) | (mask == 1)).all():
+        raise ValueError(f"not a binary mask: {key}")
+    return mask.bool()
+
+
+def domain_fields(fields, inputs, masks):
+    """Mark undefined field values without changing the supplied arrays."""
+    if not masks:
+        return fields
+    result = dict(fields)
+    for name, key in masks.items():
+        if name in fields:
+            result[name] = fields[name].masked_fill(~binary_mask(inputs, key), float("nan"))
+    return result
+
+
 def truth_fields(sample, spec, values):
     check_keys(values, spec["targets"], "truth")
-    result = {}
-    for name, a in values.items():
-        v = _array(a, sample.shape, name, target=True)
-        mask = spec.get("masks", {}).get(name)
-        if mask:
-            v = v.masked_fill(sample.raw[mask] == 0, float("nan"))
-        result[name] = v
-    return result
+    fields = {k: _array(a, sample.shape, k, target=True) for k, a in values.items()}
+    return domain_fields(fields, sample.raw, spec.get("masks"))

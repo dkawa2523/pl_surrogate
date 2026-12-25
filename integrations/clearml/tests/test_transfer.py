@@ -15,7 +15,7 @@ from pl_field_clearml import __main__ as cli, assets, operations, pipelines, wor
 
 class TransferTests(unittest.TestCase):
     def test_templates_and_submission_require_a_fixed_release(self):
-        pins = "pl-field==0.2.8\npl-field-clearml==0.2.1\nclearml==2.4.2\ntorch==2.10.0+cpu"
+        pins = "pl-field==0.2.10\npl-field-clearml==0.2.3\nclearml==2.4.2\ntorch==2.10.0+cpu"
         inputs = {"dataset_id": "dev", "source_rel": "train.json"}
         plan = {
             "fit": dict(template="fit", queue="cpu", **inputs),
@@ -122,7 +122,14 @@ class TransferTests(unittest.TestCase):
                 self.assertNotIn("seed", pl_field.read_task(source))
                 self.assertEqual(pl_field.audit(cfg_copy), pl_field.audit(override))
                 restored = assets.fetch_model(None, info["model_id"])
-                self.assertFalse((restored / "dense/validation.json").exists())
+                for folder, root_file, detail in (
+                    (restored, "model.json", "weights.npz"),
+                    (root / "validation", "summary.json", "validation.json"),
+                ):
+                    self.assertEqual(
+                        {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()},
+                        {root_file, *(f"{label}/{detail}" for label in cfg["models"])},
+                    )
                 case = {"id": "new", "conditions": {"voltage": 1.5}}
                 for label in cfg["models"]:
                     first = pl_field.Predictor(run, label).predict(case)

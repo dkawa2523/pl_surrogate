@@ -123,9 +123,17 @@ class EquationChecks(unittest.TestCase):
         v = self.X.clone()
         v[:, :, [0, -1]] = float("nan")
         terms = [dict(name="field", expr="dx(V)-1", mask="center", unit="V/m")]
-        masks = {"center": self.X == 0.4}
+        masks = {"center": self.X == 0.4, "valid": torch.isfinite(v)}
         _, result = evaluate_physics(terms, {"V": v}, masks, *self.axes)
         self.assertLess(result["field"]["max_abs"], 1e-12)
+        # A model can return finite values even where the field is undefined.
+        domain = {"V": "valid"}
+        _, masked = evaluate_physics(terms, {"V": self.X}, masks, *self.axes, masks=domain)
+        self.assertEqual(masked, result)
+        masks["valid"][:, :, 1] = False
+        with self.assertRaisesRegex(ValueError, "nonfinite"):
+            evaluate_physics(terms, {"V": self.X}, masks, *self.axes, masks=domain)
+        self.assertTrue(torch.isfinite(self.X).all())
         v[:, :, 1] = float("nan")
         with self.assertRaises(ValueError):
             evaluate_physics(terms, {"V": v}, masks, *self.axes)

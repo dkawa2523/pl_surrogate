@@ -251,6 +251,6 @@ def fixed_support(options, data, spec):
                 for k, active in zip(spec["targets"], support):
                     if k not in truth or not active.any() or not torch.isfinite(truth[k][0, active]).all():
                         raise ValueError(f"{sample.id}: requires complete {k} inside its mask")
-                    if options["kind"] == "rbf" and k in options.get("log_targets", []) and (truth[k][0, active] <= 0).any():
+                    if k in options.get("log_targets", []) and (truth[k][0, active] <= 0).any():
                         raise ValueError(f"{sample.id}: log target {k} must be positive")
     return support

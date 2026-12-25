@@ -6,7 +6,6 @@ from torch.nn import functional as F
 
 from .cell import CellCNN, prepare_cell, validate_cell
 from .data import check_keys
-from .losses import validate_teacher_loss
 from .pod import build_branch, field_basis, prepare_pod, validate_pod
 from .projection import map_modes, project_maps
 from .rbf import RBF, prepare_rbf, validate_rbf
@@ -30,20 +29,29 @@ MODELS = {
 
 FOURIER = {"fno", "uno"}
 
+# Training history stays in model.json but is not needed to reconstruct a predictor.
+UPDATE_OPTIONS = {
+    "epochs", "lr", "loss", "loss_measure", "every", "loss_scales", "gradient_length",
+    "physics_weights", "physics_methods", "batch_size", "microbatch", "optimizer", "weight_decay",
+    "schedule", "device",
+}
+FIT_ONLY = UPDATE_OPTIONS | {"ridge", "variable_projection", "weighted"}
+
 
 def input_form(options):
     kind = options["kind"]
-    if kind == "pod":
-        return "reduced" if "spatial" in options else "dense"
+    if kind == "rbf" or (kind == "pod" and "spatial" in options):
+        return "fixed"
     return {
-        "mlp": "dense", "vector": "vector", "coordinate": "points", "gru": "history", "rbf": "kernel",
+        "mlp": "dense", "pod": "dense", "vector": "vector", "coordinate": "points", "gru": "history",
     }.get(kind, "grid")
 
 
 def needs_coordinates(form, terms):
     required = any(t.get("method") == "autograd" for t in terms)
     if required and form != "points":
-        raise ValueError("autograd terms need a coordinate model")
+        raise ValueError("autograd terms need a coordinate model; for mixed comparisons use grid "
+                         "evaluation and physics_methods for coordinate training")
     return required
 
 
@@ -52,37 +60,15 @@ def validate(options, spec, *, built=False, validation=()):
     kind = options["kind"]
     if kind not in MODELS:
         raise ValueError(f"select model kind from {list(MODELS)}")
-    keys = {
-        "kind",
-        "width",
-        "features",
-        "log_features",
-        "log_targets",
-        "asinh_targets",
-        "epochs",
-        "lr",
-        "loss",
-        "loss_measure",
-        "every",
-        "loss_scales",
-        "gradient_length",
-        "physics_weights",
-        "batch_size",
-        "microbatch",
-        "optimizer",
-        "weight_decay",
-        "schedule",
-        "device",
-        "precision",
-    }
-    validate_teacher_loss(options, spec["targets"])
+    keys = {"kind", "width", "features", "log_features", "log_targets", "asinh_targets", "precision"}
+    if not built:
+        keys.update(UPDATE_OPTIONS)
     transformed = validate_transforms(options, spec["targets"], validation)
     if kind == "rbf":
-        keys = {
-            "kind", "features", "length_scale", "ridge", "log_features", "log_targets",
-            "physics_weights", "matrix_shape", "spatial",
-        }
-        validate_rbf(options, spec)
+        keys = {"kind", "features", "length_scale", "ridge", "log_features", "log_targets", "physics_weights"}
+        if built:
+            keys.update({"matrix_shape", "spatial"})
+        validate_rbf(options)
     elif kind == "cell_cnn":
         keys.update({"positive", "inventory", "pair_scale", "unscaled"})
         validate_cell(options, spec, transformed)
@@ -159,7 +145,6 @@ def validate(options, spec, *, built=False, validation=()):
     for k in ("width", "rank", "input_rank"):
         if type(options.get(k, 1)) is not int or options.get(k, 1) <= 0:
             raise ValueError(f"{k}: positive integer required")
-    needs_coordinates(input_form(options), spec["physics"])
 
 
 def _check_constant(sample, names):
@@ -170,11 +155,12 @@ def _check_constant(sample, names):
 
 
 def prepare_options(options, data, spec):
-    """Validate a candidate and determine its actual, restorable construction options."""
+    """Resolve how to fit a candidate independently of its input layout."""
     sample = data["train"][0][0]
     options = {**options, "features": sample.names}
     validate(options, spec, validation=data["val"])
     kind = options["kind"]
+    method = "field"
     if options.get("input_basis", "variance") != "variance":
         if sample.signature["timed"] or any(y.keys() != spec["targets"].keys() for _, y in data["train"]):
             raise ValueError("response projection needs steady cases with each training target")
@@ -185,27 +171,25 @@ def prepare_options(options, data, spec):
     if kind != "pod" and "input_rank" in options:
         # Dense encoders replace spatial inputs. Grid encoders also keep a
         # local path, so invariant maps need not enter their global code.
-        spatial = [k for k in sample.names if k not in sample.signature["conditions"]]
         if input_form(options) in {"dense", "points"}:
-            options["projected"] = spatial
+            options["projected"] = [k for k in sample.names if k not in sample.signature["conditions"]]
         else:
-            # Preserve the original operator's map selection on existing configurations.
-            include_geometry = kind == "unet" or "input_basis" in options
             options["projected"] = [
-                k for k in spatial
-                if (k in sample.signature["maps"] or include_geometry and k.startswith("geom_"))
+                k for k in sample.names
+                if k in sample.spatial
                 and any(not torch.equal(s.raw[k], sample.raw[k][:1].expand_as(s.raw[k]))
                         for s, _ in data["train"])
             ]
         if not options["projected"]:
             raise ValueError("input_rank requires a varying input map")
     elif kind == "pod":
-        prepare_pod(options, data, spec)
+        method = prepare_pod(options, data, spec)
     elif kind == "coordinate":
         # Repeating a scalar H*W times makes the first update depend on grid size.
         options.setdefault("compact", set(sample.names) <= set(sample.signature["conditions"]))
     elif kind == "rbf":
         prepare_rbf(options, data, spec)
+        method = "direct"
     elif kind == "cell_cnn":
         prepare_cell(options, data, spec)
     trend = options.get("center_field")
@@ -217,7 +201,7 @@ def prepare_options(options, data, spec):
         not sample.signature["timed"] or not any(len(s.t) > 1 for s, _ in data["train"])
     ):
         raise ValueError("gru requires at least one multi-frame training trajectory")
-    return options
+    return options, method
 
 
 class FullGrid(nn.Module):
@@ -389,6 +373,7 @@ def _map_projection(options, spec, training, stats, h, w):
 def build(options, shape, *, spec, training=None, stats=None):
     """Restoration uses saved construction options and weights without training fields."""
     if training is None:  # Fitting already checked user options in prepare_options.
+        options = {k: v for k, v in options.items() if k not in FIT_ONLY}
         validate(options, spec, built=True)
     c, k, h, w = shape
     width = options.get("width", 24)
@@ -407,7 +392,7 @@ def build(options, shape, *, spec, training=None, stats=None):
     center = options.get("center_field")
     if center:
         reference = fit_reference(options, spec["targets"], shape[1:], training, stats)
-    if form == "reduced":
+    if kind == "pod" and form == "fixed":
         model = build_branch(options, shape, spec, training, stats)
     elif kind in {"mlp", "vector", "pod"}:
         rank = options.get("rank", 0)
@@ -519,7 +504,7 @@ def _project_maps(model, x):
 
 def design_inputs(model, sample, stats):
     """Compare the inputs the predictor sees, including its working precision."""
-    if model.input_form in {"reduced", "kernel"}:
+    if model.input_form == "fixed":
         return model.encode(sample, stats)
     inputs, _ = model_inputs(model, sample, stats)
     x = inputs[0].to(next(model.parameters()))
@@ -561,9 +546,7 @@ def forward_frames(model, inputs):
 
 
 def predict_fields(model, sample, targets, stats, *, derivatives=False):
-    if model.input_form == "kernel":
-        return model(sample, stats), None
-    if model.input_form == "reduced":
+    if model.input_form == "fixed":
         return model.fields(sample, stats), None
     _, pred, coords = network_fields(model, sample, targets, stats, derivatives=derivatives)
     return pred, coords

@@ -7,6 +7,7 @@ import torch
 from .data import (
     Sample,
     arrays,
+    binary_mask,
     check_keys,
     load,
     output_dir,
@@ -43,8 +44,7 @@ def _external(folder):
                 raise ValueError(f"invalid external map {k}")
             raw[k] = q.expand(len(t), -1, -1)
         for mask in spec.get("masks", {}).values():
-            if mask not in raw or not ((raw[mask] == 0) | (raw[mask] == 1)).all():
-                raise ValueError(f"expected binary external mask {mask}")
+            binary_mask(raw, mask)
         s = Sample(row["id"], x, y, t, raw, [], {"timed": "times" in row}, "")
         yield spec, s, truth_fields(s, spec, arrays(row["fields"], folder))
 
@@ -80,7 +80,11 @@ def measure(results, source, out):
         result["cases"][s.id] = outputs
         if request.get("physics"):
             terms = physics_terms(spec, request["physics"])
-            _, report = evaluate_physics(terms, fields, s.raw, s.x, s.y, s.t, grid=spec["grid"])
+            # External fields were already masked by truth_fields and may be a subset.
+            _, report = evaluate_physics(
+                terms, fields, s.raw, s.x, s.y, s.t, grid=spec["grid"],
+                masks=None if external else spec.get("masks"),
+            )
             result.setdefault("physics", {})[s.id] = report
 
     if external:

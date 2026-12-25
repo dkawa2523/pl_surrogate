@@ -41,19 +41,20 @@ def validate_pod(options, spec):
 
 
 def prepare_pod(options, data, spec):
-    if any(k in options for k in ("input_rank", "linear_axis", "ridge", "feature_weights")):
+    if options.get("feature_weights") or any(k in options for k in ("input_rank", "linear_axis", "ridge")):
         prepare_branch(options, data, spec)
-    else:
-        sample = data["train"][0][0]
-        frames = 0
-        for s, y in data["train"]:
-            if y.keys() != spec["targets"].keys() or not all(
-                torch.isfinite(v).all() for v in y.values()
-            ):
-                raise ValueError("POD requires complete training fields")
-            frames += len(s.t)
-        n = len(spec["targets"]) * sample.shape[1] * sample.shape[2]
-        options["rank"] = min(options.get("rank", 16), frames, n)
+        return "coefficients"
+    sample = data["train"][0][0]
+    frames = 0
+    for s, y in data["train"]:
+        if y.keys() != spec["targets"].keys() or not all(
+            torch.isfinite(v).all() for v in y.values()
+        ):
+            raise ValueError("POD requires complete training fields")
+        frames += len(s.t)
+    n = len(spec["targets"]) * sample.shape[1] * sample.shape[2]
+    options["rank"] = min(options.get("rank", 16), frames, n)
+    return "field"
 
 
 def prepare_branch(options, data, spec):
@@ -76,9 +77,6 @@ def prepare_branch(options, data, spec):
     if (options.get("loss", "mse") != "mse" or options.get("loss_scales")
             or options.get("gradient_length") or "loss_measure" in options):
         raise ValueError("the reduced branch fits normalized POD coefficients by MSE")
-    weights = options.get("physics_weights")
-    if any(weights.values() if weights is not None else (t.get("weight", 0) for t in spec["physics"])):
-        raise ValueError("coefficient regression fits data only, use physics_weights={} for diagnostics")
 
 
 def field_basis(training, spec, stats, weighted, rank):

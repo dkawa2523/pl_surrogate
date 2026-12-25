@@ -70,6 +70,14 @@ class ModelComparison(unittest.TestCase):
         src = self.write(self.job)
         self.assertEqual(audit(src)["models"]["table"]["training_max"], [5.0])
         report = fit(src, self.run)
+        # The validation-only region is not a required predictor input.
+        probe = dict(id="bare", conditions=self.row["conditions"])
+        table = Predictor(self.run, "table")
+        np.testing.assert_array_equal(table.predict(probe)["fields"]["u"], table.predict(self.row)["fields"]["u"])
+        with self.assertRaises(ValueError):
+            Predictor(self.run, "operator").predict(probe)
+        with self.assertRaisesRegex(ValueError, "strip"):
+            table.predict(probe, physics=[dict(name="coefficient", expr="strip*u", unit="V")])
         request = self.write({"cases": [self.row]})
         predictions = {}
         for label, result in report["models"].items():
@@ -530,17 +538,23 @@ class ModelComparison(unittest.TestCase):
 
     def test_multi_output_pod_keeps_physical_channels_after_json_sort(self):
         self.job["targets"] = {"u": "V", "T": "K"}
-        self.job["models"] = {"basis": {"kind": "pod", "epochs": 2}}
+        self.job["models"] = {"basis": {"kind": "pod", "epochs": 2, "loss": "mae", "feature_weights": {}}}
         for row in self.job["cases"]:
             row["truth"]["T"] = np.full((5, 7), 300 + row["conditions"]["V"]).tolist()
         fit(self.write(self.job), self.run)
         first = Predictor(self.run).predict(self.row)["fields"]
         self.assertAlmostEqual(float(np.ptp(first["T"])), 0)
         meta = self.run / "model.json"
-        meta.write_text(json.dumps(json.loads(meta.read_text()), sort_keys=True))
+        saved = json.loads(meta.read_text())
+        # A training loss can be retired without changing the predictor.
+        saved["models"]["basis"]["loss"] = "retired"
+        meta.write_text(json.dumps(saved, sort_keys=True))
         other = Predictor(self.run).predict(self.row)["fields"]
         for key in first:
             np.testing.assert_array_equal(first[key], other[key])
+        self.job["models"]["basis"]["loss"] = "retired"
+        with self.assertRaisesRegex(ValueError, "unknown loss"):
+            audit(self.write(self.job))
 
     def test_causal_history_does_not_mix_trajectories(self):
         def request(first, last):

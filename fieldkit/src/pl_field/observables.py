@@ -4,7 +4,7 @@ import math
 
 import torch
 
-from .data import check_keys
+from .data import binary_mask, check_keys
 from .grid import gradient, space_weights, widths
 
 OBSERVATION_KEYS = {
@@ -141,19 +141,11 @@ def observe(spec, s, fields, rule):
             raise ValueError(f"missing field {name}")
     z = fields[names[0]]
 
-    def support(k):
-        if k not in s.raw:
-            raise ValueError(f"mask not available: {k}")
-        mask = s.raw[k]
-        if not ((mask == 0) | (mask == 1)).all():
-            raise ValueError(f"not a binary mask: {k}")
-        return mask.bool()
-
     valid = torch.ones_like(z, dtype=torch.bool)
     masks = spec.get("masks", {})
     for name in names:
         if name in masks:
-            valid &= support(masks[name])
+            valid &= binary_mask(s.raw, masks[name])
     # Multiply on the original grid before differentiation or interpolation.
     # A missing factor stays missing even when another factor is zero.
     for name in names[1:]:
@@ -167,7 +159,7 @@ def observe(spec, s, fields, rule):
         if diff.startswith("-"):
             z = -z
     if "mask" in rule:
-        valid = valid & support(rule["mask"])
+        valid = valid & binary_mask(s.raw, rule["mask"])
     section = rule.get("section")
     if section:
         z, valid, weights, along = _slice(z, valid, s, section, spec, how)

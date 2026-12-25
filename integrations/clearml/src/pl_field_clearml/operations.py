@@ -117,12 +117,7 @@ def _fit(task, refs, work, root, source, override):
     run = work / "run"
     summary = pl_field.fit(source, run)
     validation = work / "validation"
-    validation.mkdir()
-    shutil.copyfile(run / "summary.json", validation / "summary.json")
-    for label in summary["models"]:
-        (validation / label).mkdir()
-        rel = Path(label) / "validation.json"
-        shutil.copyfile(run / rel, validation / rel)
+    assets.copy_fit(run, validation, summary, validation=True)
     assets.upload(task, "validation", validation)
     if origin == "TrainingJSON":
         assets.upload(task, "effective_input", source)

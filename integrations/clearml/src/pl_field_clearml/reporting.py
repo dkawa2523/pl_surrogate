@@ -75,10 +75,14 @@ def report(logger, action, summary, work):
         logger.report_text(f"Unmatched cases: {summary['unmatched'][:20]} (first 20)")
     if action == "confirm":
         logger.report_text(f"Comparison criteria: {summary.get('criteria_source', 'unknown')}")
-        for key in ("comparable", "incomplete"):
-            logger.report_single_value(f"confirm/{key}", summary[key])
-        for key in ("false_accepts", "missed"):
-            logger.report_single_value(f"confirm/{key}", len(summary[key]))
+        logger.report_single_value("confirm/incomplete", summary["incomplete"])
+        for group, counts in (
+            ("confirm", summary), ("confirm/physical", summary.get("physical_comparison"))
+        ):
+            if counts is not None:
+                logger.report_single_value(f"{group}/comparable", counts["comparable"])
+                for key in ("false_accepts", "missed"):
+                    logger.report_single_value(f"{group}/{key}", len(counts[key]))
     if "counts" in summary:
         for key, count in summary["counts"].items():
             logger.report_single_value(f"{action}/{key}", count)

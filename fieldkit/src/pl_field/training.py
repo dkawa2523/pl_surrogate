@@ -12,6 +12,7 @@ from .data import (
     case_data,
     check_keys,
     check_scales,
+    feature_names,
     file_digest,
     label_paths,
     output_dir,
@@ -23,7 +24,7 @@ from .data import (
     truth_fields,
 )
 from .inference import evaluate_case
-from .losses import loss_scales, target_fields, teacher_loss, teacher_weights
+from .losses import loss_scales, target_fields, teacher_loss, teacher_weights, validate_teacher_loss
 from .metrics import (check_observations, errors, observation_errors, reference_observations,
                       summarize, summarize_observations)
 from .models import (build, forward_frames, input_form, model_inputs, needs_coordinates,
@@ -47,11 +48,13 @@ def prepare(config, root):
     for part in ("train", "val"):
         examples = []
         for row in split[part]:
-            s = case_data(spec, row, root, signature)
+            s = case_data(spec, row, root)
             validate_physics(spec, s)
             # Check physical inputs here. Each candidate selects its derived channels below.
-            if signature is None:
-                signature = {k: v for k, v in s.signature.items() if k not in ("available", "features")}
+            schema = {k: v for k, v in s.signature.items() if k not in ("available", "features")}
+            if signature is not None and signature != schema:
+                raise ValueError(f"{s.id}: different feature, time or channel definition. Expected {signature}")
+            signature = schema
             values = arrays(row.get("truth", {}), root)
             labels = values
             if part == "val" and regions:
@@ -115,18 +118,32 @@ def _check_selection(selection, spec):
     return masks
 
 
+def _training_terms(options, method, spec, sample):
+    """Keep the common evaluation operator fixed across all candidates."""
+    shared = spec["physics"]
+    form = input_form(options)
+    needs_coordinates(form, shared)
+    if "physics_weights" in options:
+        weights = options["physics_weights"]
+        check_scales(weights, {t["name"] for t in shared}, "physics_weights", allow_zero=True)
+        shared = [{**t, "weight": weights.get(t["name"], 0)} for t in shared]
+    active = [t for t in shared if t.get("weight", 0)]
+    if active and method != "field":
+        raise ValueError("this method fits observations only, use physics_weights={} for diagnostics")
+    methods = options.get("physics_methods", {})
+    check_keys(methods, {t["name"] for t in active}, "physics_methods (weighted terms only)")
+    if methods:
+        active = [dict(t, method=methods[t["name"]]) if t["name"] in methods else t for t in active]
+        needs_coordinates(form, active)
+        validate_physics({**spec, "physics": active}, sample)
+    return active
+
+
 def _candidate(opt, data, spec):
     if not isinstance(opt, dict):
         raise TypeError("model options must be an object")
     sample = data["train"][0][0]
-    names = opt.get("features", sample.names)
-    if (
-        not isinstance(names, list)
-        or not names
-        or not all(isinstance(n, str) for n in names)
-        or len(names) != len(set(names))
-    ):
-        raise ValueError(f"select nonempty unique features from {sorted(sample.raw)}")
+    names = feature_names(opt.get("features", sample.names), sample.raw)
     signature = {k: v for k, v in sample.signature.items() if k != "available"}
     signature["features"] = names
     # Projections share raw arrays with the original case. No feature is recomputed.
@@ -152,20 +169,16 @@ def _candidate(opt, data, spec):
             raise ValueError(f"{key}: choose from {choices}")
     check_scales({"weight_decay": opt.get("weight_decay", 0)}, {"weight_decay"}, "model", allow_zero=True)
     check_scales({"lr": opt.get("lr", 0.003)}, {"lr"}, "model")
-    check_scales(
-        opt.get("physics_weights", {}),
-        {t["name"] for t in spec["physics"]},
-        "physics_weights",
-        allow_zero=True,
-    )
-    options = prepare_options(opt, view, spec)
+    validate_teacher_loss(opt, spec["targets"])
+    options, method = prepare_options(opt, view, spec)
+    terms = _training_terms(options, method, spec, sample)
     stats = statistics(
         view["train"], spec["targets"], spec.get("physical_scales", {}),
         options=options, masks=spec.get("masks"),
     )
-    if input_form(options) != "kernel":
+    if method != "direct":
         view["train"] = transform_training(view["train"], options, spec["targets"], stats)
-    return options, view, stats
+    return options, view, stats, method, terms
 
 
 def _prepare_experiment(path):
@@ -190,12 +203,14 @@ def _prepare_experiment(path):
 def audit(config_path):
     _, spec, split, candidates, _ = _prepare_experiment(config_path)
     reports = {}
-    for name, (options, data, stats) in candidates.items():
+    for name, (options, data, stats, method, _) in candidates.items():
         sample = data["train"][0][0]
         reports[name] = {
             "kind": options["kind"],
             "signature": sample.signature,
-            "projected": options["spatial"] if input_form(options) == "reduced" else options.get("projected", []),
+            "input_form": input_form(options),
+            "training": method,
+            "projected": options["spatial"] if method == "coefficients" else options.get("projected", []),
             "range_order": input_names(sample),
             "training_min": stats["low"].tolist(),
             "training_max": stats["high"].tolist(),
@@ -229,7 +244,8 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales):
             factors[k] = torch.ones_like(pred[k], requires_grad=True)
             pred[k] = pred[k] * factors[k]
     penalty, _ = evaluate_physics(
-        terms, pred, s.raw, s.x, s.y, s.t, coordinates=coords, training=True, grid=spec["grid"]
+        terms, pred, s.raw, s.x, s.y, s.t, coordinates=coords, training=True,
+        grid=spec["grid"], masks=spec.get("masks")
     )
     if unobserved and penalty.requires_grad:
         checks = [(k, pred[k]) for k in unobserved] + list(factors.items())
@@ -323,9 +339,10 @@ def _rank(validation):
     return bool(validation["unmet"]), validation["score"]
 
 
-def _fit_model(name, options, data, spec, stats, shape, selection, scoring, folder):
+def _fit_model(name, candidate, spec, shape, selection, scoring, folder):
+    options, data, stats, method, terms = candidate
     model = build(options, shape, spec=spec, training=data["train"], stats=stats)
-    if model.input_form == "kernel":
+    if method == "direct":
         loss = model.fit(data["train"], stats)
         validation, cases = _validation(model, data["val"], stats, spec, selection, scoring)
         history = [
@@ -334,10 +351,6 @@ def _fit_model(name, options, data, spec, stats, shape, selection, scoring, fold
         _save_fit(folder, options, model.state_dict(), history, cases)
         return dict(epoch=1, kind=options["kind"], features=options["features"], **validation)
     model.to(options.get("device", "cpu"))
-    terms = spec["physics"]
-    if "physics_weights" in options:
-        terms = [{**t, "weight": options["physics_weights"].get(t["name"], 0)} for t in terms]
-    terms = [t for t in terms if t.get("weight", 0)]
     optimizer = torch.optim.AdamW if options.get("optimizer") == "adamw" else torch.optim.Adam
     opt = optimizer(
         model.parameters(), lr=options.get("lr", 0.003), weight_decay=options.get("weight_decay", 0)
@@ -360,7 +373,7 @@ def _fit_model(name, options, data, spec, stats, shape, selection, scoring, fold
     updates = 0
     micro = options.get("microbatch", batch)
     paired_loss = update_readout = None
-    if model.input_form == "reduced":
+    if method == "coefficients":
         loss_for, paired_loss, update_readout = model.coefficient_objective(training, stats)
     else:
         scales = loss_scales(stats, spec, options)
@@ -445,19 +458,32 @@ def _save_fit(folder, options, weights, history, selected_cases):
     )
 
 
+def fit_files(info, *, validation=False):
+    """Relative files for all candidates, given model.json or the fit summary."""
+    models = info["models"]
+    if not isinstance(models, dict) or not models or (
+        info["selected"] is not None and info["selected"] not in models
+    ):
+        raise ValueError("invalid model selection")
+    require_names(models, "model labels")
+    root, detail = (
+        ("summary.json", "validation.json") if validation else ("model.json", "weights.npz")
+    )
+    return [root, *(f"{label}/{detail}" for label in models)]
+
+
 def fit(config_path, out):
     cfg, spec, split, candidates, scoring = _prepare_experiment(config_path)
     identity = split_identity(cfg, Path(config_path).parent)
     folder = output_dir(out)
     selection = cfg.get("selection", {})
     results, params, inputs = {}, {}, {}
-    for name, (options, data, stats) in candidates.items():
+    for name, candidate in candidates.items():
+        options, data, stats, _, _ = candidate
         torch.manual_seed(cfg.get("seed", 0))
         sample = data["train"][0][0]
         shape = [len(stats["in_mean"]), len(spec["targets"]), *sample.shape[1:]]
-        results[name] = _fit_model(
-            name, options, data, spec, stats, shape, selection, scoring, folder / name
-        )
+        results[name] = _fit_model(name, candidate, spec, shape, selection, scoring, folder / name)
         params[name] = options
         inputs[name] = {
             "shape": shape,

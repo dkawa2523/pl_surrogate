@@ -8,7 +8,7 @@ from torch import nn
 from .transforms import fixed_support, standardized_channel, support_mask
 
 
-def validate_rbf(options, spec):
+def validate_rbf(options):
     lengths = options.get("length_scale", 1.0)
     if not isinstance(lengths, list):
         lengths = [lengths] * len(options["features"])
@@ -17,9 +17,6 @@ def validate_rbf(options, spec):
         for x in [*lengths, options.get("ridge", 1e-6)]
     ):
         raise ValueError("rbf requires positive ridge and length_scale per selected feature")
-    weights = options.get("physics_weights")
-    if any(weights.values() if weights is not None else (t.get("weight", 0) for t in spec["physics"])):
-        raise ValueError("rbf fits observations only, use physics_weights={} for diagnostics")
 
 
 def prepare_rbf(options, data, spec):
@@ -108,3 +105,5 @@ class RBF(nn.Module):
             field[0, active] = physical
             result[k] = field
         return result
+
+    fields = forward

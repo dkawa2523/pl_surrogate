@@ -384,6 +384,28 @@ def search(run, source, out, *, model=None):
     return result
 
 
+def _feasibility(candidate):
+    # Older searches may report only the final status. Exclusion alone proves nothing.
+    value = candidate.get("feasibility", candidate["status"])
+    return value if value in ("feasible", "infeasible") else "unknown"
+
+
+def _comparison(verified, predicted):
+    """Include a proven violation even when some reference loads are missing."""
+    comparable = 0
+    false_accepts, missed = [], []
+    for item in verified:
+        pred, ref = item[predicted], item["feasibility"]
+        if pred not in ("feasible", "infeasible") or ref == "unknown":
+            continue
+        comparable += 1
+        if pred == "feasible" and ref == "infeasible":
+            false_accepts.append(item["id"])
+        elif pred == "infeasible" and ref == "feasible":
+            missed.append(item["id"])
+    return dict(comparable=comparable, false_accepts=false_accepts, missed=missed)
+
+
 def confirm(folder, source, out):
     """Recompute identical criteria on independent reference fields for whole designs."""
     folder = Path(folder)
@@ -405,7 +427,9 @@ def confirm(folder, source, out):
         item = {
             "id": candidate["id"],
             "predicted_status": candidate["status"],
+            "predicted_feasibility": _feasibility(candidate),
             "predicted_score": candidate["score"],
+            **{k: candidate[k] for k in ("outside", "identifiable") if k in candidate},
         }
         present = [paired[k] for k in candidate["cases"] if k in paired]
         if present:
@@ -419,9 +443,7 @@ def confirm(folder, source, out):
                 item["margins"] = {k: v for k, v in item["margins"].items() if v < 0}
             if item.get("status") != "infeasible":
                 item["status"] = "unconfirmed"
-        item["feasibility"] = (
-            item["status"] if item["status"] in {"feasible", "infeasible"} else "unknown"
-        )
+        item["feasibility"] = _feasibility(item)
         verified.append(item)
     result = _summary(verified, "reference", idx)
     result.update(
@@ -430,24 +452,11 @@ def confirm(folder, source, out):
             "original" if "plan_digest" in idx else "unverified_original"
         ),
         predicted_best=previous["best"],
-        comparable=sum(
-            r["predicted_status"] in ("feasible", "infeasible")
-            and r["status"] in ("feasible", "infeasible")
-            for r in verified
-        ),
+        physical_comparison=_comparison(verified, "predicted_feasibility"),
+        **_comparison(verified, "predicted_status"),
         incomplete=sum(r["confirmation"] != "complete" for r in verified),
         metrics=summarize(discrepancies.values()),
         errors=discrepancies,
-        false_accepts=[
-            a["id"]
-            for a in verified
-            if a["predicted_status"] == "feasible" and a["status"] == "infeasible"
-        ],
-        missed=[
-            a["id"]
-            for a in verified
-            if a["predicted_status"] == "infeasible" and a["status"] == "feasible"
-        ],
     )
     save(output_dir(out) / "summary.json", result)
     return result

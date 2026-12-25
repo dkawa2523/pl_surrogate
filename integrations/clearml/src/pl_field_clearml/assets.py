@@ -268,24 +268,21 @@ def fit_outputs(task_id):
     return info
 
 
+def copy_fit(run, dest, info, *, validation=False):
+    for rel in pl_field.fit_files(info, validation=validation):
+        _copy(_inside(run, rel), dest / rel)
+
+
 def upload_model(task, run):
     """Transport all restorable candidates, never the labels or validation files."""
     if not task.output_uri:
         raise ValueError("set a shared output URI before registering a model")
     run = Path(run)
     info = _read(_inside(run, "model.json"))
-    if not info["models"] or (
-        info["selected"] is not None and info["selected"] not in info["models"]
-    ):
-        raise ValueError("invalid model selection in model.json")
     with TemporaryDirectory() as tmp:
         package = Path(tmp)
-        _copy(run / "model.json", package / "model.json")
+        copy_fit(run, package, info)
         for label in info["models"]:
-            if Path(label).name != label:
-                raise ValueError(f"invalid model label: {label}")
-            weights = _inside(run, Path(label) / "weights.npz")
-            _copy(weights, package / label / "weights.npz")
             pl_field.Predictor(package, model=label)
         digest = _digest(package)
         model = OutputModel(task=task, name=f"pl-field {task.id}")

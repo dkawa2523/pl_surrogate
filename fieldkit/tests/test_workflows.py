@@ -198,6 +198,24 @@ class PublicWorkflow(unittest.TestCase):
             result["physics"]["edges"]["rms"], np.sqrt(np.average(left**2, weights=[1, 2, 1]))
         )
 
+        # Train the same PINN alongside an operator, then compare both on the grid.
+        self.job["physics"][0]["method"] = "grid"
+        self.job["models"]["pin"]["physics_methods"] = {"bulk": "autograd"}
+        self.job["models"]["op"] = dict(kind="fno", width=4, modes=1, epochs=2)
+        mixed = self.root / "mixed"
+        fit(self.write("mixed.json", self.job), mixed)
+        for name in ("pin", "op"):
+            trace = json.loads((mixed / name / "validation.json").read_bytes())
+            if name == "pin":
+                old = json.loads((path / name / "validation.json").read_bytes())
+                self.assertEqual(trace["history"][0]["loss"], old["history"][0]["loss"])
+            pred = Predictor(mixed, name).predict(dict(id="probe", conditions={"drive": 310}))
+            t = pred["fields"]["T"][0]
+            laplace = (t[0, 1] + t[2, 1] + t[1, 0] + t[1, 2] - 4*t[1, 1]) / 0.1**2
+            measured = trace["cases"]["probe"]["physics"]["bulk"]["max_abs"]
+            self.assertAlmostEqual(measured, abs(laplace))
+            self.assertEqual(pred["physics"]["bulk"]["max_abs"], measured)
+
     def test_reject_shared_structure_despite_unseen_wave_pair(self):
         self.job.update(
             units={"p": "Pa"},

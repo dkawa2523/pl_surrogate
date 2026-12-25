@@ -46,7 +46,8 @@ def evaluate_case(model, sample, spec, stats, terms):
     with torch.set_grad_enabled(deriv):
         pred, coords = predict_fields(model, sample, spec["targets"], stats, derivatives=deriv)
         _, report = evaluate_physics(
-            terms, pred, sample.raw, sample.x, sample.y, sample.t, coordinates=coords, grid=spec["grid"]
+            terms, pred, sample.raw, sample.x, sample.y, sample.t, coordinates=coords,
+            grid=spec["grid"], masks=spec.get("masks")
         )
     return {k: v.detach() for k, v in pred.items()}, report
 
@@ -62,6 +63,7 @@ class Predictor:
         content = (self.folder / "model.json").read_bytes()
         info = loads(content)
         self.info = info
+        self.legacy_units = "target_order" not in info
         self.spec = info["spec"]
         if "target_order" in info:
             order = info["target_order"]
@@ -95,24 +97,7 @@ class Predictor:
         self.stats = {k: torch.tensor(v, dtype=torch.float64) for k, v in layout["stats"].items()}
 
     def sample(self, row, root="."):
-        spec = {**self.spec, "features": self.signature["features"]}
-        signature = self.signature
-        signals = signature.get("signals", {})
-        omitted = {k for k, (_, kind) in signals.items()
-                   if kind == "observed" and k not in row.get("signals", {})}
-        if omitted:
-            # A comparison may include sensors that the chosen candidate never uses.
-            # case_data still requires every feature, drive, saved channel and mask.
-            options = dict(spec.get("signal_options", {}))
-            options["channels"] = {
-                k: v for k, v in options.get("channels", {}).items() if k not in omitted
-            }
-            options["products"] = [
-                pair for pair in options.get("products", []) if omitted.isdisjoint(pair)
-            ]
-            spec["signal_options"] = options
-            signature = {**signature, "signals": {k: v for k, v in signals.items() if k not in omitted}}
-        return case_data(spec, row, root, signature, legacy_units="target_order" not in self.info)
+        return case_data(self.spec, row, root, self.signature, legacy_units=self.legacy_units)
 
     def forward(self, s, physics=None):
         terms = self.spec["physics"] if physics is None else physics_terms(self.spec, physics)

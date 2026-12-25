@@ -326,7 +326,12 @@ def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str,
     return _features(_traces(signals, options), times, options)
 
 
-def signal_data(signals, times, options):
+def signal_data(signals, times, options, *, omitted=()):
+    if omitted:
+        # Only absent observations may be omitted. Never relax command constraints.
+        options = {**options,
+                   "channels": {k: v for k, v in options.get("channels", {}).items() if k not in omitted},
+                   "products": [p for p in options.get("products", []) if omitted.isdisjoint(p)]}
     traces = _traces(signals, options)
     return _features(traces, times, options), _knots(traces)
 

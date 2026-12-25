@@ -30,7 +30,9 @@ class PhysicalCases(unittest.TestCase):
             "fields.json",
             dict(
                 grid=dict(x=x, y=y),
-                targets={"phi": "V", "jr": "A/m2", "jz": "A/m2", "n": "C/m3"},
+                # Another target's domain does not restrict this subset of fields.
+                targets={"phi": "V", "jr": "A/m2", "jz": "A/m2", "n": "C/m3", "T": "K"},
+                masks={"T": "line"},
                 units={"line": "1"},
                 measure="axisymmetric",
                 cases=[dict(id="sample", times=t, fields="f.npz", maps={"line": [[0, 1, 0]] * 2})],
@@ -218,6 +220,7 @@ class PhysicalCases(unittest.TestCase):
             result = confirm(folder, labels, self.base / f"verify{i}")
             self.assertEqual(result["counts"], {expected: 1})
             self.assertEqual(result["incomplete"], 1)
+            self.assertEqual(result["physical_comparison"]["comparable"], int(expected == "infeasible"))
             self.assertIsNone(result["best"])
             self.assertIsNone(result["candidates"][0]["score"])
             request["truth"]["T"][0][0] = 300
@@ -263,6 +266,12 @@ class PhysicalCases(unittest.TestCase):
         ref["truth"] = {"T": [[[0, 4], [0, 4]], [[0, 0], [0, 0]], [[5, None], [5, 3]]]}
         check = confirm(folder, self.write("ref.json", {"cases": [ref]}), self.base / "check")
         candidate = check["candidates"][0]
+        self.assertFalse(candidate["identifiable"])
+        self.assertEqual(candidate["predicted_feasibility"], "feasible")
+        self.assertEqual(check["comparable"], 0)
+        self.assertEqual(
+            check["physical_comparison"], dict(comparable=1, false_accepts=[candidate["id"]], missed=[])
+        )
         self.assertEqual(candidate["confirmation"], "partial")
         self.assertEqual(candidate["status"], "infeasible")
         self.assertEqual(candidate["margins"], {"constraints.0": -0.5, "constraints.1": -0.25})

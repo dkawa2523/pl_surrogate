@@ -6,6 +6,7 @@ import operator
 
 import torch
 
+from .data import binary_mask, check_keys, domain_fields
 from .equations import operators
 from .grid import space_widths
 from .losses import point_loss, validate_loss
@@ -44,9 +45,7 @@ def _support(term, inputs, x, y, t, grid, *, check_only):
         if start > end:
             raise ValueError("time requires start <= end")
     if "mask" in term:
-        if term["mask"] not in inputs:
-            raise ValueError(f"unknown mask {term['mask']!r}")
-        mask = inputs[term["mask"]]
+        mask = binary_mask(inputs, term["mask"])
     if check_only:
         return None, None
 
@@ -64,9 +63,7 @@ def _support(term, inputs, x, y, t, grid, *, check_only):
     if "time" in term:
         keep &= ((start <= t) & (t <= end))[:, None, None]
     if "mask" in term:
-        if not ((mask == 0) | (mask == 1)).all():
-            raise ValueError("mask must contain only 0 and 1")
-        keep &= mask.bool()
+        keep &= mask
     if not keep.any():
         if term.get("optional", False):
             return None, None
@@ -208,7 +205,7 @@ def validate_physics(spec, sample):
         raise ValueError(f"{sample.id}: {exc}") from exc
 
 
-def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, training=False, grid=None):
+def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, training=False, grid=None, masks=None):
     """Return a differentiable weighted loss and per-term physical diagnostics."""
     if not terms:
         return x.new_zeros(()), {}
@@ -225,6 +222,10 @@ def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, traini
         for key, value in source.items():
             if value.shape != shape:
                 raise ValueError(f"{key} requires shape {shape}")
+    if masks is not None:
+        # Each operator checks only the samples its operands actually need.
+        check_keys(masks, fields, "target masks")
+        fields = domain_fields(fields, inputs, masks)
     return _evaluate(
         terms, fields, inputs, x, y, t, grid=grid or {}, coordinates=coordinates, training=training
     )

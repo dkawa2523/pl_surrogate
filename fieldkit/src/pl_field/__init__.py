@@ -8,13 +8,14 @@ from .measurement import measure
 from .physics import evaluate_physics
 from .signals import encode_signals, realize_signals
 from .table import read_task
-from .training import audit, fit
+from .training import audit, fit, fit_files
 
 __all__ = [
     "read_task",
     "audit",
     "measure",
     "fit",
+    "fit_files",
     "features",
     "plot",
     "search",
