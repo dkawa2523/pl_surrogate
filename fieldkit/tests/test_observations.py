@@ -185,6 +185,10 @@ class PhysicalCases(unittest.TestCase):
             self.assertIsNone(result["best"])
             self.assertIsNone(result["candidates"][0]["score"])
             request["truth"]["T"][0][0] = 300
+        saved = folder / "summary.json"
+        saved.write_text(json.dumps(dict(json.loads(saved.read_text()), model_digest="other")))
+        with self.assertRaisesRegex(ValueError, "model_digest"):
+            confirm(folder, labels, self.base / "mixed")
 
     def test_repeated_zero_drive_and_partial_limits(self):
         # Reversing a terminal with no drive changes the sign of zero only.

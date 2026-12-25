@@ -7,8 +7,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from pl_field import Predictor, fit, run_prediction
-from pl_field.table import read_task
+from pl_field import Predictor, fit, read_task, run_prediction
 
 
 class TestTable(unittest.TestCase):

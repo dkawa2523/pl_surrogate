@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 import torch
 
-from pl_field import evaluate_physics, fit
+from pl_field import audit, evaluate_physics, fit
 
 
 def vec(*a):
@@ -69,6 +69,15 @@ class EquationChecks(unittest.TestCase):
             self.assertAlmostEqual(float(loss.detach()), 0.75)
             self.assertAlmostEqual(float(grad), 3.0)
 
+        # The permittivity expression as a whole must be spatially constant.
+        eps = {"a": self.X, "b": 2 - self.X}
+        term = dict(name="p", method="autograd", expr="poisson(V,a+b,-8)", unit="C/m³")
+        _, report = evaluate_physics([term], {"V": phi}, eps, *self.axes, coordinates=coords)
+        self.assertEqual(report["p"]["max_abs"], 0.)
+        with self.assertRaisesRegex(ValueError, "varying permittivity"):
+            evaluate_physics([dict(term, expr="poisson(V,a+1,-8)")], {"V": phi}, eps,
+                             *self.axes, coordinates=coords)
+
     def test_unobserved_field_needs_an_active_gradient(self):
         # This checks learning a gradient only. An absolute voltage needs a reference.
         train = dict(id="a", split="train", conditions={"sigma": 1})
@@ -90,6 +99,10 @@ class EquationChecks(unittest.TestCase):
             src = Path(root) / "task.json"
             src.write_text(json.dumps(job))
             fit(src, Path(root) / "conducting")
+            bad = dict(job, physics=[dict(job["physics"][0], expr="dx(typo)")])
+            src.write_text(json.dumps(bad))
+            with self.assertRaisesRegex(ValueError, "flux.*typo"):
+                audit(src)
             train["conditions"]["sigma"] = 0
             src.write_text(json.dumps(job))
             with self.assertRaisesRegex(ValueError, "gradient"):
@@ -105,6 +118,46 @@ class EquationChecks(unittest.TestCase):
         v[:, :, 1] = float("nan")
         with self.assertRaises(ValueError):
             evaluate_physics(terms, {"V": v}, masks, *self.axes)
+
+    def test_masked_ratio_and_derivative_have_different_supports(self):
+        coords = {k: v.clone().requires_grad_() for k, v in zip("tyx", (self.T, self.Y, self.X))}
+        a = torch.tensor(2., dtype=torch.float64, requires_grad=True)
+        fields = {"u": a * coords["x"]}
+        masks = {"positive": self.X > 0}
+        term = dict(name="r", expr="dx(u)+u/x-3", mask="positive", unit="1", weight=1)
+        for method in ("grid", "autograd"):
+            for training in (False, True):
+                loss, report = evaluate_physics(
+                    [dict(term, method=method)], fields, masks, *self.axes,
+                    coordinates=coords, training=training,
+                )
+                self.assertAlmostEqual(loss.item(), 1.)
+                if training:
+                    self.assertAlmostEqual(torch.autograd.grad(loss, a, retain_graph=True)[0].item(), 4.)
+                else:
+                    self.assertAlmostEqual(report["r"]["rms"], 1.)
+        # The first positive grid point really needs u/x at zero in this expression.
+        with self.assertRaisesRegex(ValueError, "nonfinite"):
+            evaluate_physics([dict(term, expr="dx(u/x)")], fields, masks, *self.axes)
+
+        # A detached coefficient is constant only in the initial frame.
+        data = {"k": torch.where(self.T == 0, 2., self.X)}
+        initial = dict(name="r", expr="dx(k*u)-4", method="autograd", region="initial", unit="1")
+        _, report = evaluate_physics([initial], fields, data, *self.axes, coordinates=coords)
+        self.assertEqual(report["r"]["max_abs"], 0.)
+        with self.assertRaisesRegex(ValueError, "spatially varying"):
+            evaluate_physics([dict(initial, expr="dt(dx(k*u))")], fields, data, *self.axes, coordinates=coords)
+
+    def test_outer_derivative_cannot_use_undefined_boundary_residuals(self):
+        x = torch.linspace(0, 1, 9, dtype=torch.float64)
+        X = x.expand(1, 5, -1)
+        term = dict(name="r", expr="dx(poisson(u,1,0))+6", region="interior", unit="1")
+        args = ({"u": X**3}, {"valid": (X > x[1]) & (X < x[-2])}, x, self.x, vec(0))
+        with self.assertRaisesRegex(ValueError, "interior"):
+            evaluate_physics([term], *args)
+        _, report = evaluate_physics([dict(term, mask="valid")], *args)
+        self.assertEqual(report["r"]["count"], 15)
+        self.assertLess(report["r"]["max_abs"], 1e-12)
 
     def test_masked_time_integral_excludes_inactive_intervals(self):
         t = vec(0, 1, 3, 4, 5, 8)
@@ -185,9 +238,12 @@ class EquationChecks(unittest.TestCase):
 
     def test_optional_empty_support_is_not_zero_error(self):
         term = dict(name="pulse", expr="V", unit="V", optional=True)
-        absent = dict(term, time=[10, 11])
+        absent = dict(term, time=[10, 11], expr="V/x")
         _, result = evaluate_physics([absent], {"V": self.X}, {}, *self.axes)
         self.assertEqual(result["pulse"]["count"], 0)
         self.assertNotIn("rms", result["pulse"])
+        for bad in (dict(relation="oops"), dict(expr="dx(V,V)"), dict(expr="input('missing')")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "pulse"):
+                evaluate_physics([dict(absent, **bad)], {"V": self.X}, {}, *self.axes)
         with self.assertRaises(ValueError):
             evaluate_physics([term], {}, {}, *self.axes)

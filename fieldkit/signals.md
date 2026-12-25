@@ -35,7 +35,7 @@
 独立に波形だけを確認する場合は Python から次を実行できる。
 
 ```python
-from pl_field.signals import encode_signals, realize_signals
+from pl_field import encode_signals, realize_signals
 
 signals = {"rf": {"time": [0, 0.5, 1], "value": [0, 10, 0], "unit": "W"}}
 options = {"windows": [0.1, 1], "channels": {"rf": {"tau": 0.1}}}

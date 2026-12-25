@@ -40,11 +40,20 @@ def _validation(summary):
             models[name]["selection_rmse"] = {
                 _label(k): _number(v["rmse"]) for k, v in model["selection_metrics"].items()
             }
+        if "selection_scales" in model:
+            models[name]["selection_scales"] = {
+                _label(k): _number(v) for k, v in model["selection_scales"].items()
+            }
 
+    masks = {
+        _label(k): {"truth": _label(v["truth"])} if isinstance(v, dict) else _label(v)
+        for k, v in summary.get("selection", {}).get("masks", {}).items()
+    }
     if selected is None:
         return {
             "selected": None,
             "models": models,
+            "selection_masks": masks,
             "interpretation": "検証基準を満たす候補なし。",
             "next": "基準を満たさない物理量と領域を検討し、保留データを選定に使わない。",
         }
@@ -72,6 +81,7 @@ def _validation(summary):
                 )
     return {
         "selected": selected,
+        "selection_masks": masks,
         "counts": {k: _number(summary["counts"][k]) for k in ("train", "val")},
         "features": [_label(k) for k in summary["features"]],
         "models": models,
@@ -92,6 +102,13 @@ def _design(summary):
     nearest = {}
     examples = {}
     outside_example = None
+    partial = None
+    source = {}
+    if "model" in summary:
+        source["model"] = _label(summary["model"])
+    if "selected" in summary:
+        selected = summary["selected"]
+        source["selected"] = None if selected is None else _label(selected)
     best = _label(summary["best"]) if summary.get("best") is not None else None
     front = [_label(k) for k in summary["front"]]
     focus = set(front[:5]) | {best}
@@ -102,6 +119,7 @@ def _design(summary):
         item = {
             "id": cid,
             "status": status,
+            "complete": row.get("score") is not None and not row.get("reasons"),
             "objectives": [_number(v) for v in row.get("objectives", [])],
             "margins": {_label(k): _number(v) for k, v in row.get("margins", {}).items()},
             "outside": [_label(k) for k in row.get("outside", [])],
@@ -110,6 +128,14 @@ def _design(summary):
                 for k, v in row.get("worst", {}).items()
             },
         }
+        for k, point in row.get("worst", {}).items():
+            if "margin_upper_bound" in point:
+                item["worst"][k]["margin_upper_bound"] = _number(point["margin_upper_bound"])
+                item["margins"].pop(k, None)
+        if row.get("reasons") and (
+            partial is None or (status == "infeasible" and partial["status"] != status)
+        ):
+            partial = item
         if item["outside"] and outside_example is None:
             outside_example = cid
             focus.add(cid)
@@ -121,15 +147,20 @@ def _design(summary):
 
     for item in nearest.values():
         examples[item["id"]] = item
+    if partial:
+        examples[partial["id"]] = partial
     return {
+        **source,
         "best": best,
         "front_count": len(front),
         "outside_example": outside_example,
+        "partial_example": partial["id"] if partial else None,
         "first_front_ids": front[:5],
         "counts": counts,
         "examples": examples,
         "near_limit": {k: r["id"] for k, r in nearest.items()},
-        "interpretation": "設計候補は予測上の結果。objectives は最小化向けに変換・除算した値、worst は実単位の統計。制約は余裕が負なら違反。方向と尺度は plan.json で照合。",
+        "interpretation": "設計候補は予測上の結果。selected がなければ選定不明、null または model と異なれば調査用。"
+                          "objectives は最小化向けに換算した値、worst は実単位。余裕の上限でも負なら違反。方向と尺度は plan.json で照合。",
         "next": (
             "基準案・候補・境界近傍を同一条件で再計算し、外挿と制約違反を確認する。"
             if front or best

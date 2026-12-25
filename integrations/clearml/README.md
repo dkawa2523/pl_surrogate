@@ -36,6 +36,8 @@ pl-field predict work/model work/plate/request.json -o work/local-result
 
 `--work` 指定時は新規の専用ディレクトリに作業ファイルを残します。省略時は一時領域です。`export-*` も新規の出力先を指定します。`work/val/summary.json` の `selected` と各候補の `validation.json` から選定理由を読みます。全候補を一度の学習で扱い、`model.json` と候補ごとの `weights.npz` を一つの Model にまとめます。検証基準を満たす候補がなく `selected` が `null` なら保留評価は実行しません。明示した候補の研究用の再現と採用判断を分けます。
 
+画面の `Candidates` は候補・量ごとに全有効域と選定域のRMSE、単位、実際に割った尺度を示します。選定域の `input` は物理入力、`truth` は検証教師側のマスクです。予測や探索では実行名と検証選定名を照合し、選定外の調査実行は `exploratory`、選定記録がない旧結果は `unknown` と表示します。画面では判定を再計算しません。
+
 ```bash
 # 選定後、保留評価の担当者が実行
 echo "{\"Inputs\":{\"fit_task_id\":\"$FIT\",\"test_dataset_id\":\"$HELD\"}}" > work/test.json
@@ -69,7 +71,7 @@ pl-field-clearml run score work/score.json
 |---|---|---|
 | `features` | 入力版。格子・単位・ケースを含む入力専用 JSON。分割・教師を除く | `features` で生成チャネルと配列を確認。学習の前提にはしない |
 | `audit` | 開発版の学習 JSON | `audit` で件数・特徴・範囲・形状を確認 |
-| `fit` | 開発版の学習 JSON。任意の `training_config` は後述 | `validation` と Model。`outputs` に ID、設定元、選定、照合値 |
+| `fit` | 開発版の学習 JSON。任意の `training_config` は後述 | `validation` と Model。`outputs` に ID、設定元、選定、照合値。差替え時は `effective_input` に実際の設定 |
 | `evaluate` | `fit_task_id` と対応した `test_dataset_id` のみ | `test_results` で確定設定・選定済み候補の保留誤差を読む |
 | `predict` | 教師なし要求の入力版と `model_id` または `fit_task_id` の一方。任意で `label` | `predictions` の場、単位、適用範囲 |
 | `score` | 参照の入力版と推論の `result_task_id` | `paired` で誤差と未対応を分ける |
@@ -80,6 +82,22 @@ pl-field-clearml run score work/score.json
 `measure` で `result_key` を `external` にすると、`result_task_id` を省略し、入力版ルートの `fields.json` とそこから参照する配列を観測します。`source_rel` はこの場合も観測定義を指します。
 
 同じケースで手法を変える場合は `pl-field-clearml export-dataset "$DEV" -o work/dev` の `train.json` をコピーし、`models`、`physics` などを編集します。`cases` は参照と順序を含めて保持します。CSV なら同じ相対名のままです。`fit` の `Inputs.training_config` に `TrainingJSON` を指定し、`run fit` または `submit fit` に `--training-json 編集済み.json` を追加します。設定ファイル全体が Task に記録され、実際に使ったファイルは `effective_input` として保留評価にも再利用されます。設定画面へ開示できる場合だけ使います。既定の `dataset` モードは登録原本を読みます。
+
+### 学習に使った設定を手元へ戻す
+
+```bash
+pl-field-clearml export-result "$FIT" outputs -o work/receipt
+pl-field-clearml export-dataset "$DEV" -o work/replay
+```
+
+`work/receipt/outputs.json` の `dev_dataset_id` が `$DEV` と合い、`source_rel` が開発版内の学習JSONを指すことを確認します。`config_origin` が `dataset` なら開発版のファイルをそのまま使います。`TrainingJSON` の場合だけ、次の操作で実効設定を取得し、復元用コピーの同じ相対位置に置きます。以下は `source_rel` が `train.json` の例です。
+
+```bash
+pl-field-clearml export-result "$FIT" effective_input -o work/effective
+cp work/effective/effective_input.json work/replay/train.json
+```
+
+復元先の学習JSONの SHA-256 を `outputs.json` の `source_digest` と照合し、`pl-field audit work/replay/train.json` で入力を確認します。保留教師は不要です。再推論には同じ記録の `model_id` で移出したモデルと元の予測要求を使います。
 
 ### 熱回路で別環境から設計を確認する例
 
@@ -101,7 +119,7 @@ pl-field-clearml run confirm work/check.json
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.7`、`pl-field-clearml==0.2.0`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.8`、`pl-field-clearml==0.2.1`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
 release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)

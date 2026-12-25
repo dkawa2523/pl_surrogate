@@ -8,10 +8,11 @@ def report(logger, action, summary, work):
         logger.report_text(
             f"Grid y,x: {summary['shape_yx']}, targets: {summary['targets']}"
         )
-        ranges = [["candidate", "input", "train min", "train max"]]
+        ranges = [["candidate", "input", "train min", "train max", "projected"]]
         for label, model in summary["models"].items():
+            projected = model.get("projected")
             ranges.extend(
-                [label, key, lo, hi]
+                [label, key, lo, hi, key in projected if projected is not None else "unknown"]
                 for key, lo, hi in zip(
                     model["range_order"],
                     model["training_min"],
@@ -25,9 +26,11 @@ def report(logger, action, summary, work):
             )
     if action == "fit":
         logger.report_text(f"Validation selection: {summary['selected']}")
-        records = [
-            ["candidate", "kind", "epoch", "validation score", "unmet conditions"]
-        ]
+        masks = summary.get("selection", {}).get("masks", {})
+        records = [[
+            "candidate", "kind", "epoch", "field", "unit", "RMSE (all valid)",
+            "selection region", "RMSE (selection)", "scale", "validation score", "unmet conditions",
+        ]]
         for label, model in summary["models"].items():
             trace = json.loads((work / "run" / label / "validation.json").read_bytes())
             for item in trace["history"]:
@@ -38,16 +41,29 @@ def report(logger, action, summary, work):
                     logger.report_scalar(title, label, item[key], item["epoch"])
             logger.report_single_value(f"{label}/best_epoch", model["epoch"])
             _metrics(logger, label, model["metrics"])
-            records.append(
-                [
-                    label,
-                    model["kind"],
-                    model["epoch"],
-                    model["score"],
-                    ", ".join(model["unmet"]),
-                ]
-            )
+            for field, row in model.get("selection_metrics", model["metrics"]).items():
+                mask = masks.get(field)
+                if isinstance(mask, dict):
+                    region = f"truth: {mask['truth']}"
+                else:
+                    region = f"input: {mask}" if mask else "all valid"
+                records.append([
+                    label, model["kind"], model["epoch"], field, row["unit"],
+                    model["metrics"][field]["rmse"], region, row["rmse"],
+                    model.get("selection_scales", {}).get(field, "unknown"),
+                    model["score"], ", ".join(model["unmet"]),
+                ])
         logger.report_table("Candidates", "validation", iteration=0, table_plot=records)
+    if "model" in summary:
+        selected = summary.get("selected", "unknown")
+        label = summary["model"]
+        if "selected" in summary and selected != label:
+            label += " (exploratory)"
+        logger.report_text(
+            f"Model: {label}, validation selection: {selected}, "
+            f"model.json: {summary.get('model_digest', 'unknown')}, "
+            f"weights: {summary.get('weight_id', 'unknown')}"
+        )
     if "metrics" in summary:
         _metrics(logger, action, summary["metrics"])
     if "cases" in summary:
@@ -75,9 +91,7 @@ def report(logger, action, summary, work):
         if action == "features":
             logger.report_text(f"Features: {first['features']}")
         else:
-            logger.report_text(
-                f"Model: {summary['model']}, weights: {summary['weight_id']}, units: {summary['spec']['targets']}"
-            )
+            logger.report_text(f"Units: {summary['spec']['targets']}")
             outside = [
                 (row["id"], row["outside"])
                 for row in summary["cases"]

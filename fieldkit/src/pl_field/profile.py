@@ -86,7 +86,7 @@ def _edge_weights(mask, sample, dim, target, weight):
 class ProfileStep(nn.Module):
     """Learn a field increment from deviations in the target's training space."""
 
-    def __init__(self, options, targets, support, training, area):
+    def __init__(self, options, targets):
         super().__init__()
         step = options["profile_step"]
         self.index = list(targets).index(step["field"])
@@ -98,27 +98,29 @@ class ProfileStep(nn.Module):
         self.out = nn.Linear(width, 1, bias=False)
         self.register_buffer("scale", torch.ones(4, dtype=torch.float64))
         self.register_buffer("gain", torch.ones((), dtype=torch.float64))
-        if training is not None:
-            mask = support[self.index].movedim(self.dim, -1)
-            segments = _segments(mask)
-            k = step["field"]
-            source, target = zip(*paired_levels(options, training))
-            fields = torch.stack([y[k][0].movedim(self.dim, -1)[mask] for _, y in training])
-            # The median is an input reference only. Inference adds the
-            # increment to the full field, including its moving baseline.
-            start = fields[list(source)]
-            x = _stencil(start - _baseline(start, segments), segments, self.position_term).reshape(-1, 4)
-            y = (fields[list(target)] - start).reshape(-1, 1)
-            scale = x.std(0, correction=0)
-            self.scale = torch.where(scale > 0, scale, 1.)
-            self.gain = y.std(correction=0)
-            if not self.gain or not scale[0]:
-                raise ValueError("profile_step needs a varying source profile and a change of shape")
-            y = y / self.gain
-            w = area.movedim(self.dim, -1)[mask]
-            w = (w / w.mean()).repeat(len(source))[:, None]
-            edges = _edge_weights(mask, training[0][0], self.dim, y, w)
-            self.examples = x / self.scale, y, w, edges
+
+    def prepare(self, options, support, training, area):
+        step = options["profile_step"]
+        mask = support[self.index].movedim(self.dim, -1)
+        segments = _segments(mask)
+        k = step["field"]
+        source, target = zip(*paired_levels(options, training))
+        fields = torch.stack([y[k][0].movedim(self.dim, -1)[mask] for _, y in training])
+        # The median is an input reference only. Inference adds the
+        # increment to the full field, including its moving baseline.
+        start = fields[list(source)]
+        x = _stencil(start - _baseline(start, segments), segments, self.position_term).reshape(-1, 4)
+        y = (fields[list(target)] - start).reshape(-1, 1)
+        scale = x.std(0, correction=0)
+        self.scale = torch.where(scale > 0, scale, 1.)
+        self.gain = y.std(correction=0)
+        if not self.gain or not scale[0]:
+            raise ValueError("profile_step needs a varying source profile and a change of shape")
+        y = y / self.gain
+        w = area.movedim(self.dim, -1)[mask]
+        w = (w / w.mean()).repeat(len(source))[:, None]
+        edges = _edge_weights(mask, training[0][0], self.dim, y, w)
+        self.examples = x / self.scale, y, w, edges
 
     def loss(self):
         x, y, w, edges = self.examples

@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from pl_field.geometry import encode_geometry
+from pl_field import encode_geometry
 
 
 def circle(x, y, r, **attributes):

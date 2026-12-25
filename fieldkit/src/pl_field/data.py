@@ -43,7 +43,20 @@ def check_keys(obj, choices, name):
         raise ValueError(f"{name}: unknown keys {sorted(unknown)}")
 
 
+def check_scales(mapping, allowed, label, *, allow_zero=False):
+    check_keys(mapping, allowed, label)
+    for key, val in mapping.items():
+        if (type(val) not in (float, int) or not math.isfinite(val)
+                or val < 0 or (val == 0 and not allow_zero)):
+            kind = "nonnegative" if allow_zero else "positive"
+            raise ValueError(f"{label}.{key}: expected a {kind} number")
+
+
 def load(path):
+    return loads(Path(path).read_bytes())
+
+
+def loads(content):
     def unique(pairs):
         obj = {}
         for key, value in pairs:
@@ -52,7 +65,7 @@ def load(path):
             obj[key] = value
         return obj
 
-    obj = json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    obj = json.loads(content.decode("utf-8-sig"), object_pairs_hook=unique)
     json.dumps(obj, allow_nan=False)
     return obj
 
@@ -140,10 +153,7 @@ def spec_from(config, *, inputs_only=False):
     if not isinstance(extra, list) or not all(isinstance(k, str) for k in extra):
         raise ValueError("save_inputs must list input channels")
     check_keys(spec.get("masks", {}), spec["targets"], "target masks")
-    scales = spec.get("physical_scales", {})
-    check_keys(scales, spec["targets"], "physical_scales")
-    if any(type(s) not in (int, float) or s <= 0 for s in scales.values()):
-        raise ValueError("physical_scales: positive scales required")
+    check_scales(spec.get("physical_scales", {}), spec["targets"], "physical_scales")
     spec["physics"] = physics_terms(spec, spec.get("physics", []))
     return spec
 
@@ -345,7 +355,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False):
         "features": names,
     }
     if signature is not None and signature != {
-        k: v for k, v in sig.items() if k != "available" or k in signature
+        k: v for k, v in sig.items() if k not in ("available", "features") or k in signature
     }:
         raise ValueError(
             f"{row['id']}: different feature, time or channel definition. Expected {signature}"
@@ -396,8 +406,7 @@ def legacy_id(row, raw):
     return digest.hexdigest()
 
 
-def read_truth(sample, spec, source, root):
-    values = arrays(source, root)
+def truth_fields(sample, spec, values):
     check_keys(values, spec["targets"], "truth")
     result = {}
     for name, a in values.items():

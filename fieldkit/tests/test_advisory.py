@@ -1,7 +1,9 @@
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from pl_field.advisory import advise, briefing
+from pl_field import advise, briefing, fit, search
 
 
 class TestAdvice(unittest.TestCase):
@@ -40,22 +42,40 @@ class TestAdvice(unittest.TestCase):
             briefing({"stage": "test"}, "結果を教えて")
 
     def test_boundary_examples_per_constraint(self):
-        summary = {
-            "stage": "design",
-            "best": "A",
-            "front": ["A"],
-            "candidates": [
-                {"id": "A", "status": "qualified", "margins": {"temp": 2, "gap": 1e-4}},
-                {
-                    "id": "B",
-                    "status": "infeasible",
-                    "margins": {"temp": -0.1, "gap": 1e-3},
-                    "design": "SECRET",
-                },
-                {"id": "C", "status": "failed"},
-            ],
-        }
+        task = dict(
+            grid=dict(x=[0, 1], y=[0, 1]), units={"p": "W", "zone": "1"}, targets={"T": "K", "u": "V"},
+            models={"trial": dict(kind="rbf", features=["p"])}, selection={"max_rmse": {"T": 0}},
+            cases=[dict(id=str(i), split="val" if i == 2 else "train", conditions={"p": p, "zone": 1},
+                        truth={"T": [[300 + p**2] * 2] * 2, "u": [[3 - p] * 2] * 2})
+                   for i, p in enumerate((1, 2, 1.5))],
+        )
+        plan = dict(
+            cases=[dict(id="SECRET", conditions={"p": 1, "zone": 1})], variables={"conditions.p": [1, 2]},
+            objectives=[dict(field="T", unit="K", spatial="mean", goal="min")],
+            constraints=[dict(field="T", unit="K", spatial="max", upper=303.9, mask="zone"),
+                         dict(field="u", unit="V", spatial="max", upper=2.1)],
+        )
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            src = root / "task.json"
+            src.write_text(json.dumps(task))
+            result = fit(src, root / "run")
+            self.assertIsNone(briefing(result, "採用可否")["evidence"]["selected"])
+            src.write_text(json.dumps(plan))
+            summary = search(root / "run", src, root / "design", model="trial")
+            # A second load with no observed cells only bounds the temperature margin.
+            plan["cases"].append(dict(id="empty", conditions={"p": 1, "zone": 0}))
+            src.write_text(json.dumps(plan))
+            partial = search(root / "run", src, root / "partial", model="trial")
         evidence = briefing(summary, "追加計算する2条件は？")["evidence"]
-        self.assertEqual(evidence["near_limit"], {"temp": "B", "gap": "A"})
+        a, b = summary["candidates"]
+        self.assertEqual(evidence["near_limit"], {"constraints.0": b["id"], "constraints.1": a["id"]})
+        self.assertEqual(evidence["model"], "trial")
+        self.assertIsNone(evidence["selected"])
         self.assertNotIn("SECRET", json.dumps(evidence))
-        self.assertEqual(evidence["counts"]["failed"], 1)
+        self.assertEqual(evidence["counts"], {"feasible": 1, "infeasible": 1})
+        facts = briefing(partial, "観測が足りない案は？")["evidence"]
+        example = facts["examples"][facts["partial_example"]]
+        self.assertFalse(example["complete"])
+        self.assertLess(example["worst"]["constraints.0"]["margin_upper_bound"], 0)
+        self.assertNotIn("constraints.0", facts["near_limit"])

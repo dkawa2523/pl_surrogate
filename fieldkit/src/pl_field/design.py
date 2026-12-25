@@ -10,7 +10,7 @@ import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
 from .data import arrays, check_keys, load, output_dir, rows, save
-from .inference import Predictor, pair_results, save_fields
+from .inference import Predictor, model_source, pair_results, save_fields
 from .metrics import summarize
 from .models import design_inputs
 from .table import read_task
@@ -136,10 +136,11 @@ def _proposals(plan):
             yield dict(zip(paths, values))
 
 
-def _summary(items, stage):
+def _summary(items, stage, source):
     best, front = ranking(items)
     return {
         "stage": stage,
+        **model_source(source),
         "best": best,
         "front": front,
         "candidates": items,
@@ -215,6 +216,14 @@ def _assess_prediction(item, plan, spec, loads):
             item["status"] = "outside"
 
 
+def _saved_summary(folder, index):
+    summary = load(folder / "summary.json")
+    for key, value in model_source(index).items():
+        if key in summary and summary[key] != value:
+            raise ValueError(f"design summary and index disagree on {key}")
+    return summary
+
+
 def reassess(folder, index, criteria, read_case):
     """Only the objectives and bounds may change. Preserve design support and exclusions."""
     check_keys(criteria, {"objectives", "constraints"}, "criteria")
@@ -228,7 +237,7 @@ def reassess(folder, index, criteria, read_case):
     }
     entries = {e["id"]: e for e in index["cases"]}
     items = []
-    for old in load(folder / "summary.json")["candidates"]:
+    for old in _saved_summary(folder, index)["candidates"]:
         if "cases" not in old:
             items.append(old)
             continue
@@ -251,7 +260,7 @@ def reassess(folder, index, criteria, read_case):
         loads = [read_case(entries[k]) for k in item["cases"]]
         _assess_prediction(item, plan, spec, loads)
         items.append(item)
-    return _summary(items, "design")
+    return _summary(items, "design", index)
 
 
 def search(run, source, out, *, model=None):
@@ -349,15 +358,14 @@ def search(run, source, out, *, model=None):
             candidate.update(identifiable=False, same_input_as=peer["id"])
             if candidate["feasibility"] == "feasible":
                 candidate["status"] = "indistinguishable"
-    result = _summary(items, "design")
+    result = _summary(items, "design", p.source)
     save(folder / "requests.json", {"cases": requests})
     save(
         folder / "index.json",
         dict(
             stage="design",
-            model=p.label,
+            **p.source,
             features=p.signature["features"],
-            weight_id=p.weight_id,
             spec=p.spec,
             cases=entries,
         ),
@@ -373,7 +381,7 @@ def confirm(folder, source, out):
     idx = load(folder / "index.json")
     spec = idx["spec"]
     plan = load(folder / "plan.json")
-    previous = load(folder / "summary.json")
+    previous = _saved_summary(folder, idx)
     paired = {}
     discrepancies = {}
     for s, truth, report in pair_results(folder, idx, source):
@@ -405,9 +413,8 @@ def confirm(folder, source, out):
             item["status"] if item["status"] in {"feasible", "infeasible"} else "unknown"
         )
         verified.append(item)
-    result = _summary(verified, "reference")
+    result = _summary(verified, "reference", idx)
     result.update(
-        weight_id=idx.get("weight_id"),
         predicted_best=previous["best"],
         comparable=sum(
             r["predicted_status"] in ("feasible", "infeasible")

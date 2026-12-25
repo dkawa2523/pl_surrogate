@@ -1,5 +1,7 @@
 """Read-only predictor and physical-unit outputs, including independent scoring."""
 
+from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -15,11 +17,12 @@ from .data import (
     label_paths,
     legacy_id,
     load,
+    loads,
     output_dir,
     partitions,
     physical_id,
     physics_terms,
-    read_truth,
+    truth_fields,
     require_names,
     rows,
     save,
@@ -29,16 +32,33 @@ from .data import (
 )
 from .grid import edges
 from .metrics import errors, summarize
-from .models import build, check_physics, predict_fields
+from .models import build, needs_coordinates, predict_fields
 from .physics import evaluate_physics
 from .table import read_task
 from .transforms import range_flags
 
 
+def evaluate_case(model, sample, spec, stats, terms):
+    """Use identical physical predictions and residuals in selection and inference."""
+    deriv = needs_coordinates(model.input_form, terms)
+    with torch.set_grad_enabled(deriv):
+        pred, coords = predict_fields(model, sample, spec["targets"], stats, derivatives=deriv)
+        _, report = evaluate_physics(
+            terms, pred, sample.raw, sample.x, sample.y, sample.t, coordinates=coords, grid=spec["grid"]
+        )
+    return {k: v.detach() for k, v in pred.items()}, report
+
+
+def model_source(index):
+    """Carry recorded provenance only. Older results may not record selection."""
+    return {k: index[k] for k in ("model", "selected", "model_digest", "weight_id") if k in index}
+
+
 class Predictor:
     def __init__(self, run, model=None):
         self.folder = Path(run)
-        info = load(self.folder / "model.json")
+        content = (self.folder / "model.json").read_bytes()
+        info = loads(content)
         self.info = info
         self.spec = info["spec"]
         if "target_order" in info:
@@ -61,6 +81,10 @@ class Predictor:
         self.model = build(self.options, layout["shape"], spec=self.spec)
         weights = self.folder / self.label / "weights.npz"
         self.weight_id = file_digest(weights)
+        self.source = dict(
+            model=self.label, selected=info["selected"],
+            model_digest=sha256(content).hexdigest(), weight_id=self.weight_id,
+        )
         if self.weight_id != info["weights"][self.label]:
             raise ValueError(f"{self.label}: weights differ from the selected training run")
         with np.load(weights, allow_pickle=False) as state:
@@ -90,22 +114,13 @@ class Predictor:
 
     def forward(self, s, physics=None):
         terms = self.spec["physics"] if physics is None else physics_terms(self.spec, physics)
-        deriv = any(term.get("method") == "autograd" for term in terms)
-        check_physics(self.options["kind"], terms)
-        with torch.set_grad_enabled(deriv):
-            pred, coords = predict_fields(
-                self.model, s, self.spec["targets"], self.stats, derivatives=deriv
-            )
-            _, report = evaluate_physics(
-                terms, pred, s.raw, s.x, s.y, s.t, coordinates=coords, grid=self.spec["grid"]
-            )
-        fields = {n: v.detach() for n, v in pred.items()}
+        fields, report = evaluate_case(self.model, s, self.spec, self.stats, terms)
         meta = {
             "id": s.id,
             "times": s.t.tolist(),
             "input_id": s.fingerprint,
             "realized": s.realized,
-            "outside": range_flags(s, self.stats, self.model.log_features),
+            "outside": range_flags(s, self.stats),
             "physics": report,
         }
         return fields, meta
@@ -116,11 +131,10 @@ class Predictor:
         fields, meta = self.forward(s, physics)
         return {
             **meta,
-            "model": self.label,
-            "features": self.signature["features"],
-            "weight_id": self.weight_id,
-            "grid": self.spec["grid"],
-            "units": self.spec["targets"],
+            **self.source,
+            "features": self.signature["features"].copy(),
+            "grid": deepcopy(self.spec["grid"]),
+            "units": self.spec["targets"].copy(),
             "fields": {k: v.numpy() for k, v in fields.items()},
         }
 
@@ -170,7 +184,7 @@ def run_prediction(run, source, out, *, model=None, test=False):
         s = p.sample(r, root)
         fields, meta = p.forward(s, terms)
         if test:
-            truth = read_truth(s, p.spec, r["truth"], root)
+            truth = truth_fields(s, p.spec, arrays(r["truth"], root))
             meta["errors"] = errors(p.spec, s, fields, truth)
             if not meta["errors"]:
                 raise ValueError(f"{s.id}: no test observations")
@@ -178,9 +192,8 @@ def run_prediction(run, source, out, *, model=None, test=False):
         index.append(save_fields(folder, i, fields, meta, s, p.spec))
     result = dict(
         stage="test" if test else "prediction",
-        model=p.label,
+        **p.source,
         features=p.signature["features"],
-        weight_id=p.weight_id,
         spec=p.spec,
         cases=index,
         source=Path(source).name,
@@ -262,7 +275,7 @@ def pair_results(folder, index, source):
             raise ValueError("unknown result pairing method")
         if identity != entry["input_id"]:
             raise ValueError(f"{row['id']}: changed conditions, times or design")
-        truth = read_truth(sample, spec, row["truth"], root)
+        truth = truth_fields(sample, spec, arrays(row["truth"], root))
         differences = errors(spec, sample, stored_fields(folder, entry, spec, sample), truth)
         yield sample, truth, differences
 
@@ -277,8 +290,7 @@ def score(folder, source, out):
         reports[s.id] = report
     result = {
         "stage": "paired",
-        "model": index["model"],
-        "weight_id": index.get("weight_id"),
+        **model_source(index),
         "cases": reports,
         "metrics": summarize(reports.values()),
         "unmatched": sorted({e["id"] for e in index["cases"]} - set(reports)),

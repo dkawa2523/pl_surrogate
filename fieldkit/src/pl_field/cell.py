@@ -9,7 +9,7 @@ from torch.nn import functional as F
 from .grid import space_weights
 
 
-def validate_cell(options, spec):
+def validate_cell(options, spec, transformed):
     targets = spec["targets"]
     unscaled = options.get("unscaled", [])
     if not isinstance(unscaled, list) or not all(k in options["features"] for k in unscaled):
@@ -39,6 +39,31 @@ def validate_cell(options, spec):
             raise ValueError("inventory uses dimensionless errors, omit its loss_scales")
     if raw.intersection(options.get("log_features", [])):
         raise ValueError("unscaled inputs and inventory masks cannot be log_features")
+    if options.get("inventory") and options.get("loss_measure") == "points":
+        raise ValueError("inventory needs the physical spatial measure")
+    if transformed.intersection(options.get("positive", []) + options.get("inventory", [])):
+        raise ValueError("positive and inventory heads already parameterize physical values")
+
+
+def prepare_cell(options, data, spec):
+    sample = data["train"][0][0]
+    names = options.get("inventory", [])
+    if names and sample.signature["timed"]:
+        raise ValueError("inventory requires steady fields")
+    for s, truth in data["train"]:
+        for k in set(names).union(options.get("positive", [])):
+            if k not in truth:
+                if k in names:
+                    raise ValueError(f"{s.id}: missing inventory target {k}")
+                continue
+            valid = torch.isfinite(truth[k])
+            if (truth[k][valid] <= 0).any():
+                raise ValueError(f"{s.id}: {k} must be positive")
+            if k in names:
+                mask = spec.get("masks", {}).get(k)
+                complete = torch.equal(valid, s.raw[mask].bool()) if mask else valid.all()
+                if not complete or not valid.any():
+                    raise ValueError(f"{s.id}: inventory needs complete {k} on nonempty support")
 
 
 class _CellConv(nn.Conv2d):
@@ -110,15 +135,20 @@ class CellCNN(nn.Module):
         x = self.decode1(_up(h, 2, sizes[-2]))
         x = self.decode2(_up(x, 2, sizes[-3]))
         raw = _up(self.fields(x), 4, z.shape[-2:])
+        amp = F.softplus(self.amplitude(h)) + 1e-6 if self.inventory else None
+        mask = z[:, self.mask] if self.inventory and self.mask is not None else None
+        return self.decode_fields(raw, amp, mask)
+
+    def decode_fields(self, raw, amp, mask):
+        """Normalize the positive shapes to their prescribed spatial means."""
         out = list(raw.unbind(1))
         for i in self.positive:
             out[i] = F.softplus(out[i]) + 1e-6
         if self.inventory:
             weight = self.measure
-            if self.mask is not None:
-                weight = weight * z[:, self.mask]
+            if mask is not None:
+                weight = weight * mask
                 weight = weight / weight.sum((-2, -1), keepdim=True)
-            amp = F.softplus(self.amplitude(h)) + 1e-6
             for i, a in zip(self.inventory, amp.unbind(1)):
                 mean = (weight * out[i]).sum((-2, -1), keepdim=True)
                 out[i] = a * out[i] / mean

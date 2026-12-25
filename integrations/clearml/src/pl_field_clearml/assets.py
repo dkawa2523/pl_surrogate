@@ -245,7 +245,10 @@ def upload(task, key, path):
 
 def fetch_result(task_id, key):
     parent = _completed_task(task_id)
-    artifact = parent.artifacts[key]
+    artifacts = parent.artifacts
+    if key not in artifacts:
+        raise ValueError(f"Task {task_id} has no {key} artifact")
+    artifact = artifacts[key]
     path = Path(artifact.get_local_copy(raise_on_error=True))
     if _digest(path) != (artifact.metadata or {}).get("content_digest"):
         raise ValueError(f"missing or changed {key} in Task {task_id}")

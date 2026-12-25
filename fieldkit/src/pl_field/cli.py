@@ -9,7 +9,7 @@ import torch
 from .advisory import briefing
 from .data import load, save
 from .design import confirm, search
-from .inference import features, plot, run_prediction, score
+from .inference import features, model_source, plot, run_prediction, score
 from .measurement import measure
 from .models import MODELS
 from .training import audit, fit
@@ -27,7 +27,7 @@ def _parser():
         "audit": "check training/validation inputs without opening test labels",
         "fit": "compare models, stop at validation",
         "predict": "predict new cases",
-        "evaluate": "first evaluation on held-out cases in the original training JSON",
+        "evaluate": "evaluate the validation winner on held-out cases in the original training JSON",
         "measure": "measure profiles, integrals and residuals on saved or external fields",
         "score": "compare saved predictions against paired reference cases",
         "search": "screen design variables across all specified loads",
@@ -38,7 +38,8 @@ def _parser():
         q = sub.add_parser(action, help=help_text, description=help_text)
         if action in {"predict", "evaluate", "search"}:
             q.add_argument("run", type=Path)
-            q.add_argument("--model", help="trained label, defaults to validation winner")
+            q.add_argument("--model", help="validation winner only" if action == "evaluate"
+                           else "trained label, defaults to validation winner")
         if action in {"score", "confirm", "plot", "measure"}:
             q.add_argument("results", type=Path)
         if action == "plot":
@@ -82,7 +83,7 @@ def main():
             )
             result = {
                 "stage": report["stage"],
-                "model": report["model"],
+                **model_source(report),
                 "cases": len(report["cases"]),
                 "metrics": report.get("metrics"),
                 "index": str(a.out / "index.json"),
@@ -90,6 +91,7 @@ def main():
         elif a.action == "measure":
             report = measure(a.results, a.source, a.out)
             result = {
+                **model_source(report),
                 "cases": len(report["cases"]),
                 "summary": str(a.out / "summary.json"),
             }

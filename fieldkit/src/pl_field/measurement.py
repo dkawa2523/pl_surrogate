@@ -11,13 +11,13 @@ from .data import (
     load,
     output_dir,
     physics_terms,
-    read_truth,
+    truth_fields,
     save,
     spec_from,
     vector,
 )
 from .design import reassess
-from .inference import stored_fields, stored_sample
+from .inference import model_source, stored_fields, stored_sample
 from .observables import OBSERVATION_KEYS, observe
 from .physics import evaluate_physics
 
@@ -46,7 +46,7 @@ def _external(folder):
             if mask not in raw or not ((raw[mask] == 0) | (raw[mask] == 1)).all():
                 raise ValueError(f"expected binary external mask {mask}")
         s = Sample(row["id"], x, y, t, raw, [], {"timed": "times" in row}, "")
-        yield spec, s, read_truth(s, spec, row["fields"], folder)
+        yield spec, s, truth_fields(s, spec, arrays(row["fields"], folder))
 
 
 def measure(results, source, out):
@@ -90,7 +90,7 @@ def measure(results, source, out):
             record(spec, s, fields)
     else:
         spec = idx["spec"]
-        result.update(model=idx["model"], weight_id=idx["weight_id"])
+        result.update(model_source(idx))
 
         def read_case(item):
             s = stored_sample(folder, item, spec)

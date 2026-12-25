@@ -46,9 +46,7 @@ class RBF(nn.Module):
     def encode(self, sample, stats):
         values = []
         for i, key in enumerate(sample.names):
-            x = standardized_channel(
-                sample, stats, i, key, vector=key not in self.spatial, logs=self.log_features
-            )
+            x = standardized_channel(sample, stats, self.options, i, key, vector=key not in self.spatial)
             values.append(x.flatten())
         return torch.cat(values)
 

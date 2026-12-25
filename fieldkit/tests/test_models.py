@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 from pl_field import Predictor, audit, fit, run_prediction, search
+from pl_field.models import design_inputs
 
 
 class ModelComparison(unittest.TestCase):
@@ -74,7 +75,17 @@ class ModelComparison(unittest.TestCase):
         for label, result in report["models"].items():
             model = Predictor(self.run, model=label)
             pred = model.predict(self.row)
+            self.assertEqual(result["selection_scales"], {"u": 2.0})
+            self.assertEqual(pred["selected"], report["selected"])
+            pred["features"].clear()
+            pred["grid"]["x"].clear()
+            pred["units"].clear()
+            again = model.predict(self.row)
+            self.assertEqual(again["features"], result["features"])
+            self.assertEqual(again["grid"], self.job["grid"])
+            self.assertEqual(again["units"], self.job["targets"])
             a = pred["fields"]["u"]
+            np.testing.assert_array_equal(again["fields"]["u"], a)
             self.assertEqual(a.shape, (1, 5, 7))
             self.assertAlmostEqual(pred["physics"]["right"]["max_abs"], abs(a[:, :, -1] - 3).max())
             val = self.job["cases"][-1]
@@ -85,10 +96,55 @@ class ModelComparison(unittest.TestCase):
             self.assertAlmostEqual(result["score"], np.sqrt(mse) / 2)
             folder = self.root / label
             batch = run_prediction(self.run, request, folder, model=label)
+            self.assertEqual(batch["model_digest"], pred["model_digest"])
             with np.load(folder / batch["cases"][0]["file"]) as z:
                 np.testing.assert_allclose(z["u"], a)
             predictions[label] = a
         self.assertGreater(abs(predictions["physics"] - predictions["data"]).max(), 1e-8)
+
+    def test_unit_multipliers_preserve_extrapolation_and_constant_log_field(self):
+        self.job.update(physics=[], models={"v": dict(kind="vector", epochs=1, log_targets=["p"])})
+        values = []
+        for unit, c, pressure, p in [("F", 1e-12, "Pa", 1.), ("pF", 1., "kPa", .001)]:
+            self.job.update(units={"V": "V", "C": unit}, targets={"p": pressure},
+                            physical_scales={"p": p})
+            for row in self.job["cases"]:
+                row.pop("maps", None)
+                row["conditions"]["C"] = c
+                row["truth"] = {"p": np.full((5, 7), p).tolist()}
+            fit(self.write(self.job), self.root / unit)
+            model = Predictor(self.root / unit)
+            pred = model.predict(dict(id="new", conditions={"V": 2, "C": 10*c}))
+            self.assertEqual(pred["outside"], ["C"])
+            # The response to changes in a constant training column is unknown.
+            inside = model.predict(dict(id="fixed", conditions={"V": 2, "C": c}))
+            self.assertEqual(inside["outside"], [])
+            values.append(inside["fields"]["p"] / p)
+        np.testing.assert_allclose(*values, rtol=1e-12)
+
+    def test_validation_region_is_not_a_prediction_input(self):
+        self.job.update(units={"V": "V"}, selection={"masks": {"u": {"truth": "roi"}}},
+                        models={"v": {"kind": "vector", "epochs": 1}})
+        for row in self.job["cases"]:
+            del row["maps"]
+        val = self.job["cases"][-1]["truth"]
+        results = []
+        query = {"id": "new", "conditions": {"V": 3}}
+        for i in (0, 6):
+            val["roi"] = (np.arange(7) == i).astype(int)[None].repeat(5, axis=0).tolist()
+            run = self.root / str(i)
+            report = fit(self.write(self.job), run)["models"]["v"]
+            pred = Predictor(run).predict(query)
+            self.assertEqual(pred["features"], ["V"])
+            results.append((report, pred))
+        (a, p), (b, q) = results
+        self.assertEqual(a["metrics"], b["metrics"])
+        self.assertNotEqual(a["selection_metrics"], b["selection_metrics"])
+        self.assertEqual(p["weight_id"], q["weight_id"])
+        np.testing.assert_array_equal(p["fields"]["u"], q["fields"]["u"])
+        val["roi"][0][0] = 2
+        with self.assertRaisesRegex(ValueError, "binary selection mask"):
+            audit(self.write(self.job))
 
     def test_case_batches_preserve_masked_loss_and_count_partial_updates(self):
         self.job["cases"].append(dict(self.job["cases"][0], id="extra", conditions={"V": 2}))
@@ -121,10 +177,9 @@ class ModelComparison(unittest.TestCase):
             run_prediction(
                 self.run, self.write(self.job), self.root / "holdout", model="m", test=True
             )
-        self.assertEqual(
-            Predictor(self.run, "m").predict(self.row)["physics"]["offset"]["max_abs"],
-            1.0,
-        )
+        result = Predictor(self.run, "m").predict(self.row)
+        self.assertIsNone(result["selected"])
+        self.assertEqual(result["physics"]["offset"]["max_abs"], 1.0)
 
     def test_slope_loss_uses_physical_lengths_and_only_observed_edges(self):
         x = np.array([0, .1, .2, .5, .6, .7, 1])
@@ -212,14 +267,15 @@ class ModelComparison(unittest.TestCase):
             case["truth"] = {"a": t.tolist(), "b": (2 * t).tolist()}
         fit(self.write(self.job), self.run)
         p = Predictor(self.run)
-        captured = []
-        p.model.amplitude.register_forward_hook(lambda module, inputs, value: captured.append(value))
         fields = p.predict(self.row)["fields"]
-        common = (fields["a"] + fields["b"]) / 2
         self.assertGreater(min(v.min() for v in fields.values()), 0)
-        mean = np.average(common[0, :, 2:4].mean(0), weights=[5, 7])
-        expected = (torch.nn.functional.softplus(captured[0]).item() + 1e-6) * p.stats["scale"].mean()
-        self.assertAlmostEqual(mean, float(expected), places=10)
+        # Prescribe an amplitude independent of how the network estimates it.
+        raw = torch.arange(7, dtype=torch.float64).expand(1, 2, 5, 7)
+        mask = torch.tensor(self.row["maps"]["strip"])
+        pair = p.model.decode_fields(raw, torch.full((1, 1, 1, 1), 3.), mask)
+        common = (pair[0] * p.stats["scale"][:, None, None]).mean(0)
+        mean = np.average(common[:, 2:4].mean(0), weights=[5, 7])
+        self.assertAlmostEqual(mean, float(3 * p.stats["scale"].mean()), places=10)
 
     def test_conditional_pod_interpolates_and_extrapolates_in_transformed_units(self):
         x = np.linspace(.2, 1., 7)[None, :].repeat(5, axis=0)
@@ -351,16 +407,18 @@ class ModelComparison(unittest.TestCase):
             kind="mlp", width=2, epochs=1, input_basis="interaction", input_rank=1)})
         fit(self.write(self.job), self.run)
         p = Predictor(self.run)
-        # Inspect the two coordinates actually passed to the restored NN.
+        # Compare geometry in the predictor's input space up to rotations and signs.
         codes = []
-        p.model.register_forward_pre_hook(lambda _, args: codes.append(args[0][0, -2:].tolist()))
         for r in rows:
-            p.predict({k: r[k] for k in ("id", "conditions", "maps")})
-        expected = np.array([[1, 1], [1, -1], [-1, -1], [-1, 1], [-.5, 1]]) / np.sqrt(2)
-        np.testing.assert_allclose(codes, expected * np.sign(codes[0]), atol=1e-10)
+            sample = p.sample({k: r[k] for k in ("id", "conditions", "maps")})
+            codes.append(design_inputs(p.model, sample, p.stats).flatten().tolist())
+        actual = np.array(codes)
+        expected = np.array([[-1, -1, 1], [1, -1, -1], [-1, 1, -1], [1, 1, 1],
+                             [2, .5, 1]]) / [1, np.sqrt(2), np.sqrt(2)]
+        np.testing.assert_allclose(actual @ actual.T, expected @ expected.T, atol=1e-10)
 
     def test_even_operator_rescores_on_original_cells(self):
-        options = dict(kind="uno", width=3, modes=2, epochs=2, center_field=["V"],
+        options = dict(kind="uno", width=3, modes=2, epochs=1, lr=1e-30, center_field=["V"],
                        latent_grid=[3, 4], even_x=True, input_rank=3)
         self.job.update(physics=[], measure="axisymmetric", models={"cells": options})
         with self.assertRaisesRegex(ValueError, "cell centers"):
@@ -384,13 +442,16 @@ class ModelComparison(unittest.TestCase):
         self.assertEqual(u.shape, (5, 7))
         expected = np.average(((u - val["truth"]["u"])**2).mean(0), weights=np.arange(1, 14, 2))
         self.assertAlmostEqual(expected**.5, report["models"]["cells"]["metrics"]["u"]["rmse"])
-        # Without the nonlinear residual the fitted response alone recovers
-        # this separable field, including extrapolation beyond V=5.
-        with torch.no_grad():
-            for parameter in predictor.model.parameters():
-                parameter.zero_()
-        extrapolated = predictor.predict({**self.row, "conditions": {"V": 9}})
-        np.testing.assert_allclose(extrapolated["fields"]["u"][0], np.array(val["truth"]["u"]) * 9 / 7)
+        # Same initialization and negligible update. Only the fitted reference
+        # changes sign, so the half-difference isolates its extrapolation.
+        probe = {**self.row, "conditions": {"V": 9}}
+        positive = predictor.predict(probe)["fields"]["u"][0]
+        expected = np.array(val["truth"]["u"]) * 9 / 7
+        for row in self.job["cases"]:
+            row["truth"]["u"] = (-np.array(row["truth"]["u"])).tolist()
+        fit(self.write(self.job), self.root / "reverse")
+        negative = Predictor(self.root / "reverse").predict(probe)["fields"]["u"][0]
+        np.testing.assert_allclose((positive - negative) / 2, expected)
         options["center_field"] = ["strip"]
         with self.assertRaisesRegex(ValueError, "spatially constant"):
             audit(self.write(self.job))

@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-from pl_field.signals import encode_signals, realize_signals
+from pl_field import encode_signals, realize_signals
 
 
 class TestSignals(unittest.TestCase):

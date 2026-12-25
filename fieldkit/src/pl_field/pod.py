@@ -1,11 +1,59 @@
 """Neural regression in training-only input and output subspaces on fixed supports."""
 
+import math
+
 import torch
 from torch import nn
+from torch.nn import functional as F
 
-from .grid import space_weights
+from .data import check_keys
+from .grid import space_weights, widths
 from .profile import ProfileStep, paired_levels
-from .transforms import fit_fields, fixed_support, physical_fields, standardized_channel, support_mask
+from .projection import map_modes, project_maps, snapshot_modes
+from .transforms import (fit_fields, fixed_support, normalize_fields, physical_fields,
+                         standardized_channel, support_mask)
+
+
+def validate_pod(options, spec):
+    if "profile_step" in options:
+        step = options["profile_step"]
+        check_keys(step, {"field", "axis", "side", "position_term"}, "profile_step")
+        if step.get("position_term", "difference") not in ("difference", "deviation"):
+            raise ValueError("profile_step position_term must be difference or deviation")
+        if (step.get("field") not in list(spec["targets"]) or step.get("axis") not in ("x", "y")
+                or step.get("side") not in ("low", "high") or "linear_axis" not in options):
+            raise ValueError("profile_step needs a field, axis x/y, side low/high and a linear_axis")
+        if options.get("variable_projection"):
+            raise ValueError("profile_step uses joint gradient training")
+    if type(options.get("variable_projection", False)) is not bool:
+        raise ValueError("variable_projection must be boolean")
+    if options.get("variable_projection") and "ridge" not in options:
+        raise ValueError("variable_projection needs a positive ridge")
+    weights = options.get("feature_weights", {})
+    check_keys(weights, options["features"], "feature_weights")
+    if not all(type(v) in (int, float) and math.isfinite(v) and v > 0
+               for v in [*weights.values(), options.get("ridge", 1)]):
+        raise ValueError("POD ridge and feature_weights must be positive")
+    if "linear_axis" in options and not isinstance(options["linear_axis"], str):
+        raise ValueError("linear_axis must name a scalar condition")
+    if type(options.get("weighted", False)) is not bool:
+        raise ValueError("weighted must be a boolean")
+
+
+def prepare_pod(options, data, spec):
+    if any(k in options for k in ("input_rank", "linear_axis", "ridge", "feature_weights")):
+        prepare_branch(options, data, spec)
+    else:
+        sample = data["train"][0][0]
+        frames = 0
+        for s, y in data["train"]:
+            if y.keys() != spec["targets"].keys() or not all(
+                torch.isfinite(v).all() for v in y.values()
+            ):
+                raise ValueError("POD requires complete training fields")
+            frames += len(s.t)
+        n = len(spec["targets"]) * sample.shape[1] * sample.shape[2]
+        options["rank"] = min(options.get("rank", 16), frames, n)
 
 
 def prepare_branch(options, data, spec):
@@ -33,228 +81,113 @@ def prepare_branch(options, data, spec):
         raise ValueError("coefficient regression fits data only, use physics_weights={} for diagnostics")
 
 
-def _modes(gram, rank, floor=0.0):
-    values, u = torch.linalg.eigh(gram)
-    keep = values > max(floor, values[-1] * torch.finfo(values.dtype).eps * len(values))
-    if not keep.any():
-        raise ValueError("no resolvable variation between training fields for projection")
-    scale = values[keep][-rank:].flip(0).sqrt()
-    u = u[:, keep][:, -rank:].flip(1)
-    # Fix arbitrary signs so that initial NN weights see consistent coordinates.
-    u = u * u[u.abs().argmax(0), torch.arange(len(scale))].sign()
-    return u, scale
-
-
-def _center(x):
-    """Center in place. Identical rows must give exactly zero variation."""
-    origin = x[0].clone()
-    x -= origin
-    center = x.mean(0)
-    x -= center
-    return origin + center
-
-
-def snapshot_modes(x, rank, weight):
-    """Method of snapshots. The Gram matrix is only cases by cases."""
-    center = _center(x)
-    u, scale = _modes((x * weight) @ x.T, rank)
-    return center, (u / scale).T @ x, u * scale
-
-
-def _products(z, c):
-    # First order in the map, second order in the controls. Avoid duplicate products.
-    i, j = torch.triu_indices(c.size(1), c.size(1), device=c.device)
-    return torch.cat((z, (c[:, :, None] * z[:, None, :]).flatten(1), c[:, i] * c[:, j]), 1)
-
-
-def project_maps(model, maps, controls):
-    z = (maps - model.map_mean) @ model.projection.T
-    if model.coupling is not None:
-        z = torch.cat((_products(z, controls), controls, torch.ones_like(controls[:, :1])), 1)
-        z = z @ model.coupling.T
-    return z
-
-
-def map_modes(x, training, options, spec, stats, pixels):
-    """Fit once, or allocate the same buffers for a saved predictor."""
-    method = options.get("input_basis", "variance")
-    rank = options.get("input_rank", 8)
-    if training is None:
-        mean = torch.empty(pixels, dtype=torch.float64)
-        basis = mean.new_empty(options.get("map_rank", rank), pixels)
-        coupling = None
-        if method == "interaction":
-            c = len(options["interacting"])
-            coupling = mean.new_empty(rank, (len(basis) + 1) * (c + 1) + c * (c + 1) // 2)
-        return mean, basis, coupling
-    scale = 1
-    area = pixels
-    dtype = torch.float32 if options.get("precision") == "float32" else x.dtype
-    if options["kind"] == "pod":
-        area //= len(options["spatial"])
-    else:
-        scale = (x - x.mean(0)).square().mean().sqrt()
-        if scale <= torch.finfo(dtype).eps**.5:
-            raise ValueError("input map variation lost on the operator grid; check latent_grid")
-    if method == "variance":
-        mean, basis, _ = snapshot_modes(x, rank, 1 / area)
-        basis /= area * scale
-        coupling = None
-    elif method == "interaction":
-        # Use stable spatial coordinates before fitting conditional sensitivities.
-        mean = _center(x)
-        u, s = _modes(x @ x.T, rank, x.square().sum() * torch.finfo(dtype).eps)
-        basis = ((u / s.square()).T @ x) * len(x)**.5
-        options["map_rank"] = len(basis)
-        controls = _controls(training, options, stats)
-        z = _products(x @ basis.T, controls)
-        _, weights = response_modes(z, training, options, spec, stats, controls)
-        # Preserve geometric distances within the retained subspace. Give
-        # geometry and the estimated response equal total training variance.
-        direct = weights.new_zeros(len(s), weights.size(1))
-        direct[:, :len(s)] = torch.diag(s / s.norm())
-        coupling = torch.cat((direct, weights)) / 2**.5
-    else:
-        mean, basis = response_modes(x, training, options, spec, stats, _controls(training, options, stats))
-        coupling = None
-    options["input_rank"] = len(basis if coupling is None else coupling)
-    return mean, basis, coupling
-
-
-def _controls(training, options, stats):
+def field_basis(training, spec, stats, weighted, rank):
     sample = training[0][0]
-    indices = [j for j, k in enumerate(sample.names) if k in sample.signature["conditions"]]
-    if indices:
-        return torch.stack([torch.stack([
-            standardized_channel(s, stats, j, s.names[j], vector=True,
-                                 logs=options.get("log_features", ()))[0, 0, 0]
-            for j in indices]) for s, _ in training])
+    targets = spec["targets"]
+    fields = torch.cat([torch.stack([y[k] for k in targets], dim=1) for _, y in training])
+    y = normalize_fields(fields, stats).flatten(1)
+    # Center differences so identical snapshots give exactly zero variance.
+    origin = y[0].clone()
+    y.sub_(origin)
+    if weighted:
+        area = space_weights(spec, sample.x, sample.y)
+        space = (area / area.sum()).reshape(-1).repeat(len(targets))
+        intervals = [widths(s.t) for s, _ in training]
+        time = torch.cat([v / v.sum() for v in intervals])
+        center = (time @ y) / time.sum()
+        data = (y - center) * time[:, None].sqrt() * space.sqrt()
+    else:
+        center = y.mean(0)
+        data = y - center
+    _, singular, vectors = torch.linalg.svd(data, full_matrices=False)
+    # Null-space vectors are arbitrary, even for an unweighted basis.
+    threshold = max(data.shape) * torch.finfo(data.dtype).eps * singular[0]
+    rank = min(rank, int((singular > threshold).sum()))
+    if rank == 0:
+        raise ValueError("POD needs variation between training fields")
+    return center + origin, vectors[:rank] / space.sqrt() if weighted else vectors[:rank]
 
 
-def response_modes(x, training, options, spec, stats, controls):
-    """Reduced-rank regression directions on training maps, conditional on scalar inputs."""
-    sample = training[0][0]
-    n = len(training)
-    mean = _center(x)
-    centered = x
-    interaction = options["input_basis"] == "interaction"
-    dtype = torch.float32 if options.get("precision") == "float32" else x.dtype
-    floor = x.square().sum() * torch.finfo(dtype).eps
-    # Residualize against available controls. Do not attribute their linear effect to a map.
-    if controls is not None:
-        center = controls.mean(0)
-        q, singular, vt = torch.linalg.svd(controls - center, full_matrices=False)
-        keep = singular > singular[0] * torch.finfo(dtype).eps**.5
-        q = q[:, keep]
-        projected = q.T @ x
-        if interaction:
-            # Remove the same fitted control trend at inference. Test resolvability
-            # against the original product features, before subtracting that trend.
-            trend = (vt[keep].T / singular[keep]) @ projected
-            offset = mean - center @ trend
-        x = x - q @ projected
-        if interaction:
-            centered = x
+def _channels(s, stats, options, names, scalar):
+    return torch.cat([
+        standardized_channel(s, stats, options, s.names.index(k), k, vector=scalar).flatten()
+        * options.get("feature_weights", {}).get(k, 1.0)
+        for k in names
+    ])
 
-    # X = U S V'. The dominant left singular vectors of U'Y select
-    # combinations of whitened input scores. Never construct a pixels x pixels matrix.
-    u, singular = _modes(x @ x.T, n, floor)
-    # Reproject on the label side, too. Small singular values can spoil U's
-    # orthogonality to the controls in a snapshot eigendecomposition.
-    left = u - q @ (q.T @ u) if controls is not None else u
-    area = space_weights(spec, sample.x, sample.y)
-    if options.get("loss_measure") == "points" or (
-        options["kind"] == "pod" and not options.get("weighted")
-    ):
-        area = torch.ones_like(area)
-    gram = x.new_zeros(u.size(1), u.size(1))
-    energy = 0.0
-    scales = stats.get("fit_scale", stats["scale"])
-    for i, name in enumerate(spec["targets"]):
-        values = torch.cat([y[name] for _, y in training])
-        active = torch.isfinite(values).all(0)
-        if not active.any():
-            raise ValueError(f"{name}: response projection needs common observed points")
-        y = values[:, active]
-        scale = options.get("loss_scales", {}).get(name, scales[i])
-        w = area[active]
-        y -= y[0].clone()
-        y -= y.mean(0)
-        y *= (w / w.sum()).sqrt() / scale
-        energy += y.square().sum()
-        scores = left.T @ y
-        gram += scores @ scores.T
-    rotation, strength = _modes(gram, options["input_rank"], energy * torch.finfo(x.dtype).eps * n)
-    # X^+ U R = V S^-1 R. One inverse factor converts X' U to V.
-    basis = ((u / singular.square()) @ rotation).T @ x
-    # Normalize on the same distribution seen at inference.
-    signs = basis[torch.arange(len(basis)), basis.abs().argmax(1)].sign()
-    rms = (centered @ basis.T).square().mean(0).sqrt()
-    gain = signs * (strength / strength.norm()) / rms
-    basis = basis * gain[:, None]
-    if interaction:
-        basis = torch.cat((basis, -basis @ trend.T, -basis @ offset[:, None]), 1)
-    return mean, basis
+
+def build_branch(options, shape, spec, training, stats):
+    """Determine the retained ranks and decoder before creating the trainable layers."""
+    area = None
+    if training is not None:
+        first = training[0][0]
+        support = support_mask(first, spec)
+        area = space_weights(spec, first.x, first.y) if options.get("weighted") else torch.ones_like(
+            support[0], dtype=torch.float64
+        )
+        w = torch.cat([area[m] / area[m].sum() for m in support]) / len(support)
+        fields = torch.empty(len(training), len(w), dtype=torch.float64)
+        start = 0
+        for i, (key, mask) in enumerate(zip(spec["targets"], support)):
+            end = start + int(mask.sum())
+            values = torch.stack([y[key][0, mask] for _, y in training])
+            scale = stats.get("fit_scale", stats["scale"])[i]
+            fields[:, start:end] = (values - stats["offset"][i]) / scale
+            start = end
+        center, basis, coefficients = snapshot_modes(fields, options.get("rank", 16), w)
+        del fields
+        options["rank"] = len(basis)
+        options["active"] = len(center)
+        if "linear_axis" in options:
+            knots = torch.cat([
+                _channels(s, stats, options, [options["linear_axis"]], True) for s, _ in training
+            ]).unique()
+            if len(knots) < 2:
+                raise ValueError("linear_axis needs at least two training levels")
+            if options.get("precision") == "float32" and (knots.float().diff() <= 0).any():
+                raise ValueError("linear_axis levels coincide in float32, use float64")
+            options["levels"] = len(knots)
+    else:
+        support = torch.empty(shape[1:], dtype=torch.bool)
+        center = torch.empty(options["active"])
+        basis = torch.empty(options["rank"], len(center))
+        if "linear_axis" in options:
+            knots = torch.empty(options["levels"])
+    # Scale each readout by the RMS of that training coefficient. This
+    # keeps the first Adam step from exciting weak modes at full strength.
+    gain = coefficients.square().mean(0).sqrt() if training is not None else torch.empty(len(basis))
+    buffers = dict(support=support, gain=gain, center=center, basis=basis)
+    maps = options["spatial"]
+    if maps:
+        z = torch.stack([_channels(s, stats, options, maps, False) for s, _ in training]) if training else None
+        pixels = shape[-2] * shape[-1] * len(maps)
+        mean, modes, coupling = map_modes(
+            z, training, options, spec, stats, pixels,
+            weighted=options.get("weighted", False), scaled_maps=len(maps),
+        )
+        buffers.update(map_mean=mean, projection=modes, coupling=coupling)
+    if "linear_axis" in options:
+        buffers["knots"] = knots
+    model = PODBranch(options, spec, buffers)
+    if training is not None:
+        model.coefficients = coefficients
+        if model.step is not None:
+            model.step.prepare(options, support, training, area)
+    return model
 
 
 class PODBranch(nn.Module):
     """A learned branch with a fixed POD decoder, optionally linear between knots."""
 
-    def __init__(self, options, shape, spec, training, stats):
+    def __init__(self, options, spec, buffers):
         super().__init__()
         self.spec = spec
         self.options = options
         self.maps = options["spatial"]
         self.scalars = [k for k in options["features"] if k not in self.maps]
         self.axis = self.scalars.index(options["linear_axis"]) if "linear_axis" in options else None
-        self.register_buffer("support", torch.empty(shape[1:], dtype=torch.bool))
-        pixels = shape[-2] * shape[-1]
-        area = None
-        if training is not None:
-            first = training[0][0]
-            self.support = support_mask(first, spec)
-            area = space_weights(spec, first.x, first.y) if options.get("weighted") else torch.ones_like(
-                self.support[0], dtype=torch.float64
-            )
-            w = torch.cat([area[m] / area[m].sum() for m in self.support]) / len(self.support)
-            fields = torch.empty(len(training), len(w), dtype=torch.float64)
-            start = 0
-            for i, (key, mask) in enumerate(zip(spec["targets"], self.support)):
-                end = start + int(mask.sum())
-                values = torch.stack([y[key][0, mask] for _, y in training])
-                scale = stats.get("fit_scale", stats["scale"])[i]
-                fields[:, start:end] = (values - stats["offset"][i]) / scale
-                start = end
-            center, basis, self.coefficients = snapshot_modes(fields, options.get("rank", 16), w)
-            del fields
-            options["rank"] = len(basis)
-            options["active"] = len(center)
-            if self.axis is not None:
-                knots = torch.stack([self._conditions(s, stats)[self.axis] for s, _ in training]).unique()
-                if len(knots) < 2:
-                    raise ValueError("linear_axis needs at least two training levels")
-                if options.get("precision") == "float32" and (knots.float().diff() <= 0).any():
-                    raise ValueError("linear_axis levels coincide in float32, use float64")
-                options["levels"] = len(knots)
-        else:
-            center = torch.empty(options["active"])
-            basis = torch.empty(options["rank"], len(center))
-            if self.axis is not None:
-                knots = torch.empty(options["levels"])
-        # Scale each readout by the RMS of that training coefficient. This
-        # keeps the first Adam step from exciting weak modes at full strength.
-        gain = self.coefficients.square().mean(0).sqrt() if training is not None else torch.empty(len(basis))
-        self.register_buffer("gain", gain)
-        self.register_buffer("center", center)
-        self.register_buffer("basis", basis)
-        if self.maps:
-            z = torch.stack([self._maps(s, stats) for s, _ in training]) if training else None
-            mean, modes, coupling = map_modes(z, training, options, spec, stats, pixels * len(self.maps))
-            self.register_buffer("map_mean", mean)
-            self.register_buffer("projection", modes)
-            self.register_buffer("coupling", coupling)
-        if self.axis is not None:
-            self.register_buffer("knots", knots)
+        for key, value in buffers.items():
+            self.register_buffer(key, value)
         width = options.get("width", 24)
         n = len(self.scalars) + options.get("input_rank", 0) - int(self.axis is not None)
         self.hidden = nn.Sequential(nn.Linear(n, width), nn.SiLU())
@@ -263,28 +196,16 @@ class PODBranch(nn.Module):
         # make inverse log predictions enormous on the very first update.
         nn.init.zeros_(self.readout.weight)
         nn.init.zeros_(self.readout.bias)
-        self.step = (ProfileStep(options, spec["targets"], self.support, training, area)
-                     if "profile_step" in options else None)
-
-    def _channel(self, s, stats, key, scalar):
-        return standardized_channel(
-            s, stats, s.names.index(key), key, vector=scalar, logs=self.options.get("log_features", ())
-        ).flatten() * self.options.get("feature_weights", {}).get(key, 1.0)
-
-    def _conditions(self, s, stats):
-        return torch.cat([self._channel(s, stats, k, True) for k in self.scalars])
-
-    def _maps(self, s, stats):
-        return torch.cat([self._channel(s, stats, k, False) for k in self.maps])
+        self.step = ProfileStep(options, spec["targets"]) if "profile_step" in options else None
 
     def encode(self, s, stats):
         if not torch.equal(support_mask(s, self.spec), self.support.cpu()):
             raise ValueError(f"{s.id}: POD requires the training target masks")
         values = []
         if self.scalars:
-            values.append(self._conditions(s, stats).to(self.center))
+            values.append(_channels(s, stats, self.options, self.scalars, True).to(self.center))
         if self.maps:
-            z = self._maps(s, stats).to(self.map_mean)
+            z = _channels(s, stats, self.options, self.maps, False).to(self.map_mean)
             values.append(project_maps(self, z[None], values[0][None] if self.scalars else None)[0])
         return torch.cat(values)
 
@@ -305,6 +226,28 @@ class PODBranch(nn.Module):
         if mix is not None:
             y = (y.reshape(len(x), mix.size(1), -1) * mix[:, :, None]).sum(1)
         return self.gain * y
+
+    def coefficient_objective(self, training, stats):
+        """Prepare coefficient batches, an optional paired loss and readout updates."""
+        x = torch.stack([self.encode(s, stats) for s, _ in training])
+        y = self.coefficients.to(x)
+        project = self.options.get("variable_projection", False)
+        if project:
+            # Minimize over the linear parameters before differentiating the
+            # reduced objective. Only the hidden layers take optimizer steps.
+            self.readout.requires_grad_(False)
+            self.refit(x, y, self.options["ridge"])
+
+        def loss(indices):
+            ids = list(indices)
+            return F.mse_loss(self(x[ids]), y[ids])
+
+        def update_readout(last):
+            if project or last:
+                self.refit(x, y, self.options["ridge"])
+
+        paired = self.step.loss if self.step is not None else None
+        return loss, paired, update_readout if "ridge" in self.options else None
 
     @torch.no_grad()
     def refit(self, x, y, ridge):

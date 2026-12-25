@@ -9,6 +9,8 @@ from clearml import Task
 
 from . import assets, operations, pipelines, worker
 
+FILE_RESULTS = ("outputs", "effective_input")
+
 
 def _release(parser):
     parser.add_argument("--repo", help="Git repository URL, without credentials")
@@ -40,7 +42,9 @@ def _parser():
         )
         q.add_argument("id", help="Task ID" if kind == "result" else f"{kind} ID")
         if kind == "result":
-            q.add_argument("key", choices=["validation", *operations.RESULTS.values()])
+            q.add_argument(
+                "key", choices=["validation", *FILE_RESULTS, *operations.RESULTS.values()]
+            )
         q.add_argument("-o", "--out", type=Path, required=True)
     for key, about in {
         "run": "execute on this machine, recording a new Task",
@@ -126,7 +130,11 @@ def main():
             source = assets.fetch_dataset(args.id)
         else:
             source = assets.fetch_result(args.id, args.key)
-        shutil.copytree(source, args.out)
+        if cmd == "export-result" and args.key in FILE_RESULTS:
+            args.out.mkdir(parents=True)
+            shutil.copyfile(source, args.out / f"{args.key}.json")
+        else:
+            shutil.copytree(source, args.out)
         receipt = {"path": str(args.out), "id": args.id}
     elif cmd == "template":
         receipt = pipelines.template(

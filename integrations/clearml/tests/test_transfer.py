@@ -3,18 +3,19 @@
 import json
 import shutil
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import numpy as np
 import pl_field
-from pl_field_clearml import assets, operations, pipelines, worker
+from pl_field_clearml import __main__ as cli, assets, operations, pipelines, worker
 
 
 class TransferTests(unittest.TestCase):
     def test_templates_and_submission_require_a_fixed_release(self):
-        pins = "pl-field==0.2.0\npl-field-clearml==0.2.0\nclearml==2.4.2\ntorch==2.10.0+cpu"
+        pins = "pl-field==0.2.8\npl-field-clearml==0.2.1\nclearml==2.4.2\ntorch==2.10.0+cpu"
         inputs = {"dataset_id": "dev", "source_rel": "train.json"}
         plan = {
             "fit": dict(template="fit", queue="cpu", **inputs),
@@ -51,10 +52,12 @@ class TransferTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pipelines.submit("fit", "fit", "cpu", {"Inputs": inputs}, None)
 
-    def test_all_candidates_portable_and_model_config_tampering_detected(self):
+    def test_training_override_and_all_candidates_portable(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source, run, remote = root / "train.json", root / "run", root / "remote"
+            dev, run, remote = root / "dataset", root / "run", root / "remote"
+            source = dev / "sub/train.json"
+            source.parent.mkdir(parents=True)
             rows = [
                 {
                     "id": str(v),
@@ -75,31 +78,61 @@ class TransferTests(unittest.TestCase):
                 "cases": rows,
             }
             source.write_text(json.dumps(cfg))
-            pl_field.fit(source, run)
-            storage = Mock(id="model", original_task="original")
+            override = root / "edited.json"
+            override.write_text(json.dumps({**cfg, "seed": 9}))
+            task = Mock(id="fit", output_uri="shared", artifacts={})
+            task.get_status.return_value = "completed"
+            task.connect_configuration.return_value = override
+
+            def upload(name, artifact_object, metadata, **kw):
+                item = Mock(metadata=metadata)
+                item.get_local_copy.return_value = artifact_object
+                task.artifacts[name] = item
+                return True
+
+            task.upload_artifact.side_effect = upload
+            storage = Mock(id="model", original_task=task.id)
             storage.update_weights_package.side_effect = lambda weights_path, **kw: (
                 shutil.copytree(weights_path, remote)
             )
             storage.get_weights_package.return_value = remote
-            with patch.object(assets, "OutputModel", return_value=storage):
-                info = assets.upload_model(
-                    Mock(id="original", output_uri="shared"), run
-                )
-            self.assertFalse((remote / "dense/validation.json").exists())
-            receipt = root / "receipt.json"
-            receipt.write_text(json.dumps({"operation": "fit", **info}))
-            case = {"id": "new", "conditions": {"voltage": 1.5}}
+
+            def export(key):
+                argv = ["pl-field-clearml", "export-result", task.id, key, "-o", str(root / key)]
+                with patch("sys.argv", argv), patch("builtins.print"):
+                    cli.main()
+                return root / key / f"{key}.json"
+
             with (
+                patch.object(assets.Task, "is_offline", return_value=False),
+                patch.object(assets.Task, "get_task", return_value=task),
+                patch.object(assets, "fetch_dataset", return_value=dev),
+                patch.object(assets, "OutputModel", return_value=storage),
                 patch.object(assets, "InputModel", return_value=storage),
-                patch.object(assets, "fetch_result", return_value=receipt),
             ):
-                restored = assets.fetch_model(None, "model")
+                refs = dict(
+                    dataset_id="dev", source_rel="sub/train.json", training_config="TrainingJSON"
+                )
+                operations.execute(task, "fit", refs, root, override=override)
+                info = json.loads(export("outputs").read_bytes())
+                cfg_copy = shutil.copytree(dev, root / "copy") / info["source_rel"]
+                shutil.copyfile(export("effective_input"), cfg_copy)
+                self.assertEqual(sha256(cfg_copy.read_bytes()).hexdigest(), info["source_digest"])
+                self.assertEqual(pl_field.read_task(cfg_copy)["seed"], 9)
+                self.assertNotIn("seed", pl_field.read_task(source))
+                self.assertEqual(pl_field.audit(cfg_copy), pl_field.audit(override))
+                restored = assets.fetch_model(None, info["model_id"])
+                self.assertFalse((restored / "dense/validation.json").exists())
+                case = {"id": "new", "conditions": {"voltage": 1.5}}
                 for label in cfg["models"]:
                     first = pl_field.Predictor(run, label).predict(case)
                     other = pl_field.Predictor(restored, label).predict(case)
                     np.testing.assert_array_equal(
                         first["fields"]["phi"], other["fields"]["phi"]
                     )
+                task.artifacts["effective_input"].get_local_copy().write_text("{}")
+                with self.assertRaisesRegex(ValueError, "changed effective_input"):
+                    export("effective_input")
                 (remote / "model.json").write_text("{}")
                 with self.assertRaises(ValueError):
                     assets.fetch_model(None, "model")

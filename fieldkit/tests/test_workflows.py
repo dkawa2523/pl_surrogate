@@ -8,8 +8,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 
-from pl_field import Predictor, fit, run_prediction, score
-from pl_field.design import confirm, search
+from pl_field import Predictor, audit, confirm, fit, run_prediction, score, search
 
 
 class PublicWorkflow(unittest.TestCase):
@@ -199,6 +198,7 @@ class PublicWorkflow(unittest.TestCase):
                             "center": [0.1, 0.1],
                             "radius": i / 100,
                             "material": "a",
+                            "role": "other" if i == 3 else "probe",
                         }
                     },
                 },
@@ -206,13 +206,19 @@ class PublicWorkflow(unittest.TestCase):
 
         self.job.update(
             geometry_units={"k": "1"},
-            features=["geom_sdf"],
             cases=[
                 dict(case(i), truth={"T": np.full((3, 3), 300 + i).tolist()}, split=part)
                 for i, part in enumerate(["train", "train", "val"], 1)
             ],
         )
-        self.job["models"]["m"]["precision"] = "float32"
+        # Different roles change the generated columns, but the union SDF is always present.
+        model = self.job["models"]["m"]
+        with self.assertRaisesRegex(ValueError, "features"):
+            audit(self.write("all.json", self.job))
+        model["features"] = ["geom_sdf_probe"]
+        with self.assertRaisesRegex(ValueError, "geom_sdf_probe"):
+            audit(self.write("missing.json", self.job))
+        model.update(features=["geom_sdf"], precision="float32")
         run = self.root / "run"
         fit(self.write("train.json", self.job), run)
         plan = {

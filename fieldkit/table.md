@@ -65,4 +65,4 @@ pl-field evaluate run train.json -o heldout
 - `split` は学習時に `train`、`val`、`test` のいずれか。`structure_family` と `wave_family` は未知構造・未知波形の分割を指定したときに用いる。新規予測用 CSV には分割列・群列・教師列を入れない。
 - `truth` は教師 NPZ、`maps` は入力分布 NPZ。**CSV と NPZ の相対パスはいずれも親 JSON のある場所を基準にする。** 各ファイルの配列キーをそれぞれ `targets` と `units` に対応させる。配列は [y, x] または [1, y, x]。教師を与えず物理式だけで学ぶ行は `truth` を空欄にできる。
 - `time_s` を指定したら全行で有限値が必要。その他の列はすべて有限な数値条件として `units` に宣言する。`time` や `axis` という名前から照会時刻を推測しない。単位の自動変換は行わない。
-- Python からは `from pl_field.table import read_task` として `read_task("new.json")["cases"]` で各行の展開結果を点検できる。配列はこの時点では開かない。
+- Python からは `from pl_field import read_task` として `read_task("new.json")["cases"]` で各行の展開結果を点検できる。配列はこの時点では開かない。
