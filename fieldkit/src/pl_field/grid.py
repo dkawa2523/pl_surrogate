@@ -17,7 +17,8 @@ def widths(z, faces=None, *, radial=False, span=None):
         bounds = z.new_tensor(faces)
         if span is not None:
             bounds = bounds.clamp(*span)
-        return torch.pi * bounds.square().diff() if radial else bounds.diff()
+        w = bounds.diff()
+        return torch.pi * w * (bounds[1:] + bounds[:-1]) if radial else w
     if len(z) == 1:
         return torch.ones_like(z)
     # Keep each face relative to its node. Subtracting rounded absolute
@@ -44,20 +45,33 @@ def space_weights(spec, x, y):
 
 
 def gradient(value, axis, dim):
+    """Differentiate the local quadratic via secant slopes, cancelling offsets first."""
     if len(axis) < 2:
         raise ValueError("derivative requires two or more samples")
-    return torch.gradient(value, spacing=(axis,), dim=(dim,), edge_order=min(2, len(axis) - 1))[0]
+    h = axis.diff()
+    v = value.movedim(dim, -1)
+    s = v.diff() / h
+    if len(axis) == 2:
+        return s.expand_as(v).movedim(-1, dim)
+    span = h[:-1] + h[1:]
+    # Interpolate between the two midpoints, extrapolating only at the ends.
+    first = s[..., :1] + (s[..., :1] - s[..., 1:2]) * (h[:1] / span[:1])
+    inner = s[..., :-1] * (h[1:] / span) + s[..., 1:] * (h[:-1] / span)
+    last = s[..., -1:] + (s[..., -1:] - s[..., -2:-1]) * (h[-1:] / span[-1:])
+    return torch.cat((first, inner, last), -1).movedim(-1, dim)
 
 
 def flux_balance(v, axis, dim, radial=False):
     """Divergence of nodal flux. Adjacent volumes share a single face flux."""
+    if len(axis) == 1:
+        return v * 0
     q = v.movedim(dim, -1)
-    faces = torch.cat([q[..., :1], (q[..., 1:] + q[..., :-1]) / 2, q[..., -1:]], -1)
+    # Each shared face differs from either node by half the adjacent jump.
+    jump = q.diff() * (torch.pi * edges(axis)[1:-1] if radial else 0.5)
+    delta = torch.cat((jump[..., :1], jump[..., :-1] + jump[..., 1:], jump[..., -1:]), -1)
     if radial:
-        div = (faces * (2 * torch.pi * edges(axis))).diff() / widths(axis, radial=True)
-    else:
-        div = faces.diff() / widths(axis)
-    return div.movedim(-1, dim)
+        delta = torch.addcmul(delta, q, 2 * torch.pi * widths(axis))
+    return (delta / widths(axis, radial=radial)).movedim(-1, dim)
 
 
 def diffusion(u, eps, axis, dim, radial=False):
@@ -67,11 +81,11 @@ def diffusion(u, eps, axis, dim, radial=False):
     u, eps = u.movedim(dim, -1), eps.movedim(dim, -1)
     a, b = eps[..., :-1], eps[..., 1:]
     flux = (2 * a * b / (a + b)) * u.diff() / axis.diff()
-    faces = (axis[1:] + axis[:-1]) / 2
+    delta = flux.diff()
     if radial:
-        flux = flux * faces
-        div = 2 * flux.diff() / faces.square().diff()
-    else:
-        div = flux.diff() / faces.diff()
-    first = 2 * flux[..., :1] / faces[0].square() if radial and axis[0] == 0 else div[..., :1]
+        # r_right * flux_right - r_left * flux_left, with the local face spacing.
+        delta = torch.addcmul(delta * (2 * torch.pi * edges(axis)[1:-2]),
+                             flux[..., 1:], 2 * torch.pi * widths(axis)[1:-1])
+    div = delta / widths(axis, radial=radial)[1:-1]
+    first = 4 * flux[..., :1] / axis[1] if radial and axis[0] == 0 else div[..., :1]
     return torch.cat((first, div, div[..., -1:]), dim=-1).movedim(-1, dim)

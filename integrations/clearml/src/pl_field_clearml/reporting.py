@@ -41,6 +41,7 @@ def report(logger, action, summary, work):
                     logger.report_scalar(title, label, item[key], item["epoch"])
             logger.report_single_value(f"{label}/best_epoch", model["epoch"])
             _metrics(logger, label, model["metrics"])
+            _observations(logger, label, model)
             for field, row in model.get("selection_metrics", model["metrics"]).items():
                 mask = masks.get(field)
                 if isinstance(mask, dict):
@@ -66,12 +67,14 @@ def report(logger, action, summary, work):
         )
     if "metrics" in summary:
         _metrics(logger, action, summary["metrics"])
+        _observations(logger, action, summary)
     if "cases" in summary:
         logger.report_single_value(f"{action}/cases", len(summary["cases"]))
     if "unmatched" in summary:
         logger.report_single_value("score/unmatched", len(summary["unmatched"]))
         logger.report_text(f"Unmatched cases: {summary['unmatched'][:20]} (first 20)")
     if action == "confirm":
+        logger.report_text(f"Comparison criteria: {summary.get('criteria_source', 'unknown')}")
         for key in ("comparable", "incomplete"):
             logger.report_single_value(f"confirm/{key}", summary[key])
         for key in ("false_accepts", "missed"):
@@ -100,6 +103,14 @@ def report(logger, action, summary, work):
             logger.report_single_value(f"{action}/outside", len(outside))
             if outside:
                 logger.report_text(f"Outside training range: {outside[:20]} (first 20)")
+
+
+def _observations(logger, group, result):
+    for name, row in result.get("observation_errors", {}).items():
+        logger.report_text(
+            f"{group}/{name}: max absolute error {row['max_abs']} [{row['unit']}], "
+            f"incomplete cases: {row['incomplete']}"
+        )
 
 
 def _metrics(logger, group, metrics):

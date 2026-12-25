@@ -22,7 +22,7 @@ print(json.dumps(packet, ensure_ascii=False, indent=2))
 | 学習結果 `validation` | 候補別の `features`、選定時点、スコア、量別の誤差と単位、未達条件 `unmet` | `metrics` と選定時の `tradeoffs` は全検証域。選定用マスクを使った場合は `selection_rmse` で対象領域の誤差を確認する。`selected` が null なら候補別に未達条件を読む。差の有意性や原因はこの集計だけから決められない |
 | 探索結果 `design` | 判定別件数、選定案、パレート前線の先頭最大5件、外挿の先頭例、制約別の境界近傍例。それぞれの換算した目的値、実単位での最悪値、余裕、外挿項目 | `near_limit` は各制約で余裕の絶対値が最小の案を抜き出す。マイナス側の違反も対象となる。単位や計算式は探索設定と照合し、採否は独立の計算で確かめる |
 
-`validation` の `selection_masks` は領域の出所、候補別の `selection_scales` は原単位の分母。探索の `model` が `selected` と違う場合や未選定（null）は調査用とする。旧結果の記録がない項目は不明。`partial_example` は観測不足の一例で、`complete` は採点に必要な観測が揃ったかを示す。`worst` の `margin_upper_bound` は余裕の上限で、負なら違反が確定する。こうした片側の値は `near_limit` から除く。
+観測量を選定条件にした場合の `observation_errors` には単位、完全なケースの最大絶対誤差、計算できなかったケース数、許容値 `limit` を含めます。`validation` の `selection_masks` は領域の出所、候補別の `selection_scales` は原単位の分母。探索の `model` が `selected` と違う場合や未選定（null）は調査用とする。旧結果の記録がない項目は不明。`partial_example` は観測不足の一例で、`complete` は採点に必要な観測が揃ったかを示す。`worst` の `margin_upper_bound` は余裕の上限で、負なら違反が確定する。こうした片側の値は `near_limit` から除く。
 
 モデルの選定中は `validation` を使う。保留集合の評価資料、原データ、保存モデル、全設定を渡さない。質問文・特徴名・領域名・量名・単位・ID 等の文字列は指定されたまま含まれるため、扱ってよい内容かを確認する。入力は使用者が管理する公開操作の集計を想定する。
 

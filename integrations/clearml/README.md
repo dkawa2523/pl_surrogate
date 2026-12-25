@@ -76,7 +76,7 @@ pl-field-clearml run score work/score.json
 | `predict` | 教師なし要求の入力版と `model_id` または `fit_task_id` の一方。任意で `label` | `predictions` の場、単位、適用範囲 |
 | `score` | 参照の入力版と推論の `result_task_id` | `paired` で誤差と未対応を分ける |
 | `search` | 探索計画の入力版。モデル指定は `predict` と同じ | `designs` の候補、各負荷の場、`requests.json` を確認担当へ渡す |
-| `confirm` | 独立参照の入力版と探索の `result_task_id` | `confirmation` で順位・違反・未確認を調べる |
+| `confirm` | 独立参照の入力版と探索の `result_task_id` | `confirmation` で順位・違反・未確認を調べる。判定基準を変えるときは参照入力に [`criteria`](../../fieldkit/observations.md) を加える |
 | `measure` | 観測定義の入力版と `result_task_id`。`result_key` は `predictions`（既定）、`test_results`、`designs` | `measurements` で保存済みの場を再計測。例は `{"observations":{"peak":{"field":"phi","spatial":"max"}}}` |
 
 `measure` で `result_key` を `external` にすると、`result_task_id` を省略し、入力版ルートの `fields.json` とそこから参照する配列を観測します。`source_rel` はこの場合も観測定義を指します。
@@ -119,7 +119,7 @@ pl-field-clearml run confirm work/check.json
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.8`、`pl-field-clearml==0.2.1`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.9`、`pl-field-clearml==0.2.2`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
 release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)

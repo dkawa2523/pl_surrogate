@@ -156,6 +156,22 @@ NNの `log_targets` には正の教師だけを持つ量、`asinh_targets` に�
 
 学習後は `summary.json` の `selection.masks` で出所を確認し、各候補の選定域（未指定時は全域）の量別RMSEを `selection_scales` で割って平均すると `score` を検算できる。
 
+<a name="observation-errors"></a>
+
+### 設計で使う量の誤差も検証する
+
+例として、温度場のRMSEが0.3 K以下、かつ各検証ケースの各時点で最高温度の予測誤差が0.5 K以下という条件を課す。数値は用途の許容誤差に合わせて決める。
+
+```json
+{"selection":{"max_rmse":{"T":0.3},"observations":{"peak":{"field":"T","spatial":"max","unit":"K","max_abs":0.5}}}}
+```
+
+[観測の定義](observations.md)に、演算後の `unit` と誤差上限 `max_abs` を加える。復元した予測場と教師場でそれぞれ最高温度を求め、その差の絶対値を取る。ピーク位置や点ごとの最大誤差は別の量。装置の最高温度の上限は探索の `constraints` に書く。
+
+- 既定の `time: "all"` では同じ時刻同士で比較する。`time: "max"` なら各軌道の最大値同士を比べる。`profile` は選定に使えない。`selection.masks` は場のRMSE用。観測域は各観測の `mask` で推論時にも得られる入力を指定する。
+- 対象が欠ける、片側の限界しか分からない、または誤差が上限を超えた場合、該当する学習時点は未達。条件をすべて満たす中で従来の `score` が小さい順に選ぶ。損失や重みは変わらない。全候補が未達なら `selected` は null。
+- 候補ごとの `observation_errors` には完全なケースの最大絶対誤差と不完全なケース数 `incomplete` が入る。完全なケースがなければ値は null。`validation.json` でケース別に確認できる。`evaluate` は選定時の観測定義を引き継ぐ。後日、別の教師と照合するには [`score`](observations.md#paired) を使う。
+
 条件を満たす時点・候補から最小スコアを選ぶ。同点では先の検証時点、先に書いた候補を優先する。全候補が未達なら `selected` は `null`、`reference` は検討用の候補。候補別の `unmet` を確認する。既定の推論は停止し、調査目的でラベルを明示して復元できる。これは設計案の制約適合や実験での採用判断とは異なる。
 
 ## 保存と変更範囲

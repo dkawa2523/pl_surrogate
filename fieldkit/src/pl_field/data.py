@@ -117,6 +117,13 @@ def physics_terms(spec, terms):
     return [{"measure": spec.get("measure", "cartesian"), **term} for term in terms]
 
 
+def saved_inputs(config):
+    names = config.get("save_inputs", [])
+    if not isinstance(names, list) or not all(isinstance(k, str) and k for k in names):
+        raise ValueError("save_inputs must list input channels")
+    return names
+
+
 def spec_from(config, *, inputs_only=False):
     spec = {k: v for k, v in config.items() if k in SPEC}
     grid = spec["grid"]
@@ -149,9 +156,7 @@ def spec_from(config, *, inputs_only=False):
         spec.setdefault("targets", {})
     if not inputs_only and not spec["targets"]:
         raise ValueError("targets cannot be empty")
-    extra = spec.get("save_inputs", [])
-    if not isinstance(extra, list) or not all(isinstance(k, str) for k in extra):
-        raise ValueError("save_inputs must list input channels")
+    saved_inputs(spec)
     check_keys(spec.get("masks", {}), spec["targets"], "target masks")
     check_scales(spec.get("physical_scales", {}), spec["targets"], "physical_scales")
     spec["physics"] = physics_terms(spec, spec.get("physics", []))

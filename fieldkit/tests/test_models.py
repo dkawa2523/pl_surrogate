@@ -350,7 +350,9 @@ class ModelComparison(unittest.TestCase):
         )})
         for j, row in enumerate(self.job["cases"]):
             row["maps"] = {"strip": np.roll(self.row["maps"]["strip"], j, axis=1).tolist()}
-        fit(self.write(self.job), self.run)
+        source = self.write(self.job)
+        self.assertEqual(audit(source)["models"]["shape"]["projected"], ["strip"])
+        fit(source, self.run)
         predictor = Predictor(self.run)
         for row in self.job["cases"][:2]:
             result = predictor.predict({**self.row, "maps": row["maps"]})

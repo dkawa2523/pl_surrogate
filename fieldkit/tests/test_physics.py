@@ -49,6 +49,17 @@ class EquationChecks(unittest.TestCase):
         _, result = evaluate_physics([term], {"V": phi}, {"eps": eps}, *self.axes)
         self.assertLess(result["match"]["max_abs"], 1e-12)
 
+    def test_small_steps_with_large_origins_and_backgrounds(self):
+        x = 1 + vec(0, 1, 3, 5, 9) * 1e-9
+        t = vec(0, 1, 3, 8) * 1e-9
+        shape = (len(t), len(self.y), len(x))
+        fields = {"T": x.new_full(shape, 300.), "u": (x - 1).square().expand(shape)}
+        terms = [dict(name="steady", expr="dt(T)", unit="K/s"),
+                 dict(name="curvature", expr="dxx(u)-2", unit="1")]
+        _, report = evaluate_physics(terms, fields, {}, x, self.y, t)
+        self.assertEqual(report["steady"]["max_abs"], 0.)
+        self.assertLess(report["curvature"]["max_abs"], 1e-12)
+
     def test_autograd_pinn_and_grid_training_gradients(self):
         coords = {k: v.clone().requires_grad_() for k, v in zip("tyx", (self.T, self.Y, self.X))}
         param = torch.tensor(2.0, requires_grad=True, dtype=torch.float64)

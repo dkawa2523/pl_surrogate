@@ -34,10 +34,9 @@ def validate_criteria(spec, plan):
                     raise ValueError("each objective needs a scale when combining objectives")
             if rule.get("spatial") == "profile":
                 raise ValueError("a design criterion must be scalar")
-            name = rule["field"]
             unit = observation_unit(spec, rule)
             if rule["unit"] != unit:
-                raise ValueError(f"{name}: expected {unit}, got {rule['unit']}")
+                raise ValueError(f"{rule['field']}: expected {unit}, got {rule['unit']}")
     if not sum(r.get("weight", 1) for r in criteria) > 0:
         raise ValueError("objective weights cannot all be zero")
 
@@ -75,8 +74,6 @@ def assess(plan, spec, loads):
                     usable = []
                     for point in observation["values"]:
                         v = point["value"]
-                        if not math.isfinite(v):
-                            raise ValueError("nonfinite statistic")
                         bound = point.get("bound")
                         if bound and not (
                             bound == "lower"

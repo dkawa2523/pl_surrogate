@@ -88,6 +88,8 @@ def main():
                 "metrics": report.get("metrics"),
                 "index": str(a.out / "index.json"),
             }
+            if "observation_errors" in report:
+                result["observation_errors"] = report["observation_errors"]
         elif a.action == "measure":
             report = measure(a.results, a.source, a.out)
             result = {

@@ -24,7 +24,8 @@ from .data import (
 )
 from .inference import evaluate_case
 from .losses import loss_scales, target_fields, teacher_loss, teacher_weights
-from .metrics import errors, summarize
+from .metrics import (check_observations, errors, observation_errors, reference_observations,
+                      summarize, summarize_observations)
 from .models import (build, forward_frames, input_form, model_inputs, needs_coordinates,
                      network_fields, prepare_options)
 from .physics import evaluate_physics, validate_physics
@@ -35,7 +36,9 @@ from .transforms import fit_fields, input_names, statistics, transform_training
 def prepare(config, root):
     spec = spec_from(config)
     split = partitions(config, root)
-    masks = _check_selection(config.get("selection", {}), spec)
+    selection = config.get("selection", {})
+    masks = _check_selection(selection, spec)
+    rules = selection.get("observations", {})
     regions = {v["truth"] for v in masks.values() if isinstance(v, dict)}
     scoring = {}
     covered = set()
@@ -61,8 +64,7 @@ def prepare(config, root):
                 if not observed or not masks.keys() <= observed:
                     raise ValueError(f"{s.id}: no validation observations for the requested selection")
                 covered.update(observed)
-                if masks:
-                    scoring[s.id] = active
+                scoring[s.id] = active, reference_observations(spec, s, truth, rules)
         data[part] = examples
     if covered != spec["targets"].keys():
         raise ValueError("validation must cover all selection targets")
@@ -90,7 +92,8 @@ def _selection_truth(s, truth, masks, values):
 
 
 def _check_selection(selection, spec):
-    check_keys(selection, {"scales", "masks", "max_rmse", "max_residual"}, "selection")
+    check_keys(selection, {"scales", "masks", "max_rmse", "max_residual", "observations"}, "selection")
+    check_observations(spec, selection.get("observations", {}), selection=True)
     targets = spec["targets"]
     masks = selection.get("masks", {})
     check_keys(masks, targets, "selection.masks")
@@ -192,7 +195,7 @@ def audit(config_path):
         reports[name] = {
             "kind": options["kind"],
             "signature": sample.signature,
-            "projected": options.get("projected", []),
+            "projected": options["spatial"] if input_form(options) == "reduced" else options.get("projected", []),
             "range_order": input_names(sample),
             "training_min": stats["low"].tolist(),
             "training_max": stats["high"].tolist(),
@@ -269,19 +272,33 @@ def _static_batches(model, training, stats, spec, options, scales):
 def _validation(model, data, stats, spec, selection, scoring):
     model.eval()
     per_case = {}
-    unmet = []
     for s, truth in data:
         fields, report = evaluate_case(model, s, spec, stats, spec["physics"])
         entry = {"errors": errors(spec, s, fields, truth), "physics": report}
-        if scoring:
-            entry["selection_errors"] = errors(spec, s, fields, scoring[s.id])
-        for name, limit in selection.get("max_residual", {}).items():
-            term = report[name]
-            if not term["count"] or term["max_abs"] > limit:
-                unmet.append(f"{s.id}: residual {name}")
+        active, refs = scoring[s.id]
+        if selection.get("masks"):
+            entry["selection_errors"] = errors(spec, s, fields, active)
+        if rules := selection.get("observations"):
+            entry["observation_errors"] = observation_errors(spec, s, fields, refs, rules)
         per_case[s.id] = entry
+    return _selection(per_case, stats, spec, selection), per_case
+
+
+def _selection(per_case, stats, spec, selection):
+    """Apply eligibility limits independently of the field score used to rank candidates."""
+    unmet = []
+    for case, entry in per_case.items():
+        for name, limit in selection.get("max_residual", {}).items():
+            term = entry["physics"][name]
+            if not term["count"] or term["max_abs"] > limit:
+                unmet.append(f"{case}: residual {name}")
+        for name, obs in entry.get("observation_errors", {}).items():
+            if obs["max_abs"] is None:
+                unmet.append(f"{case}: incomplete observation {name}")
+            elif obs["max_abs"] > selection["observations"][name]["max_abs"]:
+                unmet.append(f"{case}: observation {name}")
     metrics = summarize(v["errors"] for v in per_case.values())
-    chosen = summarize(v["selection_errors"] for v in per_case.values()) if scoring else metrics
+    chosen = summarize(v["selection_errors"] for v in per_case.values()) if selection.get("masks") else metrics
     for k, limit in selection.get("max_rmse", {}).items():
         if chosen[k]["rmse"] > limit:
             unmet.append(f"rmse {k}")
@@ -293,9 +310,13 @@ def _validation(model, data, stats, spec, selection, scoring):
     if not math.isfinite(score):
         raise ValueError("nonfinite validation score")
     result = {"score": score, "selection_scales": scales, "metrics": metrics, "unmet": unmet}
-    if scoring:
+    if selection.get("masks"):
         result["selection_metrics"] = chosen
-    return result, per_case
+    if selection.get("observations"):
+        result["observation_errors"] = summarize_observations(
+            entry["observation_errors"] for entry in per_case.values()
+        )
+    return result
 
 
 def _rank(validation):

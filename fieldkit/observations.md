@@ -54,15 +54,30 @@ pl-field measure work/external examples/measure.json -o work/check
 
 部分観測の最大は真の最大の下限（`bound=lower`）、最小は上限（`bound=upper`）です。全時点で最大値かその下限が得られた場合、時間平均・時間積分にも下限が付きます。最小値の上限も同様です。時間方向の最大・最小には、分かる範囲で下限と上限の両方を返します。片側の情報だけでも制約違反が確定すれば違反とします。未確定の値で適合とは判定しません。
 
-保存した予測には、条件、外部マップ、有効域、探索に使った追加マスクが含まれます。後で式の係数に使う入力は学習設定で `"save_inputs":["geom_k","rf.value"]` のように指定してください。未保存の係数や空間自動微分が必要な場合は、元の入力・モデルを使って予測から再実行します。
+保存した予測には、条件、外部マップ、有効域、探索に使った追加マスクが含まれます。生成した物性や波形を後で式の係数や観測マスクに使う場合は、学習設定、または `predict`・`search` の入力の最上位に `"save_inputs":["geom_k","rf.value"]` のように指定します。要求時の指定は学習時の保存対象に追加され、モデルへの入力列は変わりません。未保存の係数や空間自動微分が必要な場合は、元の入力・モデルを使って予測から再実行します。
 
 セル中心の断面では `at` は両端の標本の間に限ります。断面に沿った積分は `x_edges` または `y_edges` の端まで行い、`span` で切ったセルは重なる部分だけを使います。
 
 ## 複数の量から求める例
 
+<a name="paired"></a>
+
+濃度 `c` [mol/m3] と断面法線方向の速度 `u` [m/s] が同じ格子と時刻の出力量なら、平面問題の y=0.5 m で奥行き当たりの移流輸送量を次のように求めます。
+
+```json
+{"observations":{"flow":{"field":{"product":["c","u"]},"section":{"axis":"y","at":0.5},"spatial":"integral"}}}
+```
+
+`product` は2つ以上の対象量を共通の有効域で点ごとに掛けます。例えば等重みの2点で c=(1,3)、u=(3,1) なら積の平均は3、各平均の積は4です。微分は積全体に適用し、断面補間、空間集約、時間集約の順に進みます。共通域内で片方が欠測なら積も欠測。面の一部が有効域外なら、その部分を含む全断面の値とは解釈できません。法線方向の選択や拡散成分の有無は利用者が確認します。
+
+- `measure` はこの定義で値を返します。`score` は同じ `observations` を参照入力の `cases` と並べ、対応した予測と教師の差を `observation_cases`、集計を `observation_errors` に返します。`unit` と `max_abs` は付けません。未突合の `unmatched` と突合後に値が欠けた `incomplete` は分けて確認します。
+- [モデル選定](models.md#observation-errors)で使うなら `flow` の中に `"unit":"((mol/m3)*(m/s))*m","max_abs":0.1` を加えます。設計では同じ観測定義と単位に `goal` または `upper`・`lower` の一方を加えます。計算したい量が点ごとの積を超える場合は、前提を確認して外部で計算した場を渡します。
+
 旧 ICP の Bohm 粒子束では、まず同じ格子・ケース・時刻のイオン密度 ni [m⁻³] と電子温度 Te [eV] から点ごとに `J = ni * sqrt(1.602176634e-19 * Te / (39.948 * 1.66053906660e-27))` [m⁻² s⁻¹] を計算します。密度判定用に `n = (ne + ni) / 2` [m⁻³] も作り、外部場として `measure` で領域平均を確認できます。欠測、負の密度・温度や平均束ゼロを切り上げて採否を決めないでください。
 
 この用途の評価では元の 0.5 mm 格子でウェハ上の10層（中心 z=20.25〜24.75 mm）を先に平均し、半径0〜200 mmを幅1 mmの200環に分けます。各環の束と全体平均は面積 π(r外²−r内²) で重み付けし、各環の束を全体平均で割った値と1との差の絶対値の最大を求めます。平均密度の条件は 10¹⁷ m⁻³ 以上です。この環ごとの処理と採否は個別計算です。単一場の最大や変動係数からは求められません。
+
+<a name="recheck"></a>
 
 ## 同じ案を違う基準で採点する
 
@@ -72,4 +87,23 @@ pl-field measure work/external examples/measure.json -o work/check
 pl-field measure work/heat/design examples/reassess.json -o work/heat/stricter
 ```
 
-`summary.json` の `design` が新しい集計です。[reassess.json](examples/reassess.json) の `criteria` には新しい目的と制約の**全項**を書きます。省いた制約は再採点から外れます。元の候補、未識別、外挿許可を保ち、場を再推論しません。予測の再採点は独立確認にはなりません。`confirm` は渡された設計フォルダの元の基準で判定します。
+`summary.json` の `design` が新しい集計です。[reassess.json](examples/reassess.json) の `criteria` には新しい目的と制約の**全項**を書きます。省いた制約は再採点から外れます。元の候補、未識別、外挿許可を保ち、場を再推論しません。
+
+熱回路で別途計算した `truths.json` がある場合、同じ `criteria` を参照入力に加えると、`confirm` で保存予測と参照の両方に新しい条件を適用できます。`fieldkit` から以下を実行します。
+
+```python
+import json
+from pathlib import Path
+from pl_field import confirm
+
+root = Path("work/heat")
+labels = root / "data/truths.json"
+request = json.loads(labels.read_bytes())
+request["criteria"] = json.loads(Path("examples/reassess.json").read_bytes())["criteria"]
+path = labels.with_name("recheck.json")
+path.write_text(json.dumps(request), encoding="utf-8")
+result = confirm(root / "design", path, root / "verify306")
+print(result["predicted_best"], result["best"], result["missed"])
+```
+
+結果には適用した `criteria` と出所 `criteria_source` が残ります。差し替え時（`replacement`）は全案の保存予測と0.2系の設計情報が必要です。省略時は元の基準（`original`）で、届いた案だけでも照合できます。旧保存物の `unverified_original` は元の基準との組合せを照合する記録がないことを表します。`plan.json` は編集しません。参照を見てから基準を選び直した場合、同じ参照での再採点は新しい独立検証にはなりません。

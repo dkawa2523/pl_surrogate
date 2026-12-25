@@ -16,8 +16,8 @@ from .data import (
     spec_from,
     vector,
 )
-from .design import reassess
-from .inference import model_source, stored_fields, stored_sample
+from .design import saved_design
+from .inference import model_source, stored_case
 from .observables import OBSERVATION_KEYS, observe
 from .physics import evaluate_physics
 
@@ -92,17 +92,11 @@ def measure(results, source, out):
         spec = idx["spec"]
         result.update(model_source(idx))
 
-        def read_case(item):
-            s = stored_sample(folder, item, spec)
-            fields = stored_fields(folder, item, spec, s)
-            record(spec, s, fields)
-            return s, fields
-
         if "criteria" in request:
-            result["design"] = reassess(folder, idx, request["criteria"], read_case)
+            _, result["design"] = saved_design(folder, idx, request, record)
         else:
             for item in idx["cases"]:
-                read_case(item)
+                record(spec, *stored_case(folder, item, spec))
     if not result["cases"]:
         raise ValueError("no field cases")
     result.update(

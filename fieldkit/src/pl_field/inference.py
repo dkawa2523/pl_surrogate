@@ -26,12 +26,14 @@ from .data import (
     require_names,
     rows,
     save,
+    saved_inputs,
     spec_from,
     split_identity,
     vector,
 )
 from .grid import edges
-from .metrics import errors, summarize
+from .metrics import (check_observations, errors, observation_errors, reference_observations,
+                      summarize, summarize_observations)
 from .models import build, needs_coordinates, predict_fields
 from .physics import evaluate_physics
 from .table import read_task
@@ -139,6 +141,14 @@ class Predictor:
         }
 
 
+def prediction_spec(spec, request):
+    """Choose what to retain for later measurements without changing the fitted inputs."""
+    extra = saved_inputs(request)
+    if not extra:
+        return spec
+    return {**spec, "save_inputs": list(dict.fromkeys(saved_inputs(spec) + extra))}
+
+
 def save_fields(folder, index, fields, meta, sample, spec, extra_masks=()):
     """Keep physical support independent of the current feature generator."""
     keys = set(spec.get("masks", {}).values()) | set(extra_masks) | set(sample.signature["maps"])
@@ -162,6 +172,7 @@ def run_prediction(run, source, out, *, model=None, test=False):
     p = Predictor(run, model)
     obj = read_task(source)
     root = Path(source).resolve().parent
+    rules = {}
     if test:
         if p.label != p.info["selected"]:
             raise ValueError("held-out evaluation requires the validation winner")
@@ -174,10 +185,13 @@ def run_prediction(run, source, out, *, model=None, test=False):
         if not cases:
             raise ValueError("no held-out cases")
         terms = None
+        rules = p.info.get("selection", {}).get("observations", {})
     else:
-        check_keys(obj, {"cases", "physics"}, "request")
+        check_keys(obj, {"cases", "physics", "save_inputs"}, "request")
+        p.spec = prediction_spec(p.spec, obj)
         cases = list(rows(obj))
         terms = obj.get("physics")
+    masks = {r["mask"] for r in rules.values() if "mask" in r}
     folder = output_dir(out)
     index = []
     for i, r in enumerate(cases):
@@ -186,10 +200,13 @@ def run_prediction(run, source, out, *, model=None, test=False):
         if test:
             truth = truth_fields(s, p.spec, arrays(r["truth"], root))
             meta["errors"] = errors(p.spec, s, fields, truth)
+            if rules:
+                refs = reference_observations(p.spec, s, truth, rules)
+                meta["observation_errors"] = observation_errors(p.spec, s, fields, refs, rules)
             if not meta["errors"]:
                 raise ValueError(f"{s.id}: no test observations")
         meta["conditions"] = r.get("conditions", {})
-        index.append(save_fields(folder, i, fields, meta, s, p.spec))
+        index.append(save_fields(folder, i, fields, meta, s, p.spec, masks))
     result = dict(
         stage="test" if test else "prediction",
         **p.source,
@@ -201,6 +218,9 @@ def run_prediction(run, source, out, *, model=None, test=False):
     )
     if test:
         result["metrics"] = summarize(m["errors"] for m in index)
+        if rules:
+            result["observations"] = rules
+            result["observation_errors"] = summarize_observations(m["observation_errors"] for m in index)
     save(folder / "index.json", result)
     return result
 
@@ -252,15 +272,17 @@ def stored_sample(folder, entry, spec):
     )
 
 
-def pair_results(folder, index, source):
+def stored_case(folder, entry, spec):
+    sample = stored_sample(folder, entry, spec)
+    return sample, stored_fields(folder, entry, spec, sample)
+
+
+def pair_results(folder, index, obj, root):
     """Read later labels after matching by case ID and physical input, never row number."""
     spec = index["spec"]
-    obj = read_task(source)
-    check_keys(obj, {"cases"}, "reference")
     entries = {e["id"]: e for e in index["cases"]}
     if len(entries) != len(index["cases"]):
         raise ValueError("duplicate prediction id")
-    root = Path(source).parent
     for row in rows(obj, training=True):
         entry = entries.get(row["id"])
         if not entry:
@@ -276,18 +298,27 @@ def pair_results(folder, index, source):
         if identity != entry["input_id"]:
             raise ValueError(f"{row['id']}: changed conditions, times or design")
         truth = truth_fields(sample, spec, arrays(row["truth"], root))
-        differences = errors(spec, sample, stored_fields(folder, entry, spec, sample), truth)
-        yield sample, truth, differences
+        yield sample, stored_fields(folder, entry, spec, sample), truth
 
 
 def score(folder, source, out):
     """Match later labels against predicted trajectories, not against row order."""
     index = load(Path(folder) / "index.json")
+    obj = read_task(source)
+    check_keys(obj, {"cases", "observations"}, "reference")
+    spec = index["spec"]
+    rules = obj.get("observations", {})
+    check_observations(spec, rules)
     reports = {}
-    for s, _, report in pair_results(folder, index, source):
+    observed = {}
+    for s, fields, truth in pair_results(folder, index, obj, Path(source).parent):
+        report = errors(spec, s, fields, truth)
         if not report:
             raise ValueError(f"{s.id}: no observations")
         reports[s.id] = report
+        if rules:
+            refs = reference_observations(spec, s, truth, rules)
+            observed[s.id] = observation_errors(spec, s, fields, refs, rules)
     result = {
         "stage": "paired",
         **model_source(index),
@@ -295,6 +326,9 @@ def score(folder, source, out):
         "metrics": summarize(reports.values()),
         "unmatched": sorted({e["id"] for e in index["cases"]} - set(reports)),
     }
+    if rules:
+        result.update(observations=rules, observation_cases=observed,
+                      observation_errors=summarize_observations(observed.values()))
     save(output_dir(out) / "summary.json", result)
     return result
 

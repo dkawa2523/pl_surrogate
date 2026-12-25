@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
-from .data import arrays, check_keys, load, output_dir, rows, save
-from .inference import Predictor, model_source, pair_results, save_fields
-from .metrics import summarize
+from .data import arrays, check_keys, file_digest, load, output_dir, rows, save
+from .inference import Predictor, model_source, pair_results, prediction_spec, save_fields, stored_case
+from .metrics import errors, summarize
 from .models import design_inputs
 from .table import read_task
 
@@ -216,28 +216,30 @@ def _assess_prediction(item, plan, spec, loads):
             item["status"] = "outside"
 
 
-def _saved_summary(folder, index):
+def saved_design(folder, index, request, record=None):
+    """Return the criteria and predictions used together for comparison."""
+    if index["stage"] != "design":
+        raise ValueError("new criteria require saved search results")
     summary = load(folder / "summary.json")
     for key, value in model_source(index).items():
         if key in summary and summary[key] != value:
             raise ValueError(f"design summary and index disagree on {key}")
-    return summary
-
-
-def reassess(folder, index, criteria, read_case):
-    """Only the objectives and bounds may change. Preserve design support and exclusions."""
+    digest = index.get("plan_digest")
+    if digest != summary.get("plan_digest") or (digest and file_digest(folder / "plan.json") != digest):
+        raise ValueError("design plan, summary and index disagree; pass new criteria separately")
+    original = load(folder / "plan.json")
+    if "criteria" not in request:
+        # A partial confirmation needs only the predictions paired to later labels.
+        criteria = {k: original[k] for k in ("objectives", "constraints") if k in original}
+        return criteria, summary
+    criteria = request["criteria"]
     check_keys(criteria, {"objectives", "constraints"}, "criteria")
-    if index["stage"] != "design":
-        raise ValueError("new criteria require saved search results")
     spec = index["spec"]
     validate_criteria(spec, criteria)
-    plan = {
-        **criteria,
-        "allow_outside": load(folder / "plan.json").get("allow_outside", False),
-    }
+    plan = {**criteria, "allow_outside": original.get("allow_outside", False)}
     entries = {e["id"]: e for e in index["cases"]}
     items = []
-    for old in _saved_summary(folder, index)["candidates"]:
+    for old in summary["candidates"]:
         if "cases" not in old:
             items.append(old)
             continue
@@ -257,10 +259,13 @@ def reassess(folder, index, criteria, read_case):
         }
         if "identifiable" not in item:
             raise ValueError("reassessment requires 0.2 design metadata")
-        loads = [read_case(entries[k]) for k in item["cases"]]
+        loads = [stored_case(folder, entries[k], spec) for k in item["cases"]]
+        if record is not None:
+            for s, fields in loads:
+                record(spec, s, fields)
         _assess_prediction(item, plan, spec, loads)
         items.append(item)
-    return _summary(items, "design", index)
+    return criteria, _summary(items, "design", index)
 
 
 def search(run, source, out, *, model=None):
@@ -280,11 +285,13 @@ def search(run, source, out, *, model=None):
             "sampling",
             "assemblies",
             "fixed_maps",
+            "save_inputs",
         },
         "design",
     )
     if type(plan.get("allow_outside", False)) is not bool:
         raise ValueError("allow_outside must be boolean")
+    p.spec = prediction_spec(p.spec, plan)
     validate_criteria(p.spec, plan)
     if "sampling" in plan and (plan["sampling"] not in ("random", "sobol") or "budget" not in plan):
         raise ValueError("sampling needs random/sobol and a budget")
@@ -359,18 +366,20 @@ def search(run, source, out, *, model=None):
             if candidate["feasibility"] == "feasible":
                 candidate["status"] = "indistinguishable"
     result = _summary(items, "design", p.source)
+    save(folder / "plan.json", plan)
+    result["plan_digest"] = file_digest(folder / "plan.json")
     save(folder / "requests.json", {"cases": requests})
     save(
         folder / "index.json",
         dict(
             stage="design",
+            plan_digest=result["plan_digest"],
             **p.source,
             features=p.signature["features"],
             spec=p.spec,
             cases=entries,
         ),
     )
-    save(folder / "plan.json", plan)
     save(folder / "summary.json", result)
     return result
 
@@ -380,13 +389,14 @@ def confirm(folder, source, out):
     folder = Path(folder)
     idx = load(folder / "index.json")
     spec = idx["spec"]
-    plan = load(folder / "plan.json")
-    previous = _saved_summary(folder, idx)
+    request = read_task(source)
+    check_keys(request, {"cases", "criteria"}, "confirmation")
+    plan, previous = saved_design(folder, idx, request)
     paired = {}
     discrepancies = {}
-    for s, truth, report in pair_results(folder, idx, source):
+    for s, fields, truth in pair_results(folder, idx, request, Path(source).parent):
         paired[s.id] = (s, truth)
-        discrepancies[s.id] = report
+        discrepancies[s.id] = errors(spec, s, fields, truth)
     verified = []
     for candidate in previous["candidates"]:
         if "cases" not in candidate:
@@ -415,6 +425,10 @@ def confirm(folder, source, out):
         verified.append(item)
     result = _summary(verified, "reference", idx)
     result.update(
+        criteria=plan,
+        criteria_source="replacement" if "criteria" in request else (
+            "original" if "plan_digest" in idx else "unverified_original"
+        ),
         predicted_best=previous["best"],
         comparable=sum(
             r["predicted_status"] in ("feasible", "infeasible")

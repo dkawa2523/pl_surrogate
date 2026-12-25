@@ -44,6 +44,16 @@ def _validation(summary):
             models[name]["selection_scales"] = {
                 _label(k): _number(v) for k, v in model["selection_scales"].items()
             }
+        if "observation_errors" in model:
+            models[name]["observation_errors"] = {
+                _label(k): {
+                    "unit": _label(v["unit"]),
+                    "max_abs": None if v["max_abs"] is None else _number(v["max_abs"]),
+                    "incomplete": _number(v["incomplete"]),
+                    "limit": _number(summary["selection"]["observations"][k]["max_abs"]),
+                }
+                for k, v in model["observation_errors"].items()
+            }
 
     masks = {
         _label(k): {"truth": _label(v["truth"])} if isinstance(v, dict) else _label(v)
@@ -160,7 +170,8 @@ def _design(summary):
         "examples": examples,
         "near_limit": {k: r["id"] for k, r in nearest.items()},
         "interpretation": "設計候補は予測上の結果。selected がなければ選定不明、null または model と異なれば調査用。"
-                          "objectives は最小化向けに換算した値、worst は実単位。余裕の上限でも負なら違反。方向と尺度は plan.json で照合。",
+                          "objectives は最小化向けに換算した値、worst は実単位。余裕の上限でも負なら違反。"
+                          "方向と尺度は探索時の plan.json、再採点時は request.criteria で照合。",
         "next": (
             "基準案・候補・境界近傍を同一条件で再計算し、外挿と制約違反を確認する。"
             if front or best

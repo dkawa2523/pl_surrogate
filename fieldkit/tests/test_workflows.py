@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 
-from pl_field import Predictor, audit, confirm, fit, run_prediction, score, search
+from pl_field import Predictor, audit, confirm, fit, measure, run_prediction, score, search
 
 
 class PublicWorkflow(unittest.TestCase):
@@ -68,6 +68,36 @@ class PublicWorkflow(unittest.TestCase):
         np.savez(self.root / "complex.npz", k=np.array(req[0]["maps"]["k"]) + 1j)
         with self.assertRaisesRegex(ValueError, "real"):
             p.predict({"id": "a", "maps": "complex.npz"}, root=self.root)
+
+    def test_small_field_error_can_hide_a_peak(self):
+        rows = [dict(id=str(i), split="val" if i == 2 else "train", conditions={"p": p},
+                     truth={"T": np.full((3, 3), 300.).tolist()})
+                for i, p in enumerate((1, 2, 1.5))]
+        rows[-1]["truth"]["T"][0][0] = 301.
+        peak = dict(field="T", spatial="max")
+        self.job.update(cases=rows, units={"p": "W"}, reciprocals={"inv": ["p"]},
+                        models={"base": dict(kind="rbf", features=["p"])},
+                        selection=dict(max_rmse={"T": .3}, observations={
+                            "peak": dict(peak, unit="K", max_abs=.5)}))
+        run, folder = self.root / "fit", self.root / "pred"
+        summary = fit(self.write("fit.json", self.job), run)
+        self.assertIsNone(summary["selected"])
+        model = summary["models"]["base"]
+        self.assertAlmostEqual(model["metrics"]["T"]["rmse"], .25)
+        self.assertEqual(model["observation_errors"]["peak"]["max_abs"], 1.)
+        query = dict(id="2", conditions=rows[-1]["conditions"])
+        run_prediction(run, self.write("query.json", dict(cases=[query], save_inputs=["inv"])),
+                       folder, model="base")
+        check = dict(physics=[dict(name="inverse", expr="inv*p-1", unit="1")])
+        physical = measure(folder, self.write("check.json", check), self.root / "check")
+        self.assertEqual(physical["physics"]["2"]["inverse"]["max_abs"], 0.)
+        refs = dict(cases=[rows[-1]], observations={"peak": peak})
+        result = score(folder, self.write("ref.json", refs), self.root / "scored")
+        self.assertEqual(result["observation_errors"], model["observation_errors"])
+        rows[-1]["truth"]["T"][0][0] = None
+        incomplete = fit(self.write("fit.json", self.job), self.root / "missing")
+        self.assertIsNone(incomplete["selected"])
+        self.assertEqual(incomplete["models"]["base"]["observation_errors"]["peak"]["incomplete"], 1)
 
     def test_signal_only_and_transient_design(self):
         def case(i):

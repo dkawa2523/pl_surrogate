@@ -61,6 +61,32 @@ class PhysicalCases(unittest.TestCase):
         self.assertAlmostEqual(values["area"], np.pi)
         self.assertLess(report["physics"]["sample"]["balance"]["max_abs"], 1e-10)
 
+    def test_product_precedes_cut_and_respects_common_support(self):
+        maps = dict(fluid=[[0, 0], [1, 1], [1, 1], [1, 1]],
+                    moving=[[1, 1], [1, 1], [1, 1], [0, 0]])
+        self.write("fields.json", dict(
+            grid=dict(x=[0, 1], y=[0, 1, 2, 3]), targets={"c": "mol/m3", "v": "m/s"},
+            masks={"c": "fluid", "v": "moving"}, units={"fluid": "1", "moving": "1"},
+            cases=[dict(id=key, maps=maps, fields=dict(
+                c=[[1, 3]] * 4, v=[[9, 9], [3, 1], [1, v], [9, 9]]))
+                for key, v in [("full", 3), ("gap", None)]],
+        ))
+        rule = dict(field={"product": ["c", "v"]}, section=dict(axis="x", at=0.5))
+        request = self.write("read.json", dict(observations=dict(
+            profile=dict(rule, spatial="profile"), flux=dict(rule, spatial="integral"),
+            slope=dict(rule, spatial="mean", derivative="dx"),
+        )))
+        cases = measure(self.base, request, self.base / "out")["cases"]
+        full, gap = cases["full"], cases["gap"]
+        # Interpolating each factor first would give [4, 4].
+        self.assertEqual(full["profile"]["values"][0]["value"], [3, 5])
+        self.assertEqual(full["flux"]["unit"], "((mol/m3)*(m/s))*m")
+        self.assertEqual(full["flux"]["values"][0]["value"], 8)
+        self.assertEqual(full["slope"]["values"][0]["value"], 4)
+        self.assertEqual(gap["profile"]["values"][0]["value"], [3, None])
+        self.assertFalse(gap["flux"]["complete"])
+        self.assertEqual(gap["flux"]["values"], [])
+
     def test_trapezoid_near_large_coordinate_and_clock_offsets(self):
         times = [36000, 36000 + 1e-9]
         self.write("fields.json", dict(
@@ -172,6 +198,16 @@ class PhysicalCases(unittest.TestCase):
             folder, self.write("request.json", dict(criteria=stricter)), self.base / "revised"
         )
         self.assertEqual(revised["design"]["counts"], {"infeasible": 1})
+        refs = json.loads((folder / "requests.json").read_text())
+        for row in refs["cases"]:
+            row["truth"] = {"T": np.full((3, 3), 301.).tolist()}
+        refs["criteria"] = stricter
+        strict = folder / "strict.json"
+        strict.write_text(json.dumps(refs))
+        checked = confirm(folder, strict, self.base / "strict")
+        self.assertEqual(checked["counts"], {"infeasible": 1})
+        self.assertEqual(checked["predicted_best"], revised["design"]["best"])
+        self.assertEqual(checked["false_accepts"], [])
         request = json.loads((folder / "requests.json").read_text())["cases"][0]
         request["geometry"] = shape(1.0)
         # Only one of two required loads has been measured and its center is missing.

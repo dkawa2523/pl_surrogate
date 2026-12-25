@@ -1,5 +1,7 @@
 """Physical observations of stored or external fields, independent of decision limits."""
 
+import math
+
 import torch
 
 from .data import check_keys
@@ -16,10 +18,25 @@ OBSERVATION_KEYS = {
 }
 
 
-def observation_unit(spec, rule):
-    if rule.get("field") not in spec["targets"]:
-        raise ValueError(f"unknown field {rule.get('field')}")
-    unit = spec["targets"][rule["field"]]
+def field_names(rule):
+    """Target fields required at the same position and time for one observation."""
+    field = rule.get("field")
+    if isinstance(field, str):
+        return [field]
+    check_keys(field, {"product"}, "field")
+    names = field.get("product")
+    if not isinstance(names, list) or len(names) < 2 or not all(isinstance(k, str) for k in names):
+        raise ValueError("field product requires at least two target names")
+    return names
+
+
+def _definition(spec, rule):
+    names = field_names(rule)
+    targets = spec["targets"]
+    for name in names:
+        if name not in targets:
+            raise ValueError(f"unknown field {name}")
+    unit = targets[names[0]] if len(names) == 1 else "*".join(f"({targets[k]})" for k in names)
     spatial = rule["spatial"]
     if spatial not in {
         "mean",
@@ -58,7 +75,11 @@ def observation_unit(spec, rule):
         unit = f"({unit})*m" + (str(d) if d > 1 else "")
     if mode == "integral":
         unit = f"({unit})*s"
-    return unit
+    return names, unit
+
+
+def observation_unit(spec, rule):
+    return _definition(spec, rule)[1]
 
 
 def _slice(z, valid, sample, section, spec, how):
@@ -112,17 +133,15 @@ def _reduce(z, w, mode):
 
 def observe(spec, s, fields, rule):
     """Scalar series, profiles and one-sided bounds. No thresholds or model access."""
-    unit = observation_unit(spec, rule)
-    name = rule["field"]
+    names, unit = _definition(spec, rule)
     mode = rule.get("time", "all")
     how = rule["spatial"]
-    if name not in fields:
-        raise ValueError(f"missing field {name}")
-    z = fields[name]
+    for name in names:
+        if name not in fields:
+            raise ValueError(f"missing field {name}")
+    z = fields[names[0]]
 
     def support(k):
-        if k is None:
-            return torch.ones_like(z, dtype=torch.bool)
         if k not in s.raw:
             raise ValueError(f"mask not available: {k}")
         mask = s.raw[k]
@@ -130,7 +149,17 @@ def observe(spec, s, fields, rule):
             raise ValueError(f"not a binary mask: {k}")
         return mask.bool()
 
-    valid = support(spec.get("masks", {}).get(name))
+    valid = torch.ones_like(z, dtype=torch.bool)
+    masks = spec.get("masks", {})
+    for name in names:
+        if name in masks:
+            valid &= support(masks[name])
+    # Multiply on the original grid before differentiation or interpolation.
+    # A missing factor stays missing even when another factor is zero.
+    for name in names[1:]:
+        z = z * fields[name]
+        if (valid & torch.isinf(z)).any():
+            raise ValueError("nonfinite field product")
     if "derivative" in rule:
         diff = rule["derivative"]
         dim, axis = (2, s.x) if diff.endswith("x") else (1, s.y)
@@ -180,6 +209,8 @@ def observe(spec, s, fields, rule):
         if value is None:  # undefined CV at this frame only
             missing.append(loc["time"])
             continue
+        if not math.isfinite(value):
+            raise ValueError("nonfinite spatial statistic")
         if index is not None:
             pos = ok.nonzero()[index]
             if section:
@@ -214,6 +245,8 @@ def observe(spec, s, fields, rule):
             value = (w * v).sum()
             if mode == "mean":
                 value = value / w.sum()
+            if not torch.isfinite(value):
+                raise ValueError("nonfinite temporal statistic")
             point = {"value": float(value), "sample_span": [float(times[0]), float(times[-1])]}
             if missing:  # positive quadrature weights preserve spatial extrema bounds
                 point["bound"] = spatial_bound
