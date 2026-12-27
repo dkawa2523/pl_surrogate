@@ -33,7 +33,9 @@ def validate_criteria(spec, plan):
                     raise ValueError("each objective needs a scale when combining objectives")
             if rule.get("spatial") == "profile":
                 raise ValueError("a design criterion must be scalar")
-            observation_unit(spec, rule, required=True)
+            unit = observation_unit(spec, rule)
+            if unit is None and (kind == "constraints" or "target" in rule):
+                raise ValueError(f"{rule['field']}: design bounds and target values need units in targets")
     if not sum(r.get("weight", 1) for r in criteria) > 0:
         raise ValueError("objective weights cannot all be zero")
 
@@ -86,7 +88,8 @@ def assess(plan, spec, loads):
                         usable.append((v, dict(point, case=s.id)))
                     if usable:
                         v, loc = _worst(rule, usable)
-                        load_values[s.id][key] = dict(loc, unit=rule["unit"])
+                        loc["unit"] = observation["unit"]
+                        load_values[s.id][key] = loc.copy()
                         if kind == "constraints":
                             mark = "margin" if observation["complete"] else "margin_upper_bound"
                             load_values[s.id][key][mark] = _margin(rule, v)
@@ -104,7 +107,7 @@ def assess(plan, spec, loads):
                     margins[key] = margin
             else:
                 objectives.append(_objective_loss(rule, v) / rule.get("scale", 1.0))
-            worst[key] = dict(where, value=v, unit=rule["unit"])
+            worst[key] = where
     violation = any(m < 0 for m in margins.values())
     if reasons:
         return dict(
@@ -128,7 +131,8 @@ def assess(plan, spec, loads):
 
 
 def tied(x, y):
-    return math.isclose(x, y, rel_tol=1e-12, abs_tol=1e-12)
+    # Single objectives may retain a physical scale (e.g. currents in A or fA).
+    return math.isclose(x, y, rel_tol=1e-12)
 
 
 def ranking(candidates):

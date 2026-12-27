@@ -3,19 +3,22 @@
 import torch
 
 from .grid import space_weights
-from .losses import loss_scales
 from .transforms import standardized_channel
 
 
-def _modes(gram, rank, floor=0.0):
+def _modes(gram, rank, floor=0.0, *, resolve_ties=False):
     values, u = torch.linalg.eigh(gram)
     keep = values > max(floor, values[-1] * torch.finfo(values.dtype).eps * len(values))
     if not keep.any():
         raise ValueError("no resolvable variation between training fields for projection")
     scale = values[keep][-rank:].flip(0).sqrt()
     u = u[:, keep][:, -rank:].flip(1)
-    # Fix arbitrary signs so that initial NN weights see consistent coordinates.
-    u = u * u[u.abs().argmax(0), torch.arange(len(scale))].sign()
+    magnitude = u.abs()
+    if resolve_ties:
+        # Changing source density can break an exact tie by roundoff.
+        # Keep the original orientation for existing unweighted fits.
+        magnitude = (magnitude >= magnitude.amax(0) * (1 - len(u) * torch.finfo(u.dtype).eps * 8)).byte()
+    u = u * u[magnitude.argmax(0), torch.arange(len(scale))].sign()
     return u, scale
 
 
@@ -49,7 +52,7 @@ def project_maps(model, maps, controls):
     return z
 
 
-def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_maps=0):
+def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_maps=0, measure=None):
     """Fit once, or allocate the same buffers for a saved predictor."""
     method = options.get("input_basis", "variance")
     rank = options.get("input_rank", 8)
@@ -61,6 +64,29 @@ def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_map
             c = len(options["interacting"])
             coupling = mean.new_empty(rank, (len(basis) + 1) * (c + 1) + c * (c + 1) // 2)
         return mean, basis, coupling
+    if measure is not None and method == "variance" and not scaled_maps:
+        # The fitted coefficients are ordinary dot products at inference.
+        # Fit with equal case mass and equal total mass per input channel.
+        space, frames = measure
+        origin = x[0].clone()
+        x -= origin
+        offset = frames @ x
+        x -= offset
+        x *= frames.sqrt()[:, None]
+        gram = (x * space) @ x.T
+        rms = gram.trace().sqrt()
+        dtype = torch.float32 if options.get("precision") == "float32" else x.dtype
+        if rms <= torch.finfo(dtype).eps**.5:
+            raise ValueError("input map variation lost on the source grid")
+        u, singular = _modes(gram, rank, resolve_ties=True)
+        basis = ((u / singular).T @ x) * space / rms
+        options["input_rank"] = len(basis)
+        return origin + offset, basis, None
+    if measure is not None:
+        # Response and POD coefficient fits have one frame per case. Work in the source
+        # inner product, then fold the metric into the saved projection.
+        factor = (measure[0] * pixels).sqrt()
+        x *= factor
     scale = 1
     area = pixels
     dtype = torch.float32 if options.get("precision") == "float32" else x.dtype
@@ -79,7 +105,8 @@ def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_map
     elif method == "interaction":
         # Use stable spatial coordinates before fitting conditional sensitivities.
         mean = _center(x)
-        u, s = _modes(x @ x.T, rank, x.square().sum() * torch.finfo(dtype).eps)
+        u, s = _modes(x @ x.T, rank, x.square().sum() * torch.finfo(dtype).eps,
+                      resolve_ties=measure is not None)
         basis = ((u / s.square()).T @ x) * len(x)**.5
         options["map_rank"] = len(basis)
         controls = _controls(training, options, stats)
@@ -95,6 +122,9 @@ def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_map
         mean, basis = response_modes(x, training, options, spec, stats, controls, weighted)
         coupling = None
     options["input_rank"] = len(basis if coupling is None else coupling)
+    if measure is not None:
+        mean /= factor
+        basis *= factor
     return mean, basis, coupling
 
 
@@ -103,12 +133,14 @@ def _controls(training, options, stats):
     indices = [j for j, k in enumerate(sample.names) if k in sample.signature["conditions"]]
     if indices:
         return torch.stack([torch.stack([
-            standardized_channel(s, stats, options, j, s.names[j], vector=True)[0, 0, 0]
+            standardized_channel(s, stats, options, j, s.names[j], vector=True).reshape(-1)[0]
             for j in indices]) for s, _ in training])
 
 
 def response_modes(x, training, options, spec, stats, controls, weighted):
     """Reduced-rank regression directions on training maps, conditional on scalar inputs."""
+    from .losses import loss_scales
+
     sample = training[0][0]
     n = len(training)
     mean = _center(x)
@@ -138,7 +170,7 @@ def response_modes(x, training, options, spec, stats, controls, weighted):
     # Reproject on the label side, too. Small singular values can spoil U's
     # orthogonality to the controls in a snapshot eigendecomposition.
     left = u - q @ (q.T @ u) if controls is not None else u
-    area = space_weights(spec, sample.x, sample.y) if weighted else x.new_ones(sample.shape[1:])
+    area = space_weights(spec, *sample.axes.values()) if weighted else x.new_ones(sample.shape[1:])
     gram = x.new_zeros(u.size(1), u.size(1))
     energy = 0.0
     scales = loss_scales(stats, spec, options)

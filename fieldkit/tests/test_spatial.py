@@ -34,7 +34,7 @@ class SpatialFields(unittest.TestCase):
 
         config = dict(grid=plate, surface=surface, geometry_units={"bc_T": "K"},
                       drives={"P": "rf"}, map_grids={"body": source}, targets={"T": "K"},
-                      models={"m": dict(kind="mlp", width=4, epochs=2)},
+                      models={"m": dict(kind="mlp", features=["drive_P", "geom_sdf"], width=4, epochs=2)},
                       cases=[dict(case(i, z), split=split, truth={"T": np.full((2, 2, 2), 300+z).tolist()})
                              for i, (z, split) in enumerate([(.25, "train"), (.75, "train"), (.5, "val")])])
         task = self.write("task", config)
@@ -50,13 +50,25 @@ class SpatialFields(unittest.TestCase):
         probe = case(3, .5)
         predictor = Predictor(run)
         result = predictor.predict(probe)["fields"]["T"]
+        # The port is an intermediate, not an additional model input. Reusing
+        # the same assembly for a new request must respect the new columns.
+        inputs = predictor.sample(probe, share=True, extra_inputs=()).raw
+        self.assertEqual({k for k in inputs if k.startswith("geom_")}, {"geom_sdf"})
+        np.testing.assert_allclose(inputs["drive_P"][:, 1, 0, 1], [2, 3])
+        with_boundary = predictor.sample(probe, share=True, extra_inputs=["geom_bc_T"]).raw
+        self.assertAlmostEqual(float(with_boundary["geom_bc_T"][0, 1, 0, 1]), 300 / 1.25**2)
         predictor.sample(probe).raw["geom_sdf"][0, 0, 0, 0] = 100.
         np.testing.assert_array_equal(result, predictor.predict(probe)["fields"]["T"])
         self.assertEqual(result.shape, (2, 2, 2))
         pred = self.root / "pred"
-        index = run_prediction(run, self.write("probe", dict(cases=[probe])), pred)
+        index = run_prediction(run, self.write("probe", dict(cases=[probe], save_inputs=["geom_bc_T"])), pred)
+        with np.load(pred / index["cases"][0]["support"]) as support:
+            np.testing.assert_array_equal(support["geom_bc_T"], with_boundary["geom_bc_T"][0])
         with np.load(pred / index["cases"][0]["file"]) as values:
             np.testing.assert_array_equal(result, values["T"])
+        probe["geometry"]["parts"]["p"]["boundary"]["T"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "T must be a finite number"):
+            predictor.predict(probe)
         for bad in (dict(geometry_units={}), dict(units={"geom_sdf": "m"}),
                     dict(map_grids={"body": dict(source, geometry=["geom_sdf"])})):
             with self.assertRaises(ValueError):
@@ -75,7 +87,7 @@ class SpatialFields(unittest.TestCase):
         run, design = self.root / "run", self.root / "design"
         fit(self.write("fit", job), run)
         plan = dict(cases=[row("probe", .4)], variables={"geometry.parts.heater.center.2": [.4, .7]},
-                    objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
+                    objectives=[dict(field="T", spatial="mean", goal="min")])
         result = search(run, self.write("plan", plan), design)
         base, changed = result["candidates"]
         self.assertTrue(changed["model_input_changed"])
@@ -84,6 +96,7 @@ class SpatialFields(unittest.TestCase):
         predicted = changed["loads"][key][obs]["delta"]
         self.assertAlmostEqual(predicted, changed["score"] - base["score"])
         refs = json.loads((design / "requests.json").read_bytes())
+        refs["targets"] = {"T": "K"}
         refs["provenance"] = {}
         for r in refs["cases"]:
             z = r["geometry"]["parts"]["heater"]["center"][2]
@@ -92,6 +105,7 @@ class SpatialFields(unittest.TestCase):
                                                 used_for_training_or_tuning=False)
         checked = confirm(design, self.write("refs", refs), self.root / "checked")
         point = checked["candidates"][1]["loads"][key][obs]
+        self.assertEqual(point["unit"], "K")
         self.assertAlmostEqual(point["delta"], .3)
         self.assertAlmostEqual(point["delta_error"], predicted - .3)
         refs["provenance"][base["cases"][0]]["used_for_training_or_tuning"] = True
@@ -129,6 +143,33 @@ class SpatialFields(unittest.TestCase):
             job["models"] = {"net": dict(kind=kind)}
             with self.assertRaises(ValueError):
                 audit(self.write("unsupported", job))
+
+    def test_one_signal_and_a_fixed_input_line_are_independent_of_output_resolution(self):
+        def row(p):
+            return dict(id=str(p), times=[.5, 1.], maps={"Q": [1, 2]},
+                        signals={"u": dict(time=[0, 1], value=[p, p], unit="W")})
+
+        job = dict(grid=dict(x=[0, .2, 1], y=[0, 1]), targets={"T": "K"}, units={"Q": "K/s"},
+                   map_grids={"line": dict(maps=["Q"], grid={"x": [0, 1]})},
+                   signal_options=dict(windows=[1e-9]),
+                   models=dict(m=dict(kind="coordinate", features=["Q", "u.value"], width=4, epochs=1)),
+                   cases=[dict(row(p), split=part, truth={"T": np.full((2, 2, 3), 300+p).tolist()})
+                          for p, part in [(1, "train"), (3, "train"), (2, "val")]])
+        fit(self.write("train", job), self.root / "run")
+        p = Predictor(self.root / "run")
+        grid = dict(x=[0, .1, .2, 1], y=[0, .5, 1])
+        changed = p.predict(dict(row(2), grid=grid))["fields"]["T"]
+        q = [[x, y] for y in grid["y"] for x in grid["x"]]
+        np.testing.assert_allclose(changed.reshape(2, -1), p.query(row(2), q)["fields"]["T"])
+        # An unused nanosecond window is unresolvable on this clock. Only
+        # checking a formula that actually needs it should request it.
+        late = row(2)
+        late.update(times=[1e9 + .1, 1e9 + .5], signals={"u": dict(time=[1e9], value=[2], unit="W")})
+        mean = {"mean": dict(field="T", spatial="mean")}
+        measured = p.predict(late, observations=mean, physics=[dict(name="t", expr="T-300", unit="K")])
+        np.testing.assert_array_equal(measured["fields"]["T"], p.predict(late)["fields"]["T"])
+        with self.assertRaisesRegex(ValueError, "clock resolution"):
+            p.predict(late, physics=[dict(name="q", expr='input("u.mean_0.000000001s")', unit="W")])
 
     def test_late_labels_match_only_requested_frames_but_check_initial_maps(self):
         def case(p):
@@ -197,6 +238,56 @@ class SpatialFields(unittest.TestCase):
                 obs = measure(saved, config, self.root / ("check_" + tag))
                 self.assertEqual(obs["physics"]["3"]["rate"]["rms"], pred["cases"][0]["physics"]["rate"]["rms"])
 
+    def test_forecast_clock_is_independent_of_diagnostics(self):
+        times = [.2, .7, 1.1]
+        rows = [dict(id=str(p), times=times, origin_time=0., conditions={"T0": p}, split=part,
+                     truth={"T": [[[p+t]*2]*2 for t in times]})
+                for p, part in [(290, "train"), (310, "train"), (305, "val")]]
+        job = dict(grid=dict(x=[0, 1], y=[0, 1]), units={"T0": "K"}, targets={"T": "K"},
+                   models=dict(gru=dict(kind="gru", width=3, epochs=1),
+                               pod=dict(kind="pod", weighted=True, rank=1, epochs=1)), cases=rows)
+        ic = dict(name="start", expr="T-T0", region="initial", unit="K", weight=0.)
+        probe = dict(id="q", times=times, origin_time=0., conditions={"T0": 302})
+        expected = {}
+        for name, terms in [("base", []), ("check", [ic]), ("empty", [dict(ic, optional=True, time=[.7, 1.1])])]:
+            fit(self.write(name, dict(job, physics=terms)), self.root / name)
+            for label in job["models"]:
+                model = Predictor(self.root / name, label)
+                result = model.predict(probe)
+                self.assertEqual(result["times"], times)
+                self.assertEqual(result["physics_times"], [0., *times])
+                # Integral mean of t on the actual training interval.
+                self.assertAlmostEqual(float(model.stats["in_mean"][-1]), .55 if label == "gru" else .65)
+                if name == "base":
+                    expected[label] = model.predict(dict(probe, times=[0., *times]))["fields"]["T"][1:]
+                np.testing.assert_array_equal(result["fields"]["T"], expected[label])
+
+    def test_projected_maps_keep_commands_and_ignore_only_the_unused_origin(self):
+        def case(i, a, command):
+            m = [a, -a]
+            return dict(id=str(i), times=[1, 2], origin_time=0, maps={"a": m, "b": m[::-1]},
+                        signals={"u": dict(time=[0, 1, 2], value=[100*a, command, command], unit="V")})
+
+        rows = [dict(case(i, a, v), split="train" if i < 4 else "val",
+                     truth={"T": [[300 + v] * 2] * 2})
+                for i, (a, v) in enumerate([(-1, -1), (-1, 1), (1, -1), (1, 1), (0, 0)])]
+        job = dict(grid={"x": [0, 1]}, cases=rows, units={"a": "1", "b": "1"}, targets={"T": "K"},
+                   models={"net": dict(kind="coordinate", input_rank=1, width=5, epochs=2)})
+        task = self.write("train", job)
+        report = audit(task)["models"]["net"]
+        self.assertEqual(report["projected"], ["a", "b"])
+        self.assertEqual(report["scalar_inputs"], ["u.value"])
+        fit(task, self.root / "run")
+        p = Predictor(self.root / "run")
+        probe = case("probe", .5, 1)
+        self.assertEqual(p.predict(case("far", .5, 10))["outside"], ["u.value"])
+        self.assertFalse(np.array_equal(p.predict(probe)["fields"]["T"],
+                                        p.predict(case("other", .5, -1))["fields"]["T"]))
+        plan = dict(cases=[probe], fixed_maps=True, variables={"signals.u.value.0": [50., -50.]},
+                    objectives=[dict(field="T", spatial="mean", unit="K", time="max", goal="min")])
+        result = search(self.root / "run", self.write("plan", plan), self.root / "search")
+        self.assertEqual(result["candidates"][1]["status"], "indistinguishable")
+
     def test_elapsed_time_distinguishes_identical_query_times(self):
         def case(origin):
             return dict(id=str(origin), times=[1., 1.5], origin_time=origin, conditions={"T0": 300.})
@@ -204,7 +295,7 @@ class SpatialFields(unittest.TestCase):
         rows = [dict(case(a), split=part, truth={"T": [[300 + 4*(t-a)] * 2 for t in (1., 1.5)]})
                 for a, part in [(0., "train"), (.5, "train"), (.25, "val")]]
         job = dict(grid=dict(x=[0., 1.]), units={"T0": "K"}, targets={"T": "K"}, cases=rows,
-                   models={"net": dict(kind="coordinate", width=5, epochs=3)})
+                   forecast_start="first_query", models={"net": dict(kind="coordinate", width=5, epochs=3)})
         path = self.write("train", job)
         info = audit(path)["models"]["net"]
         self.assertEqual(info["range_order"], ["T0", "t", "elapsed"])
@@ -213,6 +304,8 @@ class SpatialFields(unittest.TestCase):
         p = Predictor(self.root / "run")
         a, b = [p.predict(case(origin))["fields"]["T"] for origin in (0., .5)]
         self.assertGreater(np.abs(a - b).max(), 1e-6)
+        with self.assertRaisesRegex(ValueError, "origin_time"):
+            p.predict(case(0.), physics=[dict(name="ic", expr="T-T0", region="initial", unit="K")])
 
     def test_surface_in_physical_units_and_independent_point_queries(self):
         def case(n):
@@ -226,7 +319,7 @@ class SpatialFields(unittest.TestCase):
         net = dict(kind="coordinate", width=5, epochs=2, log_targets=["T"])
         job = dict(grid=grid, surface=surface, map_grids=sources, targets={"T": "K"},
                    units={"power": "W", "T0": "K", "Q": "K/s"},
-                   models=dict(direct=net, via=dict(net, volume_grid="cube")),
+                   models=dict(direct=net, via=dict(net, volume_grid="cube", input_rank=1)),
                    cases=[dict(case(n), split=part, truth={"T": [[n, 2*n]] * 3})
                           for n, part in [(1, "train"), (6, "train"), (2, "val")]])
         run = self.root / "run"
@@ -252,12 +345,15 @@ class SpatialFields(unittest.TestCase):
         saved = self.root / "saved"
         run_prediction(run, self.write("new", dict(cases=[row])), saved, model="via")
         labels = dict(row, truth={"T": plane["fields"]["T"][0].T.tolist()})
-        report = score(saved, self.write("later", dict(cases=[labels])), self.root / "score")
+        report = score(saved, self.write("later", dict(cases=[labels], surface=surface)), self.root / "score")
+        self.assertTrue(report["surface_checked"])
         self.assertEqual(report["metrics"]["T"]["rmse"], 0.)
         self.assertEqual(report["volume_grid"], "cube")
         self.assertEqual(report["surface"], surface)
         with self.assertRaisesRegex(ValueError, "separate map grids"):
             audit(self.write("bad", dict(job, models={"net": dict(kind="unet")})))
         surface["origin"][2] = 2
+        with self.assertRaisesRegex(ValueError, "surface"):
+            score(saved, self.write("offset", dict(cases=[labels], surface=surface)), self.root / "wrong")
         with self.assertRaises(ValueError):
             audit(self.write("outside", job))

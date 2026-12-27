@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch
 
@@ -16,25 +17,24 @@ from .data import (
     feature_names,
     file_digest,
     label_paths,
-    output_dir,
     partitions,
     physics_terms,
     require_names,
     save,
     spec_from,
-    selection_mask,
     split_identity,
     truth_fields,
     write_npz,
 )
-from .inference import evaluate_case
+from .inference import assessment_masks, evaluate_case, evaluation_inputs
 from .losses import observation_loss, loss_scales, target_fields, teacher_loss, teacher_weights, validate_teacher_loss
-from .metrics import compare_case, errors, reference_observations, summarize, summarize_observations
+from .metrics import assessment_labels, compare_case, comparison_metrics, reference_observations
 from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_coordinates,
-                     network_fields, output_units, prepare_frames, prepare_options, restoration_options)
-from .observables import check_observed_labels, check_observations, check_teachers
-from .optimization import accumulate, gradient_epochs
-from .physics import evaluate_sample, validate_physics
+                     model_sample, network_fields, output_units, prepare_frames, prepare_options,
+                     restoration_options, scalar_inputs)
+from .observables import check_observed_labels, check_observations, check_teachers, with_quadrature
+from .optimization import accumulate, gradient_epochs, prepare_updates
+from .physics import evaluate_sample, physics_inputs, validate_physics
 from .table import read_task
 from .transforms import fit_fields, input_names, statistics, target_statistics, transform_training
 
@@ -49,6 +49,33 @@ class _Experiment:
     physical: dict
     comparison: dict
     plans: dict
+    incomplete: list
+
+    def split_summary(self):
+        known = {s.trajectory for s, _ in self.data["train"] if s.trajectory is not None}
+        return {
+            "counts": {k: len(v) for k, v in self.split.items()},
+            "repeated_validation_inputs": [s.id for s, _ in self.data["val"] if s.trajectory in known],
+        }
+
+
+def _validation_support(sample, truth, regions, limits):
+    """Assess required coverage once, before selecting any candidate or epoch."""
+    observed, incomplete = set(), []
+    for name, region in regions.items():
+        if region is None:
+            raise ValueError(f"{sample.id}: missing selection mask for {name}")
+    for name, values in truth.items():
+        domain = regions.get(name, sample.domains.get(name))
+        valid = torch.isfinite(values if domain is None else values[domain])
+        if valid.any():
+            observed.add(name)
+        if name in limits and (not valid.numel() or not valid.all()):
+            incomplete.append(f"{sample.id}: incomplete rmse {name} ({int(valid.sum())}/{valid.numel()} points)")
+    if not observed or not regions.keys() <= observed:
+        raise ValueError(f"{sample.id}: no validation observations for the requested selection")
+    incomplete.extend(f"{sample.id}: missing reference for rmse {k}" for k in limits if k not in truth)
+    return observed, incomplete
 
 
 def _prepare_experiment(path):
@@ -70,16 +97,29 @@ def _prepare_experiment(path):
     quantities = check_teachers(spec)
     masks = _check_selection(selection, spec, quantities)
     rules = selection.get("observations", {})
-    regions = {v["truth"] for v in masks.values() if isinstance(v, dict)}
+    if rules:
+        selection["observations"] = rules = {k: with_quadrature(spec, r) for k, r in rules.items()}
+    # A single pass supplies the union needed by all candidates and validation.
+    # An implicit feature list still means every configured channel.
+    required = evaluation_inputs(spec, assessment_masks(rules, masks))
+    required.update(spec.get("features", ()))
+    for opts in config["models"].values():
+        features = opts.get("features", spec.get("features")) if isinstance(opts, dict) else None
+        if not isinstance(features, list):
+            required = None
+            break
+        required.update(features)
+        required.update(physics_inputs(opts.get("internal_physics", ())))
     scoring = {}
     covered = set()
+    incomplete = []
     data = {}
     layout = case_layout(spec)
     signature = None
     for part in ("train", "val"):
         examples = []
         for row in split[part]:
-            s = case_data(spec, row, root, layout=layout)
+            s = case_data(spec, row, root, layout=layout, history=(), extra_inputs=required)
             validate_physics(spec, s)
             # Check physical inputs here. Each candidate selects its derived channels below.
             schema = {k: v for k, v in s.signature.items() if k not in ("available", "features")}
@@ -87,24 +127,21 @@ def _prepare_experiment(path):
                 raise ValueError(f"{s.id}: different feature, time or channel definition. Expected {signature}")
             signature = schema
             values = arrays(row.get("truth", {}), root, evaluation=part == "val")
-            labels = values
-            if part == "val" and regions:
-                labels = {k: v for k, v in values.items() if k not in regions}
             output = s.at_outputs()
-            truth = truth_fields(output, spec, labels)
-            check_observed_labels(spec, output, truth, required=part == "val")
+            if part == "val":
+                truth, active = assessment_labels(spec, output, values, masks)
+                check_observed_labels(spec, output, truth, required=True)
+                observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
+                covered.update(observed)
+                incomplete.extend(missing)
+                scoring[s.id] = active, reference_observations(spec, output, truth, rules)
+            else:
+                truth = truth_fields(output, spec, values)
+                check_observed_labels(spec, output, truth, required=False)
             if part == "train" and output is not s:
                 truth = {k: v if k in spec.get("teachers", {}) else
                          torch.cat((v.new_full((1, *v.shape[1:]), torch.nan), v)) for k, v in truth.items()}
             examples.append((s, truth))
-            if part == "val":
-                active = _selection_domains(output, spec, masks, values)
-                observed = {k for k, v in truth.items()
-                            if torch.isfinite(v[active[k]] if k in active else v).any()}
-                if not observed or not masks.keys() <= observed:
-                    raise ValueError(f"{s.id}: no validation observations for the requested selection")
-                covered.update(observed)
-                scoring[s.id] = active, reference_observations(spec, output, truth, rules)
         data[part] = examples
     if covered != quantities.keys():
         raise ValueError("validation must cover all selection targets")
@@ -114,30 +151,30 @@ def _prepare_experiment(path):
             plans[name] = _candidate(opt, data, spec)
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"model {name!r}: {exc}") from exc
-    physical = target_statistics(data["train"], spec)
-    scales = {name: selection.get("scales", {}).get(
-        name, physical[spec.get("teachers", {}).get(name, {}).get("field", name)][1]
-    ) for name in quantities}
-    return _Experiment(config, spec, split, data, scoring, physical, scales, plans)
+    physical, observed = target_statistics(data["train"], spec)
+    scales = _comparison_scales(spec, quantities, observed, selection.get("scales", {}))
+    return _Experiment(config, spec, split, data, scoring, physical, scales, plans, incomplete)
 
 
-def _selection_domains(s, spec, masks, values):
-    """Intersect scoring regions with physical domains before accounting for missing labels."""
-    restricted = {}
-    for k, source in masks.items():
-        if isinstance(source, dict):
-            name = source["truth"]
-            mask = selection_mask(s, spec, values, name)
+def _comparison_scales(spec, quantities, observed, specified):
+    """Choose common units of error before any candidate transforms the training labels."""
+    result = {}
+    for name in quantities:
+        field = spec.get("teachers", {}).get(name, {}).get("field", name)
+        if name in specified:
+            result[name] = specified[name]
+        elif field not in observed:
+            result[name] = spec["physical_scales"][field]
         else:
-            name = source
-            if name in s.map_axes:
-                raise ValueError(f"{s.id}: selection mask {name} must be on the target grid")
-            mask = s.raw.get(name)
-        if mask is None or not ((mask == 1) | (mask == 0)).all():
-            raise ValueError(f"{s.id}: expected binary selection mask {name}")
-        mask = mask.bool()
-        restricted[k] = mask & s.domains[k] if k in s.domains else mask
-    return restricted
+            std, peak = observed[field]
+            if std > 0:
+                result[name] = std
+            elif len(quantities) == 1:
+                result[name] = peak or 1.0  # Preserve single-quantity scores and ordering.
+            else:
+                raise ValueError(f"constant training field {field!r}: set selection.scales.{name} "
+                                 "to compare multiple quantities")
+    return result
 
 
 def _check_selection(selection, spec, quantities):
@@ -195,11 +232,6 @@ def _training_terms(options, method, spec, sample):
     return active
 
 
-def _view(data, signature):
-    return {part: [(replace(s, names=signature["features"], signature=signature), y) for s, y in pairs]
-            for part, pairs in data.items()}
-
-
 def _candidate(opt, data, spec):
     if not isinstance(opt, dict):
         raise TypeError("model options must be an object")
@@ -226,25 +258,13 @@ def _candidate(opt, data, spec):
                 raise ValueError(f"{s.id}: different generated columns, select common features")
             if missing := set(names) - s.raw.keys():
                 raise ValueError(f"{s.id}: unavailable features {sorted(missing)}")
-            if s.raw.keys() & opt.get("internal_targets", {}).keys():
+            if opt.get("internal_targets", {}).keys() & s.signature["available"]:
                 raise ValueError(f"{s.id}: internal field conflicts with input")
-    for k in ("every", "epochs", "batch_size", "microbatch"):
-        if type(opt.get(k, 1)) is not int or opt.get(k, 1) <= 0:
-            raise ValueError(f"{k}: positive integer required")
-    for key, choices in (
-        ("device", ("cpu", "cuda")),
-        ("precision", ("float64", "float32")),
-        ("optimizer", ("adam", "adamw")),
-        ("schedule", ("constant", "cosine")),
-    ):
-        if key in opt and opt[key] not in choices:
-            raise ValueError(f"{key}: choose from {choices}")
-    check_scales({"weight_decay": opt.get("weight_decay", 0)}, {"weight_decay"}, "model", allow_zero=True)
-    check_scales({"lr": opt.get("lr", 0.003)}, {"lr"}, "model")
     validate_teacher_loss(opt, local["targets"])
-    options, method = prepare_options(opt, _view(data, signature), local)
+    options = dict(opt, features=names)
+    method = prepare_options(options, data, local)
     if method != "direct":
-        options.setdefault("epochs", 100)
+        prepare_updates(options)
     terms = _training_terms(options, method, local, sample)
     if spec.get("teachers"):
         for name, rule in spec["teachers"].items():
@@ -257,14 +277,19 @@ def _candidate(opt, data, spec):
 def _materialize(plan, data, spec, physical):
     """Only the current candidate owns fitted statistics and transformed training labels."""
     options, signature, method, terms = plan
-    view = _view(data, signature)
+    view = {part: [(replace(s, names=signature["features"], signature=signature), y) for s, y in pairs]
+            for part, pairs in data.items()}
     moments = dict(physical)
     for k, entry in sorted(options.get("internal_targets", {}).items()):
         moments[k] = (0., entry["scale"])
+    form = input_form(options)
+    for i, (s, truth) in enumerate(view["train"]):
+        frames = model_sample(s, form, terms)
+        if frames is not s:
+            view["train"][i] = frames, {k: v if k in spec.get("teachers", ()) else v[s.requested]
+                                        for k, v in truth.items()}
     stats = statistics(view["train"], moments, options=options, spec=spec)
-    if method != "direct":
-        view["train"] = transform_training(view["train"], options, moments, stats, spec,
-                                           physical="volume_grid" in options)
+    view["train"] = transform_training(view["train"], options, moments, stats, spec)
     return options, view, stats, method, terms
 
 
@@ -281,10 +306,12 @@ def audit(config_path):
     reports = {}
     for name, (options, view, stats, method, _) in _prepared(experiment):
         sample = view["train"][0][0]
+        scalars = scalar_inputs(options, sample.signature, len(sample.axes), sample.map_axes)
         reports[name] = {
             "kind": options["kind"],
             "signature": sample.signature,
             "input_form": input_form(options),
+            **({"scalar_inputs": scalars} if scalars is not None else {}),
             "training": method,
             **({"volume_grid": options["volume_grid"]} if "volume_grid" in options else {}),
             "projected": options["spatial"] if method == "coefficients" else options.get("projected", []),
@@ -294,11 +321,13 @@ def audit(config_path):
         }
         del view
     return {
-        "counts": {k: len(v) for k, v in experiment.split.items()},
+        **experiment.split_summary(),
         "targets": experiment.spec["targets"],
-        **{k: experiment.spec[k] for k in ("teachers", "surface", "map_grids") if k in experiment.spec},
+        **{k: experiment.spec[k] for k in ("units", "geometry_units", "teachers", "surface", "map_grids")
+           if k in experiment.spec},
         "shape_" + "".join(reversed(sample.axes)): list(sample.shape[1:]),
         "test_truth_used": False,
+        "unmet": experiment.incomplete,
         "selection_scales": experiment.comparison,
         "models": reports,
     }
@@ -375,22 +404,19 @@ def _validation(model, data, stats, experiment):
     per_case = {}
     for s, truth in data:
         fields, report = evaluate_case(model, s, spec, stats, spec["physics"])
-        clock = s.t.tolist() if report and s.requested.start else None
+        clock = s.forecast_metadata()
         s = s.at_outputs()
         active, refs = experiment.scoring[s.id]
-        entry = compare_case(spec, s, fields, truth, selection.get("observations"), references=refs)
+        entry = compare_case(spec, s, fields, truth, selection.get("observations"), references=refs, regions=active)
         entry["physics"] = report
-        if clock:
-            entry["physics_times"] = clock
-        if active:
-            entry["selection_errors"] = {**entry["errors"], **errors(spec, s, fields, truth, regions=active)}
+        entry.update(clock)
         per_case[s.id] = entry
-    return _selection(per_case, experiment.comparison, selection), per_case
+    return _selection(per_case, experiment.comparison, selection, experiment.incomplete), per_case
 
 
-def _selection(per_case, comparison, selection):
+def _selection(per_case, comparison, selection, incomplete):
     """Apply eligibility limits independently of the field score used to rank candidates."""
-    unmet = []
+    unmet = incomplete.copy()
     for case, entry in per_case.items():
         for name, limit in selection.get("max_residual", {}).items():
             term = entry["physics"][name]
@@ -401,22 +427,15 @@ def _selection(per_case, comparison, selection):
                 unmet.append(f"{case}: incomplete observation {name}")
             elif obs["max_abs"] > selection["observations"][name]["max_abs"]:
                 unmet.append(f"{case}: observation {name}")
-    metrics = summarize(v["errors"] for v in per_case.values())
-    chosen = summarize(v["selection_errors"] for v in per_case.values()) if selection.get("masks") else metrics
+    result = comparison_metrics(per_case.values())
+    chosen = result.get("selection_metrics", result["metrics"])
     for k, limit in selection.get("max_rmse", {}).items():
         if chosen[k]["rmse"] > limit:
             unmet.append(f"rmse {k}")
     score = sum(chosen[k]["rmse"] / scale for k, scale in comparison.items()) / len(comparison)
     if not math.isfinite(score):
         raise ValueError("nonfinite validation score")
-    result = {"score": score, "selection_scales": comparison, "metrics": metrics, "unmet": unmet}
-    if selection.get("masks"):
-        result["selection_metrics"] = chosen
-    if selection.get("observations"):
-        result["observation_errors"] = summarize_observations(
-            entry["observation_errors"] for entry in per_case.values()
-        )
-    return result
+    return dict(result, score=score, selection_scales=comparison, unmet=unmet)
 
 
 def _rank(validation):
@@ -431,7 +450,7 @@ def _fit_fields(model, training, stats, spec, terms):
     unobserved = model.output_units.keys() - observed
     # A surface sampled after physical decoding needs its physical scale and full forward path.
     trace = hasattr(model, "volume_axes")
-    scales = loss_scales({"scale": stats["scale"]} if trace else stats, spec, options)
+    scales = loss_scales(stats, spec, options)
     n = len(training)
     # A trajectory, a derivative stencil and a recurrent state never cross cases.
     if (("batch_size" in options or "microbatch" in options)
@@ -462,8 +481,10 @@ def _checkpoints(model, method, training, stats, spec, terms):
     model.to(options.get("device", "cpu"))
     if method == "coefficients":
         epochs = model.fit_coefficients(training, stats)
-    else:
+    elif method == "field":
         epochs = _fit_fields(model, training, stats, spec, terms)
+    else:
+        raise ValueError(f"unsupported training method {method!r}")
     for progress in epochs:
         epoch = progress["epoch"]
         if epoch == 1 or epoch == options["epochs"] or epoch % options.get("every", 5) == 0:
@@ -496,25 +517,24 @@ def _fit_model(candidate, experiment, shape, folder):
     return best
 
 
-def fit_files(info, *, validation=False):
-    """Relative files for all candidates, given model.json or the fit summary."""
-    models = info["models"]
-    if not isinstance(models, dict) or not models or (
-        info["selected"] is not None and info["selected"] not in models
-    ):
-        raise ValueError("invalid model selection")
-    require_names(models, "model labels")
-    root, detail = (
-        ("summary.json", "validation.json") if validation else ("model.json", "weights.npz")
-    )
-    return [root, *(f"{label}/{detail}" for label in models)]
-
-
 def fit(config_path, out):
+    """Publish one complete comparison, including every candidate and its fitted state."""
+    destination = Path(out)
+    if destination.exists():
+        raise FileExistsError(destination)
     experiment = _prepare_experiment(config_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as work:
+        folder = Path(work) / "fit"
+        folder.mkdir()
+        summary = _fit_experiment(config_path, experiment, folder)
+        folder.rename(destination)
+    return summary
+
+
+def _fit_experiment(config_path, experiment, folder):
     cfg, spec, split = experiment.config, experiment.spec, experiment.split
     identity = split_identity(cfg, Path(config_path).parent)
-    folder = output_dir(out)
     selection = cfg.get("selection", {})
     results, params, inputs = {}, {}, {}
     for name, candidate in _prepared(experiment):
@@ -526,6 +546,8 @@ def fit(config_path, out):
             results[name] = _fit_model(candidate, experiment, shape, folder / name)
         except FloatingPointError as exc:
             raise FloatingPointError(f"{name}: {exc}") from exc
+        except (ValueError, KeyError, TypeError, RuntimeError) as exc:
+            raise ValueError(f"model {name!r}: {exc}") from exc
         params[name] = restoration_options(options)
         inputs[name] = {
             "shape": shape,
@@ -542,7 +564,7 @@ def fit(config_path, out):
         "selection": selection,
         "models": results,
         "features": results[reference]["features"],
-        "counts": {k: len(v) for k, v in split.items()},
+        **experiment.split_summary(),
     }
     state = {
         "spec": spec,
@@ -553,6 +575,7 @@ def fit(config_path, out):
             for name in results
         },
         "identity": identity,
+        "trajectory_ids": sorted({s.trajectory for part in ("train", "val") for s, _ in experiment.data[part]}),
         "inputs": inputs,
         "models": params,
         "seed": cfg.get("seed", 0),

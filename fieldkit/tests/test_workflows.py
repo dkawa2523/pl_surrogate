@@ -54,6 +54,16 @@ class PublicWorkflow(unittest.TestCase):
         query = dict(cases=[dict(id=r["id"], maps=r["maps"]) for r in rows[2:]])
         generated = self.root / "generated"
         entries = run_prediction(run, self.write("probe.json", query), generated)["cases"]
+        self.assertEqual([e["input_history"] for e in entries], ["known", "new"])  # val vs untouched test
+        # Equal arrays at moved input nodes describe different physical maps.
+        same = dict(query["cases"][0], grid=self.job["grid"])
+        shifted = dict(same, id="shifted", grid=dict(self.job["grid"], x=[0., .05, .2]))
+        predictor = Predictor(run)
+        self.assertEqual([predictor.predict(r)["input_history"] for r in (same, shifted)], ["known", "new"])
+        with_time = dict(same, maps={"k": [same["maps"]["k"]]})
+        self.assertEqual(predictor.predict(with_time)["input_history"], "known")
+        index = json.loads((generated / "index.json").read_bytes())
+        self.assertEqual(training_usage(index, [same, shifted], src), {"2": True, "shifted": False})
         for row, entry in zip(rows[2:], entries, strict=True):
             (self.root / row["truth"]).write_bytes((generated / entry["file"]).read_bytes())
         with self.assertRaisesRegex(ValueError, "prediction NPZ"):
@@ -132,6 +142,17 @@ class PublicWorkflow(unittest.TestCase):
         search(self.root / "run", self.write("plan.json", plan), self.root / "design")
         index = json.loads((self.root / "design/index.json").read_bytes())
         requests = json.loads((self.root / "design/requests.json").read_bytes())["cases"]
+        refs = self.write("measured.json", dict(
+            targets={"T": "K"},
+            cases=[dict(r, truth={"T": np.full((3, 3), 302.).tolist()}) for r in reversed(requests)],
+            provenance={r["id"]: dict(source="new measurement", derived_from_prediction=False,
+                                      used_for_training_or_tuning=False) for r in requests}))
+        for operation in (score, confirm):
+            result = operation(self.root / "design", refs, self.root / operation.__name__)
+            self.assertEqual(result["independent_input_history"], {"known": 2, "new": 1})
+            self.assertEqual(result["independent_metrics"]["T"]["cases"], 3)
+            self.assertEqual(result["new_input_metrics"]["T"]["cases"], 1)
+        self.assertEqual(result["confirmation_counts"], {"complete": 1})
         for r in requests:
             r["signals"]["rf"]["kind"] = "command"
             r["geometry"]["parts"]["left"]["angle_deg"] = 0
@@ -178,9 +199,14 @@ class PublicWorkflow(unittest.TestCase):
         a["truth"], b["truth"] = "ref.npz", {"T": constant.tolist()}
         measured = self.write("measured.json", refs)
         paired = score(folder, measured, self.root / "paired")
+        self.assertFalse(paired["units_checked"])
         self.assertAlmostEqual(paired["independent_metrics"]["T"]["rmse"], 0)
         self.assertEqual(paired["independent_metrics"]["T"]["cases"], 2)
-        verified = confirm(folder, measured, self.root / "verified")
+        with self.assertRaisesRegex(ValueError, "matching units"):
+            confirm(folder, measured, self.root / "unchecked")
+        refs["targets"] = {"T": "K"}
+        verified = confirm(folder, self.write("declared.json", refs), self.root / "verified")
+        self.assertTrue(verified["units_checked"])
         self.assertEqual(verified["independent_comparison"]["comparable"], 1)
         self.assertEqual(verified["candidates"][0]["confirmation"], "complete")
 
@@ -199,12 +225,18 @@ class PublicWorkflow(unittest.TestCase):
         self.assertEqual(mixed["independent_comparison"]["comparable"], 0)
         # A proven violation on one load survives even when the other is absent.
         sources[b["id"]]["used_for_training_or_tuning"] = False
-        independent = dict(cases=[b], provenance={b["id"]: sources[b["id"]]})
+        independent = dict(refs, cases=[b], provenance={b["id"]: sources[b["id"]]})
         partial = confirm(folder, self.write("partial.json", independent), self.root / "partial")
         self.assertEqual(partial["candidates"][0]["confirmation"], "partial")
         self.assertEqual(partial["candidates"][0]["independent_feasibility"], "infeasible")
         self.assertEqual(len(partial["independent_comparison"]["false_accepts"]), 1)
         summary = json.loads((folder / "summary.json").read_bytes())
+        original = summary["best"]
+        summary["best"] = "d999999"
+        (folder / "summary.json").write_text(json.dumps(summary))
+        with self.assertRaisesRegex(ValueError, "design summary"):
+            confirm(folder, measured, self.root / "wrong-best")
+        summary["best"] = original
         summary["candidates"][0]["status"] = "infeasible"
         (folder / "summary.json").write_text(json.dumps(summary))
         with self.assertRaisesRegex(ValueError, "saved design status"):
@@ -289,12 +321,17 @@ class PublicWorkflow(unittest.TestCase):
         self.assertEqual(candidate["status"], "indistinguishable")
         self.assertIsNone(result["best"])
         plan["cases"].append(case("other", 2, 2))
-        other = search(run, self.write("both.json", plan), self.root / "visible")
-        self.assertEqual(other["counts"], {"feasible": 1})
+        both = search(run, self.write("both.json", plan), self.root / "both")
+        # 2*2 -> 3*2 on the second load cannot resolve 2*3 -> 3*2 on the first.
+        self.assertEqual(both["candidates"][0]["indistinguishable_loads"], ["load"])
+        self.assertIsNone(both["best"])
+        plan["cases"][0] = case("load", 3, 2)  # Unchanged physically, so no difference is required.
+        visible = search(run, self.write("visible.json", plan), self.root / "visible")
+        self.assertEqual(visible["counts"], {"feasible": 1})
 
     def test_portable_design_maps_use_the_case_grid_and_clock(self):
-        for dim, shape in ((1, (2,)), (3, (2, 2, 2, 2))):
-            grid = {k: [0, 1] for k in "xyz"[:dim]}
+        for dim, shape in ((1, (512,)), (3, (2, 2, 2, 2))):
+            grid = {k: np.linspace(0, 1, shape[-1]).tolist() for k in "xyz"[:dim]}
             q = np.arange(np.prod(shape)).reshape(shape)
             row = dict(id="probe", maps={"Q": q.tolist()})
             if dim == 3:
@@ -304,9 +341,17 @@ class PublicWorkflow(unittest.TestCase):
                                    for i, part in enumerate(("train", "val"))])
             run = self.root / f"run{dim}"
             fit(self.write("job.json", self.job), run)
-            plan = dict(cases=[row], objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
-            inline = search(run, self.write("inline.json", plan), self.root / f"inline{dim}")
-            row["maps"] = "q.npz"
+            plan = dict(cases=[row, dict(row, id="again")],
+                        objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
+            folder = self.root / f"inline{dim}"
+            inline = search(run, self.write("inline.json", plan), folder)
+            if dim == 1:
+                a, b = json.loads((folder / "requests.json").read_bytes())["cases"]
+                self.assertEqual(a["maps"], b["maps"])
+                with np.load(folder / a["maps"]) as maps:
+                    np.testing.assert_array_equal(maps["Q"], q)
+            for r in plan["cases"]:
+                r["maps"] = "q.npz"
             np.savez(self.root / "q.npz", Q=q)
             stored = search(run, self.write("file.json", plan), self.root / f"file{dim}")
             self.assertEqual(stored["candidates"], inline["candidates"])
@@ -314,6 +359,12 @@ class PublicWorkflow(unittest.TestCase):
             signed = np.where(q == 0, -0., q)
             repeat = dict(row, maps={"Q": signed.tolist()})
             self.assertEqual(training_usage(index, [repeat], self.root / "job.json"), {"probe": True})
+            self.assertEqual(Predictor(run).predict(repeat)["input_history"], "known")
+            if dim == 3:
+                stated = dict(repeat, map_times={"Q": row["times"]})
+                later = dict(repeat, id="shifted", times=[.2, 1.])
+                self.assertEqual(training_usage(index, [stated, later], self.root / "job.json"),
+                                 {"probe": True, "shifted": False})
 
     def test_signal_only_and_transient_design(self):
         def case(i):
@@ -351,6 +402,7 @@ class PublicWorkflow(unittest.TestCase):
         folder = self.root / "search"
         search(run, self.write("plan.json", plan), folder)
         refs = json.loads((folder / "requests.json").read_text())
+        refs["targets"] = {"T": "K"}
         for row in refs["cases"]:
             row["truth"] = {"T": [np.full((3, 3), v).tolist() for v in (300, 400, 300)]}
         checked = confirm(folder, self.write("verify.json", refs), self.root / "check")

@@ -7,7 +7,10 @@ import torch
 from .data import (
     binary_mask, check_keys, check_mask_unit, field_sample, point_layout, require_names, spec_from, truth_fields, vector,
 )
-from .grid import bracket, gradient, interpolate, section_grid, snap_node, space_weights, tensor_weights, widths
+from .grid import (
+    bracket, gradient, interpolate, line_samples, section_grid, snap_node, space_weights, tensor_weights, widths,
+)
+from .units import measure_unit
 
 OBSERVATION_KEYS = {
     "field",
@@ -25,6 +28,20 @@ OBSERVATION_KEYS = {
 _SAMPLE_REDUCTIONS = {"profile", "max", "max_abs", "min"}
 
 
+def _nodal_line(spec, rule):
+    section = rule.get("section")
+    return (isinstance(section, dict) and "v" not in section
+            and rule.get("spatial") not in _SAMPLE_REDUCTIONS
+            and "x_edges" not in spec["grid"] and spec.get("measure") != "axisymmetric")
+
+
+def with_quadrature(spec, rule, *, legacy=False):
+    """Keep saved selection and design rules tied to the integration they used."""
+    if not _nodal_line(spec, rule) or "quadrature" in rule["section"]:
+        return rule
+    return dict(rule, section=dict(rule["section"], quadrature="sampled" if legacy else "continuous"))
+
+
 def field_names(rule):
     """Target fields required at the same position and time for one observation."""
     field = rule.get("field")
@@ -37,15 +54,15 @@ def field_names(rule):
     return names
 
 
-def _definition(spec, rule, *, require_unit=False):
+def _definition(spec, rule):
     names = field_names(rule)
     if "mask" in rule:
         check_mask_unit(spec, rule["mask"])
-    targets = spec["targets"]
+    units = []
     for name in names:
-        if name not in targets:
+        if name not in spec["targets"]:
             raise ValueError(f"unknown field {name}")
-    unit = targets[names[0]] if len(names) == 1 else "*".join(f"({targets[k]})" for k in names)
+        units.append(spec["targets"][name])
     spatial = rule.get("spatial")
     if spatial not in {
         "mean",
@@ -53,6 +70,7 @@ def _definition(spec, rule, *, require_unit=False):
         "min",
         "max",
         "max_abs",
+        "std",
         "cv",
         "integral",
         "profile",
@@ -76,13 +94,13 @@ def _definition(spec, rule, *, require_unit=False):
     if "section" in rule:
         section = rule["section"]
         if isinstance(section, dict) and "axis" in section:
-            check_keys(section, {"axis", "at", "span", "normal"}, "section")
+            check_keys(section, {"axis", "at", "span", "normal", "quadrature"}, "section")
             if (section["axis"] not in axes or type(section.get("at")) not in (int, float)
                     or not math.isfinite(section["at"]) or dimension != 2):
                 raise ValueError("axis/at requires a 2D grid and numeric at [m]")
             dimension -= 1
         else:
-            check_keys(section, {"origin", "basis", "u", "v", "unit", "normal"}, "section")
+            check_keys(section, {"origin", "basis", "u", "v", "unit", "normal", "quadrature"}, "section")
             local = [k for k in "uv" if k in section]
             dimension = len(local)
             if ("u" not in local or dimension > len(axes)
@@ -90,6 +108,9 @@ def _definition(spec, rule, *, require_unit=False):
                 raise ValueError("line/plane requires compatible Cartesian nodal axes")
             if section.get("unit", "m") != "m":
                 raise ValueError("section coordinates require length unit m")
+        if "quadrature" in section and (not _nodal_line(spec, rule)
+                or section["quadrature"] not in ("continuous", "sampled")):
+            raise ValueError("quadrature requires continuous or sampled on a Cartesian nodal line aggregate")
         if "normal" in section and (type(section["normal"]) not in (int, float)
                 or section["normal"] not in (-1, 1) or spatial != "integral"
                 or dimension != len(axes) - 1):
@@ -97,24 +118,33 @@ def _definition(spec, rule, *, require_unit=False):
     if spatial == "profile" and (("section" not in rule and "points" not in rule and dimension != 1)
                                  or mode not in ("all", "final")):
         raise ValueError("profile requires points, a section or a 1D field and time=all or final")
-    if "derivative" in rule:
-        if rule["derivative"] not in [sign + "d" + k for sign in ("", "-") for k in axes + local]:
-            raise ValueError("derivative requires a source axis or a section tangent")
-        unit = f"({unit})/m"
+    if "derivative" in rule and rule["derivative"] not in [
+        sign + "d" + k for sign in ("", "-") for k in axes + local
+    ]:
+        raise ValueError("derivative requires a source axis or a section tangent")
+
     if spatial == "cv":
         unit = "1"
-    if spatial == "integral":
-        d = dimension + (spec.get("measure") == "axisymmetric")
-        unit = f"({unit})*m" + (str(d) if d > 1 else "")
-    if mode == "integral":
+    elif None in units:
+        unit = None
+    else:
+        unit = units[0] if len(units) == 1 else "*".join(f"({u})" for u in units)
+        if "derivative" in rule:
+            unit = f"({unit})/m"
+        if spatial == "integral":
+            d = dimension + (spec.get("measure") == "axisymmetric")
+            unit = f"({unit})*{measure_unit(d)}"
+    if mode == "integral" and unit is not None:
         unit = f"({unit})*s"
-    if (require_unit or "unit" in rule) and rule.get("unit") != unit:
-        raise ValueError(f"{rule['field']}: expected {unit}, got {rule.get('unit')}")
+    if "unit" in rule and rule["unit"] != unit:
+        if unit is None:
+            raise ValueError(f"{rule['field']}: declare source units in targets before checking unit")
+        raise ValueError(f"{rule['field']}: expected {unit}, got {rule['unit']}")
     return names, unit
 
 
-def observation_unit(spec, rule, *, required=False):
-    return _definition(spec, rule, require_unit=required)[1]
+def observation_unit(spec, rule):
+    return _definition(spec, rule)[1]
 
 
 def _named_rules(rules, *, selection=False):
@@ -128,22 +158,37 @@ def _named_rules(rules, *, selection=False):
         yield name, rule
 
 
+def observation_masks(rules, *, selection=False):
+    return {r["mask"] for _, r in _named_rules(rules, selection=selection) if "mask" in r}
+
+
 def check_observations(spec, rules, *, selection=False):
     """Only scalar observations have a pointwise error or an acceptance limit."""
     for name, rule in _named_rules(rules, selection=selection):
-        unit = observation_unit(spec, rule, required=selection)
+        observation_unit(spec, rule)
         if rule["spatial"] == "profile":
             raise ValueError("observation errors need named scalar observations")
         if selection:
             limit = rule.get("max_abs")
             if type(limit) not in (int, float) or not 0 <= limit < math.inf:
-                raise ValueError(f"{name}: specify unit {unit} and nonnegative max_abs")
+                raise ValueError(f"{name}: specify a finite nonnegative max_abs")
 
 
 def _locations(rule, axes):
     """Resolve an affine section or an ordered list of observation points in metres."""
     if "points" not in rule:
         section = rule["section"]
+        if "axis" in section:
+            fixed = section["axis"]
+            along = axes["y" if fixed == "x" else "x"]
+            span = along[[0, -1]]
+            if "span" in section:
+                span = vector(section["span"], "span", 2).to(along)
+                if len(span) != 2:
+                    raise ValueError("span needs two endpoints")
+            origin = [section["at"] if k == fixed else 0 for k in axes]
+            basis = [[int(k != fixed) for k in axes]]
+            return section_grid(origin, basis, [span], axes)
         local = [vector(section[k], k, 2).to(axes["x"].device) for k in "uv" if k in section]
         return section_grid(section.get("origin"), section.get("basis"), local, axes)
     layout = point_layout(rule, device=axes["x"].device)
@@ -179,7 +224,7 @@ def check_teachers(spec):
                 or rule.get("time", "all") != "all"
                 or not ("points" in rule or isinstance(rule.get("section"), dict) and "u" in rule["section"])):
             raise ValueError(f"teacher {name}: specify a field profile on points or an affine section")
-        units[name] = observation_unit(spec, rule, required=True)
+        units[name] = observation_unit(spec, rule)
         units.pop(rule["field"], None)
         axes = {k: vector(spec["grid"][k], k, 2) for k in "xyz" if k in spec["grid"]}
         positions, _, _ = _locations(rule, axes)
@@ -285,20 +330,24 @@ def _spatial(spec, s, fields, rule, names):
         z = -z
     if rule.get("mask") in s.map_axes:
         raise ValueError("observation masks must use the observed field grid")
-    mask = binary_mask(s.raw, rule["mask"]) if "mask" in rule else None
+    mask = binary_mask(s.raw, rule["mask"], spec, s.realized) if "mask" in rule else None
     section = rule.get("section")
     if "points" in rule or section:
         # Only the explicit selection narrows the requested section. A required
         # neighbour outside the physical domain leaves a gap in either syntax.
         if s.domains:
             z = z.masked_fill(~valid, torch.nan)
-        if section and "axis" in section:
+        continuous = section and section.get("quadrature") == "continuous"
+        if section and "axis" in section and not continuous:
             return _slice(z, mask, s, section, spec, rule["spatial"])
         position, weights, arc = _locations(rule, s.axes)
-        z, selected = interpolate(z, s.axes, position, mask)
-        if key in ("u", "v"):
-            i = "uv".index(key)
-            z = gradient(z, arc[i], -1 - i)
+        if continuous:
+            z, selected, weights = line_samples(z, s.axes, position[[0, -1]], mask, tangent=key == "u")
+        else:
+            z, selected = interpolate(z, s.axes, position, mask)
+            if key in ("u", "v"):
+                i = "uv".index(key)
+                z = gradient(z, arc[i], -1 - i)
         use = torch.ones_like(z, dtype=torch.bool) if selected is None else selected
         return z * (section or {}).get("normal", 1), use, weights, position
     if mask is not None:
@@ -329,19 +378,25 @@ def _reduce(z, w, mode):
     if mode == "integral":
         return (w * z).sum(), None
     w = w / w.sum()
-    mean = (w * z).sum()
     if mode == "rms":
-        mean = torch.linalg.vector_norm(w.sqrt() * z)
-    elif mode == "cv":
+        return torch.linalg.vector_norm(w.sqrt() * z), None
+    if mode in ("std", "cv"):
+        # Remove the common offset before summing so a constant has zero spread.
+        centered = z.to(w) - z[0]
+        spread = torch.linalg.vector_norm(w.sqrt() * (centered - (w * centered).sum()))
+        if mode == "std":
+            return spread, None
+        mean = (w * z).sum()
         if mean.abs() <= z.abs().max() * 1e-12:
             return None, None
-        mean = torch.linalg.vector_norm(w.sqrt() * (z - mean)) / mean.abs()
-    return mean, None
+        return spread / mean.abs(), None
+    return (w * z).sum(), None
 
 
 def _calculate(spec, s, fields, rule):
     """Keep the graph through spatial and temporal aggregation."""
     names, unit = _definition(spec, rule)
+    rule = with_quadrature(spec, rule)
     for name in names:
         if name not in fields:
             raise ValueError(f"missing field {name}")
@@ -349,12 +404,12 @@ def _calculate(spec, s, fields, rule):
     how = rule["spatial"]
     z, valid, weights, position, clock = _sampled(spec, s, fields, rule, names)
     section = rule.get("section")
-    embedded = "points" in rule or section and "axis" not in section
-    measured = section and (embedded or how not in _SAMPLE_REDUCTIONS)
+    embedded = "points" in rule or section and "axis" not in section and section.get("quadrature") != "continuous"
+    measured = "points" not in rule and (embedded or how not in _SAMPLE_REDUCTIONS)
+    masked = "mask" in rule or (not section and not embedded and any(k in s.domains for k in names))
     result = dict(unit=unit)
-    if measured:
-        area = weights.ndim == 2 or spec.get("measure") == "axisymmetric"
-        result.update(measure_total=weights.sum(), measure_unit="m2" if area else "m")
+    if section and "quadrature" in section:
+        result["quadrature"] = section["quadrature"]
     if embedded:
         result["shape"] = list(weights.shape)
         if "weights" in rule:
@@ -381,7 +436,7 @@ def _calculate(spec, s, fields, rule):
         loc.update(count=ok.sum(), expected=use.sum())
         present = bool(ok.any())
         complete = present and torch.equal(ok, use)
-        if (measured or "points" in rule) and ("mask" in rule or not complete):
+        if (measured or "points" in rule) and (masked or not complete):
             quantity = "weight" if "points" in rule else "measure"
             loc["selected_" + quantity] = weights[use].sum()
             if not complete:
@@ -422,6 +477,9 @@ def _calculate(spec, s, fields, rule):
             loc["bound"] = spatial_bound
         values.append(dict(loc, value=value))
 
+    if measured and (section or masked or missing):
+        dimension = weights.ndim + (spec.get("measure") == "axisymmetric")
+        result.update(measure_total=weights.sum(), measure_unit=measure_unit(dimension))
     if mode in ("max", "min"):
         reduce = max if mode == "max" else min
         # One sample can bound a maximum from below (minimum from above).
@@ -480,6 +538,8 @@ def observe_tensor(fields, rule, *, grid, targets, times=None, maps=None, masks=
     """
     check_keys(rule, OBSERVATION_KEYS, "observation")
     spec = spec_from(dict(grid=grid, targets=targets, measure=measure, masks=masks or {}))
+    # This API accepts maps only as explicit masks. binary_mask verifies the values.
+    spec["units"] = dict.fromkeys(maps or {}, "1")
     names = field_names(rule)
     values = {}
     for k in names:

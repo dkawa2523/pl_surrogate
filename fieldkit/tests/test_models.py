@@ -213,10 +213,36 @@ class ModelComparison(unittest.TestCase):
         history = json.loads((self.run / "m/validation.json").read_text())["history"]
         self.assertAlmostEqual(history[0]["loss"], np.mean(expected))
 
+    def test_same_training_fields_give_same_fit_with_other_input_and_validation_layouts(self):
+        grid = dict(x=[0, .1, 1], y=[0, 1])
+        cases = [dict(id=str(p), split=part, conditions={"p": p}, truth={"T": [[10+p, 20+p, 30+p]]*2})
+                 for p, part in [(0, "train"), (2, "train"), (1, "val")]]
+        job = dict(grid=grid, units={"p": "W"}, targets={"T": "K"}, cases=cases,
+                   models={"net": dict(kind="coordinate", features=["p"], epochs=1)})
+        probe = dict(id="q", conditions={"p": 1})
+        fit(self.write(job), self.run)
+        state = torch.get_rng_state()
+        before = Predictor(self.run).predict(probe)["fields"]["T"]
+        self.assertTrue(torch.equal(state, torch.get_rng_state()))
+        job["units"]["Q"] = "K/s"
+        job["map_grids"] = {"feed": dict(grid={"x": [0, 1]}, maps=["Q"])}
+        for row in cases:
+            row.update(grid=grid, maps={"Q": [1, 2]})
+        job["teachers"] = dict(scan=dict(field="T", spatial="profile", unit="K",
+                                         section=dict(origin=[0, .5], basis=[[1, 0]], u=grid["x"])))
+        cases[-1]["truth"] = {"scan": [11, 21, 31]}
+        job["save_inputs"] = ["Q"]
+        fit(self.write(job), self.root / "other")
+        after = Predictor(self.root / "other").predict(probe)["fields"]["T"]
+        np.testing.assert_array_equal(before, after)
+        with self.assertRaisesRegex(ValueError, "save_inputs"):
+            run_prediction(self.root / "other", self.write({"cases": [probe]}), self.root / "saved")
+
     def test_rbf_restores_signed_and_log_fields_on_their_training_masks(self):
         self.job["models"] = {
             "smooth": dict(kind="rbf", features=["V"], length_scale=[2], ridge=0.1, log_targets=["T"])
         }
+        self.job["models"]["reduced"] = dict(self.job["models"]["smooth"], rank=4)
         self.job["targets"]["T"] = "K"
         self.job["masks"] = {"T": "strip"}
         for row in self.job["cases"]:
@@ -237,6 +263,10 @@ class ModelComparison(unittest.TestCase):
         value = 3 + 2 * (np.exp(-0.5**2 / 8) - np.exp(-1.5**2 / 8)) / (1.1 - np.exp(-0.5))
         np.testing.assert_allclose(outputs["u"][0, :, -1], value - 4)
         np.testing.assert_allclose(outputs["T"][0, :, 2:4], np.exp(value))
+        # These two training cases span exactly one centred direction.
+        reduced = Predictor(self.run, "reduced").predict({**self.row, "conditions": {"V": 4}})
+        for key in outputs:
+            np.testing.assert_allclose(outputs[key], reduced["fields"][key], atol=1e-12, rtol=0)
         self.assertTrue(np.isnan(outputs["T"][0, :, -1]).all())
         with self.assertRaisesRegex(ValueError, "nonfinite"):
             p.predict(self.row, physics=[dict(name="outside", expr="T-3", region="right", unit="K")])
@@ -376,6 +406,26 @@ class ModelComparison(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "full batch"):
             audit(self.write(self.job))
 
+    def test_pod_scales_and_projects_maps_with_the_same_measure(self):
+        # Interval masses .05 and .5 give b a variance share .5/(1.5²*.05+.5).
+        # Equal-point scaling alone drops it below c's .7², equal-point PCA selects a.
+        model = dict(kind="pod", input_rank=1, weighted=True, feature_weights={"c": .7}, ridge=1e-10, epochs=2)
+        axis = [0, .1, 1]
+        for grid in [dict(x=axis), dict(x=[0, 1], y=[0, 1], z=axis)]:
+            shape = tuple(map(len, reversed(grid.values())))
+            rows = []
+            for a, b, c in [*np.ndindex(2, 2, 2), (.25, 1, 0)]:
+                m = np.zeros(shape)
+                m[0], m[1] = 1.5*a, b
+                maps = dict(m=m.tolist(), c=np.full(shape, c).tolist())
+                rows.append(dict(id=str(len(rows)), maps=maps, split="val" if a == .25 else "train",
+                                 truth={"T": np.full(shape, 300 + b).tolist()}))
+            run = self.root / f"pod{len(grid)}"
+            fit(self.write(dict(grid=grid, units={"m": "1", "c": "1"}, targets={"T": "K"},
+                                models={"branch": model}, cases=rows)), run)
+            result = Predictor(run).predict(dict(id="new", maps=rows[-1]["maps"]))
+            np.testing.assert_allclose(result["fields"]["T"], 301., rtol=0, atol=1e-7)
+
     def test_response_projection_separates_control_and_small_map_effect(self):
         def row(a, b, v, split):
             m = np.zeros((5, 7))
@@ -437,6 +487,29 @@ class ModelComparison(unittest.TestCase):
         expected = np.array([[-1, -1, 1], [1, -1, -1], [-1, 1, -1], [1, 1, 1],
                              [2, .5, 1]]) / [1, np.sqrt(2), np.sqrt(2)]
         np.testing.assert_allclose(actual @ actual.T, expected @ expected.T, atol=1e-10)
+
+    def test_denser_unrelated_map_does_not_replace_the_interacting_input(self):
+        # The target varies with a * V. Refining the unrelated b + 6x
+        # map must not give it more mass than the whole a map.
+        predictions = []
+        for n in (2, 17):
+            x = np.linspace(0, 1, n)
+            rows = [dict(id=f"{a}:{b}:{v}", maps=dict(a=[a, a], b=(b + 6*x).tolist()),
+                         conditions={"V": v}, split="train", truth={"u": [a*v]*2})
+                    for a in (-1, 1) for b in (-1, 1) for v in (-1, 1)]
+            probe = dict(id="probe", maps=dict(a=[.5, .5], b=(.3 + 6*x).tolist()),
+                         conditions={"V": .25}, grid={"x": [0, .25, .5, .75, 1]})
+            rows.append(dict(probe, split="val", truth={"u": [.125]*5}))
+            job = dict(grid={"x": [0, 1]}, units=dict(a="1", b="1", V="V"), targets={"u": "V"},
+                       features=["a", "V", "b"], cases=rows,
+                       map_grids=dict(first=dict(maps=["a"], grid={"x": [0, 1]}),
+                                      second=dict(maps=["b"], grid={"x": x.tolist()})),
+                       models=dict(net=dict(kind="coordinate", input_rank=1, input_basis="interaction",
+                                            epochs=2, width=3)))
+            run = self.root / f"density{n}"
+            fit(self.write(job), run)
+            predictions.append(Predictor(run).predict(probe)["fields"]["u"])
+        np.testing.assert_allclose(*predictions, rtol=0, atol=1e-10)
 
     def test_even_operator_rescores_on_original_cells(self):
         options = dict(kind="uno", width=3, modes=2, epochs=1, lr=1e-30, center_field=["V"],
@@ -500,49 +573,37 @@ class ModelComparison(unittest.TestCase):
         self.assertAlmostEqual(result["models"]["batch"]["metrics"]["u"]["rmse"], rmse)
 
     def test_weighted_pod_recovers_physical_projection_space(self):
-        # Independently form annular areas and normalized temporal quadrature per trajectory.
-        snapshots = np.random.default_rng(33).normal(size=(5, 2, 3))
+        # Independent interval lengths, annular areas, and nonuniform cell volumes.
+        x = [0, .2, 1]
+        dx = [.1, .5, .4]
+        rings = np.diff(np.array([0., .1, .6, 1.]) ** 2)
+        volumes = np.multiply.outer([.125, .5, .375], np.tile(dx, (2, 1)))
+        self._check_weighted_pod(dict(x=x), np.array(dx))
+        self._check_weighted_pod(dict(x=x, y=[0, 1]), np.tile(rings, (2, 1)), "axisymmetric")
+        self._check_weighted_pod(dict(x=x, y=[0, 1], z=[0, .25, 1]), volumes)
+
+    def _check_weighted_pod(self, grid, weights, measure="cartesian"):
+        snapshots = np.random.default_rng(33).normal(size=(5, *weights.shape))
         time = np.array([1 / 8, 1 / 2, 3 / 8, 1 / 2, 1 / 2]) / 2
-        w = np.tile(np.diff(np.array([0.0, 0.1, 0.6, 1.0]) ** 2), 2)
+        w = weights.ravel()
         flat = snapshots.reshape(5, -1)
         center = time @ flat
         weighted = np.sqrt(time[:, None]) * (flat - center) * np.sqrt(w)
         direction = np.linalg.svd(weighted, full_matrices=False)[2][0] / np.sqrt(w)
         row = {"id": "new", "times": [0, 1, 4], "conditions": {"V": 1},
-               "maps": {"whole": np.ones((2, 3)).tolist()}}
-        src = self.write(
-            {
-                "grid": {"x": [0, 0.2, 1], "y": [0, 1]},
-                "measure": "axisymmetric",
-                "masks": {"u": "whole"},
-                "targets": {"u": "V"},
-                "units": {"V": "V", "whole": "1"},
-                "models": {"pod": {"kind": "pod", "rank": 1, "weighted": True, "epochs": 2}},
-                "cases": [
-                    {
-                        **row,
-                        "id": "a",
-                        "split": "train",
-                        "truth": {"u": snapshots[:3].tolist()},
-                    },
-                    {
-                        **row,
-                        "id": "b",
-                        "split": "train",
-                        "times": [0, 1],
-                        "truth": {"u": snapshots[3:].tolist()},
-                    },
-                    {
-                        **row,
-                        "id": "c",
-                        "split": "val",
-                        "truth": {"u": (100 + snapshots[:3]).tolist()},
-                    },
-                ],
-            }
-        )
-        fit(src, self.run)
-        value = Predictor(self.run).predict(row)["fields"]["u"].reshape(3, -1) - center
+               "maps": {"whole": np.ones(weights.shape).tolist()}}
+        cases = [
+            dict(row, id="a", split="train", truth={"u": snapshots[:3].tolist()}),
+            dict(row, id="b", split="train", conditions={"V": 2}, times=[0, 1], truth={"u": snapshots[3:].tolist()}),
+            dict(row, id="c", split="val", conditions={"V": 3}, truth={"u": (100 + snapshots[:3]).tolist()}),
+        ]
+        src = self.write(dict(
+            grid=grid, measure=measure, masks={"u": "whole"}, targets={"u": "V"}, units={"V": "V", "whole": "1"},
+            models={"pod": dict(kind="pod", rank=1, weighted=True, epochs=2)}, cases=cases,
+        ))
+        run = self.root / f"pod{len(grid)}"
+        fit(src, run)
+        value = Predictor(run).predict(row)["fields"]["u"].reshape(3, -1) - center
         projected = np.outer(value @ direction / (direction @ direction), direction)
         self.assertGreater(np.linalg.norm(value), 1e-6)
         np.testing.assert_allclose(value, projected, atol=1e-10)
@@ -573,43 +634,55 @@ class ModelComparison(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown loss"):
             audit(self.write(self.job))
 
-    def test_causal_history_does_not_mix_trajectories(self):
+    def test_frame_models_and_causal_history_on_spatial_grids(self):
         def request(first, last):
             return {
                 "id": "probe",
-                "times": [0, 1, 2],
+                "times": [0, .5, 2],
                 "signals": {
-                    "a": {"unit": "V", "time": [0, 1, 2], "value": [first, 0, last]},
-                    "b": {"unit": "V", "time": [0, 2], "value": [1, 0]},
+                    "a": {"unit": "V", "time": [0, .5, 2], "value": [first, 0, last]},
                 },
             }
 
-        src = self.write(
-            {
-                "grid": self.job["grid"],
-                "targets": {"u": "V"},
-                "models": {"h": {"kind": "gru", "width": 4, "epochs": 2}},
+        for ndim in (1, 2, 3):
+            shape = (3, 4, 7)[-ndim:]
+            grid = {}
+            for axis, n in zip("xyz", reversed(shape)):
+                grid[axis] = (np.arange(n) + .5).tolist()
+                grid[axis + "_edges"] = list(range(n + 1))
+            models = {
+                "gru": {},
+                "film_unet": {"condition": ["a.value"]},
+                "fno": {"modes": [1, 2, 3][-ndim:], "center_field": ["a.value"]},
+                "uno": {"padding": 1, "latent_grid": [2, 3, 5][-ndim:], "even_x": True},
+            }
+            src = self.write({
+                "grid": grid, "targets": {"u": "V"},
+                "models": {k: dict(v, kind=k, features=["a.value"], width=3, epochs=1)
+                           for k, v in models.items()},
                 "cases": [
-                    {
-                        **request(i, i + 1),
-                        "id": str(i),
-                        "split": part,
-                        "truth": {"u": np.full((3, 5, 7), i).tolist()},
-                    }
+                    dict(request(i, i + 1), id=str(i), split=part,
+                         truth={"u": np.full((3, *shape), i).tolist()})
                     for i, part in enumerate(["train", "train", "val"])
                 ],
-            }
-        )
-        fit(src, self.run)
-        predictor = Predictor(self.run)
+            })
+            run = self.root / f"grid{ndim}"
+            fit(src, run)
+            for kind in models:
+                predictor = Predictor(run, kind)
 
-        def probe(a, b):
-            return predictor.predict(request(a, b))["fields"]["u"]
+                def probe(a, b):
+                    return predictor.predict(request(a, b))["fields"]["u"]
 
-        base = probe(1, 0)
-        np.testing.assert_allclose(base[:2], probe(1, 2)[:2])
-        self.assertGreater(abs(base[1] - probe(0, 0)[1]).max(), 1e-8)
-        np.testing.assert_allclose(base, probe(1, 0))
+                base = probe(1, 0)
+                self.assertEqual(base.shape, (3, *shape))
+                np.testing.assert_allclose(base[:2], probe(1, 2)[:2])
+                # Identical current input. Only a recurrent state can retain the earlier value.
+                if kind == "gru":
+                    self.assertGreater(abs(base[1] - probe(0, 0)[1]).max(), 1e-8)
+                else:
+                    np.testing.assert_allclose(base[1], probe(0, 0)[1])
+                np.testing.assert_allclose(base, probe(1, 0))
 
     def test_invalid_grid_is_rejected_before_training(self):
         self.job["grid"]["x"][1] = 0.12

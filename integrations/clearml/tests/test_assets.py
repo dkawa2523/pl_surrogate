@@ -36,7 +36,7 @@ class TestAssets(unittest.TestCase):
         return refs
 
     def test_split_csv_and_npz(self):
-        self.source.write_text('{"cases":"meta/table.csv"}')
+        self.source.write_text('{"inputs":["data"],"cases":"meta/table.csv"}')
         (self.root / "meta").mkdir()
         (self.root / "meta/table.csv").write_text(
             "id,split,maps,truth\na,train,x.npz,a.npz\nb,val,x.npz,b.npz\nc,test,y.npz,c.npz\n"

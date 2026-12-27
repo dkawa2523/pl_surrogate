@@ -8,15 +8,16 @@ from torch.nn import functional as F
 
 from .data import check_keys
 from .grid import space_weights, widths
-from .optimization import accumulate, gradient_epochs
 from .profile import ProfileStep, paired_levels
 from .projection import map_modes, project_maps, snapshot_modes
 from .transforms import (fit_fields, fixed_support, normalize_fields, physical_fields,
-                         standardized_channel, support_mask)
+                         standardized_channel, support_mask, support_weights)
 
 
 def validate_pod(options, spec):
     if "profile_step" in options:
+        if sum(k in spec["grid"] for k in "xyz") != 2:
+            raise ValueError("profile_step requires a 2D grid")
         step = options["profile_step"]
         check_keys(step, {"field", "axis", "side", "position_term"}, "profile_step")
         if step.get("position_term", "difference") not in ("difference", "deviation"):
@@ -37,24 +38,19 @@ def validate_pod(options, spec):
         raise ValueError("POD ridge and feature_weights must be positive")
     if "linear_axis" in options and not isinstance(options["linear_axis"], str):
         raise ValueError("linear_axis must name a scalar condition")
-    if type(options.get("weighted", False)) is not bool:
-        raise ValueError("weighted must be a boolean")
 
 
 def prepare_pod(options, data, spec):
+    # Each decomposition limits this request to its numerically supported rank.
+    options.setdefault("rank", 16)
     if options.get("feature_weights") or any(k in options for k in ("input_rank", "linear_axis", "ridge")):
         prepare_branch(options, data, spec)
         return "coefficients"
-    sample = data["train"][0][0]
-    frames = 0
     for s, y in data["train"]:
         if y.keys() != spec["targets"].keys() or not all(
-            torch.isfinite(v).all() for v in y.values()
+            torch.isfinite(v[s.requested]).all() for v in y.values()
         ):
             raise ValueError("POD requires complete training fields")
-        frames += len(s.t)
-    n = len(spec["targets"]) * sample.shape[1] * sample.shape[2]
-    options["rank"] = min(options.get("rank", 16), frames, n)
     return "field"
 
 
@@ -83,15 +79,15 @@ def prepare_branch(options, data, spec):
 def field_basis(training, spec, stats, weighted, rank):
     sample = training[0][0]
     targets = spec["targets"]
-    fields = torch.cat([torch.stack([y[k] for k in targets], dim=1) for _, y in training])
+    fields = torch.cat([torch.stack([y[k][s.requested] for k in targets], dim=1) for s, y in training])
     y = normalize_fields(fields, stats).flatten(1)
     # Center differences so identical snapshots give exactly zero variance.
     origin = y[0].clone()
     y.sub_(origin)
     if weighted:
-        area = space_weights(spec, sample.x, sample.y)
+        area = space_weights(spec, *sample.axes.values())
         space = (area / area.sum()).reshape(-1).repeat(len(targets))
-        intervals = [widths(s.t) for s, _ in training]
+        intervals = [widths(s.t[s.requested]) for s, _ in training]
         time = torch.cat([v / v.sum() for v in intervals])
         center = (time @ y) / time.sum()
         data = (y - center) * time[:, None].sqrt() * space.sqrt()
@@ -121,10 +117,10 @@ def build_branch(options, shape, spec, training, stats):
     if training is not None:
         first = training[0][0]
         support = support_mask(first, spec)
-        area = space_weights(spec, first.x, first.y) if options.get("weighted") else torch.ones_like(
+        area = space_weights(spec, *first.axes.values()) if options.get("weighted") else torch.ones_like(
             support[0], dtype=torch.float64
         )
-        w = torch.cat([area[m] / area[m].sum() for m in support]) / len(support)
+        w = support_weights(area, support)
         fields = torch.empty(len(training), len(w), dtype=torch.float64)
         start = 0
         for i, (key, mask) in enumerate(zip(spec["targets"], support)):
@@ -133,7 +129,7 @@ def build_branch(options, shape, spec, training, stats):
             scale = stats.get("fit_scale", stats["scale"])[i]
             fields[:, start:end] = (values - stats["offset"][i]) / scale
             start = end
-        center, basis, coefficients = snapshot_modes(fields, options.get("rank", 16), w)
+        center, basis, coefficients = snapshot_modes(fields, options["rank"], w)
         del fields
         options["rank"] = len(basis)
         options["active"] = len(center)
@@ -159,10 +155,14 @@ def build_branch(options, shape, spec, training, stats):
     maps = options["spatial"]
     if maps:
         z = torch.stack([_channels(s, stats, options, maps, False) for s, _ in training]) if training else None
-        pixels = shape[-2] * shape[-1] * len(maps)
+        pixels = math.prod(shape[2:]) * len(maps)
+        measure = None
+        if training is not None and options.get("weighted"):
+            # One frame per case. Keep the fitted per-map scale and feature weights.
+            measure = (area / area.sum()).flatten().repeat(len(maps)) / len(maps), None
         mean, modes, coupling = map_modes(
             z, training, options, spec, stats, pixels,
-            weighted=options.get("weighted", False), scaled_maps=len(maps),
+            weighted=options.get("weighted", False), scaled_maps=len(maps), measure=measure,
         )
         buffers.update(map_mean=mean, projection=modes, coupling=coupling)
     if "linear_axis" in options:
@@ -228,6 +228,8 @@ class PODBranch(nn.Module):
 
     def fit_coefficients(self, training, stats):
         """Expose a checkpoint only after the required full-data readout fit."""
+        from .optimization import accumulate, gradient_epochs
+
         n = len(training)
         micro = self.options.get("microbatch", n)
         x = torch.stack([self.encode(s, stats) for s, _ in training])

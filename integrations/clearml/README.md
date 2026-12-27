@@ -2,6 +2,8 @@
 
 チームでデータ版、計算、候補群、後日届く参照を引き継ぐための別配布物です。場の定義・単位・入力形式・選定条件・探索は [pl-field 本体](../../fieldkit/README.md) と共通です。本体のみで利用する場合は `python -m pip install ./fieldkit` と `pl-field` を使います。SDK、認証、Agent は不要です。
 
+入力名と単位は [本体の設定](../../fieldkit/README.md#入力名と数値の尺度を決める) をそのまま渡します。開発用の登録前に本体が保留行を含む条件名と NPZ の配列名を検査します。結果表の `unit unspecified` は単位未指定です。参照表では出所と `units checked` を別々に確認してください。
+
 ## 手元で計算を行い Server に記録する
 
 以降はリポジトリ直下、新しい Python 3.10 以上の仮想環境、bash の例です。ClearML Server の検証用プロジェクト、全実行環境から読める保存先、SDK の認証が必要です。各コマンドは実際に登録・転送・投入します。`run` では手元の CPU で計算し、Agent は使いません。`CLEARML_OFFLINE_MODE` の記録や通信失敗時のローカル自動再実行は行いません。
@@ -81,7 +83,9 @@ pl-field-clearml run score work/score.json
 | `confirm` | 参照の入力版と探索の `result_task_id` | `confirmation` で順位・違反・未確認を調べる。`confirm/independent` は独立確認、`confirm/independent/physical` は探索時の除外条件によらない独立確認。基準を変えるときは参照入力に [`criteria`](../../fieldkit/observations.md) を加える |
 | `measure` | 観測定義の入力版と `result_task_id`。`result_key` は `predictions`（既定）、`test_results`、`designs` | `measurements` で保存済みの場を再計測。例は `{"observations":{"peak":{"field":"phi","spatial":"max"}}}` |
 
-`score` と `confirm` は本体と同じ [参照の出所](../../fieldkit/README.md#後着の正解と独立確認) を扱います。`References` 表でケースごとの出所と独立性を確認できます。通常の集計には出所不明や自己参照も含まれます。独立参照の件数と照合件数、`independent` の誤差を確認します。全欠測で計算できない誤差はスカラーとして送信しません。
+`score` と `confirm` は本体と同じ [参照の出所](../../fieldkit/README.md#後着の正解と独立確認) を扱います。`References` 表でケースごとの出所と独立性を確認できます。異なる入力に対する同じ参照 NPZ の割当は `conflicting_reference` となり、独立集計から外れます。ファイルを複製すると同一実体という情報が失われるため、登録前に出所と割当を確認してください。通常の集計には出所不明や自己参照も含まれます。独立参照の件数と照合件数、`independent` の誤差を確認します。全欠測で計算できない誤差はスカラーとして送信しません。
+
+`audit` では訓練と重複する検証 ID と必須教師の不足を確認できます。`evaluate/selection`・`score/selection` はモデル選定と同じ採点域、`evaluate/new` は新規入力だけの全域の結果です。`Indistinguishable changes` は変更を区別できなかった負荷を示します。面の位置が未照合の参照は独立集計に含めません。
 
 `confirm/predicted` は予測側の採否・無効件数、`confirm/confirmation` は独立確認済み、一部確認、由来未確認、未着の案数です。基準案と変更案を独立確認し、双方の変化量が得られたときは、`Changes from baseline` 表に負荷別の予測差と参照差、両者の差を物理単位で示します。誤採択は `false_accepts` を予測適合案数 `predicted_feasible` と、見逃しは `missed` を参照適合案数 `reference_feasible` と対にして読みます。両方の判定が得られた範囲の件数です。分母が 0 の場合に率は求められません。選択的に確認した結果から探索全体の率は推定できません。旧結果にない内訳や分母は表示しません。
 
@@ -131,7 +135,7 @@ pl-field-clearml run confirm work/check.json
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.18`、`pl-field-clearml==0.2.11`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.24`、`pl-field-clearml==0.2.17`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
 release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)

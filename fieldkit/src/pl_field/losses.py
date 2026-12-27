@@ -24,7 +24,10 @@ def validate_teacher_loss(options, targets):
 
 
 def loss_scales(stats, spec, options):
-    scales = stats.get("fit_scale", stats["scale"]).clone()
+    """Use the same label units for response projection and field supervision."""
+    # A trace is taken after physical decoding, so its labels keep their units.
+    scales = stats["scale"] if "volume_grid" in options else stats.get("fit_scale", stats["scale"])
+    scales = scales.clone()
     for i, key in enumerate(spec["targets"]):
         if key in options.get("loss_scales", {}):
             scales[i] = options["loss_scales"][key]

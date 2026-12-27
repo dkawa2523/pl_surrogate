@@ -194,8 +194,6 @@ def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise
         radial = name == "conduction_rz"
         if radial and (len(space) != 2 or x[0] < 0):
             raise ValueError("conduction_rz requires nonnegative radius and two dimensions")
-        if name == "conduction" and term.get("measure") == "axisymmetric":
-            raise ValueError("choose conduction_rz or explicitly set measure=cartesian")
         contact = {}
         if interface is not None:
             key, i, _ = interface
@@ -242,6 +240,8 @@ def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise
         return balance(active, u, k, radial, contact)[active]
 
     def apply(name, args, active, spatial_diff, read):
+        if name in ("poisson", "conduction", "continuity") and term.get("measure") == "axisymmetric":
+            raise ValueError(f"choose {name}_rz or explicitly set measure=cartesian")
         if name in ("conduction", "conduction_rz", "face_flux"):
             return heat(name, args, active, read)
         if name == "normal":
@@ -266,8 +266,6 @@ def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise
                 raise ValueError(f"{name} requires grid")
             if x[0] < 0:
                 raise ValueError("radius must be nonnegative")
-        if name == "continuity" and term.get("measure") == "axisymmetric":
-            raise ValueError("choose continuity_rz or explicitly set measure=cartesian")
         if auto and spatial_diff and time in stencils:
             raise ValueError("take spatial derivatives before time differences")
         values = []

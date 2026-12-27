@@ -114,9 +114,16 @@ class LineTeacher(unittest.TestCase):
         v = model["selection_metrics"]["V"]
         self.assertEqual((v["count"], v["expected"], v["coverage"]), (3, 6, .5))
         self.assertEqual(model["metrics"]["V"]["expected"], 12)
-        held = run_prediction(run, train, self.root / "held", test=True)["metrics"]["T"]
+        evaluation = run_prediction(run, train, self.root / "held", test=True)
+        held = evaluation["metrics"]["T"]
         self.assertEqual((held["count"], held["expected"], held["coverage"]), (0, 4, 0.))
         self.assertIsNone(held["rmse"])
+        del cases[-1]["truth"]["T"]
+        partial = run_prediction(run, self.write("train", job), self.root / "partial", test=True)
+        self.assertEqual(partial["metrics"]["T"]["omitted_cases"], 1)
+        self.assertIsNone(partial["metrics"]["T"]["coverage"])
+        self.assertEqual(partial["metrics"]["V"], evaluation["metrics"]["V"])
+        self.assertNotEqual(partial["cases"][0]["reference_digest"], evaluation["cases"][0]["reference_digest"])
 
     def test_validation_values_do_not_set_training_or_comparison_scales(self):
         # With one checkpoint the validation labels cannot change model selection in time.

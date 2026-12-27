@@ -102,6 +102,70 @@ class PhysicalCases(unittest.TestCase):
         end = 1. + 8 * np.finfo(float).eps
         with self.assertRaisesRegex(ValueError, "incomplete"):
             integral([0, 1, end], dict(axis="x", at=float((1 + end) / 2)))
+        # Three distinct nodes collapse to one path parameter in double precision.
+        # A hole between them cannot be skipped to declare complete coverage.
+        with self.assertRaisesRegex(ValueError, "resolve"):
+            observe_tensor({"T": torch.tensor([1., 1., torch.nan, 1., 1.])},
+                           dict(field="T", spatial="mean", section=dict(origin=[-1], basis=[[2]], u=[0, 1])),
+                           grid={"x": [-1, 0, 1e-18, 2e-18, 1]}, targets={"T": "K"})
+
+    def test_short_cut_samples_the_interpolant_with_its_gradient(self):
+        x = [0, .5, 1]
+        a = torch.tensor(2., dtype=torch.float64, requires_grad=True)
+        T = (1 + a * a.new_tensor(x)).expand(2, -1)
+        axis = dict(axis="y", at=.5, span=[.1, .2])
+        line = dict(origin=[0, .5], basis=[[1, 0]], u=[.1, .2])
+
+        def read(section, mode):
+            return observe_tensor({"T": T}, dict(field="T", spatial=mode, section=section),
+                                  grid=dict(x=x, y=[0, 1]), targets={"T": "K"})
+
+        reverse = dict(origin=[.2, .5], basis=[[-1, 0]], u=[0, .1])
+        for section in (axis, line, reverse):
+            for mode, expected, slope in [("mean", 1.3, .15), ("integral", .13, .015)]:
+                result = read(section, mode)
+                self.assertAlmostEqual(result.item(), expected)
+                self.assertAlmostEqual(torch.autograd.grad(result, a, retain_graph=True)[0].item(), slope)
+        # Existing recorded sampled sections still use clipped nodal weights.
+        self.assertEqual(read(dict(axis, quadrature="sampled"), "mean").item(), 1)
+        self.assertEqual(read(axis, "mean").item(), read(reverse, "mean").item())
+        with self.assertRaisesRegex(ValueError, "quadrature"):
+            read(dict(axis, quadrature="continuous"), "max")
+
+    def test_oblique_line_moments_and_tangent_use_physical_distance(self):
+        x, y, z = [0, .4, 1], [0, 1], [0, .7, 1]
+        Z, Y, X = np.meshgrid(z, y, x, indexing="ij")
+        a = torch.tensor(2., dtype=torch.float64, requires_grad=True)
+        # On the reverse diagonal T = a*(x**3 - 1/4), with zero mean.
+        T = a * torch.from_numpy(X * Y * Z - .25)
+        section = dict(origin=[1, 1, 1], basis=[[-2, -2, -2]], u=[0, .5])
+
+        def read(mode, **options):
+            rule = dict(field="T", spatial=mode, section=section, **options)
+            return observe_tensor({"T": T}, rule, grid=dict(x=x, y=y, z=z), targets={"T": "K"})
+
+        self.assertAlmostEqual(read("integral", derivative="du").item(), -2)
+        spread = read("std", unit="K")
+        self.assertAlmostEqual(spread.item(), 2 * np.sqrt(1/7 - 1/16))
+        self.assertAlmostEqual(torch.autograd.grad(spread, a)[0].item(), np.sqrt(1/7 - 1/16))
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            read("cv")
+
+    def test_line_crossing_a_grid_corner_uses_only_traversed_cells(self):
+        # .1/.3 and .5/1.5 differ by one ulp despite the common corner.
+        field = torch.full((3, 3), 300., dtype=torch.float64)
+        field[0, 2] = field[2, 0] = torch.nan
+
+        def read(start, direction, mode="integral"):
+            section = dict(origin=start, basis=[direction], u=[0, 1])
+            return observe_tensor({"T": field}, dict(field="T", spatial=mode, section=section),
+                                  grid=dict(x=[0, .1, .3], y=[0, .5, 1.5]), targets={"T": "K"})
+
+        for start, direction in [([0, 0], [.3, 1.5]), ([.3, 1.5], [-.3, -1.5])]:
+            self.assertAlmostEqual(read(start, direction).item(), 300 * np.hypot(.3, 1.5))
+            self.assertEqual(read(start, direction, "std").item(), 0)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            read([0, 0], [.3, 1.5 - 1e-10])
 
     def test_line_time_quadrature_keeps_the_graph(self):
         logs = torch.tensor([1., 9.], dtype=torch.float64).log().requires_grad_()
@@ -262,25 +326,26 @@ class PhysicalCases(unittest.TestCase):
             measure(saved, request, self.base / "wrong-units")
 
     def test_section_gaps_are_not_full_integrals_in_either_syntax(self):
-        x = [0, .5, 1]
-        inside = [[1, 1, 1], [1, 0, 1], [1, 1, 1]]
+        x, y = [0, .5, 1], [0, .25, .5, .75, 1]
+        inside = [[1, int(v != .5), 1] for v in y]
         row = dict(id="a", conditions={"p": .5}, maps={"inside": inside})
-        job = dict(grid=dict(x=x, y=x), targets={"T": "K"}, masks={"T": "inside"},
+        job = dict(grid=dict(x=x, y=y), targets={"T": "K"}, masks={"T": "inside"},
                    units={"p": "W", "inside": "1"}, models={"m": dict(kind="rbf", features=["p"])},
-                   cases=[dict(row, id=str(i), conditions={"p": i}, truth={"T": [[300]*3]*3}, split=part)
+                   cases=[dict(row, id=str(i), conditions={"p": i}, truth={"T": [[300]*3]*5}, split=part)
                           for i, part in enumerate(["train", "train", "val"])])
         run = self.base / "run"
         fit(self.write("train.json", job), run)
         for name, section in dict(axis=dict(axis="x", at=.25),
-                                  line=dict(origin=[.25, 0], basis=[[0, 1]], u=x)).items():
+                                  line=dict(origin=[.25, 0], basis=[[0, 1]], u=[0, 1])).items():
             rule = dict(field="T", section=section, spatial="integral", unit="(K)*m")
             obs = Predictor(run).predict(row, observations=dict(full=rule, part=dict(rule, mask="inside")))
             full, part = (obs["observations"][k] for k in ("full", "part"))
             self.assertFalse(full["complete"])
             self.assertEqual(full["values"], [])
             gap = full["partial"][0]
-            self.assertEqual((gap["count"], gap["expected"]), (2, 3))
-            self.assertEqual((gap["covered_measure"], gap["selected_measure"]), (.5, 1))
+            self.assertEqual(full["quadrature"], "continuous")
+            self.assertAlmostEqual(gap["covered_measure"], .5)
+            self.assertAlmostEqual(gap["selected_measure"], 1)
             self.assertAlmostEqual(gap["partial_integral"], 150)
             self.assertTrue(part["complete"])
             self.assertAlmostEqual(part["values"][0]["value"], 150)
@@ -301,10 +366,12 @@ class PhysicalCases(unittest.TestCase):
                 for key, v in [("full", 3), ("gap", None)]],
         ))
         rule = dict(field={"product": ["c", "v"]}, section=dict(axis="x", at=0.5, span=[.5, 2.5]))
+        sampled = dict(rule, section=dict(rule["section"], quadrature="sampled"))
         request = self.write("read.json", dict(observations=dict(
-            profile=dict(rule, spatial="profile"), flux=dict(rule, spatial="integral"),
+            profile=dict(rule, spatial="profile"), flux=dict(sampled, spatial="integral"),
             entire=dict(rule, spatial="profile", section=dict(axis="x", at=.5)),
-            slope=dict(rule, spatial="mean", derivative="dx"),
+            slope=dict(sampled, spatial="mean", derivative="dx"),
+            continuous=dict(rule, spatial="integral"),
         )))
         cases = measure(self.base, request, self.base / "out")["cases"]
         full, gap = cases["full"], cases["gap"]
@@ -314,6 +381,9 @@ class PhysicalCases(unittest.TestCase):
         self.assertEqual(full["flux"]["unit"], "((mol/m3)*(m/s))*m")
         self.assertEqual(full["flux"]["values"][0]["value"], 8)
         self.assertEqual(full["slope"]["values"][0]["value"], 4)
+        # Only y in [1, 2] has both neighbours in the common physical domain.
+        self.assertFalse(full["continuous"]["complete"])
+        self.assertAlmostEqual(full["continuous"]["partial"][0]["partial_integral"], 4)
         self.assertEqual(gap["profile"]["values"][0]["value"], [3, None])
         self.assertFalse(gap["flux"]["complete"])
         self.assertEqual(gap["flux"]["values"], [])
@@ -345,6 +415,7 @@ class PhysicalCases(unittest.TestCase):
         ))
         result = measure(self.base, request, self.base / "out")
         self.assertAlmostEqual(result["cases"]["one"]["disk"]["values"][0]["value"], np.pi)
+        self.assertEqual(result["physics"]["one"]["bulk"]["measure_unit"], "m3")
         self.assertAlmostEqual(result["physics"]["one"]["bulk"]["signed_integral"], 2 * np.pi)
         grid["x_edges"][0] = 0.1
         self.write("fields.json", external)
@@ -488,6 +559,7 @@ class PhysicalCases(unittest.TestCase):
         for row in refs["cases"]:
             row["truth"] = {"T": np.full((3, 3), 301.).tolist()}
         refs["criteria"] = stricter
+        refs["targets"] = {"T": "K"}
         strict = folder / "strict.json"
         strict.write_text(json.dumps(refs))
         checked = confirm(folder, strict, self.base / "strict")
@@ -500,7 +572,7 @@ class PhysicalCases(unittest.TestCase):
         request["truth"] = {"T": [[307, 300, 300], [300, None, 300], [300, 300, 300]]}
         for i, expected in enumerate(["infeasible", "unconfirmed"]):
             labels = folder / "labels.json"
-            labels.write_text(json.dumps(dict(cases=[request])))
+            labels.write_text(json.dumps(dict(targets={"T": "K"}, cases=[request])))
             result = confirm(folder, labels, self.base / f"verify{i}")
             self.assertEqual(result["counts"], {expected: 1})
             self.assertEqual(result["incomplete"], 1)
@@ -548,7 +620,7 @@ class PhysicalCases(unittest.TestCase):
         self.assertTrue(all(not c["identifiable"] for c in result["candidates"]))
         ref = json.loads((folder / "requests.json").read_text())["cases"][0]
         ref["truth"] = {"T": [[[0, 4], [0, 4]], [[0, 0], [0, 0]], [[5, None], [5, 3]]]}
-        check = confirm(folder, self.write("ref.json", {"cases": [ref]}), self.base / "check")
+        check = confirm(folder, self.write("ref.json", dict(targets={"T": "K"}, cases=[ref])), self.base / "check")
         candidate = check["candidates"][0]
         self.assertFalse(candidate["identifiable"])
         self.assertEqual(candidate["predicted_feasibility"], "feasible")
@@ -582,6 +654,6 @@ class PhysicalCases(unittest.TestCase):
         requests = json.loads((folder / "requests.json").read_text())["cases"]
         for row, offsets in zip(requests, [(2, 1, 2), (0, 1, 2), (2, 0, 1), (1, 2, 0)]):
             row["truth"] = {"V": [[1 + 0.75e-12 * k for k in offsets]] * 2}
-        result = confirm(folder, self.write("ref.json", dict(cases=requests)), self.base / "ref")
+        result = confirm(folder, self.write("ref.json", dict(targets={"V": "V"}, cases=requests)), self.base / "ref")
         self.assertEqual(result["front"], ["d000001", "d000002", "d000003"])
         self.assertEqual(result["best"], "d000001")

@@ -116,17 +116,96 @@ def bracket(axis, at):
 def interpolate(value, axes, points, selected=None):
     """Multilinear nodal samples. Only nonzero support participates in the mask."""
     pairs = [bracket(axis, q) for axis, q in zip(axes.values(), points.unbind(-1))]
+    return _interpolate(value, pairs, selected)
 
+
+def _interpolate(value, pairs, selected, slopes=None):
+    """Interpolate with optional rates of change of each local fraction per metre."""
     def sample(indices):
         if len(indices) == len(pairs):
             key = (slice(None), *reversed(indices))
-            return value[key], selected[key] if selected is not None else None
-        lo, hi, fraction = pairs[len(indices)]
-        a, m = sample((*indices, lo))
-        b, n = sample((*indices, hi))
-        return torch.lerp(a, b, fraction.to(a)), m & n if m is not None else None
+            return value[key], selected[key] if selected is not None else None, None
+        i = len(indices)
+        lo, hi, fraction = pairs[i]
+        a, m, da = sample((*indices, lo))
+        b, n, db = sample((*indices, hi))
+        f = fraction.to(a)
+        d = None
+        if slopes is not None:
+            d = (b - a) * slopes[i]
+            if da is not None:
+                d = d + torch.lerp(da, db, f.to(da))
+        return torch.lerp(a, b, f), m & n if m is not None else None, d
 
-    return sample(())
+    z, mask, derivative = sample(())
+    return (z if slopes is None else derivative), mask
+
+
+def line_samples(value, axes, ends, selected, *, tangent=False):
+    """Quadrature samples of the multilinear field in every crossed cell."""
+    start, stop = ends
+    delta = stop - start
+    length = torch.linalg.vector_norm(delta)
+    if not torch.isfinite(length) or length <= 0:
+        raise ValueError("invalid line length")
+    # Integrate either traversal in the same order, even at a decision limit.
+    # Only the directed tangent changes sign under reversal.
+    direction = delta[delta.abs().argmax()].sign()
+    if direction < 0:
+        start, stop, delta = stop, start, -delta
+    # Work in path parameter t rather than rounded world coordinates. Each open
+    # interval has a single interpolation stencil, including near a grid face.
+    cuts = [start.new_tensor([0, 1])]
+    tolerance = [start.new_zeros(2)]
+    paths = []
+    for axis, a, b, d in zip(axes.values(), start, stop, delta):
+        lower, upper = torch.minimum(a, b), torch.maximum(a, b)
+        if lower < axis[0] or upper > axis[-1]:
+            raise ValueError("section outside grid")
+        if d == 0:
+            paths.append(None)
+            continue
+        t = (axis - a) / d
+        paths.append(t.flip(0) if d < 0 else t)
+        inside = (axis[1:-1] > lower) & (axis[1:-1] < upper)
+        nodes = t[1:-1][inside]
+        step = t.diff().abs()
+        spacing = torch.minimum(step[:-1], step[1:])[inside]
+        if not ((nodes > 0) & (nodes < 1) & (spacing > 0)).all():
+            raise ValueError("line cannot resolve every crossed grid interval")
+        cuts.append(nodes)
+        tolerance.append((spacing * 1e-6).clamp_max(4 * torch.finfo(t.dtype).eps))
+    # Simultaneous crossings at corners may differ by a few ulps. Keep the
+    # earliest cut so searchsorted below still visits the incoming cell on
+    # every axis. Never merge the endpoints or erase a short grid interval.
+    edges, order = torch.cat(cuts).sort()
+    tol = torch.cat(tolerance)[order]
+    distinct = edges.diff() > torch.minimum(tol[:-1], tol[1:])
+    edges = torch.cat((edges[:1], edges[1:][distinct]))
+    dt = edges.diff()
+    # Four Gauss points integrate even squared trilinear fields (degree six).
+    u = start.new_tensor([.06943184420297371, .33000947820757187,
+                          .6699905217924281, .9305681557970262])
+    w = start.new_tensor([.17392742256872693, .32607257743127307,
+                          .32607257743127307, .17392742256872693])
+    weights = (length * dt[:, None] * w).flatten()
+    pairs, slopes = [], []
+    for axis, a, d, t in zip(axes.values(), start, delta, paths):
+        if t is None:
+            pairs.append(bracket(axis, a.expand_as(weights)))
+            slopes.append(0.)
+            continue
+        hi = torch.searchsorted(t, edges[1:])
+        lo = hi - 1
+        span = t[hi] - t[lo]
+        fraction = ((edges[:-1] - t[lo])[:, None] + dt[:, None] * u) / span[:, None]
+        if d < 0:
+            lo, hi = len(t) - 1 - lo, len(t) - 1 - hi
+        pairs.append((lo.repeat_interleave(len(u)), hi.repeat_interleave(len(u)), fraction.flatten()))
+        if tangent:
+            slopes.append((direction / (length * span)).repeat_interleave(len(u)))
+    z, mask = _interpolate(value, pairs, selected, slopes if tangent else None)
+    return z, mask, weights
 
 
 def gradient(value, axis, dim):

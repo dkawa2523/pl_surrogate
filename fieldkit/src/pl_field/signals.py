@@ -6,6 +6,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 
+from .units import valid_unit
+
 # Decimal event times can round in differences, slopes and integrals.
 _LIMIT_RTOL = 1e-12
 
@@ -87,7 +89,7 @@ class _Trace:
     integrals: np.ndarray  # output integral per complete event interval
     cfg: dict
     kind: str
-    unit: str
+    unit: str | None
 
     def sample(self, t):
         i = np.searchsorted(self.time, t, side="right") - 1
@@ -129,16 +131,50 @@ class _Trace:
         return age
 
 
-def _trace(record, cfg):
-    kind = record.get("kind", "command") if isinstance(record, dict) else None
+def _samples(record):
+    kind = record.get("kind", "command")
     if kind not in ("command", "observed"):
         raise ValueError("kind must be command or observed")
-    observed = kind == "observed"
     _check_keys(
         record,
-        {"unit", "kind", "time", "value"} | ({"arrival", "valid"} if observed else set()),
+        {"unit", "kind", "time", "value"} | ({"arrival", "valid"} if kind == "observed" else set()),
         "record",
     )
+    t = _vector(record.get("time"), "time")
+    if np.any(np.diff(t) <= 0):
+        raise ValueError("time must be strictly increasing")
+    raw = np.asarray(record.get("value"))
+    if raw.shape != t.shape:
+        raise ValueError("one value required per time")
+    samples = dict(record, kind=kind)
+    if kind == "observed":
+        arrival = _vector(record.get("arrival", t), "arrival")
+        if arrival.shape != t.shape or np.any(arrival < t):
+            raise ValueError("arrival must match time and not precede measurement")
+        if "valid" in samples:
+            valid = np.asarray(samples.pop("valid"))
+            if valid.shape != t.shape or valid.dtype.kind != "b":
+                raise ValueError("valid must be a boolean per observation")
+            t, raw, arrival = t[valid], raw[valid], arrival[valid]
+        samples["arrival"] = arrival
+    samples.update(time=t, value=_vector(raw, "value"))
+    return samples
+
+
+def waveform_inputs(waves):
+    """Resolve available samples once for both feature generation and input matching."""
+    result = {}
+    for name, record in waves.items():
+        try:
+            result[name] = _samples(record)
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+    return result
+
+
+def _trace(record, cfg):
+    kind = record["kind"]
+    observed = kind == "observed"
     controls = {
         "tick",
         "min",
@@ -154,31 +190,14 @@ def _trace(record, cfg):
         | ({"median", "max_age", "age"} if observed else controls),
         "channel options",
     )
-    unit = record.get("unit")
-    if not isinstance(unit, str) or not unit.strip() or cfg.get("unit", unit) != unit:
-        raise ValueError("unit missing or inconsistent")
     if cfg.get("kind", kind) != kind:
         raise ValueError("kind does not match channel options")
     for k in cfg.keys() - {"unit", "kind", "age", "interpolation", "median"}:
         _number(cfg[k], k, positive=k in {"tick", "min_hold", "max_age"})
     if cfg.get("delay", 0) < 0 or cfg.get("tau", 0) < 0:
         raise ValueError("delay and tau must be nonnegative")
-    t = _vector(record.get("time"), "time")
-    if np.any(np.diff(t) <= 0):
-        raise ValueError("time must be strictly increasing")
-    raw = np.asarray(record.get("value"))
-    if raw.shape != t.shape:
-        raise ValueError("one value required per time")
-    arrival = t
-    if observed:
-        arrival = _vector(record.get("arrival", t), "arrival")
-        if arrival.shape != t.shape or np.any(arrival < t):
-            raise ValueError("arrival must match time and not precede measurement")
-        valid = np.asarray(record.get("valid", np.ones_like(t, dtype=bool)))
-        if valid.shape != t.shape or valid.dtype.kind != "b":
-            raise ValueError("valid must be a boolean per observation")
-        t, raw, arrival = t[valid], raw[valid], arrival[valid]
-    u = _vector(raw, "value")
+    t, u = record["time"], record["value"]
+    arrival = record.get("arrival", t)
     n = cfg.get("median", 1)
     if isinstance(n, bool) or not isinstance(n, int) or n < 1 or not n % 2:
         raise ValueError("median must be a positive odd number of samples")
@@ -210,7 +229,7 @@ def _trace(record, cfg):
         raise ValueError("non-finite realized response")
     if not observed:
         _power_limits(u, slope, intervals, initial, cfg)
-    return _Trace(events, _event_times(t, offset, 0, 0), u, slope, y, integrals, cfg, kind, unit)
+    return _Trace(events, _event_times(t, offset, 0, 0), u, slope, y, integrals, cfg, kind, record.get("unit"))
 
 
 def _power_limits(u, slope, dt, initial, cfg):
@@ -263,7 +282,8 @@ def _pairs(options, key, signals):
         yield pair
 
 
-def _traces(signals, options):
+def declared_signals(signals, options):
+    """Apply channel declarations before clipping, pairing or feature construction."""
     _check_keys(
         options,
         {"channels", "windows", "integral", "products", "exclusive", "relaxations"},
@@ -271,6 +291,24 @@ def _traces(signals, options):
     )
     if not isinstance(signals, dict):
         raise ValueError("signals must be a mapping")
+    channels = options.get("channels", {})
+    if not isinstance(channels, dict):
+        raise ValueError("channels must be a mapping")
+    waves = dict(signals)
+    for name, record in waves.items():
+        cfg = channels.get(name, {})
+        if not isinstance(record, dict) or not isinstance(cfg, dict):
+            raise ValueError(f"{name}: expected signal and channel mappings")
+        if "unit" in record or "unit" in cfg:
+            unit = record.get("unit", cfg.get("unit"))
+            if not valid_unit(unit) or cfg.get("unit", unit) != unit:
+                raise ValueError(f"{name}: invalid or inconsistent unit")
+            if "unit" not in record:
+                waves[name] = dict(record, unit=unit)
+    return waves
+
+
+def _traces(signals, options):
     channels = options.get("channels", {})
     _check_keys(channels, set(signals), "channels")
     traces = {}
@@ -302,7 +340,7 @@ def _traces(signals, options):
 
 def realize_signals(signals: dict, options: dict) -> dict:
     """Return JSON-ready realized knot values, schedule and response parameters."""
-    return _knots(_traces(signals, options))
+    return _knots(_traces(waveform_inputs(declared_signals(signals, options)), options))
 
 
 def _knots(traces):
@@ -323,16 +361,17 @@ def _knots(traces):
 
 def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str, np.ndarray]:
     """Evaluate causal inputs at the requested physical times, retaining channel names."""
-    return _features(_traces(signals, options), times, options)
+    traces = _traces(waveform_inputs(declared_signals(signals, options)), options)
+    return _features(traces, times, options)
 
 
 def known_waveforms(spec, row):
     """Forecasts can use planned commands, but only measurements received by the origin."""
-    waves = row.get("signals", {})
+    options = spec.get("signal_options", {})
+    waves = declared_signals(row.get("signals", {}), options)
     if "origin_time" not in row or not waves:
         return waves
-    waves = dict(waves)
-    channels = spec.get("signal_options", {}).get("channels", {})
+    channels = options.get("channels", {})
     for name, record in waves.items():
         if record.get("kind") != "observed":
             continue
@@ -355,14 +394,14 @@ def known_waveforms(spec, row):
     return waves
 
 
-def signal_data(signals, times, options, *, omitted=()):
+def signal_data(signals, times, options, *, omitted=(), selected=None):
     if omitted:
         # Only absent observations may be omitted. Never relax command constraints.
         options = {**options,
                    "channels": {k: v for k, v in options.get("channels", {}).items() if k not in omitted},
                    "products": [p for p in options.get("products", []) if omitted.isdisjoint(p)]}
     traces = _traces(signals, options)
-    return _features(traces, times, options), _knots(traces)
+    return _features(traces, times, options, selected), _knots(traces)
 
 
 def _relaxation(tr, t, tau):
@@ -397,7 +436,24 @@ def _relaxation(tr, t, tau):
     )
 
 
-def _features(traces, times, options):
+def signal_unit(channel, feature, waves):
+    """Resolve the unit from the same channel used to form this feature."""
+    if channel in waves:
+        unit = waves[channel].get("unit")
+        if feature == "age":
+            return "s"
+        if feature == "value" or feature.startswith(("mean_", "memory_")):
+            return unit
+        if feature == "integral" and unit is not None:
+            return {"W": "J", "1": "s"}.get(unit, f"({unit})*s")
+    if channel and not feature and channel.count("*") == 1:
+        a, b = (waves.get(k, {}).get("unit") for k in channel.split("*"))
+        if a is not None and b is not None:
+            return b if a == "1" else a if b == "1" else f"({a})*({b})"
+    return None
+
+
+def _features(traces, times, options, selected=None):
     t = _vector(times, "query times")
     windows = options.get("windows", [])
     if not isinstance(windows, list):
@@ -405,7 +461,7 @@ def _features(traces, times, options):
     windows = [_number(w, "window", positive=True) for w in windows]
     if len(set(windows)) != len(windows):
         raise ValueError("duplicate windows")
-    starts = {w: _event_times(t, -w, 0, 0) for w in windows}
+    starts = {}
     if not isinstance(options.get("integral", False), bool):
         raise ValueError("integral must be boolean")
     relax = options.get("relaxations", [])
@@ -423,14 +479,19 @@ def _features(traces, times, options):
                 age = tr.age(t)
                 if tr.cfg.get("age"):
                     features[name + ".age"] = age
-            if options.get("integral"):
+            if options.get("integral") and (selected is None or name + ".integral" in selected):
                 features[name + ".integral"] = np.r_[0.0, tr.integrals.cumsum()][last] + tail
             for tau in relax:
-                features[f"{name}.memory_{np.format_float_positional(tau, trim='-')}s"] = (
-                    _relaxation(tr, t, tau)
-                )
-            for w, left in starts.items():
-                start = np.maximum(left, tr.time[0])
+                key = f"{name}.memory_{np.format_float_positional(tau, trim='-')}s"
+                if selected is None or key in selected:
+                    features[key] = _relaxation(tr, t, tau)
+            for w in windows:
+                key = f"{name}.mean_{np.format_float_positional(w, trim='-')}s"
+                if selected is not None and key not in selected:
+                    continue
+                if w not in starts:
+                    starts[w] = _event_times(t, -w, 0, 0)
+                start = np.maximum(starts[w], tr.time[0])
                 known = np.maximum(0, _elapsed(t, start))
                 if np.any((known == 0) & (t > tr.time[0])):
                     raise ValueError("window below clock resolution, shift the time origin")
@@ -439,11 +500,12 @@ def _features(traces, times, options):
                     avg = (area + tr.cfg["initial"] * np.maximum(0, w - known)) / w
                 else:
                     avg = np.divide(area, known, out=value.copy(), where=known > 0)
-                features[f"{name}.mean_{np.format_float_positional(w, trim='-')}s"] = avg
+                features[key] = avg
         except ValueError as exc:
             raise ValueError(f"{name}: {exc}") from exc
     for a, b in _pairs(options, "products", traces):
-        features[f"{a}*{b}"] = features[a + ".value"] * features[b + ".value"]
+        if selected is None or f"{a}*{b}" in selected:
+            features[f"{a}*{b}"] = features[a + ".value"] * features[b + ".value"]
     if not all(np.isfinite(v).all() for v in features.values()):
         raise ValueError("non-finite signal features")
     return features

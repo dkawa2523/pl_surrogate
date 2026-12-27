@@ -5,7 +5,9 @@ import math
 import torch
 from torch import nn
 
-from .transforms import fixed_support, standardized_channel, support_mask
+from .grid import space_weights
+from .projection import snapshot_modes
+from .transforms import fixed_support, standardized_channel, support_mask, support_weights
 
 
 def validate_rbf(options):
@@ -21,7 +23,14 @@ def validate_rbf(options):
 
 def prepare_rbf(options, data, spec):
     support = fixed_support(options, data, spec)
+    if options.get("weighted") and not options["spatial"] and "rank" not in options:
+        raise ValueError("weighted rbf requires a map or output rank")
     options["matrix_shape"] = [len(data["train"]), int(support.sum())]
+    if "rank" in options:
+        n, size = options["matrix_shape"]
+        if n < 2:
+            raise ValueError("rbf rank requires at least two training cases")
+        options["rank"] = min(options["rank"], n - 1, size)
 
 
 class RBF(nn.Module):
@@ -34,11 +43,18 @@ class RBF(nn.Module):
         self.ridge = options.get("ridge", 1e-6)
         n, size = options["matrix_shape"]
         self.register_buffer("support", torch.empty(shape[1:], dtype=torch.bool))
-        pixels = shape[2] * shape[3]
+        pixels = math.prod(shape[2:])
         self.sizes = [pixels if k in self.spatial else 1 for k in options["features"]]
+        self.map_scale = None
+        if self.spatial and options.get("weighted"):
+            axes = (self.length.new_tensor(spec["grid"][k]) for k in "xyz" if k in spec["grid"])
+            area = space_weights(spec, *axes)
+            self.map_scale = (area / area.mean()).sqrt()
         self.register_buffer("centers", torch.empty(n, sum(self.sizes), dtype=torch.float64))
         self.register_buffer("mean", torch.empty(size, dtype=torch.float64))
-        self.register_buffer("coeff", torch.empty(n, size, dtype=torch.float64))
+        rank = options.get("rank")
+        self.register_buffer("basis", self.mean.new_empty(rank, size) if rank else None)
+        self.register_buffer("coeff", self.mean.new_empty(n, rank or size))
 
     def encode(self, sample, stats):
         if not torch.equal(support_mask(sample, self.spec), self.support):
@@ -46,6 +62,8 @@ class RBF(nn.Module):
         values = []
         for i, key in enumerate(sample.names):
             x = standardized_channel(sample, stats, self.options, i, key, vector=key not in self.spatial)
+            if key in self.spatial and self.map_scale is not None:
+                x = x * self.map_scale
             values.append(x.flatten())
         return torch.cat(values)
 
@@ -71,23 +89,37 @@ class RBF(nn.Module):
         gram = self._kernel(self.centers)
         gram.diagonal().fill_(1.0 + self.ridge)
         factor = torch.linalg.cholesky(gram)
+        # Only a joint output basis needs all right-hand sides at once.
+        snapshots = self.mean.new_empty(len(training), len(self.mean)) if self.basis is not None else None
         start, total = 0, 0.0
         for i, k in enumerate(self.spec["targets"]):
             values = torch.stack([y[k][0, self.support[i]] for _, y in training])
             scale = stats["scale"][i]
-            fields = values.log() - scale.log() if k in self.logs else values / scale
+            fields = values - scale.log() if k in self.logs else values / scale
             end = start + fields.shape[1]
-            self.mean[start:end] = fields.mean(0)
-            fields -= self.mean[start:end]
-            coeff = torch.cholesky_solve(fields, factor)
-            self.coeff[:, start:end] = coeff
-            total += (fields * coeff).sum().item()
+            if snapshots is None:
+                self.mean[start:end] = fields.mean(0)
+                fields -= self.mean[start:end]
+                coeff = torch.cholesky_solve(fields, factor)
+                self.coeff[:, start:end] = coeff
+                total += (fields * coeff).sum().item()
+            else:
+                snapshots[:, start:end] = fields
             start = end
+        if snapshots is not None:
+            weight = 1 / len(self.mean)
+            if self.options.get("weighted"):
+                weight = support_weights(space_weights(self.spec, *training[0][0].axes.values()), self.support)
+            self.mean, self.basis, z = snapshot_modes(snapshots, self.options["rank"], weight)
+            self.options["rank"] = len(self.basis)
+            self.coeff = torch.cholesky_solve(z, factor)
+            total = (z * self.coeff).sum().item()
         # At the solution, squared residual plus ridge penalty equals ridge * <Y, alpha>.
         return self.ridge * total / self.coeff.numel()
 
     def fields(self, x, stats):
-        values = self.mean + self._kernel(x[None])[0] @ self.coeff
+        z = self._kernel(x[None])[0] @ self.coeff
+        values = self.mean + (z @ self.basis if self.basis is not None else z)
         result = {}
         start = 0
         for i, k in enumerate(self.spec["targets"]):

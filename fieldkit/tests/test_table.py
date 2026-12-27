@@ -30,14 +30,19 @@ class TestTable(unittest.TestCase):
             values = np.add.outer(grid["x"], np.multiply(2, grid["y"]))
             row = dict(id="a", grid=grid, times=[.1, .5], origin_time=-.2, maps={"T0": values.tolist()})
             source = root / "task.json"
-            source.write_text(json.dumps(dict(grid=dict(x=[0, 1], y=[0, 1], order="xy"),
-                                              units={"T0": "K"}, cases=[row])))
-            entry = features(source, root / "raw")["cases"][0]
-            self.assertEqual(entry["grid"], grid)
-            self.assertEqual(entry["array_order"], "yx")
-            self.assertEqual(entry["origin_time"], -.2)
-            with np.load(root / "raw" / entry["file"]) as data:
-                np.testing.assert_array_equal(data["T0"], [values.T, values.T])
+            task = dict(grid=dict(x=[0, 1], y=[0, 1], order="xy"), units={"T0": "K"}, cases=[row])
+            for start, times in [("origin", [-.2, .1, .5]), ("first_query", [.1, .5])]:
+                if start == "first_query":
+                    task["forecast_start"] = start
+                source.write_text(json.dumps(task))
+                entry = features(source, root / start)["cases"][0]
+                self.assertEqual(entry["grid"], grid)
+                self.assertEqual(entry["array_order"], "yx")
+                self.assertEqual(entry["origin_time"], -.2)
+                self.assertEqual(entry["forecast_start"], start)
+                self.assertEqual(entry["times"], times)
+                with np.load(root / start / entry["file"]) as data:
+                    np.testing.assert_array_equal(data["T0"], [values.T] * len(times))
 
     def test_only_unused_distance_maps_can_be_omitted_with_their_definition(self):
         with TemporaryDirectory() as tmp:
@@ -47,7 +52,7 @@ class TestTable(unittest.TestCase):
             cases = [dict(id=str(i), split=part, conditions={"p": i}, maps={"d": [-.2, .3]},
                           geometry={"sdf": sdf}, truth={"T": [i, i+1]})
                      for i, part in enumerate(("train", "train", "val"))]
-            task = dict(grid={"x": [0, 1]}, targets={"T": "K"}, units={"p": "W", "d": "m"},
+            task = dict(grid={"x": [0, 1]}, targets=["T"], inputs=["p", "d"], units={"d": "m"},
                         cases=cases, models={"scalar": dict(kind="vector", features=["p"], epochs=1),
                                             "both": dict(kind="mlp", epochs=1)})
             source.write_text(json.dumps(task))
@@ -55,7 +60,10 @@ class TestTable(unittest.TestCase):
             p = Predictor(root / "run", "scalar")
             row = dict(id="new", conditions={"p": .5})
             full = dict(row, maps=cases[0]["maps"], geometry=cases[0]["geometry"])
-            np.testing.assert_array_equal(p.predict(row)["fields"]["T"], p.predict(full)["fields"]["T"])
+            reduced, supplied = p.predict(row), p.predict(full)
+            self.assertIsNone(reduced["units"]["T"])
+            np.testing.assert_array_equal(reduced["fields"]["T"], supplied["fields"]["T"])
+            self.assertEqual((reduced["input_history"], supplied["input_history"]), ("unverified", "new"))
             for bad in (dict(row, maps=full["maps"]), dict(row, geometry=full["geometry"]),
                         dict(full, geometry={"sdf": dict(sdf, boundary="electrode")})):
                 with self.assertRaisesRegex(ValueError, "SDF"):

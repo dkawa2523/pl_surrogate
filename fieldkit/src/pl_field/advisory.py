@@ -10,6 +10,10 @@ def _label(value):
     return value
 
 
+def _unit(value):
+    return None if value is None else _label(value)
+
+
 def _number(value):
     if type(value) not in (int, float) or not isfinite(value):
         raise ValueError("expected a finite summary statistic")
@@ -25,7 +29,7 @@ def _validation(summary):
         metrics = {}
         for target, values in model["metrics"].items():
             metrics[_label(target)] = {
-                "unit": _label(values["unit"]),
+                "unit": _unit(values["unit"]),
                 **{k: _number(values[k]) for k in ("rmse", "mae", "max_abs")},
                 **{k: _number(values[k]) for k in ("coverage", "count", "expected")
                    if values.get(k) is not None},
@@ -52,7 +56,7 @@ def _validation(summary):
         if "observation_errors" in model:
             models[name]["observation_errors"] = {
                 _label(k): {
-                    "unit": _label(v["unit"]),
+                    "unit": _unit(v["unit"]),
                     "max_abs": None if v["max_abs"] is None else _number(v["max_abs"]),
                     "incomplete": _number(v["incomplete"]),
                     "limit": _number(summary["selection"]["observations"][k]["max_abs"]),
@@ -139,7 +143,7 @@ def _design(summary):
             "margins": {_label(k): _number(v) for k, v in row.get("margins", {}).items()},
             "outside": [_label(k) for k in row.get("outside", [])],
             "worst": {
-                _label(k): {"value": _number(v["value"]), "unit": _label(v["unit"])}
+                _label(k): {"value": _number(v["value"]), "unit": _unit(v["unit"])}
                 for k, v in row.get("worst", {}).items()
             },
         }

@@ -118,7 +118,8 @@ def solve(folder, design, screen=False):
         folder, design, PROBLEM, "heaters.py parallel-plane heat balance v1", screen
     )
     rows = [dict(row, truth=reference(row)) for row in requests]
-    write(folder / ("screen.json" if screen else "truths.json"), dict(cases=rows, provenance=origins))
+    write(folder / ("screen.json" if screen else "truths.json"),
+          dict(surface=PROBLEM["surface"], targets=PROBLEM["targets"], cases=rows, provenance=origins))
 
 
 if __name__ == "__main__":

@@ -220,7 +220,8 @@ def confirm(folder, search, screen=False):
             f"{row['id']}  mean(t=2)={np.mean(truth['T'][-1]):.6f} K  "
             f"continuous peak={peak:.6f} K  margin={LIMIT - peak:+.6f} K"
         )
-    save(folder / ("screen.json" if screen else "truths.json"), {"cases": results, "provenance": origins})
+    save(folder / ("screen.json" if screen else "truths.json"),
+         dict(targets=PROBLEM["targets"], cases=results, provenance=origins))
 
 
 if __name__ == "__main__":

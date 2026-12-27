@@ -4,13 +4,15 @@ import ast
 import keyword
 import math
 import operator
+from functools import lru_cache
 
 import torch
 
-from .data import _grid_axes, binary_mask, check_keys
+from .data import _grid_axes, binary_mask, check_keys, input_unit
 from .equations import on_grid, operators
 from .grid import interface_pair, space_widths, tensor_weights
 from .losses import point_loss, validate_loss
+from .units import measure_unit, valid_unit
 
 
 def _number(value, label):
@@ -27,11 +29,26 @@ _BOUNDARIES = {
 }
 
 
-def _coefficients(term, inputs, fields):
+def _coefficients(term, inputs, fields, layout, realized):
     """Check declarations even on an optional, empty support. Values are sampled later."""
     definitions = term.get("coefficients", {})
     if not isinstance(definitions, dict):
         raise ValueError("coefficients must be an object")
+
+    def require_unit(name, key, required):
+        # An explicit input can share a name with an external field.
+        if key in inputs:
+            unit = input_unit(layout, key, realized)
+        elif key in fields:
+            unit = layout.get("targets", {}).get(key)
+        elif key in definitions:
+            unit = definitions[key]["unit"]
+        else:
+            raise ValueError(f"{name}: unknown quantity {key}")
+        # Bare tensors carry no declaration unless supplied by a waveform.
+        if ("targets" in layout or unit is not None) and unit != required:
+            raise ValueError(f"{name}: coefficient requires {key} in {required}, got {unit or 'unspecified'}")
+
     for name, spec in definitions.items():
         if (not isinstance(name, str) or not name.isidentifier() or keyword.iskeyword(name)
                 or name in {"x", "y", "z", "t"} or name in fields or name in inputs):
@@ -43,7 +60,9 @@ def _coefficients(term, inputs, fields):
         check_keys(spec, keys | {"unit", "source"}, name)
         labels = ("unit", "source", "argument_unit") if table else ("unit", "source")
         for key in labels:
-            if not isinstance(spec.get(key), str) or not spec[key].strip():
+            value = spec.get(key)
+            valid = isinstance(value, str) and value.strip() if key == "source" else valid_unit(value)
+            if not valid:
                 raise ValueError(f"{name}: coefficient requires {key}")
         if table:
             arg, rows = spec.get("argument"), spec["table"]
@@ -67,6 +86,12 @@ def _coefficients(term, inputs, fields):
                 lo, hi = (_number(v, name) for v in spec["range"])
                 if lo > hi or ("value" in spec and not lo <= spec["value"] <= hi):
                     raise ValueError(f"{name}: invalid coefficient range or value")
+        if table or "input" in spec:
+            key = spec["argument" if table else "input"]
+            require_unit(name, key, spec["argument_unit" if table else "unit"])
+    resistance = term.get("interface", {}).get("resistance")
+    if isinstance(resistance, str):
+        require_unit("interface resistance", resistance, "m2 K/W")
     return definitions
 
 
@@ -82,7 +107,7 @@ def _interface(term, axes):
     return axis, interface_pair(axes[axis], pos), pos
 
 
-def _support(term, inputs, axes, t, grid, *, check_only, timed, origin, interface):
+def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface):
     """Select residual samples separately from the stencil used to compute them."""
     region = term.get("region", "all")
     measure = term.get("measure", "cartesian")
@@ -117,10 +142,10 @@ def _support(term, inputs, axes, t, grid, *, check_only, timed, origin, interfac
         if start > end:
             raise ValueError("time requires start <= end")
     shape = (len(t), *map(len, reversed(axes.values())))
-    if "mask" in term:
-        mask = on_grid(binary_mask(inputs, term["mask"]), term["mask"], shape)
+    if mask is not None:
+        on_grid(mask, term["mask"], shape)
     if check_only:
-        return None, None
+        return None, None, None
 
     keep = torch.ones(shape, device=x.device, dtype=torch.bool)
     if boundary:
@@ -134,18 +159,23 @@ def _support(term, inputs, axes, t, grid, *, check_only, timed, origin, interfac
                 keep.select(-i, 0).fill_(False)
     if "time" in term:
         keep &= ((start <= t) & (t <= end)).reshape(-1, *(1,) * len(axes))
-    if "mask" in term:
+    if mask is not None:
         keep &= mask
     if not keep.any():
         if term.get("optional", False):
-            return None, None
+            return None, None, None
         raise ValueError("no applicable points")
     if measure == "samples":
-        return keep, torch.ones_like(keep[keep], dtype=x.dtype)
+        return keep, None, "1"
+    # Promote the axes before forming differences and products. The stencil
+    # still uses the original coordinates and their differentiation graph.
+    t = t.double()
+    axes = {k: v.double() for k, v in axes.items()}
     # Integrate the spatial total only over adjacent, applicable frames.
     time = keep.flatten(1).any(dim=1)
     wt = torch.zeros_like(t)
-    if time.sum() == 1:
+    single_time = bool(time.sum() == 1)
+    if single_time:
         wt[time] = 1
     else:
         half = t.diff() * (time[1:] & time[:-1]) / 2
@@ -154,20 +184,51 @@ def _support(term, inputs, axes, t, grid, *, check_only, timed, origin, interfac
         if (wt[time] == 0).any():
             raise ValueError("isolated times require separate terms or measure=samples")
     spatial = list(space_widths({"measure": measure, "grid": grid}, *axes.values()))
+    dimension = len(axes) + (measure == "axisymmetric")
     if boundary and key != "t":
+        dimension -= 1
         # Integrate along the face. A radial wall carries circumference instead of area.
         area = torch.ones_like(axes[key])
         if key == "x" and measure == "axisymmetric":
-            area = 2 * math.pi * (area * interface[2] if region == "interface" else x)
+            area = 2 * math.pi * (area * interface[2] if region == "interface" else axes["x"])
         spatial[list(axes).index(key)] = area
     w = tensor_weights(*spatial, wt)[keep]
-    if not torch.isfinite(w).all() or w.sum() <= 0:
-        raise ValueError("nonfinite or zero measure")
-    return keep, w
+    return keep, w, measure_unit(dimension, over_time=not single_time)
 
 
-def _residual(term, fields, inputs, axes, t, coordinates, keep, *,
-              cells, masks, check_only, realized, cropped, pointwise, interface):
+@lru_cache(maxsize=128)
+def _expression(source):
+    """The dependency check and every evaluation read the same immutable syntax tree."""
+    if len(source) > 1024:
+        raise ValueError("expr must be a short residual expression")
+    tree = ast.parse(source, mode="eval")
+    if sum(1 for _ in ast.walk(tree)) > 200:
+        raise ValueError("expression too large")
+    return tree
+
+
+def physics_inputs(terms):
+    """Keep all inputs used by an equation, including those outside the expression."""
+    names = set()
+    for term in terms:
+        try:
+            tree = _expression(term["expr"])
+            names.update(n.id for n in ast.walk(tree) if isinstance(n, ast.Name))
+            names.update(n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str))
+            if "mask" in term:
+                names.add(term["mask"])
+            resistance = term.get("interface", {}).get("resistance")
+            if isinstance(resistance, str):
+                names.add(resistance)
+            for value in term.get("coefficients", {}).values():
+                names.update(value[k] for k in ("input", "argument") if k in value)
+        except (KeyError, TypeError, AttributeError, SyntaxError) as exc:
+            raise ValueError("invalid physics expression or coefficient declaration") from exc
+    return names
+
+
+def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
+              cells, field_domain, check_only, realized, cropped, pointwise, interface):
     method = term.get("method", "grid")
     if method not in ("grid", "autograd"):
         raise ValueError(f"unknown method {method}")
@@ -188,13 +249,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *,
             mesh[key] = coord
         return coord
 
-    expression = term["expr"]
-    coefficients = _coefficients(term, inputs, fields)
-    if len(expression) > 1024:
-        raise ValueError("expr must be a short residual expression")
-    tree = ast.parse(expression, mode="eval")
-    if sum(1 for _ in ast.walk(tree)) > 200:
-        raise ValueError("expression too large")
+    tree = _expression(term["expr"])
     region = term.get("region")
     if interface is not None:
         required = ("face_flux",) if region == "interface" else ("conduction", "conduction_rz")
@@ -220,9 +275,8 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *,
             if check_only:  # During audit, field entries are unit names.
                 return None
             on_grid(value, key, shape)
-            if field and masks and key in masks:
-                name = masks[key]
-                domain = on_grid(binary_mask(inputs, name), name, shape)
+            if field and field_domain is not None and (domain := field_domain(key)) is not None:
+                on_grid(domain, key, shape)
                 if active is not None and not domain[active].all():
                     raise ValueError(f"nonfinite operand: required samples outside the domain of {key}")
             if active is None:
@@ -350,7 +404,7 @@ def validate_physics(spec, sample):
     try:
         _evaluate(
             spec["physics"], spec["targets"], _equation_inputs(sample), sample.axes, sample.t,
-            grid=spec["grid"], check_only=True, timed=sample.signature["timed"],
+            layout=spec, check_only=True, timed=sample.signature["timed"],
             origin=sample.origin_time, realized=sample.realized,
         )
     except ValueError as exc:
@@ -361,8 +415,8 @@ def evaluate_sample(terms, fields, sample, spec, *, training=False, coordinates=
     """Evaluate with the same physical layout in training, prediction and replay."""
     return _evaluate(
         terms, fields, _equation_inputs(sample), sample.axes, sample.t, timed=sample.signature["timed"],
-        origin=sample.origin_time, realized=sample.realized, grid=spec["grid"],
-        coordinates=coordinates, training=training, masks=None if external else spec.get("masks"), cropped=cropped,
+        origin=sample.origin_time, realized=sample.realized, layout=spec,
+        coordinates=coordinates, training=training, field_domain=None if external else sample.domains.get, cropped=cropped,
         pointwise=True,  # Only the independent coordinate decoder supplies a live graph here.
     )
 
@@ -401,16 +455,24 @@ def evaluate_physics(terms, fields, inputs, x=None, y=None, t=None, *, axes=None
             raise ValueError("grid coordinates must match the physical axes")
     if not timed and len(t) != 1:
         raise ValueError("steady physics requires one frame")
+    layout = {"grid": grid or {}}
     if masks is not None:
         check_keys(masks, fields, "target masks")
+
+    def field_domain(key):
+        # Unused fields may live on other meshes and need no mask here.
+        if masks and key in masks:
+            return binary_mask(inputs, masks[key], layout, realized)
+
     return _evaluate(
-        terms, fields, inputs, axes, t, grid=grid or {}, coordinates=coordinates, training=training,
-        masks=masks, timed=timed, origin=origin, realized=realized,
+        terms, fields, inputs, axes, t, layout=layout, coordinates=coordinates, training=training,
+        field_domain=field_domain, timed=timed, origin=origin, realized=realized,
     )
 
 
-def _evaluate(terms, fields, inputs, axes, t, *, grid, timed, origin, realized,
-              coordinates=None, training=False, check_only=False, masks=None, cropped=False, pointwise=False):
+def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized,
+              coordinates=None, training=False, check_only=False, field_domain=None, cropped=False, pointwise=False):
+    grid = layout["grid"]
     total = axes["x"].new_zeros(())
     reports = {}
     names = set()
@@ -425,7 +487,7 @@ def _evaluate(terms, fields, inputs, axes, t, *, grid, timed, origin, realized,
             if extra := set(term) - _KEYS:
                 raise ValueError(f"unknown option(s) {sorted(extra)}")
             unit = term["unit"]
-            if not isinstance(unit, str) or not unit.strip():
+            if not valid_unit(unit):
                 raise ValueError("residual unit is required")
             if not isinstance(term.get("optional", False), bool):
                 raise ValueError("optional must be boolean")
@@ -450,15 +512,19 @@ def _evaluate(terms, fields, inputs, axes, t, *, grid, timed, origin, realized,
 
             skip = check_only or (training and weight == 0)
             interface = _interface(term, axes)
-            keep, w = _support(term, inputs, axes, t, grid, check_only=skip, timed=timed, origin=origin,
-                               interface=interface)
+            mask = binary_mask(inputs, term["mask"], layout, realized) if "mask" in term else None
+            keep, w, support_unit = _support(
+                term, mask, axes, t, grid, check_only=skip, timed=timed, origin=origin, interface=interface,
+            )
             r = _residual(
                 term, fields, inputs, axes, t, coordinates, keep, realized=realized, interface=interface,
-                cells="x_edges" in grid, masks=masks, check_only=check_only, cropped=cropped, pointwise=pointwise,
+                coefficients=_coefficients(term, inputs, fields, layout, realized),
+                cells="x_edges" in grid, field_domain=field_domain, check_only=check_only,
+                cropped=cropped, pointwise=pointwise,
             )
             if skip:
                 continue
-            if w is None:
+            if keep is None:
                 reports[name] = {
                     "unit": unit,
                     "count": 0,
@@ -471,7 +537,14 @@ def _evaluate(terms, fields, inputs, axes, t, *, grid, timed, origin, realized,
             elif relation == "ge":
                 r = -(-r).relu()
             penalty = point_loss(r.double() / scale, kind, delta=delta)
-            p = w / w.sum()
+            if w is None:  # Counting measure needs no array of ones.
+                w = penalty.new_ones(())
+                mass = r.numel()
+            else:
+                mass = w.sum()
+                if not torch.isfinite(mass) or mass <= 0:
+                    raise ValueError("nonfinite or zero measure")
+            p = (w / mass).expand_as(r)
             loss = (penalty * p).sum()
             total = total + weight * loss
             if not torch.isfinite(loss) or not torch.isfinite(total):
@@ -493,7 +566,8 @@ def _evaluate(terms, fields, inputs, axes, t, *, grid, timed, origin, realized,
                 "max_abs": float(value.abs().max()),
                 "worst_index_t" + "".join(reversed(axes)): pos,
                 "signed_integral": float((value * w).sum()),
-                "measure_total": float(w.sum()),
+                "measure_total": float(mass),
+                "measure_unit": support_unit,
             }
             if "tolerance" in term:
                 info["violation_fraction"] = float(p[value.abs() > tol].sum())

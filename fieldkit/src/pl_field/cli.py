@@ -6,13 +6,10 @@ from pathlib import Path
 
 import torch
 
-from .advisory import briefing
+import pl_field
+
 from .data import load, save
-from .design import confirm, search
-from .inference import features, model_source, plot, run_prediction, score
-from .measurement import measure
-from .models import MODELS
-from .training import audit, fit
+from .results import model_source
 
 
 def _parser():
@@ -71,16 +68,17 @@ def main():
     torch.set_num_threads(a.threads)
     try:
         if a.action == "models":
+            from .models import MODELS
             result = MODELS
         elif a.action == "audit":
-            result = audit(a.source)
+            result = pl_field.audit(a.source)
         elif a.action == "features":
-            report = features(a.source, a.out)
+            report = pl_field.features(a.source, a.out)
             result = {"cases": len(report["cases"]), "index": str(a.out / "index.json")}
         elif a.action == "fit":
-            result = fit(a.source, a.out)
+            result = pl_field.fit(a.source, a.out)
         elif a.action in {"predict", "evaluate"}:
-            report = run_prediction(
+            report = pl_field.run_prediction(
                 a.run, a.source, a.out, model=a.model, test=a.action == "evaluate"
             )
             result = {
@@ -90,31 +88,33 @@ def main():
                 "metrics": report.get("metrics"),
                 "index": str(a.out / "index.json"),
             }
-            if "observation_errors" in report:
-                result["observation_errors"] = report["observation_errors"]
+            for key in ("observation_errors", "selection_masks", "selection_metrics", "input_history",
+                        "new_input_metrics"):
+                if key in report:
+                    result[key] = report[key]
         elif a.action == "measure":
-            report = measure(a.results, a.source, a.out)
+            report = pl_field.measure(a.results, a.source, a.out)
             result = {
                 **model_source(report),
                 "cases": len(report["cases"]),
                 "summary": str(a.out / "summary.json"),
             }
         elif a.action == "score":
-            result = score(a.results, a.source, a.out)
+            result = pl_field.score(a.results, a.source, a.out)
         elif a.action in {"search", "confirm"}:
             report = (
-                search(a.run, a.source, a.out, model=a.model)
+                pl_field.search(a.run, a.source, a.out, model=a.model)
                 if a.action == "search"
-                else confirm(a.results, a.source, a.out)
+                else pl_field.confirm(a.results, a.source, a.out)
             )
             result = {k: v for k, v in report.items() if k not in {"candidates", "errors", "provenance"}}
         elif a.action == "brief":
             if a.out.exists():
                 raise FileExistsError(a.out)
-            save(a.out, briefing(load(a.source), a.question))
+            save(a.out, pl_field.briefing(load(a.source), a.question))
             result = {"briefing": str(a.out)}
         else:
-            plot(a.results, a.field, a.case, a.frame, a.out, axis=a.axis, at=a.at)
+            pl_field.plot(a.results, a.field, a.case, a.frame, a.out, axis=a.axis, at=a.at)
             result = {"plot": str(a.out)}
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
     except (

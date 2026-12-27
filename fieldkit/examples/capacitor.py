@@ -73,6 +73,7 @@ def make(directory):
     write(
         "reference.json",
         {
+            "targets": problem["targets"],
             "cases": [dict(new, truth={"phi": np.tile(4.5 * x / x[-1], (len(y), 1)).tolist()})],
             "provenance": {
                 new["id"]: dict(source="capacitor.py: analytic V*x/L v1",

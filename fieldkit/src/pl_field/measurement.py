@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+import numpy as np
+import torch
+
 from .data import (
     arrays,
     check_keys,
@@ -14,20 +17,23 @@ from .data import (
     spec_from,
 )
 from .design import saved_design
-from .inference import model_source, stored_case
-from .observables import observe_fields
+from .grid import edges
+from .metrics import compare_case, reference_metrics
+from .observables import check_observations, observe_fields, with_quadrature
+from .results import model_source, paired_case, reference_rows, stored_case
+from .table import read_task
 from .physics import evaluate_sample
 
 
 def _external(folder):
     obj = load(folder / "fields.json")
-    check_keys(obj, {"grid", "targets", "measure", "masks", "units", "cases"}, "external field")
+    check_keys(obj, {"grid", "surface", "targets", "measure", "masks", "inputs", "units", "cases"}, "external field")
     spec = spec_from(obj)
     for row in obj["cases"]:
         check_keys(row, {"id", "times", "origin_time", "grid", "fields", "maps"}, "external sample")
         maps = arrays(row.get("maps", {}), folder)
         if set(maps) != set(spec.get("units", {})):
-            raise ValueError("declare units for every external map")
+            raise ValueError("declare every external map in inputs or units")
         fields = arrays(row["fields"], folder)
         s = field_sample(spec, row, maps, timed="times" in row, external_fields=fields)
         yield spec, s, truth_fields(s, spec, fields)
@@ -79,7 +85,11 @@ def measure(results, source, out):
         result.update(model_source(idx))
 
         if "criteria" in request:
-            _, result["design"] = saved_design(folder, idx, request, record)
+            def measure_loads(_criteria, _item, loads):
+                for s, fields in loads:
+                    record(spec, s, fields)
+
+            request["criteria"], result["design"] = saved_design(folder, idx, request, measure_loads)
         else:
             for item in idx["cases"]:
                 record(spec, *stored_case(folder, item, spec))
@@ -90,5 +100,116 @@ def measure(results, source, out):
         measure=spec.get("measure", "cartesian"),
         grid=spec["grid"],
     )
+    if "surface" in spec:
+        result["surface"] = spec["surface"]
     save(output_dir(out) / "summary.json", result)
     return result
+
+
+def score(folder, source, out):
+    """Match later labels against predicted trajectories, not against row order."""
+    root = Path(source).parent
+    index = load(Path(folder) / "index.json")
+    obj = read_task(source)
+    check_keys(obj, {"cases", "targets", "observations", "provenance", "surface"}, "reference")
+    spec = index["spec"]
+    rules = obj.get("observations", {})
+    check_observations(spec, rules)
+    rules = {name: with_quadrature(spec, rule) for name, rule in rules.items()}
+    reports = {}
+    masks = index.get("selection_masks", {})
+    provenance = {}
+    for pair in reference_rows(index, obj, root).values():
+        s, fields, truth, origin, active = paired_case(folder, spec, root, pair, masks=masks)
+        provenance[s.id] = origin
+        reports[s.id] = compare_case(spec, s, fields, truth, rules, regions=active)
+    result = {
+        "stage": "paired",
+        **model_source(index),
+        **reference_metrics(spec, reports, provenance),
+        **({"surface_checked": "surface" in obj} if "surface" in spec else {}),
+        "cases": {k: v["errors"] for k, v in reports.items()},
+        "provenance": provenance,
+        "unmatched": sorted({e["id"] for e in index["cases"]} - set(reports)),
+    }
+    if masks:
+        result.update(selection_masks=masks,
+                      selection_cases={k: v["selection_errors"] for k, v in reports.items()},
+                      selection_unavailable={k: v["selection_unavailable"] for k, v in reports.items()
+                                             if "selection_unavailable" in v})
+    if rules:
+        result.update(observations=rules,
+                      observation_cases={k: v["observation_errors"] for k, v in reports.items()})
+    save(output_dir(out) / "summary.json", result)
+    return result
+
+
+def plot(folder, field, case_id, frame, out, *, axis=None, at=None):
+    """Render a saved frame or an axis-aligned physical cut without running a model."""
+    import matplotlib
+    from .grid import bracket, snap_node
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    index = load(Path(folder) / "index.json")
+    spec = index["spec"]
+    case = next((e for e in index["cases"] if e["id"] == case_id), None)
+    if not case or field not in spec["targets"] or type(frame) is not int or not 0 <= frame < len(case["times"]):
+        raise ValueError("select an existing case, field and zero-based frame")
+    sample, fields = stored_case(folder, case, spec)
+    values = fields[field][frame]
+    if field in sample.domains:
+        values = values.masked_fill(~sample.domains[field][frame], torch.nan)
+    grid = case.get("grid", spec["grid"])
+    axes = list(sample.axes)
+    label = f"{field} [{spec['targets'][field] or 'unit unspecified'}]"
+    time = "steady" if case.get("timed") is False else f"t={case['times'][frame]} s"
+    title = f"{case_id}, {time}"
+    if "volume_grid" in index:
+        title += f", sampled from 3D grid '{index['volume_grid']}'"
+    if len(axes) == 3:
+        if axis not in axes or type(at) not in (int, float) or not np.isfinite(at):
+            raise ValueError("3D plot requires --axis x/y/z and --at in metres")
+        dim = -1 - axes.index(axis)
+        axes.remove(axis)
+        coord = sample.axes[axis]
+        faces = grid.get(f"{axis}_edges")
+        title += f", {axis}={at} m"
+        if faces is None:
+            q = coord.new_tensor(at)
+            i, j, frac = bracket(coord, snap_node(coord, q, q.abs()))
+            values = torch.lerp(values.select(dim, i), values.select(dim, j), frac.to(values))
+        else:
+            if not faces[0] <= at <= faces[-1]:
+                raise ValueError("section outside cell faces")
+            i = np.searchsorted(faces[1:-1], at, side="right")
+            values = values.select(dim, int(i))
+            title += f" (cell {faces[i]} to {faces[i+1]} m)"
+    elif axis is not None or at is not None:
+        raise ValueError("axis and at apply only to a 3D field")
+
+    fig, ax = plt.subplots(layout="constrained")
+    try:
+        if len(axes) == 1:
+            if "x_edges" in grid:
+                ax.stairs(values.numpy(), grid["x_edges"], baseline=None)
+            else:
+                ax.plot(sample.x.numpy(), values.numpy(), marker=".")
+            ax.set_ylabel(label)
+        else:
+            bounds = [edges(sample.axes[k], grid.get(f"{k}_edges")).numpy() for k in axes]
+            im = ax.pcolormesh(*bounds, values.numpy(), shading="flat")
+            fig.colorbar(im, ax=ax, label=label)
+            if surface := spec.get("surface"):
+                axes = ["u", "v"]
+                origin, u, v = ["(" + ", ".join(f"{x:g}" for x in a) + ")"
+                                for a in (surface["origin"], *surface["basis"])]
+                fig.supxlabel(f"Surface origin in world coordinates (x, y, z) [m] = {origin}\n"
+                              f"u direction {u}      v direction {v}", fontsize=9)
+            ax.set(ylabel=f"{axes[1]} [m]", aspect="equal")
+        ax.set(xlabel=f"{axes[0]} [m]", title=title)
+        with Path(out).open("xb") as fp:
+            fig.savefig(fp, format="png")
+    finally:
+        plt.close(fig)

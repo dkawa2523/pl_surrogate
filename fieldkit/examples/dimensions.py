@@ -38,8 +38,14 @@ def make(directory, dimension, transient=False):
     if transient:
         job["units"].update(T0="K", Q="K/s")
         job["physics"] = [dict(name="start", expr="T-T0", region="initial", unit="K", weight=.1)]
+        # Two varying map patterns. Compare a fixed-output decoder with a causal model.
+        job["models"].update(compressed=dict(kind="mlp", input_rank=2, **options),
+                             history=dict(kind="gru", **options))
+    else:
+        # Changing power shifts this entire field in just one direction.
+        job["models"].update(kernel=dict(kind="rbf"), reduced=dict(kind="rbf", rank=1))
     probe, reference = example(2.2, "probe")
-    later = dict(cases=[dict(probe, truth={"T": reference.tolist()})],
+    later = dict(targets=job["targets"], cases=[dict(probe, truth={"T": reference.tolist()})],
                  provenance={"probe": dict(source="dimensions.py analytic field",
                                            used_for_training_or_tuning=False, derived_from_prediction=False)})
     for name, data in (("train", job), ("request", dict(cases=[probe])), ("reference", later),

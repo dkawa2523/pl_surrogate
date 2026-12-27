@@ -53,52 +53,43 @@ def validate_transforms(options, targets, validation):
     return transformed
 
 
-def _physical_sampling(training, spec):
-    # Preserve sample averaging only for the original fixed 2D workflows.
-    return (len(training[0][0].axes) != 2 or "map_grids" in spec or "surface" in spec
-            or any("points" in rule or "times" in rule or "v" in rule["section"]
-                   for rule in spec.get("teachers", {}).values())
-            or any(s.query_grid is not None or s.origin_time is not None or s.signature.get("map_times")
-                   for s, _ in training))
-
-
 def _moments(rows, *, log=False):
-    """Fit pooled samples or a mixture of equal-mass trajectory distributions."""
-    samples, cases = [], []
+    """Each trajectory contributes one distribution on its measured support."""
+    cases = []
     for values, weight in rows:
-        if weight is None:
-            samples.append(values.flatten())
-        else:
-            w = weight / weight.sum()
-            mean = (values * w).sum()
-            variance = ((values - mean).square() * w).sum()
-            cases.append(torch.stack((mean, variance, values.abs().max())))
-    if cases:
-        centres, variances, peaks = torch.stack(cases).unbind(1)
-        mean = centres.mean()
-        std = (variances + (centres - mean).square()).mean().sqrt()
-        peak = peaks.max()
-    elif samples:
-        v = torch.cat(samples)
-        mean, std, peak = v.mean(), v.std(unbiased=False), v.abs().max()
-    else:
+        w = weight / weight.sum()
+        mean = (values * w).sum()
+        variance = ((values - mean).square() * w).sum()
+        cases.append(torch.stack((mean, variance, values.abs().max())))
+    if not cases:
         return None
-    if log:
-        # A change of units merely shifts the log centre.
-        return mean, std if std > 1e-12 else std.new_ones(())
-    # A nonzero constant still has physical units, including below one.
-    return mean, std if std > 1e-12 * peak else torch.where(peak > 0, peak, 1.)
+    centres, variances, peaks = torch.stack(cases).unbind(1)
+    mean = centres.mean()
+    std = (variances + (centres - mean).square()).mean().sqrt()
+    # A change of units only translates log values, so use an absolute cutoff there.
+    reference = std.new_ones(()) if log else peaks.max()
+    if std <= 1e-12 * reference:
+        std = std.new_zeros(())
+    return mean, std, reference
+
+
+def _transform_scale(std, peak):
+    """A constant channel still needs a positive divisor for the numerical transform."""
+    return std if std > 0 else torch.where(peak > 0, peak, 1.)
 
 
 def _labels(key, teachers):
     return [key, *(name for name, rule in teachers.items() if rule["field"] == key)]
 
 
+def _grid_measure(sample, spec):
+    return tensor_weights(space_weights(spec, *sample.axes.values()), time_widths(sample))
+
+
 def _target_rows(training, spec, key, *, log=False, asinh_scale=None, convert=False):
     """Collect only observed labels. Non-grid observations stay in physical units for the loss."""
     teachers = spec.get("teachers", {})
     labels = _labels(key, teachers)
-    weighted = _physical_sampling(training, spec)
     for sample, truth in training:
         values, weights = [], []
         for label in labels:
@@ -114,11 +105,8 @@ def _target_rows(training, spec, key, *, log=False, asinh_scale=None, convert=Fa
             valid = torch.isfinite(v)
             if not valid.any():
                 continue
-            if not weighted:
-                yield v[valid], None
-                continue
             if label == key:
-                w = tensor_weights(space_weights(spec, *sample.axes.values()), time_widths(sample))
+                w = _grid_measure(sample, spec)
             else:
                 w = teacher_measure(sample, teachers[label])
             values.append(v[valid])
@@ -131,33 +119,37 @@ def _target_rows(training, spec, key, *, log=False, asinh_scale=None, convert=Fa
 
 
 def target_statistics(training, spec):
-    """Physical centres and scales shared by all candidates, before any transform."""
+    """Keep observed spread separate from the divisor used to transform a field."""
     scales = spec.get("physical_scales", {})
-    result = {}
+    transforms, observed = {}, {}
     for key in spec["targets"]:
         fitted = _moments(_target_rows(training, spec, key))
         if fitted is not None:
-            mean, std = fitted
-            result[key] = mean.item(), scales.get(key, std.item())
+            mean, std, peak = fitted
+            divisor = _transform_scale(std, peak)
+            transforms[key] = mean.item(), scales.get(key, divisor.item())
+            observed[key] = std.item(), peak.item()
         elif key in scales:
-            result[key] = 0., scales[key]
+            transforms[key] = 0., scales[key]
         else:
             raise ValueError(f"{key}: unobserved, set physical_scales and train with physics")
-    return result
+    return transforms, observed
 
 
-def _input_weights(sample, spec, key, shape):
-    # Omitted axes represent an invariant quantity and contribute unit mass.
+def input_measure(sample, spec, key):
+    """Physical axis weights on the source support, independent of the output grid."""
     if key in sample.map_axes:
         source = sample.map_axes[key]
         if "points" in source:
             weight = source.get("weights")
-            axes = (weight if weight is not None else sample.t.new_ones(len(source["points"])),)
-        else:
-            axes = space_widths({}, *source.values())
-    else:
-        axes = space_widths(spec, *sample.axes.values())
-    factors = (*axes, widths(sample.t))
+            return (weight if weight is not None else sample.t.new_ones(len(source["points"])),)
+        return space_widths({}, *source.values())
+    return space_widths(spec, *sample.axes.values())
+
+
+def _input_weights(sample, spec, key, shape):
+    # Omitted axes represent an invariant quantity and contribute unit mass.
+    factors = (*input_measure(sample, spec, key), widths(sample.t))
     return tensor_weights(*(w if n > 1 else w.new_ones(1)
                             for n, w in zip(reversed(shape), factors, strict=True)))
 
@@ -168,30 +160,33 @@ def statistics(training, physical, *, options, spec):
     positive = set(inventory).union(options.get("positive", []))
     raw = set(options.get("unscaled", []))
     raw.update(spec.get("masks", {}).get(k) for k in inventory)
-    weighted = _physical_sampling(training, spec)
+    first = training[0][0]
+    spatial = options.get("spatial", ())
+    mass = None
+    if spatial and options.get("weighted"):
+        mass = space_weights(spec, *first.axes.values()).flatten()
+        mass = mass / mass.sum()
     columns = []
-    for k in input_names(training[0][0]):
-        views = [_channel(s, k) for s, _ in training]
-        if weighted:
-            views = [_compact(v) for v in views]
-        elif all(not any(v.stride()[1:]) for v in views):
-            # Repetition over the original fixed grid does not change the scalar mean.
-            views = [v.flatten(1)[:, 0] for v in views]
+    for k in input_names(first):
+        # Input clocks have already been interpolated to the computation times.
+        views = [_compact(_channel(s, k)) for s, _ in training]
         lo = torch.stack([v.amin() for v in views]).amin()
         hi = torch.stack([v.amax() for v in views]).amax()
         if k in raw:
             mean, std = lo.new_zeros(()), lo.new_ones(())
-        elif k in options.get("spatial", []):
+        elif k in spatial:
             # A fixed pattern common to every map supplies no inter-case variance.
-            vals = torch.cat([_feature(v, k, options).flatten() for v in views])
-            std = vals.reshape(len(training), -1).var(0, correction=0).mean().sqrt()
-            mean = vals.mean()
+            vals = torch.stack([_feature(v, k, options).expand(first.shape).flatten() for v in views])
+            variance = vals.var(0, correction=0)
+            std = (variance.mean() if mass is None else variance @ mass).sqrt()
+            mean = vals.mean() if mass is None else vals.mean(0) @ mass
             if not std > 0:
                 raise ValueError(f"omit invariant map {k} from the selected features")
         else:
-            rows = ((_feature(v, k, options), _input_weights(s, spec, k, v.shape) if weighted else None)
+            rows = ((_feature(v, k, options), _input_weights(s, spec, k, v.shape))
                     for v, (s, _) in zip(views, training))
-            mean, std = _moments(rows, log=k in options.get("log_features", ()))
+            mean, std, peak = _moments(rows, log=k in options.get("log_features", ()))
+            std = _transform_scale(std, peak)
         columns.append(torch.stack([mean, std, lo, hi]))
     result = dict(zip(["in_mean", "in_std", "low", "high"], torch.stack(columns, dim=1)))
     result["offset"] = torch.tensor([0. if k in positive else mean
@@ -202,11 +197,12 @@ def statistics(training, physical, *, options, spec):
     return result
 
 
-def range_flags(sample, stats):
+def range_flags(sample, stats, *, history=False):
     """Compare physical values with their training endpoints, including a strict zero."""
     bad = []
     for i, k in enumerate(input_names(sample)):
-        z = _compact(_channel(sample, k))
+        values = _channel(sample, k)
+        z = _compact(values if history else values[sample.requested])
         lo, hi = stats["low"][i], stats["high"][i]
         if z.amin() < lo - lo.abs() * 1e-10 or z.amax() > hi + hi.abs() * 1e-10:
             bad.append(k)
@@ -229,28 +225,31 @@ def standardized(sample, stats, options, *, vector=False):
     ], dim=1)
 
 
-def transform_training(pairs, options, targets, stats, spec, *, physical=False):
+def transform_training(pairs, options, targets, stats, spec):
     """Fit the decoder scale. A physical observation of the decoded field keeps its labels."""
     if not (options.get("log_targets") or options.get("asinh_targets")):
         return pairs
     scale = stats["scale"].clone()
+    physical = "volume_grid" in options
     converted = pairs if physical else [(s, dict(y)) for s, y in pairs]
     for i, key in enumerate(targets):
         log = key in options.get("log_targets", ())
         if not log and key not in options.get("asinh_targets", ()):
             continue
-        rows = _target_rows(converted, spec, key, log=log, asinh_scale=None if log else scale[i],
-                            convert=not physical)
+        rows = _target_rows(converted, spec, key, log=log,
+                            asinh_scale=None if log else scale[i], convert=not physical)
         fitted = _moments(rows, log=log)
         if fitted is None:
             raise ValueError(f"{key}: a target transform needs observed training values")
-        stats["offset"][i], scale[i] = fitted
+        mean, std, peak = fitted
+        stats["offset"][i], scale[i] = mean, _transform_scale(std, peak)
     stats["fit_scale"] = scale
     return converted
 
 
-def fit_reference(options, targets, shape, training, stats):
+def fit_reference(options, spec, shape, training, stats):
     """Learn the reference only on training frames. Keep it in double precision."""
+    targets = spec["targets"]
     center = options["center_field"]
     reference = torch.zeros(shape, dtype=torch.float64)
     buffers = {"reference": reference}
@@ -268,10 +267,18 @@ def fit_reference(options, targets, shape, training, stats):
             for j, key in zip(indices, center)
         ], 1).flatten(1) for s, _ in training]
     for i, name in enumerate(targets):
-        rows = [y[name] for _, y in training if name in y]
-        values = torch.cat(rows)
-        mean = values.nanmean(0)
-        deviation = (values - mean).square().nanmean().sqrt()
+        rows = [(s, y[name]) for s, y in training if name in y]
+        values = torch.cat([v for _, v in rows])
+        # Context frames and missing labels have no mass.
+        weight = torch.isfinite(values).to(values)
+        for (s, _), w in zip(rows, weight.split([len(v) for _, v in rows])):
+            w.mul_(_grid_measure(s, spec))
+            total = w.sum()
+            if total > 0:
+                w.div_(total)
+        count = weight.sum(0)
+        mean = (values * weight).nansum(0) / count
+        deviation = (((values - mean).square() * weight).nansum() / weight.sum()).sqrt()
         if deviation > 1e-12 * scale[i]:
             scale[i] = deviation
         reference[i] = torch.where(mean.isnan(), 0, (mean - stats["offset"][i]) / scale[i])
@@ -280,15 +287,19 @@ def fit_reference(options, targets, shape, training, stats):
             # the spatial variation pattern. Keep the loss in the
             # original channel scale; no division by small local SDs.
             delta = (values - mean) / scale[i]
-            sd = delta.square().nanmean(0).sqrt()
+            sd = ((delta.square() * weight).nansum(0) / count).sqrt()
             response[i] = torch.where(sd > 1e-12, sd, 1.)
-            mass = (torch.isfinite(delta) * response[i].square()).sum((1, 2))
+            spatial = tuple(range(1, delta.ndim))
+            mass = (weight * response[i].square()).sum(spatial)
             valid = mass > 0
-            amp = (delta * response[i]).nansum((1, 2))[valid] / mass[valid]
-            inputs = torch.cat([x for x, (_, y) in zip(controls, training) if name in y])
+            amp = (delta * response[i] * weight).nansum(spatial)[valid] / mass[valid]
+            inputs = torch.cat([x for x, (_, y) in zip(controls, training) if name in y])[valid]
+            # Weighted least squares over observed positions and requested times.
+            root = mass[valid].sqrt()
+            inputs, amp = inputs * root[:, None], amp * root
             # Ignore directions the network input precision cannot resolve.
             dtype = torch.float32 if options.get("precision") == "float32" else values.dtype
-            trend[i] = torch.linalg.pinv(inputs[valid], rtol=torch.finfo(dtype).eps**.5) @ amp
+            trend[i] = torch.linalg.pinv(inputs, rtol=torch.finfo(dtype).eps**.5) @ amp
     return buffers
 
 
@@ -335,10 +346,15 @@ def support_mask(sample, spec):
     ])
 
 
+def support_weights(area, support):
+    """Normalize the active measure separately for each field in a joint basis."""
+    return torch.cat([area[m] / area[m].sum() for m in support]) / len(support)
+
+
 def fixed_support(options, data, spec):
     sample = data["train"][0][0]
     support = support_mask(sample, spec)
-    options["spatial"] = [k for k in sample.names if k not in sample.signature["conditions"]]
+    options["spatial"] = [k for k in options["features"] if k not in sample.signature["conditions"]]
     for part, examples in data.items():
         for sample, truth in examples:
             if not torch.equal(support_mask(sample, spec), support):

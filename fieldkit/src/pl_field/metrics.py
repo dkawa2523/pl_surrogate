@@ -1,12 +1,32 @@
 """Spatial and temporal quadrature. Invalid predictions never reduce error."""
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import torch
 
+from .data import binary_mask, selection_mask, truth_fields
 from .grid import space_weights, tensor_weights, time_widths, widths
-from .observables import field_names, observe, teacher_values
+from .observables import check_teachers, field_names, observe, teacher_values
+
+
+def assessment_labels(spec, sample, values, masks, *, canonical=False):
+    """Keep scoring-only labels out of model inputs. Missing masks never mean full domain."""
+    extra = {v["truth"] for v in masks.values() if isinstance(v, dict)}
+    labels = {k: v for k, v in values.items() if k not in extra} if extra else values
+    truth = truth_fields(sample, spec, labels, canonical=canonical)
+    regions = {}
+    for k, source in masks.items():
+        if isinstance(source, dict):
+            name = source["truth"]
+            mask = selection_mask(sample, spec, values, name) if name in values else None
+        else:
+            name = source
+            if name in sample.map_axes:
+                raise ValueError(f"{sample.id}: selection mask {name} must be on the target grid")
+            mask = binary_mask(sample.raw, name, spec, sample.realized) if name in sample.raw else None
+        regions[k] = mask & sample.domains[k] if mask is not None and k in sample.domains else mask
+    return truth, regions
 
 
 def reference_observations(spec, sample, truth, rules):
@@ -21,11 +41,19 @@ def reference_observations(spec, sample, truth, rules):
     return references
 
 
-def compare_case(spec, sample, fields, truth, rules, *, references=None):
+def compare_case(spec, sample, fields, truth, rules, *, references=None, regions=None):
     """Compare an already matched pair. Validation can reuse precomputed observations."""
     report = {"errors": errors(spec, sample, fields, truth)}
     if not any(row["count"] for row in report["errors"].values()):
         raise ValueError(f"{sample.id}: no observations")
+    if regions:
+        active = {k: mask for k, mask in regions.items() if mask is not None and k in truth}
+        chosen = {k: v for k, v in report["errors"].items() if k not in regions}
+        chosen.update(errors(spec, sample, fields, truth, regions=active))
+        report["selection_errors"] = chosen
+        missing = [k for k in regions if k not in chosen or not chosen[k]["count"]]
+        if missing:
+            report["selection_unavailable"] = missing
     if not rules:
         return report
     if references is None:
@@ -59,6 +87,31 @@ def summarize_observations(reports):
         values = [e["max_abs"] for e in entries if e["max_abs"] is not None]
         result[name] = dict(unit=entries[0]["unit"], max_abs=max(values, default=None),
                             incomplete=len(entries) - len(values))
+    return result
+
+
+def comparison_metrics(cases, quantities=None):
+    """Use the same domains and denominators for validation and held-out cases."""
+    result = {"metrics": summarize((v["errors"] for v in cases), quantities)}
+    if any("selection_errors" in v for v in cases):
+        result["selection_metrics"] = summarize((v["selection_errors"] for v in cases), quantities)
+    if any("observation_errors" in v for v in cases):
+        result["observation_errors"] = summarize_observations(v["observation_errors"] for v in cases)
+    return result
+
+
+def reference_metrics(spec, reports, provenance):
+    """Use the same case reports for all matched and independently confirmed references."""
+    independent = [k for k in reports if provenance[k]["status"] == "independent"]
+    quantities = check_teachers(spec)
+    result = comparison_metrics(reports.values(), quantities)
+    verified = comparison_metrics([reports[k] for k in independent], quantities)
+    result.update({"independent_" + k: verified.get(k, {}) for k in result})
+    result.update(matched_cases=len(reports), independent_cases=len(independent),
+                  units_checked=all(p["units_checked"] for p in provenance.values()),
+                  independent_input_history=dict(Counter(provenance[k]["input_history"] for k in independent)),
+                  new_input_metrics=summarize((reports[k]["errors"] for k in independent
+                                               if provenance[k]["input_history"] == "new"), quantities))
     return result
 
 
@@ -124,16 +177,21 @@ def errors(spec, sample, fields, truth, *, regions=None):
     return report
 
 
-def summarize(reports):
-    """Average errors over comparable cases, coverage over all requested cases."""
+def summarize(reports, quantities=None):
+    """Keep absent quantities distinct from supplied but entirely missing data."""
     reports = list(reports)
     result = {}
-    for k, vs in _by_name(reports):
+    grouped = dict(_by_name(reports))
+    if reports and quantities:
+        for key in quantities:
+            grouped.setdefault(key, [])
+    for k, vs in grouped.items():
         requested = [v for v in vs if v["expected"]]
         valid = [v for v in vs if v["count"]]
         result[k] = dict(
-            unit=vs[0]["unit"],
+            unit=vs[0]["unit"] if vs else quantities[k],
             total_cases=len(reports),
+            omitted_cases=len(reports) - len(vs),
             requested_cases=len(requested),
             missing_cases=len(requested) - len(valid),
             cases=len(valid),

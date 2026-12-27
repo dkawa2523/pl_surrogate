@@ -2,15 +2,29 @@
 
 from .advisory import advise, briefing
 from .data import task_cases, write_npz
-from .design import confirm, search, training_usage
+from .design import confirm, training_usage
 from .geometry import encode_geometry
-from .inference import Predictor, features, plot, run_prediction, score
-from .measurement import measure
+from .measurement import measure, plot, score
 from .observables import observe_tensor
 from .physics import evaluate_physics
+from .results import fit_files
 from .signals import encode_signals, realize_signals
 from .table import check_training_override, read_task
-from .training import audit, fit, fit_files
+
+
+def __getattr__(name):
+    """Reading a saved field should not load the predictor or fitting code."""
+    if name in ("audit", "fit"):
+        from . import training
+        return getattr(training, name)
+    if name in ("Predictor", "features", "run_prediction"):
+        from . import inference
+        return getattr(inference, name)
+    if name == "search":
+        from .exploration import search
+        return search
+    raise AttributeError(name)
+
 
 __all__ = [
     "read_task",

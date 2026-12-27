@@ -36,15 +36,18 @@ def make(directory, height=.25, *, shape=(5, 6, 9), epochs=80):
         return {"T": [temperature(u, v, height, t, amplitude).tolist() for t in times]}
 
     cases = [case(f"train{i}", a, "train") for i, a in enumerate([-4, -2, -1, 1, 2, 4])]
-    cases += [case("val", 2.5, "val"), case("cold", -3, "test"), case("hot", 3, "test")]
+    cases += [case("val", 2.5, "val"), case("val_cold", -2.5, "val"),
+              case("cold", -3, "test"), case("hot", 3, "test")]
     net = dict(kind="coordinate", width=20, lr=.004, epochs=epochs, every=10)
     job = dict(grid=target, surface=dict(origin=[0., 0., height], basis=[[1, 0, 0], [0, 1, 0]]),
                units={"T0": "K", "Q": "K/s", "sdf": "m"}, targets={"T": "K"},
                map_grids={"volume": dict(grid=grid, maps=["T0", "Q", "sdf"])},
                cases=cases, seed=19, selection=dict(scales={"T": 1.}),
-               models={"direct": net, "via_volume": dict(net, volume_grid="volume")})
+               models={"direct": net, "via_volume": dict(net, volume_grid="volume"),
+                       # Only T0 varies, along a single direction. This model returns a fixed plane.
+                       "compressed": dict(net, kind="mlp", input_rank=1)})
     probe = case("probe", -2.75)
-    later = dict(cases=[dict(probe, truth=reference(-2.75))],
+    later = dict(surface=job["surface"], targets=job["targets"], cases=[dict(probe, truth=reference(-2.75))],
                  provenance={"probe": dict(source="insulated cube analytic surface",
                                            used_for_training_or_tuning=False, derived_from_prediction=False)})
     rules = dict(mean=dict(field="T", spatial="mean", unit="K"),

@@ -15,9 +15,10 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 import numpy as np
 import torch
 
-from .geometry import encode_geometry, surface_frame
+from .geometry import assembly_fields, assembly_inputs, geometry_unit, surface_frame, used_materials
 from .grid import bracket
-from .signals import known_waveforms, signal_data
+from .signals import declared_signals, known_waveforms, signal_data, signal_unit, waveform_inputs
+from .units import valid_unit
 
 SPEC = {
     "grid",
@@ -25,10 +26,12 @@ SPEC = {
     "map_grids",
     "targets",
     "teachers",
+    "inputs",
     "units",
     "features",
     "reciprocals",
     "signal_options",
+    "forecast_start",
     "drives",
     "physics",
     "measure",
@@ -131,7 +134,7 @@ def arrays(value, root, *, evaluation=False):
 
 def require_names(names, label):
     for name in names:
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", name) or name in {
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", name) or name in {
             "x",
             "y",
             "z",
@@ -141,8 +144,18 @@ def require_names(names, label):
             raise ValueError(f"{label}: unsafe or reserved name {name}")
 
 
-def check_mask_unit(spec, name):
-    if spec.get("units", {}).get(name, "1") != "1":
+def check_mask_unit(spec, name, realized=None):
+    if not isinstance(name, str) or not name:
+        raise ValueError("mask requires an input name")
+    if name in spec.get("reciprocals", {}) and realized is None:
+        return  # Validate scalar factors first.
+    unit = input_unit(spec, name, realized)
+    # A waveform can supply its unit at realization. Bare tensor masks have no schema.
+    if unit is None and ("targets" not in spec or (
+        realized is None and name not in spec.get("units", {})
+    )):
+        return
+    if unit != "1":
         raise ValueError(f"{name}: mask requires unit '1'")
 
 
@@ -151,30 +164,36 @@ def physics_terms(spec, terms):
     for term in result:
         if "mask" in term:
             check_mask_unit(spec, term["mask"])
-        coefficients = term.get("coefficients", {})
-        if not isinstance(coefficients, dict):
-            raise ValueError("coefficients must be an object")
-        for name, definition in coefficients.items():
-            if not isinstance(definition, dict):
-                raise ValueError(f"{name}: expected coefficient definition")
-            key = definition.get("argument", definition.get("input"))
-            if not isinstance(key, str):
-                continue
-            unit = spec.get("units", {}).get(key)
-            if unit is None and key.startswith("geom_"):
-                unit = spec.get("geometry_units", {}).get(key[5:].removeprefix("near_"))
-            if "argument" in definition:
-                unit = spec.get("targets", {}).get(key, unit)
-            declared = definition.get("argument_unit" if "argument" in definition else "unit")
-            if unit is not None and unit != declared:
-                raise ValueError(f"{name}: coefficient requires {key} in {unit}")
     return result
 
 
-def saved_inputs(config):
+def input_unit(spec, key, realized):
+    """Resolve units from the supplied input, including saved waveforms."""
+    if key in spec.get("units", {}):
+        return spec["units"][key]
+    if key in spec.get("reciprocals", {}):
+        factors = [spec.get("units", {}).get(k) for k in spec["reciprocals"][key]]
+        if None in factors:
+            return None
+        return "1" + "".join(f"/({u})" for u in factors if u != "1")
+    # Only assembled cases reserve these identifiers. Bare physics tensors
+    # have no field declarations, and waveform features use dotted names.
+    if "targets" in spec and key.startswith("geom_") and key.isidentifier():
+        return geometry_unit(key, spec)
+    channel, _, feature = key.partition(".")
+    if key.startswith("drive_") and key.isidentifier():
+        channel = spec.get("drives", {}).get(key[6:])
+        feature = "value"
+    waves = realized or spec.get("signal_options", {}).get("channels", {})
+    return signal_unit(channel, feature, waves)
+
+
+def saved_inputs(config, available=None):
     names = config.get("save_inputs", [])
     if not isinstance(names, list) or not all(isinstance(k, str) and k for k in names):
         raise ValueError("save_inputs must list input channels")
+    if available is not None and (missing := set(names) - available.keys()):
+        raise ValueError(f"unavailable save_inputs: {sorted(missing)}")
     return names
 
 
@@ -215,6 +234,7 @@ def _grid_axes(spec):
 
 
 def _field_axes(spec, row, axes):
+    query = None
     if "grid" in row:
         other = row["grid"]
         check_keys(other, axes, "case grid")
@@ -224,14 +244,18 @@ def _field_axes(spec, row, axes):
         for k, axis in refined.items():
             if axis[0] != axes[k][0] or axis[-1] != axes[k][-1]:
                 raise ValueError(f"{k}: keep the fitted coordinate bounds")
-        axes = refined
+        # A repeated default grid is still the same support. Retain the original
+        # request for matching, but only change computational layout if it moved.
+        if any(not torch.equal(axis, axes[k]) for k, axis in refined.items()):
+            axes = refined
+            query = other
     t = vector(row.get("times", [0.0]), "times")
     if "origin_time" in row:
         origin = row["origin_time"]
         if (type(origin) not in (float, int) or not math.isfinite(origin)
                 or "times" not in row or origin > t[0]):
             raise ValueError(f"{row['id']}: origin_time must be finite and no later than the first query")
-    return axes, t
+    return axes, t, query
 
 
 def point_layout(rule, *, device="cpu"):
@@ -278,7 +302,7 @@ def map_layouts(spec):
         units = spec.get("units", {})
         if (not keys or len(set(keys)) != len(keys) or set(keys) & layouts.keys()
                 or not set(maps) <= units.keys() or (set(keys) - set(maps)) & units.keys()):
-            raise ValueError(f"{name}: specify distinct maps with units and generated channels")
+            raise ValueError(f"{name}: specify distinct declared maps and generated channels")
         if set(keys) & set(spec.get("masks", {}).values()):
             raise ValueError("domain masks must be supplied on the requested grid")
         if "points" in group:
@@ -304,19 +328,57 @@ def _surface(spec):
         raise ValueError("surface needs a nodal 2D grid, world origin [m] and two orthonormal directions")
 
 
+def named_units(value, key):
+    """Resolve external declarations once. None means unknown, "1" means dimensionless."""
+    if isinstance(value, list):
+        require_names(value, key)
+        if len(set(value)) != len(value):
+            raise ValueError(f"{key}: duplicate names")
+        return dict.fromkeys(value)
+    if not isinstance(value, dict) or any(
+        u is not None and not valid_unit(u) for u in value.values()
+    ):
+        raise ValueError(f"{key} must specify units by name")
+    require_names(value, key)
+    return dict(value)
+
+
+def _input_units(config):
+    units = config.get("units", {})
+    if not isinstance(units, dict):
+        raise ValueError("units must specify units by name")
+    units = named_units(units, "units")
+    if "inputs" in config:
+        if not isinstance(config["inputs"], list):
+            raise ValueError("inputs must list condition and map names")
+        declared = named_units(config["inputs"], "inputs")
+        check_keys(units, declared, "units")
+        units = {**declared, **units}
+    return units
+
+
 def spec_from(config, *, inputs_only=False):
-    spec = {k: v for k, v in config.items() if k in SPEC}
-    for key in ["targets", "units", "geometry_units"]:
-        mapping = spec.get(key, {})
-        if not isinstance(mapping, dict) or any(
-            not isinstance(u, str) or not u.strip() for u in mapping.values()
-        ):
-            raise ValueError(f"{key} must specify units by name")
-        require_names(mapping, key)
-    if inputs_only:
-        spec.setdefault("targets", {})
-    if not inputs_only and not spec["targets"]:
+    spec = {k: v for k, v in config.items() if k in SPEC and k != "inputs"}
+    if "units" in config or "inputs" in config:
+        spec["units"] = _input_units(config)
+    if "geometry_units" in spec:
+        if not isinstance(spec["geometry_units"], dict):
+            raise ValueError("geometry_units must specify units by name")
+        spec["geometry_units"] = named_units(spec["geometry_units"], "geometry_units")
+    targets = spec["targets"] = named_units(spec.get("targets", {}), "targets")
+    if not inputs_only and not targets:
         raise ValueError("targets cannot be empty")
+    if "teachers" in spec:
+        # A profile samples the field itself. Keep the existing saved form.
+        teachers = spec["teachers"]
+        if not isinstance(teachers, dict) or not all(
+            isinstance(r, dict) and isinstance(r.get("field"), str) for r in teachers.values()
+        ):
+            raise ValueError("teachers must map names to field profiles")
+        spec["teachers"] = {
+            name: {"unit": targets.get(rule["field"]), **rule}
+            for name, rule in teachers.items()
+        }
     if "surface" in spec:
         _surface(spec)
     saved_inputs(spec)
@@ -338,7 +400,37 @@ def rows(config, *, training=False):
         raise ValueError("cases cannot be empty")
 
 
-def task_cases(config, root, *, inputs_only=False):
+def _input_name(config, name):
+    if name in config.get("teachers", {}):
+        raise ValueError(f"input {name} conflicts with an observation teacher")
+    if name in config.get("targets", {}) or name in {"x", "y", "z", "t"}:
+        raise ValueError(f"duplicate or reserved feature {name}")
+
+
+def _check_sources(row, maps, units, *, complete):
+    conditions = row.get("conditions", {})
+    if not isinstance(conditions, dict):
+        raise ValueError("conditions must be a mapping")
+    supplied = conditions.keys() | maps
+    if conditions.keys() & maps or supplied - units.keys() or (complete and supplied != units.keys()):
+        raise ValueError(f"{row['id']}: conditions + maps must match declared inputs {list(units)}")
+    return units.keys() - supplied
+
+
+def file_identities(path):
+    """Compare path aliases and hard links without opening a withheld label."""
+    path = Path(path).resolve()
+    identities = [path]
+    try:
+        stat = path.stat()
+    except (FileNotFoundError, PermissionError):
+        return identities
+    if stat.st_ino:
+        identities.append((stat.st_dev, stat.st_ino))
+    return identities
+
+
+def case_rows(config, root, *, inputs_only=False):
     """Check all references before opening a map that may be another row's label."""
     check_keys(
         config, SPEC | {"cases", "models", "holdout", "seed", "selection"},
@@ -350,22 +442,41 @@ def task_cases(config, root, *, inputs_only=False):
         for key in ("maps", "truth"):
             if not isinstance(r.get(key), str):
                 continue
-            path = (Path(root) / r[key]).resolve()
+            path = Path(root) / r[key]
             owner = (key, r.get("split") if key == "truth" and not inputs_only else None)
-            # A withheld label may not have been delivered yet. Do not open it.
-            identities = [path]
-            try:
-                stat = path.stat()
-            except (FileNotFoundError, PermissionError):
-                pass
-            else:
-                if stat.st_ino:
-                    identities.append((stat.st_dev, stat.st_ino))
-            if any(owners.setdefault(k, owner) != owner for k in identities):
+            if any(owners.setdefault(k, owner) != owner for k in file_identities(path)):
                 raise ValueError(f"{r['id']}: shared label across splits or inputs: {r[key]}")
         if inputs_only:
             r = {k: v for k, v in r.items() if k in CASE}
         cases.append(r)
+    return cases
+
+
+def _check_unloaded_inputs(config, root, cases):
+    # Development exports include held-out inputs. Inspect unique archive headers
+    # only after ruling out label aliases, without loading any teacher or grid.
+    units = _input_units(config)
+    for name in units:
+        _input_name(config, name)
+    archives = {}
+    for row in cases:
+        maps = row.get("maps", {})
+        if isinstance(maps, str):
+            if maps not in archives:
+                with np.load(Path(root) / maps, allow_pickle=False) as archive:
+                    archives[maps] = set(archive.files)
+            names = archives[maps]
+        elif isinstance(maps, dict):
+            names = maps.keys()
+        else:
+            raise ValueError("maps must be a mapping or an NPZ path")
+        _check_sources(row, names, units, complete=False)
+
+
+def task_cases(config, root, *, inputs_only=False):
+    """Validate names and file ownership before sharing inputs, without opening labels."""
+    cases = case_rows(config, root, inputs_only=inputs_only)
+    _check_unloaded_inputs(config, root, cases)
     return cases
 
 
@@ -375,7 +486,7 @@ def partitions(config, root):
         raise ValueError("holdout must list structure_family and/or wave_family")
     assignment = {}
     result = {"train": [], "val": [], "test": []}
-    for r in task_cases(config, root):
+    for r in case_rows(config, root):
         part = r["split"]
         if part not in result:
             raise ValueError("split must be train/val/test")
@@ -388,6 +499,8 @@ def partitions(config, root):
         result[part].append(r)
     if not result["train"] or not result["val"]:
         raise ValueError("need independent train and val cases")
+    if result["test"]:
+        _check_unloaded_inputs(config, root, result["test"])
     return result
 
 
@@ -409,6 +522,8 @@ def split_identity(config, root):
     index = {}
     for row in config["cases"]:
         value = {k: v for k, v in row.items() if k != "truth"}
+        if "signals" in value:
+            value["signals"] = declared_signals(value["signals"], config.get("signal_options", {}))
         if isinstance(row.get("maps"), str):
             value["maps"] = file_digest(Path(root) / row["maps"])
         index[row["id"]] = sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
@@ -462,19 +577,28 @@ class Sample:
     fingerprint: str
     domains: dict[str, torch.Tensor]
     realized: dict | None = None
-    spatial: tuple[str, ...] = ()
     origin_time: float | None = None
     query_grid: dict | None = None
     requested: slice = field(default_factory=lambda: slice(None))
     map_axes: dict = field(default_factory=dict)
+    trajectory: str | None = None
+    input_history: str = "unverified"
 
     def at_outputs(self):
-        """Discard an initial physics query before reporting or comparing requested frames."""
+        """Drop the internal origin frame before reporting or comparing requested frames."""
         if self.requested.start is None:
             return self
         return replace(self, t=self.t[self.requested], requested=slice(None),
                        raw={k: v[self.requested] for k, v in self.raw.items()},
                        domains={k: v[self.requested] for k, v in self.domains.items()})
+
+    def forecast_metadata(self):
+        if self.origin_time is None:
+            return {}
+        clock = dict(origin_time=self.origin_time, forecast_start=self.signature["forecast_start"])
+        if self.requested.start:
+            clock["physics_times"] = self.t.tolist()
+        return clock
 
     @property
     def x(self):
@@ -520,7 +644,7 @@ class _FieldMaps(Mapping):
 
 def field_sample(spec, row, maps, *, timed, fingerprint="", device=None, external_fields=None):
     """Restore physical support without generating geometry or signal features."""
-    axes, t = _field_axes(spec, row, _grid_axes(spec))
+    axes, t, query = _field_axes(spec, row, _grid_axes(spec))
     axes = {k: v.to(device=device) for k, v in axes.items()}
     shape = _shape(axes, t)
     # Archives written here are canonical. External arrays follow their declared order.
@@ -543,15 +667,15 @@ def field_sample(spec, row, maps, *, timed, fingerprint="", device=None, externa
             if k in raw and not torch.equal(raw[k], value):
                 raise ValueError(f"{row['id']}: inconsistent saved condition {k}")
             raw[k] = value
-    domains = domain_masks(raw, spec, masks)
+    domains = domain_masks(raw, spec, masks, row.get("realized"))
     return Sample(row["id"], axes, t.to(device=device), raw, [], {"timed": timed}, fingerprint, domains,
-                  realized=row.get("realized"), origin_time=row.get("origin_time"), query_grid=row.get("grid"), map_axes=layouts)
+                  realized=row.get("realized"), origin_time=row.get("origin_time"), query_grid=query, map_axes=layouts)
 
 
 def feature_names(names, raw):
     if (not isinstance(names, list) or not names or not all(isinstance(k, str) for k in names)
             or len(names) != len(set(names)) or set(names) - raw.keys()):
-        raise ValueError(f"select nonempty unique features from {sorted(raw)}")
+        raise ValueError(f"select nonempty unique features from {sorted(raw)}, got {names}")
     return names
 
 
@@ -570,7 +694,11 @@ def map_values(spec, row, name, value, axes, t, layouts):
     a = _array(value, _shape(axes, clock), name, spatial=True, permutation=order)
     if a.stride(0) == 0:
         raise ValueError(f"{name}: omit map_times for static inputs")
-    i, j, f = bracket(clock, t)
+    try:
+        i, j, f = bracket(clock, t)
+    except ValueError as exc:
+        raise ValueError(f"{name}: map_times must cover the calculation interval "
+                         f"[{float(t[0])}, {float(t[-1])}] s, check forecast_start") from exc
     return torch.lerp(a[i], a[j], f.reshape(-1, *(1,) * (a.ndim - 1)))
 
 
@@ -580,57 +708,56 @@ def case_layout(spec):
     return axes, map_layouts(spec), {}
 
 
-def input_times(spec, row, t):
-    """Include the initial physics frame when reading maps, not in the returned field."""
+def input_times(spec, row, t, saved=None):
+    """Resolve the forecast clock before sampling inputs. Only old assets infer it from physics."""
     origin = row.get("origin_time")
-    if origin is not None and origin < t[0] and any(term.get("region") == "initial" for term in spec.get("physics", [])):
-        return torch.cat([t.new_tensor([origin]), t]), slice(1, None)
-    return t, slice(None)
+    if origin is None:
+        if "forecast_start" in spec:
+            raise ValueError("forecast_start requires origin_time")
+        return t, slice(None), None
+    if saved is None:
+        start = spec.get("forecast_start", "origin")
+    elif "forecast_start" in saved:
+        start = saved["forecast_start"]
+        if spec.get("forecast_start", start) != start:
+            raise ValueError("changed forecast_start")
+    else:
+        initial = any(term.get("region") == "initial" for term in spec.get("physics", []))
+        start = "origin" if initial else "first_query"
+    if start not in ("origin", "first_query"):
+        raise ValueError("forecast_start must be origin or first_query")
+    if start == "origin" and origin < t[0]:
+        return torch.cat([t.new_tensor([origin]), t]), slice(1, None), start
+    return t, slice(None), start
 
 
-def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout=None):
-    """Materialize only information available at prediction time."""
-    axes, layouts, previous = layout if layout is not None else case_layout(spec)
-    axes, t = _field_axes(spec, row, axes)
-    t, requested = input_times(spec, row, t)
-    origin = row.get("origin_time")
-    shape = _shape(axes, t)
-    cond, waves = row.get("conditions", {}), known_waveforms(spec, row)
-    if waves and "times" not in row:
-        raise ValueError("signals require explicit times")
-    maps = arrays(row.get("maps", {}), root)
-    units = spec.get("units", {})
-    if not isinstance(cond, dict) or not isinstance(waves, dict):
-        raise ValueError("conditions and signals must be mappings")
-    omitted = set()
-    sensors = set()
-    if signature is not None:
-        # A fitted predictor may use a subset of the inputs compared during training.
-        # Preserve the origin of every supplied channel and never synthesize a missing one.
-        omitted = units.keys() - cond.keys() - maps.keys()
-        sensors = {k for k, (_, kind) in signature["signals"].items()
-                   if kind == "observed" and k not in waves}
-    supplied = cond.keys() | maps.keys()
-    if supplied - units.keys() or (signature is None and supplied != units.keys()):
-        raise ValueError(f"{row['id']}: conditions + maps must match units {list(units)}")
-    if wrong := (layouts.keys() & units.keys()) - omitted - maps.keys():
-        raise ValueError(f"{row['id']}: expected maps {sorted(wrong)} on declared grids")
-    raw = {}
+def _check_fitted_inputs(row, actual, fitted, omitted, sensors):
+    """A prediction can omit unused channels, but cannot change the source of a supplied value."""
+    expected_sdf = fitted.get("sdf")
+    if expected_sdf and expected_sdf["map"] in omitted and not row.get("geometry"):
+        expected_sdf = None
+    if actual.get("sdf") != expected_sdf:
+        raise ValueError(f"{row['id']}: changed SDF definition")
+    if set(actual.get("map_times", ())) != set(fitted.get("map_times", ())) - omitted:
+        raise ValueError(f"{row['id']}: supply the fitted map_times channels")
+    if actual.get("forecast") != fitted.get("forecast"):
+        raise ValueError(f"{row['id']}: expected the fitted origin_time convention")
+    if "fixed_origin" in fitted and row.get("origin_time") != fitted["fixed_origin"]:
+        raise ValueError(f"{row['id']}: expected the fixed training origin_time {fitted['fixed_origin']}")
+    expected = {k: v for k, v in fitted["signals"].items() if k not in sensors}
+    if (actual["signals"] != expected or actual["timed"] != fitted["timed"]
+            or set(row.get("conditions", ())) - set(fitted["conditions"])
+            or set(actual["maps"]) - set(fitted["maps"])):
+        raise ValueError(f"{row['id']}: different feature, time or channel definition. Expected {fitted}")
 
-    def add(name, v, *, mapped=False):
-        if name in spec.get("teachers", {}):
-            raise ValueError(f"{row['id']}: input {name} conflicts with an observation teacher")
-        if name in raw or name in omitted or name in spec["targets"] or name in {"x", "y", "z", "t"}:
-            raise ValueError(f"duplicate or reserved feature {name}")
-        if mapped:
-            raw[name] = map_values(spec, row, name, v, axes, t, layouts)
-        else:
-            raw[name] = _array(v, _shape(layouts[name], t) if name in layouts else shape, name)
 
+def _scalar_conditions(spec, row, omitted):
+    cond = row.get("conditions", {})
+    values = dict(cond)
     for k, v in cond.items():
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             raise ValueError(f"condition {k} must be a scalar")
-        add(k, v)
+
     inverse = spec.get("reciprocals", {})
     if not isinstance(inverse, dict):
         raise ValueError("reciprocals must map feature names to condition names")
@@ -646,13 +773,77 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         denominator = math.prod(float(cond[k]) for k in factors)
         if not math.isfinite(denominator) or denominator == 0:
             raise ValueError(f"{row['id']}: invalid denominator for {name}")
-        add(name, 1.0 / denominator)
+        if name in cond:
+            raise ValueError(f"duplicate or reserved feature {name}")
+        values[name] = 1.0 / denominator
+    return values
+
+
+def resolved_inputs(spec, row):
+    """Resolve declarations once, independently of which features a model sees."""
+    geometry = row.get("geometry", {})
+    if not isinstance(geometry, dict):
+        raise ValueError(f"{row['id']}: geometry must be an object")
+    if geometry and "sdf" not in geometry:
+        row = dict(row, geometry=assembly_inputs(geometry))
+    waves = known_waveforms(spec, row)
+    if waves:
+        row = dict(row, signals=waveform_inputs(waves))
+    return row
+
+
+def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout=None, history=None,
+              extra_inputs=None):
+    """Materialize available inputs. Pass prior trajectory IDs (empty for fitting)
+    to resolve input history, or None when only the paired prediction ID is needed.
+    """
+    axes, layouts, previous = layout if layout is not None else case_layout(spec)
+    axes, t, query = _field_axes(spec, row, axes)
+    t, requested, start = input_times(spec, row, t, signature)
+    origin = row.get("origin_time")
+    shape = _shape(axes, t)
+    row = resolved_inputs(spec, row)
+    waves = row.get("signals", {})
+    if waves and "times" not in row:
+        raise ValueError("signals require explicit times")
+    maps = arrays(row.get("maps", {}), root)
+    units = spec.get("units", {})
+    omitted = _check_sources(row, maps.keys(), units, complete=signature is None)
+    sensors = set()
+    if signature is not None:
+        sensors = {k for k, (_, kind) in signature["signals"].items()
+                   if kind == "observed" and k not in waves}
+    if wrong := (layouts.keys() & units.keys()) - omitted - maps.keys():
+        raise ValueError(f"{row['id']}: expected maps {sorted(wrong)} on declared grids")
+    raw, available = {}, set()
+
+    def reserve(name):
+        _input_name(spec, name)
+        if name in available or name in omitted:
+            raise ValueError(f"duplicate or reserved feature {name}")
+        available.add(name)
+
+    def add(name, v, *, mapped=False):
+        reserve(name)
+        if mapped:
+            raw[name] = map_values(spec, row, name, v, axes, t, layouts)
+        else:
+            raw[name] = _array(v, _shape(layouts[name], t) if name in layouts else shape, name)
+
+    scalars = _scalar_conditions(spec, row, omitted)
+    for k, v in scalars.items():
+        add(k, v)
     check_keys(row.get("map_times", {}), maps, "map_times")
     for k, v in maps.items():
         add(k, v, mapped=True)
+    # None denotes full inspection or a candidate using all available features.
+    selected = None
+    if extra_inputs is not None:
+        selected = set(extra_inputs).union(spec.get("masks", {}).values())
+        if signature is not None:
+            selected.update(signature["features"])
+    drives = spec.get("drives", {})
     geom = row.get("geometry", {})
-    if not isinstance(geom, dict):
-        raise ValueError(f"{row['id']}: geometry must be an object")
     sdf = None
     if "sdf" in geom:
         check_keys(geom, {"sdf"}, "supplied geometry")
@@ -665,62 +856,54 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
                 or (len(t) > 1 and raw[key].stride(0) != 0)):
             raise ValueError("supply a static SDF map in m, inside negative, with a named boundary")
         geom = {}
-    channels = next((g["geometry"] for g in spec.get("map_grids", {}).values() if g.get("geometry")), None)
-    if channels and not geom and (signature is None or sdf is not None):
-        raise ValueError(f"{row['id']}: generated geometry requires parts")
-    surface = None if channels else spec.get("surface")
-    if geom:
-        source = layouts[channels[0]] if channels else axes
-        # Before world-space parts, geometry on a surface used local (u, v) coordinates.
-        if surface and isinstance(geom.get("parts"), dict) and geom["parts"]:
-            first = next(iter(geom["parts"].values()))
-            if isinstance(first, dict) and np.shape(first.get("center")) == (2,):
-                surface = None
-            if signature is not None and bool(surface) != signature.get("world_parts", False):
-                raise ValueError(f"{row['id']}: changed local or world part coordinates")
-        # One assembly at a time within a fixed problem. Commands and input maps are never reused.
-        key = json.dumps([geom, row.get("grid") if not channels else None], sort_keys=True, allow_nan=False)
-        prior, geometry = previous.get("assembly", (None, None))
-        if prior != key:
-            geometry = encode_geometry(geom, *(a.numpy() for a in source.values()),
-                                       channels=channels, surface=surface)
-            previous["assembly"] = key, geometry
-        for k, v in geometry.items():
-            add(k, torch.from_numpy(v))
-    else:
-        geometry = {}
-    props = {k for material in geom.get("materials", {}).values() for k in material}
-    props |= {"bc_" + k for part in geom.get("parts", {}).values() for k in part.get("boundary", {})}
-    props |= {"link_" + k for link in geom.get("links", []) for k in link.get("couplings", {})}
-    if not legacy_units:
-        if any(link.get("weight") for link in geom.get("links", [])):
-            props.add("link")
-        if any(geom.get("terminals", {}).values()):
-            props.add("drive")
-    missing = props - set(spec.get("geometry_units", {}))
-    if missing:
-        raise ValueError(f"declare geometry_units for {sorted(missing)}")
-    signal_features, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}), omitted=sensors)
+    declared, geometry, world_parts = assembly_fields(
+        spec, geom, axes, layouts, query, previous, selected, legacy_units=legacy_units,
+        require_parts=signature is None or sdf is not None,
+    )
+    if geom and signature is not None and world_parts != signature.get("world_parts", False):
+        raise ValueError(f"{row['id']}: changed local or world part coordinates")
+    for k in declared:
+        if selected is None or k in selected:
+            add(k, torch.from_numpy(geometry[k]))
+        else:
+            reserve(k)
+    # Always realize and constrain the supplied commands. A prediction that only
+    # needs named channels need not integrate the other candidates' histories.
+    signal_features, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}),
+                                           omitted=sensors, selected=selected)
     for k, v in signal_features.items():
         add(k, v.reshape(-1, *(1,) * len(axes)))
-    for port, channel in spec.get("drives", {}).items():
+    for port, channel in drives.items():
         if port not in geom.get("terminals", {}) or channel not in waves:
             raise ValueError(f"{row['id']}: drives requires terminal {port} and signal {channel}")
-        weight = raw["geom_port_" + port]
+        name = "drive_" + port
+        if selected is not None and name not in selected:
+            reserve(name)
+            continue
+        weight = torch.from_numpy(geometry["geom_port_" + port])
         command = torch.from_numpy(signal_features[channel + ".value"])
-        add("drive_" + port, weight * command.reshape(-1, *(1,) * (weight.ndim - 1)))
-    names = feature_names(signature["features"] if signature is not None else spec.get("features", sorted(raw)), raw)
-    if missing := set(spec.get("save_inputs", [])) - raw.keys():
-        raise ValueError(f"unavailable save_inputs: {sorted(missing)}")
+        add(name, weight * command.reshape(-1, *(1,) * weight.ndim))
+    if signature is not None:
+        names = feature_names(signature["features"], raw)
+    elif selected is not None and "features" not in spec:
+        # A candidate may request a missing channel. Let it report which one.
+        names = sorted(raw)
+    else:
+        names = feature_names(spec.get("features", sorted(raw)), raw)
+    if signature is None:
+        saved_inputs(spec, raw)
     sig = {
         "timed": "times" in row,
-        "conditions": sorted(set(cond) | (inverse.keys() & raw.keys())),
+        "conditions": sorted(scalars),
+        "signal_features": sorted(signal_features),
         "maps": sorted(maps),
-        "signals": {k: [v["unit"], v.get("kind", "command")] for k, v in waves.items()},
-        "available": sorted(raw),
+        "signals": {k: [realized[k]["unit"], v["kind"]] for k, v in waves.items()},
+        "available": sorted(available),
         "features": names,
     }
-    if geom and surface:
+    if geom:
+        sig["parts"] = True
+    if world_parts:
         sig["world_parts"] = True
     if sdf is not None:
         sig["sdf"] = sdf
@@ -728,33 +911,79 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         sig["map_times"] = sorted(row["map_times"])
     if origin is not None:
         sig["forecast"] = True
+        sig["forecast_start"] = start
     if signature is not None:
-        expected_sdf = signature.get("sdf")
-        if expected_sdf and expected_sdf["map"] in omitted and not geom:
-            expected_sdf = None  # An unused map and its declaration can be omitted together.
-        if sdf != expected_sdf:
-            raise ValueError(f"{row['id']}: changed SDF definition")
-        if set(sig.get("map_times", [])) != set(signature.get("map_times", [])) - omitted:
-            raise ValueError(f"{row['id']}: supply the fitted map_times channels")
-        if sig.get("forecast") != signature.get("forecast"):
-            raise ValueError(f"{row['id']}: expected the fitted origin_time convention")
-        if "fixed_origin" in signature and origin != signature["fixed_origin"]:
-            raise ValueError(f"{row['id']}: expected the fixed training origin_time {signature['fixed_origin']}")
+        _check_fitted_inputs(row, sig, signature, omitted, sensors)
         if signature.get("elapsed"):
             sig["elapsed"] = True
-        expected = {k: v for k, v in signature["signals"].items() if k not in sensors}
-        if (sig["signals"] != expected or sig["timed"] != signature["timed"]
-                or set(cond) - set(signature["conditions"]) or set(maps) - set(signature["maps"])):
-            raise ValueError(f"{row['id']}: different feature, time or channel definition. Expected {signature}")
-    domains = domain_masks(raw, spec, spec.get("masks", {}))
-    return Sample(row["id"], axes, t, raw, names, sig, physical_id(spec, row, maps, waves=waves),
-                  domains, realized, (*maps, *geometry), origin, row.get("grid"), requested, layouts)
+    domains = domain_masks(raw, spec, spec.get("masks", {}), realized)
+    # A train/validation sample needs only its trajectory, not an exact output pairing.
+    fingerprint = "" if history is not None and signature is None else _input_digest(spec, row, maps)
+    trajectory, input_history = None, "unverified"
+    if history is not None:
+        # Even partial inputs can be compared within a design, but they cannot
+        # establish whether the full trajectory was used during fitting.
+        if omitted or sensors or (signature is not None and sig.get("parts") != signature.get("parts")):
+            history = ()
+        trajectory, input_history = trajectory_id(spec, row, maps, axes, layouts, t, known=history)
+    return Sample(row["id"], axes, t, raw, names, sig, fingerprint,
+                  domains, realized, origin, query, requested, layouts, trajectory, input_history)
 
 
-def physical_id(spec, row, maps, *, waves=None, ordered_links=False):
-    """Pair raw physical inputs, independently of engineered channels and labels."""
+def trajectory_id(spec, row, maps, axes, layouts, t, *, known=()):
+    """Match a resolved input to the fitted trajectories, ignoring output-only queries."""
+    # Query times only define inputs for a movie supplied at the calculation clock.
+    clocks = dict(row.get("map_times", {}))
+    single = {}
+    for name in maps.keys() - clocks.keys():
+        if np.ndim(maps[name]) == len(_shape(layouts.get(name, axes), t)):
+            if len(t) == 1:
+                single[name] = maps[name][0]
+            else:
+                clocks[name] = t.tolist()
+    grid = row.get("grid")
+    row = {k: v for k, v in row.items() if k in CASE - {"times", "grid", "maps"} and v != {}}
+    # The default mesh is already part of physical_id. A local map moves with
+    # a changed case mesh. A separately sampled input keeps its source mesh.
+    if grid and maps.keys() - layouts.keys() and any(grid[k] != spec["grid"][k] for k in axes):
+        row["grid"] = grid
+    if clocks:
+        row["map_times"] = clocks
+    materialized = {**maps, **single} if single else maps
+    identity = "v2:" + _input_digest(spec, row, materialized)
+    if not known:
+        return identity, "unverified"
+    if next(iter(known)).startswith("v2:"):
+        return identity, "known" if identity in known else "new"
+    # Older fits included unused materials and sometimes a singleton time axis.
+    geometry = row.get("geometry", {})
+    if "parts" in geometry:
+        row["geometry"] = {k: v for k, v in geometry.items() if v != {}}
+    if (_input_digest(spec, row, materialized, legacy=True, normalize_zero=True) in known
+            or single and _input_digest(spec, row, maps, legacy=True, normalize_zero=True) in known):
+        return identity, "known"
+    return identity, "unverified" if geometry.get("materials") else "new"
+
+
+def physical_id(spec, row, maps, *, canonical=False, ordered_links=False):
+    """Pair references using the input representation recorded with the prediction."""
+    if canonical:
+        return _input_digest(spec, resolved_inputs(spec, row), maps)
+    if "signals" in row:
+        row = dict(row, signals=known_waveforms(spec, row))
+    return _input_digest(spec, row, maps, legacy=True, ordered_links=ordered_links, normalize_zero=False)
+
+
+def _input_digest(spec, row, maps, *, legacy=False, ordered_links=False, normalize_zero=True):
     supplied = {k: row[k] for k in CASE - {"id", "maps"} if k in row}
     geometry = supplied.get("geometry", {})
+    if not legacy:
+        supplied = {k: v for k, v in supplied.items() if v != {}}
+        if "parts" in geometry:
+            geometry = {k: v for k, v in geometry.items() if v != {}}
+            if "materials" in geometry:
+                geometry["materials"] = used_materials(geometry)
+            supplied["geometry"] = geometry
     if not ordered_links and geometry.get("links"):
         # All supported links are undirected, keyed by a unique pair of part IDs.
         links = []
@@ -762,8 +991,6 @@ def physical_id(spec, row, maps, *, waves=None, ordered_links=False):
             a, b = sorted((link["a"], link["b"]))
             links.append(dict(link, a=a, b=b))
         supplied["geometry"] = dict(geometry, links=sorted(links, key=lambda e: (e["a"], e["b"])))
-    if "signals" in supplied:
-        supplied["signals"] = known_waveforms(spec, row) if waves is None else waves
     scope = {
         k: spec[k] for k in ("grid", "units", "measure", "geometry_units", "drives", "map_grids", "surface") if k in spec
     }
@@ -771,6 +998,8 @@ def physical_id(spec, row, maps, *, waves=None, ordered_links=False):
     scope["channels"] = {k: v for k, v in channels.items() if k in row.get("signals", {})}
 
     def canonical(value):
+        if isinstance(value, np.ndarray):
+            value = value.tolist()
         if isinstance(value, dict):
             return {k: canonical(v) for k, v in value.items()}
         if isinstance(value, list):
@@ -779,13 +1008,19 @@ def physical_id(spec, row, maps, *, waves=None, ordered_links=False):
             return int(value)
         return value
 
-    digest = sha256(
-        json.dumps(canonical([scope, supplied]), sort_keys=True, allow_nan=False).encode()
-    )
+    return array_digest(maps, json.dumps(canonical([scope, supplied]), sort_keys=True,
+                                        allow_nan=False).encode(), normalize_zero=normalize_zero)
+
+
+def array_digest(maps, prefix=b"", *, normalize_zero=False):
+    """Identify named numeric values independently of their JSON/NPZ transport."""
+    digest = sha256(prefix)
     for name in sorted(maps):
         arr = np.asarray(maps[name], dtype="<f8")
+        if normalize_zero:
+            arr = arr + 0.
         digest.update(json.dumps([name, arr.shape]).encode())
-        digest.update(arr.tobytes())
+        digest.update(np.ascontiguousarray(arr))
     return digest.hexdigest()
 
 
@@ -804,21 +1039,24 @@ def legacy_id(row, raw):
     return digest.hexdigest()
 
 
-def binary_mask(inputs, key):
-    mask = inputs.get(key) if isinstance(key, str) else None
-    if mask is None:
-        raise ValueError(f"mask not available: {key}")
+def _binary(mask, label):
     if not ((mask == 0) | (mask == 1)).all():
-        raise ValueError(f"not a binary mask: {key}")
+        raise ValueError(f"expected binary {label}")
     return mask.bool()
 
 
-def domain_masks(inputs, spec, masks):
+def binary_mask(inputs, key, spec, realized):
+    """A case may be the only source of units for measured or commanded channels."""
+    check_mask_unit(spec, key, realized)
+    if key not in inputs:
+        raise ValueError(f"mask not available: {key}")
+    return _binary(inputs[key], f"mask {key}")
+
+
+def domain_masks(inputs, spec, masks, realized):
     """Physical domains are independent of missing truth and scoring regions."""
     check_keys(masks, spec["targets"], "target masks")
-    for key in masks.values():
-        check_mask_unit(spec, key)
-    return {name: binary_mask(inputs, key) for name, key in masks.items()}
+    return {name: binary_mask(inputs, key, spec, realized) for name, key in masks.items()}
 
 
 def domain_fields(fields, domains):
@@ -833,8 +1071,9 @@ def domain_fields(fields, domains):
 
 
 def selection_mask(sample, spec, values, key):
-    return _array(values.get(key), sample.shape, key, spatial=True,
+    mask = _array(values[key], sample.shape, key, spatial=True,
                   permutation=_permutation(sample.axes, spec["grid"]))
+    return _binary(mask, f"selection mask {key} in {sample.id}")
 
 
 def truth_fields(sample, spec, values, *, canonical=False):

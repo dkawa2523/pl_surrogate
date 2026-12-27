@@ -54,7 +54,14 @@ def wall():
             dict(name="wall", expr="normal(J,0,0)-speed*c", region="right",
                  coefficients={"speed": speed}, unit="mol/(m2 s)", weight=.1),
         ])
-    consumed = dict(name="outflow", expr="normal(J,0,0)", region="right", unit="mol/(m2 s)")
+    # Integrate raw quantities separately from the local equation. "closed"
+    # already measures the actual outward flux on the left, including any leak.
+    budget = [
+        dict(name="stock_start", expr="c", region="initial", unit="mol/m3"),
+        dict(name="stock_end", expr="c", region="final", unit="mol/m3"),
+        dict(name="outflow", expr="normal(J,0,0)", region="right", unit="mol/(m2 s)"),
+        dict(name="source", expr="-decay*c", unit="mol/(m3 s)"),
+    ]
 
     def case(name, temperature, decay):
         row = dict(id=name, conditions={"Tw": temperature, "decay": decay}, times=times.tolist())
@@ -64,7 +71,7 @@ def wall():
         return row, {"c": c.tolist(), "J": (k*c*x/2).tolist()}
 
     train = [(t, d) for t in (300, 350, 400) for d in (0, .1)]
-    return problem, [consumed], case, train, (320, .02), (380, .06), (360, 0)
+    return problem, budget, case, train, (320, .02), (380, .06), (360, 0)
 
 
 def generate(folder, example):
@@ -80,7 +87,7 @@ def generate(folder, example):
     request, truth = case("new", *probe)
     origin = dict(source=f"{example.__name__} analytical solution v1",
                   derived_from_prediction=False, used_for_training_or_tuning=False)
-    reference = dict(cases=[dict(request, truth=truth)], provenance={"new": origin})
+    reference = dict(targets=problem["targets"], cases=[dict(request, truth=truth)], provenance={"new": origin})
     folder.mkdir(parents=True, exist_ok=True)
     for name, payload in (("train", task), ("request", {"cases": [request]}), ("reference", reference),
                           ("measure", {"physics": problem["physics"] + diagnostics})):

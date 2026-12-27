@@ -19,7 +19,7 @@ def make(directory):
     cases = [
         dict(id=f"c{i}", conditions={"power": power}, split=split, truth=reference(power))
         for i, (power, split) in enumerate([
-            (1, "train"), (2, "train"), (4, "train"), (3, "val"), (2.5, "test")
+            (1, "train"), (2, "train"), (4, "train"), (3, "val"), (1.25, "val"), (2.5, "test")
         ])
     ]
     common = dict(width=8, epochs=80, lr=.03)
@@ -30,11 +30,13 @@ def make(directory):
         selection=dict(scales={"scan": 1}, max_rmse={"scan": .5}),
         models={
             "direct_field": dict(kind="vector", **common),
+            "coordinate": dict(kind="coordinate", **common),
             "log_field": dict(kind="coordinate", log_targets=["T"], **common),
         },
     )
     new = dict(id="probe", conditions={"power": 1.5})
     later = dict(
+        targets=problem["targets"],
         cases=[dict(new, truth=reference(1.5))],
         provenance={"probe": dict(source="line_teacher.py analytic scan at y=0.5 m",
                                   derived_from_prediction=False, used_for_training_or_tuning=False)},

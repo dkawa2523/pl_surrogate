@@ -3,10 +3,14 @@
 import json
 
 
+def _unit(row):
+    return row["unit"] or "unit unspecified"
+
+
 def _physics(logger, group, cases):
     # Optional, empty regions have no residual. Never turn a missing value into zero.
     columns = ("status", "count", "relation", "unit", "rms", "max_abs", "violation_fraction",
-               "measure_total", "signed_integral")
+               "measure_total", "measure_unit", "signed_integral")
     rows = [["case", "term", *columns]]
     for case, terms in cases:
         for name, values in terms.items():
@@ -20,11 +24,18 @@ def report(logger, action, summary, work):
     if surface:
         logger.report_text(f"Surface (u, v) in world coordinates: origin [m] {surface['origin']}, "
                            f"basis {surface['basis']}")
+        if "surface_checked" in summary:
+            logger.report_text("Reference surface matched" if summary["surface_checked"]
+                               else "Surface assumed for comparison only, excluded from independent results")
     if action in ("audit", "fit"):
+        if repeats := summary.get("repeated_validation_inputs"):
+            logger.report_text(f"Validation inputs also used for training ({len(repeats)}): {repeats[:20]}")
         for label, model in summary["models"].items():
             if "volume_grid" in model:
                 logger.report_text(f"{label}: surface sampled from volume grid {model['volume_grid']}")
     if action == "audit":
+        for reason in summary.get("unmet", []):
+            logger.report_text(f"Cannot meet selection limit: {reason}")
         signature = next(iter(summary["models"].values()), {}).get("signature", {})
         if sdf := signature.get("sdf"):
             logger.report_text(f"Supplied SDF {sdf['map']} [m], inside {sdf['inside']}, boundary {sdf['boundary']}")
@@ -87,7 +98,7 @@ def report(logger, action, summary, work):
                     region = f"input: {mask}" if mask else "all valid"
                 records.append([
                     label, model["kind"], model.get("training", "unknown"), model.get("epoch", ""),
-                    field, row["unit"],
+                    field, _unit(row),
                     model["metrics"][field]["rmse"], region, row["rmse"],
                     model.get("selection_scales", {}).get(field, "unknown"),
                     model["score"], ", ".join(model["unmet"]),
@@ -108,6 +119,15 @@ def report(logger, action, summary, work):
     if "metrics" in summary:
         _metrics(logger, action, summary["metrics"])
         _observations(logger, action, summary.get("observation_errors", {}))
+    if "selection_metrics" in summary:
+        logger.report_text(f"Validation scoring regions: {summary['selection_masks']}")
+        _metrics(logger, f"{action}/selection", summary["selection_metrics"])
+        if "independent_selection_metrics" in summary:
+            _metrics(logger, f"{action}/independent/selection", summary["independent_selection_metrics"])
+    if action == "evaluate":
+        if "input_history" in summary:
+            logger.report_text(f"Held-out input history: {summary['input_history']}")
+            _metrics(logger, f"{action}/new", summary["new_input_metrics"])
     if "cases" in summary:
         logger.report_single_value(f"{action}/cases", len(summary["cases"]))
     if action == "measure":
@@ -116,32 +136,41 @@ def report(logger, action, summary, work):
         for case, observations in summary["cases"].items():
             for name, item in observations.items():
                 shape = " × ".join(map(str, item.get("shape", ())))
-                rows.append([case, name, item["unit"], item["complete"], shape])
+                rows.append([case, name, _unit(item), item["complete"], shape])
         if len(rows) > 1:
             logger.report_table("Measurements", action, iteration=0, table_plot=rows)
     if "unmatched" in summary:
         logger.report_single_value("score/unmatched", len(summary["unmatched"]))
         logger.report_text(f"Unmatched cases: {summary['unmatched'][:20]} (first 20)")
     if "provenance" in summary:
-        rows = [["case", "reference status", "source"]]
+        rows = [["case", "reference status", "source", "input history", "units checked"]]
         for case, origin in summary["provenance"].items():
-            rows.append([case, origin["status"], origin.get("source", "")])
+            rows.append([case, origin["status"], origin.get("source", ""), origin.get("input_history", "unverified"),
+                         origin.get("units_checked", "unknown")])
         logger.report_table("References", action, iteration=0, table_plot=rows)
         logger.report_text("Unfiltered comparisons include all matched references.")
     if "independent_metrics" in summary:
         if "matched_cases" in summary:
             logger.report_text(f"Independent references: {summary['independent_cases']} / {summary['matched_cases']} matched")
         _metrics(logger, f"{action}/independent", summary["independent_metrics"])
+        if "independent_input_history" in summary:
+            logger.report_text(f"Independent references by input history: {summary['independent_input_history']}")
+            _metrics(logger, f"{action}/independent/new", summary["new_input_metrics"])
         _observations(logger, f"{action}/independent", summary.get("independent_observation_errors", {}))
     if action in ("search", "confirm"):
         rows = [["candidate", "cannot revert alone", "joint input changed", "identifiable"]]
+        hidden_loads = [["candidate", "indistinguishable loads"]]
         for candidate in summary["candidates"]:
+            if hidden := candidate.get("indistinguishable_loads"):
+                hidden_loads.append([candidate["id"], ", ".join(hidden)])
             if blocked := candidate.get("individual_unavailable"):
                 changed = candidate.get("joint_input_changed")
                 rows.append([candidate["id"], ", ".join(blocked),
                              "unknown" if changed is None else changed, candidate["identifiable"]])
         if len(rows) > 1:
             logger.report_table("Linked changes", action, iteration=0, table_plot=rows)
+        if len(hidden_loads) > 1:
+            logger.report_table("Indistinguishable changes", action, iteration=0, table_plot=hidden_loads)
     if action == "confirm":
         logger.report_text(f"Comparison criteria: {summary.get('criteria_source', 'unknown')}")
         logger.report_single_value("confirm/incomplete", summary["incomplete"])
@@ -154,7 +183,7 @@ def report(logger, action, summary, work):
             for case, points in candidate.get("loads", {}).items():
                 for name, point in points.items():
                     if "delta_error" in point:
-                        deltas.append([case, name, point["unit"], candidate.get("model_input_changed", "unknown"),
+                        deltas.append([case, name, _unit(point), candidate.get("model_input_changed", "unknown"),
                                        point["predicted_delta"], point["delta"], point["delta_error"]])
         if len(deltas) > 1:
             logger.report_table("Changes from baseline", action, iteration=0, table_plot=deltas)
@@ -201,7 +230,7 @@ def report(logger, action, summary, work):
 def _observations(logger, group, errors):
     for name, row in errors.items():
         logger.report_text(
-            f"{group}/{name}: max absolute error {row['max_abs']} [{row['unit']}], "
+            f"{group}/{name}: max absolute error {row['max_abs']} [{_unit(row)}], "
             f"incomplete cases: {row['incomplete']}"
         )
 
@@ -209,11 +238,14 @@ def _observations(logger, group, errors):
 def _metrics(logger, group, metrics):
     for field, row in metrics.items():
         logger.report_single_value(f"{group}/{field}/cases", row["cases"])
+        if row.get("omitted_cases") or row.get("missing_cases"):
+            logger.report_text(f"{group}/{field}: {row.get('omitted_cases', 0)} absent, "
+                               f"{row.get('missing_cases', 0)} entirely missing inside requested domain")
         if row.get("coverage") is not None:
             logger.report_single_value(f"{group}/{field}/coverage", row["coverage"])
         for key in ("rmse", "mae", "max_abs"):
             if row[key] is None:
                 continue
             logger.report_single_value(
-                f"{group}/{field}/{key} [{row['unit']}]", row[key]
+                f"{group}/{field}/{key} [{_unit(row)}]", row[key]
             )

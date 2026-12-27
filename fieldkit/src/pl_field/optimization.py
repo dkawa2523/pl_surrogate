@@ -2,6 +2,27 @@
 
 import torch
 
+from .data import check_scales
+
+
+def prepare_updates(options):
+    """Resolve gradient-update choices once, for both field and coefficient fits."""
+    for k in ("every", "epochs", "batch_size", "microbatch"):
+        if type(options.get(k, 1)) is not int or options.get(k, 1) <= 0:
+            raise ValueError(f"{k}: positive integer required")
+    for key, choices in (
+        ("device", ("cpu", "cuda")),
+        ("precision", ("float64", "float32")),
+        ("optimizer", ("adam", "adamw")),
+        ("schedule", ("constant", "cosine")),
+    ):
+        if key in options and options[key] not in choices:
+            raise ValueError(f"{key}: choose from {choices}")
+    for key in ("lr", "weight_decay"):
+        if key in options:
+            check_scales({key: options[key]}, {key}, "model", allow_zero=key == "weight_decay")
+    options.setdefault("epochs", 100)
+
 
 def accumulate(loss_for, indices, micro, n, total=0.):
     """Differentiate a batch mean. Report the sample-weighted contribution to this epoch."""

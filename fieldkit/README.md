@@ -53,7 +53,7 @@ print(p["observations"]["mean_Ex"])
 print(p["physics"]["electrode"]["rms"])
 ```
 
-`observations` は任意です。単件と保存後の `measure` に[同じ観測定義](observations.md)を渡せます。座標は `grid` [m]、時刻は `times` [s]、測度は `measure`、定義域を指定した量の有効点は `masks` で確認します。領域外の数値は観測に使いません。検証だけの採点域は `selection.masks` で指定します。
+`observations` は任意です。単件と保存後の `measure` に[同じ観測定義](observations.md)を渡せます。座標は `grid` [m]、時刻は `times` [s]、測度は `measure`、定義域を指定した量の有効点は `masks` で確認します。領域外の数値は観測に使いません。選定の採点域は `selection.masks` で指定し、保留評価と後日の採点でも全域の値と並べて確認できます。
 
 ## 自分のデータへ置換する
 
@@ -68,6 +68,36 @@ print(p["physics"]["electrode"]["rms"])
 | 予測・外部場の断面、勾配、流束、別条件での再採点 | [観測量を定義する](observations.md) |
 | データ・モデルをチームで引き継ぐ | [任意の ClearML 連携](../integrations/clearml/README.md) |
 | 選定結果の解釈・再計算の相談 | [任意のエージェント連携](advisory.md) |
+
+### 入力名と数値の尺度を決める
+
+入力名だけで学習する場合は、次を `numeric.json` に保存します。運転設定 `level` から位置ごとの応答 `response` を推定する例です。位置は m、値の尺度は全ケースで共通です。
+
+```json
+{
+  "grid":{"x":[0,0.5,1]}, "inputs":["level"], "targets":["response"],
+  "models":{"kernel":{"kind":"rbf"}},
+  "cases":[
+    {"id":"a","split":"train","conditions":{"level":0},"truth":{"response":[0,0,0]}},
+    {"id":"b","split":"train","conditions":{"level":2},"truth":{"response":[0,1,2]}},
+    {"id":"c","split":"val","conditions":{"level":1},"truth":{"response":[0,0.5,1]}},
+    {"id":"d","split":"test","conditions":{"level":1.5},"truth":{"response":[0,0.75,1.5]}}
+  ]
+}
+```
+
+```sh
+pl-field audit numeric.json
+pl-field fit numeric.json -o work/numeric
+pl-field evaluate work/numeric numeric.json -o work/numeric-held
+```
+
+- `inputs` は予測時に与える条件・マップ名の一覧です。CSV の数値列や NPZ の配列を自動で許可しません。実際に各候補へ渡す列は `features` で選びます。学習に与える列は予測時に知り得るものに絞ってください。
+- 単位が分かる量だけ `"units":{"level":"V"}` のように追加できます。全入力を `units` に列挙する従来の書き方では `inputs` は省けます。出力は配列の順で指定するか、`"targets":{"response":"A","other":null}` のように名前と単位を並べます。解決した入力は `audit` の `units`、結果は `index.json` の `spec.targets` と `metrics` で確認できます。
+- `null` は単位未指定、`"1"` は無次元です。この例の RMSE は与えた数値の尺度で読みます。訓練データで適合する標準化と逆変換は単位を換算しません。座標・部品寸法・SDF は m、時刻は s にそろえ、同じ量に K と ℃ などを混在させないでください。明示した単位は文字列で照合します。
+- 入力をマスクに使うには単位 `"1"` と二値が必要です。組立が作る占有フラグと採点専用の真値マスクはそのまま使えます。物理係数・表引数・エネルギー上限・設計の上下限と目標値には根拠となる単位を指定してください。未指定の量でも同じ尺度での最小化・最大化はできます。
+
+### 物性マップと条件を組み合わせる
 
 `train.json` の最小例を示します。以下のファイル名は自分の格子に対応するものへ置き換えます。相対パスは指定した JSON の場所が基準です。
 
@@ -88,14 +118,15 @@ print(p["physics"]["electrode"]["rms"])
 
 - `grid` の軸は x、x と y、または x と y と z。各軸は単調増加する実座標 [m]、各2点以上。`measure` は既定 `cartesian`、回転対称なら `axisymmetric` とし、x を非負の半径、y を軸にする。既定は節点で、隣接点の中間から中間までを積分し、両端を最初と最後の節点で切る。軸対称では環状面積を用いる。FNO と U-NO は各軸に等間隔が必要。
 - 等間隔のセル中心なら `"grid":{"x":[0.25,0.75],"y":[0.5,1.5],"x_edges":[0,0.5,1],"y_edges":[0,1,2]}` のように使用する全軸のセル面 [m] を各軸の点数＋1個指定する。中心のずれと幅の差は各軸のセル幅の 0.0001 まで許容する。面の位置は学習損失・評価・物理積分・断面・描画に共通で、元の標本位置は動かさない。`plot` は対象量の無効域を隠す。
-- `units` は `conditions` のスカラー値と `maps` の各キーの単位。上例の `mat_a.npz` は `conductivity`、`a.npz` は `temperature` を持つ各 [2,3] の実数配列。複数量なら `targets` に全キーと単位を宣言。`np.savez("a.npz", temperature=array)` で作成できる。マップと教師は JSON に数値配列を直接記述することも可能。単位の変換と座標の整列はデータ作成者が行う。
+- `units` は `conditions` のスカラー値と `maps` の各キーの単位。上例の `mat_a.npz` は `conductivity`、`a.npz` は `temperature` を持つ各 [2,3] の実数配列。複数量なら `targets` に全キーを宣言。`np.savez("a.npz", temperature=array)` で作成できる。マップと教師は JSON に数値配列を直接記述することも可能。単位の変換と座標の整列はデータ作成者が行う。
 - 時刻列は `times` に昇順の秒。教師・時変マップの配列順は [t,x]、[t,y,x]、[t,z,y,x]。静的マップと1時点の教師は時間軸を省略できる。異なる入力配列順なら `grid.order` に空間軸だけを指定する（例 `xyz`）。出力は常に上記の順。時間指定を省いた定常事例と時間指定のある事例を同じモデルに混在させない。計測履歴は `signals`、初期状態や既知の外乱は条件かマップで渡す。
 - `id` は一意な文字列。`split` は `train`、`val`、任意の `test`。同一計算から切った窓・反復計測には同じ `group` を指定する。構造族と波形族をそれぞれ未知とする場合は `"holdout":["structure_family","wave_family"]` とし、各行に両方の族 ID を記す。訓練・検証・試験をまたぐ共有を拒否する。族やグループの実際の独立性は利用者が決める。
-- 教師がない点は浮動小数 NPZ の NaN、JSON の null とする。無効な領域を除外するには例として `"masks":{"temperature":"valid"}` とし、`maps.valid` に0/1を入れる。単位は `"1"`。必要なら `features` で入力から除外する。入力には欠損や無限値を許さない。予測・設計時にも参照できるマスクだけを使う。
+- 教師がない点は浮動小数 NPZ の NaN、JSON の null とする。無効な領域を除外するには例として `"masks":{"temperature":"valid"}` とし、`maps.valid` に0/1を入れる。定義域・採点域・観測・物理式のマスクには無次元（`"1"`）の0/1を使う。電力など単位のある量は値が0/1でも使えない。必要なら `features` で入力から除外する。入力には欠損や無限値を許さない。予測・設計時にも参照できるマスクだけを使う。
 - `geometry`、`signals`、`conditions`、`maps` は必要なものだけ用意する。`features` を省略すると利用可能な全入力を名前順で採用。指定時は名前の配列順に固定。時間は時刻列があれば別に付加。`"drives":{"P":"rf"}` とすれば端子 P の空間重みに rf の実現値を掛けた `drive_P` を作る。部品からの距離重みが電磁応答をそのまま表す保証はない。
 - 部品は[組立の指定](geometry.md)に従い、1D区間、2D輪郭、3D直方体を `geometry.parts` に渡します。出力が面なら `surface` と世界座標の3D部品で、各面上の実位置で距離と影響度を生成できます。面内の2成分で与えた従来の部品は面内2Dとして扱います。学習後にこの区別は変更できません。
 - `pl-field features work/plate/train.json -o raw` で学習定義から全ケースの入力を確認できる。教師 NPZ は未着でもよく、分割情報と教師は出力に含めない。候補や分割の検査には `audit` を使う。従来の `grid`、入力設定、`cases` だけの JSON でもよい。`targets` を省く場合は `masks` と `physical_scales` も省く。`raw/index.json` の `cases[i].available` が全特徴、`cases[i].features` が問題側の使用列、NPZ は正規化前の値で、先頭が時刻、残りは各入力の空間軸。ケース固有の `grid` と `origin_time` は各ケースに記録し、入力で配列順を指定した場合は `array_order` が保存時の空間軸順を示します。別格子の入力は `map_grids` の座標順に従います。
 - 新規予測では同じ入力定義の `{"cases":[...]}` だけを用意する。`truth` と分割指定は外す。後日 `score` を行うときは元の行を保持し、対応する `truth` を加える。入力や時刻を変更した同じ ID は拒否する。探索での[訓練・検証への使用歴](examples/thermal.md)は元軌道で判断し、出力時刻を間引いた同じ入力も使用済みとして扱う。`evaluate` は学習時の元設定を使い、全分割の入力マップとケース定義が一致することを確認し、保留分だけを復元予測して評価する。選定を見直したら同じ試験の成績を独立確認に使わない。
+- `Predictor.predict` と `query` だけを使うときは保存専用の入力を省略できます。保存時には `save_inputs` を用意してください。入力列を指定しても、指令の制限や物理検算・観測に使う入力の検証は続きます。比較を再現するときは `features` に列名と順序を明記してください。
 
 入力と教師、異なる分割の教師には別々の NPZ を使います。複素数は事前に実部・虚部などへ分けてください。`fit` は保留教師 NPZ を開きません。保留値を JSON に直接書くと設定読込時に読み込まれますが、訓練・変換・選定には渡りません。隔離する場合は `truth` に後から配置するパスを指定してください。新規学習では `evaluate` 時に教師の参照パスも照合します。同一内容の別コピーや同じパスでの中身の差し替えは検出できないため、データ版と分割も保管してください。
 
@@ -104,6 +135,8 @@ print(p["physics"]["electrode"]["rms"])
 ### 1D・2D・3D の定常場と時刻列
 
 [dimensions.py](examples/dimensions.py) は同じ解析例を線・面・体積で生成します。第2引数を `1`、`2`、`3` から選び、定常なら `--transient` を省きます。以下は `fieldkit` から、初期温度 T0 と別の時刻列で与える既知の発熱率 Q を使う例です。
+
+定常例は座標型・U-Net と、同じ入力条件の RBF を圧縮なしの `kernel` と出力基底1成分の `reduced` で比較します。下の手順で `--transient` を外し、`run/summary.json` の検証誤差と採用候補を確認してください。定常例では電力による変化が全点で一様です。局所変化がある実問題では [RBF のランクとピークの検証](models.md) も行ってください。
 
 ```bash
 python examples/dimensions.py work/cube 3 --transient
@@ -118,18 +151,23 @@ pl-field plot work/cube/pred --case probe --field T --frame 1 --axis z --at 0.25
 
 `--frame` は0始まりで、ここでは 0.35 s です。3D では軸と断面位置 [m] が必要です。1D・2D では `--axis` と `--at` を省くと線・面を描きます。定常や単時点ではフレーム0を使います。
 
-- `origin_time` [s] を指定した予測は、その時点までに到着した実測と既知の指令を使います。省略時は従来どおり各時刻までの履歴を使います。`region: "initial"` の物理項があると、最初の要求が 0.1 s でも起点 0 s の状態を計算します。`times` は返す時刻、追加の起点を含む物理報告の添字は `physics_times` を参照してください。起点を省くと差分に必要な時刻が失われ、元の差分を再現できない検算は停止します。再測定には起点を出力時刻にも含めます。訓練時の起点が複数なら [経過秒も自動で使います](models.md)。GRU は各ケースでリセットし、起点を含めて実際に計算するフレームごとに更新します。表示だけを減らす場合は保存後にフレームを選びます。
+過渡例では、各時刻を予測する `points` と `grid`、固定格子をまとめて返す `compressed`、履歴を更新する `history` を同じ初期条件で比較します。この例で変化する入力分布は T0 と Q の2方向なので、`compressed` は `"kind":"mlp","input_rank":2` です。`audit` で `projected` と `scalar_inputs` を確認し、`run/summary.json` で候補別の誤差と採用理由を読みます。現実に電力と初期状態を独立に変える場合は、両者を組み合わせた教師と検証例が必要です。
+
+- `origin_time` [s] があれば、その時点までに到着した実測と既知の指令を使います。省略時は各時刻までの履歴を使います。訓練時の起点が複数なら [経過秒も自動で使います](models.md)。
+- 起点を指定すると、既定で起点の入力も用意します。起点の入力がなく最初の要求時刻から計算する場合は、学習 JSON の最上位に `"forecast_start": "first_query"` を指定します。旧資産では元の計算時刻を維持します。返す時刻は `times`、起点を加えた検算用の時刻列は `physics_times` です。独立時刻のモデルは要求外の起点を検算・物理損失で必要なときだけ計算します。[初期条件と時間差分を保存後にも検算](physics.md)するには `times` に起点を含めます。GRU はケースごとにリセットし、計算フレームごとに更新します。表示だけを減らす場合は保存後にフレームを選びます。
 - `map_times: {"Q":[0,0.5,1]}` は既知の連続場を実時刻で線形補間します。起点を追加するときはその点も覆います。外挿はしません。カテゴリ、マスク、未来の実測には使えません。`T0` は入力名で、初期条件の検査には式 `T-T0` も指定します。
 - `cases[].grid` は同じ軸・両端の節点座標を全軸指定して解像度を変えます。使用可能な方式は[対応表](models.md#dimensions)にあります。点列、線、斜面、別の観測時刻と一部欠測には [観測と教師](observations.md) の `teachers` を使います。教師点の誤差と被覆率を確認します。
 
 ### 3D 入力から面を返す二つの候補
 
-[volume_surface.py](examples/volume_surface.py) は供給済みの立方体形状、初期温度と熱源を使い、両候補を同じ面の温度だけで学習・選定します。
+[volume_surface.py](examples/volume_surface.py) は供給済みの立方体形状、初期温度と熱源を使い、3候補を同じ面の温度だけで学習・選定します。
 
 ```bash
 python examples/volume_surface.py work/plane --height 0.25
 pl-field fit work/plane/train.json -o work/plane/run
 pl-field evaluate work/plane/run work/plane/train.json -o work/plane/test
+pl-field predict work/plane/run work/plane/request.json -o work/plane/selected
+pl-field score work/plane/selected work/plane/reference.json -o work/plane/selected-score
 pl-field predict work/plane/run work/plane/request.json --model direct -o work/plane/direct
 pl-field predict work/plane/run work/plane/request.json --model via_volume -o work/plane/trace
 pl-field measure work/plane/trace work/plane/measure.json -o work/plane/readings
@@ -143,7 +181,7 @@ pl-field plot work/plane/trace --case probe --field T --frame 1 -o work/plane/tr
 
 3D形状の静的特徴は時刻に共有し、体積では指定した列だけを薄い層に分けて計算します。float64 なら 1 列 96³ 点で 6.75 MiB です。学習時には訓練・検証の全ケースを保持し、全結合層や時変の駆動列にもメモリが必要です。面で十分なら体積入力を省きます。面から等距離にある部品など、面だけでは結線の違いが消える例では体積上の端子列と比較してください。供給された全体SDFだけから個別の部品・材質・結線は推定しません。
 
-`direct` は面上の温度を直接返します。`via_volume` は `volume_grid: "volume"` で3D節点を復号し、各節点で物理単位へ戻してから面へ補間します。どちらも公開する `T` は `[時刻,v,u]` で、同じ `measure` で面平均、1D線、別時刻の点列を求められます。保留評価は検証で選んだ候補だけに行います。
+`direct` は面上の温度を直接返します。`via_volume` は `volume_grid: "volume"` で3D節点を復号し、各節点で物理単位へ戻してから面へ補間します。`compressed` は固定の面格子を返す MLP です。訓練中は T0 の振幅だけが変わるため、体積入力を1成分に射影しています。SDF や熱源の変更はこの例では学習していません。いずれも公開する `T` は `[時刻,v,u]` で、同じ `measure` で面平均、1D線、別時刻の点列を求められます。保留評価は検証で選んだ候補だけに行います。
 
 ```python
 from pathlib import Path
@@ -171,26 +209,39 @@ pl-field measure line-pred work/line/measure.json -o line-read
 pl-field score line-pred work/line/reference.json -o line-score
 ```
 
-`targets.T` は予測する場、`teachers.scan` は実測位置と単位です。`section` は 2D 上の直線で、全時刻の `truth.scan` は [時刻数, u の点数]（定常なら [u の点数] でも可）です。場を物理量へ戻してから線に補間し、既定では線長と時間で重み付けします。対象は直交座標の節点格子で、座標は m、時刻は s です。訓練に線だけを使えるのは場の損失で学習する候補です。同一ケースで対応する面と線を二重に数えません。検証と保留評価は各ケースに指定した線の有効な参照値が必要です。欠測時は有効点数 `count`、全点数 `expected` と長さ・時間の被覆率 `coverage`（集計時は各ケースの平均）を確認してください。線の外の温度はこの例では未検証です。
+この例は低出力側と高出力側の2条件で、ベクトル入力、座標入力、対数温度を使う座標入力を選定します。後着の 1.5 W と保留の 2.5 W は選定に使いません。
 
-比較の尺度は `selection.scales.scan`、既定は訓練側で決めた T の尺度です。`loss_scales.T` は候補内の学習だけに効きます。追加の内部場は候補の `internal_targets` に `{"q":{"unit":"K/m","scale":1}}` のように指定し、`internal_physics` に `[{"name":"flux","expr":"q+dx(T)","unit":"K/m","weight":0.5}]` などの拘束を与えます。内部場は検証順位にも公開予測にも加えません。
+`targets.T` は予測する場、`teachers.scan` は実測位置です。単位は元の場から継承し、明記した場合は照合します。`section` は 2D 上の直線で、全時刻の `truth.scan` は [時刻数, u の点数]（定常なら [u の点数] でも可）です。場を物理量へ戻してから線に補間し、既定では線長と時間で重み付けします。対象は直交座標の節点格子で、座標は m、時刻は s です。訓練に線だけを使えるのは場の損失で学習する候補です。同一ケースで対応する面と線を二重に数えません。検証と保留評価は各ケースに指定した線の有効な参照値が必要です。欠測時は有効点数 `count`、全点数 `expected` と長さ・時間の被覆率 `coverage`（集計時は各ケースの平均）を確認してください。線の外の温度はこの例では未検証です。
+
+線教師の比較尺度は `selection.scales.scan` です。既定では訓練で観測した T の測度付き標準偏差を使います。複数の誤差をまとめて選ぶとき、訓練値が一定の量には既存の `selection.scales` で許容できる誤差の大きさを与えます。例えば電位の比較尺度を 1 V とする場合、mV で表した入力では `"selection":{"scales":{"voltage":1000}}` とします。教師がない量だけ `physical_scales` を代用します。単一の評価量では従来の指定のまま選べます。[尺度の使い分け](models.md)も確認してください。
+
+`loss_scales.T` は候補内の学習だけに効きます。追加の内部場は候補の `internal_targets` に `{"q":{"unit":"K/m","scale":1}}` のように指定し、`internal_physics` に `[{"name":"flux","expr":"q+dx(T)","unit":"K/m","weight":0.5}]` などの拘束を与えます。内部場は検証順位にも公開予測にも加えません。
 
 ### 後着の正解と独立確認
 
 `score` と `confirm` は ID と物理入力が一致する参照を、行順に依存せず照合します。教師は保存した場と同じ座標・時刻・単位で用意します。同条件の反復測定には個別の ID を使い、学習時は元の軌道単位で分割してください。
 
+外部参照では、計算・計測の元記録から確認した単位を参照 JSON の `targets` に一度記載します。線教師 `scan` なら対応する場 `T` を指定します。既知の単位の不一致は両操作で止まります。`score` は単位が不明でも数値比較でき、照合結果を全体と `provenance` の各ケースの `units_checked` に返します。`independent` は出所の区別で、単位を保証しません。`confirm` は提出した量の単位を確認できなければ確定しません。旧参照を使う場合は元を保存し、別の要求ファイルに確認した単位を追記してください。モデルや予測索引を手で変更しないでください。
+
 参照の出所が分かるときは、参照 JSON の `cases` と同じ階層に、該当する ID ごとの記録を加えます。次は平板の解析解を学習や調整に使っていない場合の抜粋です。
 
 ```json
-{"provenance":{"new":{"source":"capacitor.py analytic V*x/L v1",
+{"targets":{"phi":"V"},
+ "provenance":{"new":{"source":"capacitor.py analytic V*x/L v1",
                       "derived_from_prediction":false,"used_for_training_or_tuning":false}}}
 ```
 
-- 計算版・実験番号と両方の `false` が揃えば `independent`。予測由来は `self_reference`、学習・調整済みは `reused`、情報不足は `unknown` です。予測と正解の数値が一致しても、それだけで由来を決めません。
+- 計算版・実験番号と両方の `false` を申告します。入力と面の照合が成立し、割当に矛盾がなければ `independent` です。予測由来は `self_reference`、学習・調整済みは `reused`、情報不足は `unknown` です。
+- 1 回の `score`・`confirm` で異なる条件や時刻に同じ参照ファイルを割り当てると、関係する全行を独立集計から外します。`summary.json` の `provenance` にある `conflicting_reference` を確認して、負荷ごとに正しい参照を渡してください。通常の数値比較と同じ物理条件への再利用は可能です。別名のハードリンクは同じ実体と判定します。別ファイルへの複製や直書きの由来は申告が必要です。値の一致だけでは出所を決めません。
 - 予測ファイル自身や、新しい予測 NPZ をそのまま複製したものは自己参照と判別します。0.2.11 以降は NPZ の ZIP コメントに予測由来の情報を記録し、読込時にケース・物理量・単位・格子・時刻・定義域の指定が索引と合うかを照合します。旧ファイルのコピーや別形式に書き出した配列は識別できない場合があります。派生データには `derived_from_prediction:true` を明記してください。
 - 検証・保留教師には予測由来の印がある NPZ を使えません。別名での保存や直書きで由来が消えた場合、生成元を自動判別できません。入力・生成列に観測教師と同じ名前は使えません。予測時に既知の実測は別名と到着時刻で区別してください。
-- 0.2.15 から `index.json` の `cases[i].digests` で場と補助配列を照合します。フォルダを一組で移し、別のケースやモデルの NPZ と入れ替えないでください。旧索引にこの項目がない場合も読めますが、当時記録していない取り違えは検出できません。
+- `index.json` の `cases[i].digests` で場と補助配列を照合します。0.2.24 から実現波形、派生入力の単位の根拠、補助配列との対応も予測 NPZ に結び付けます。フォルダ単位で移送します。旧資産は保存当時の照合範囲で読み取れます。後日検算する派生入力は予測・探索時に `"save_inputs":["rf.value"]` のように指定します。式の記録だけでは派生入力や自動微分の計算過程は残りません。
 - `score` と `confirm` で `matched_cases` と `metrics` は照合全件、`independent_cases` と `independent_metrics` は独立参照だけの集計です。`score` に観測を指定すると `observation_errors` と `independent_observation_errors` も出力します。未着の ID は `unmatched` に残ります。
+- 保留評価と後着参照の `metrics` は、量ごとに未提出の `omitted_cases`、提出したが対象域が全欠測の `missing_cases`、比較できた `cases` を示します。`coverage` はその量が提出されて対象域があるケースの平均です。ほかの量への保証はありません。実際に評価した教師の `reference_digest` は `evaluate` の `index.json` の各ケース、`score`・`confirm` の `summary.json` の `provenance` に残ります。名前・形状・定義域を反映した値の識別に使い、参照元の独立性は別途確認します。
+- 実空間上の面を照合するには、参照 JSON の最上位に元の測定から得た `surface` を指定します。原点・基底が違えば停止し、合致すれば `surface_checked=true`。省略時は予測と同じ面と仮定して採点し、`surface_checked=false` と表示します。独立の申告があっても `surface_unverified` とし、独立集計・独立順位には含めません。探索の `requests.json` にある面を外部計算や測定の位置と照合してください。`measure` の外部 `fields.json` にも同じ形式を使えます。
+- `audit` と学習結果の `repeated_validation_inputs` は訓練と同じ入力の検証 ID です。反復測定は残し、未知設計の検証には `group` や `holdout` で対象の群を分けます。`evaluate` の `input_history` は既知・新規・照合不能の件数、`new_input_metrics` は新規だけの全域誤差です。
+- 新規の学習・予測では部品の既定値と使用中の材料（背景を含む）、予測時点で利用できる観測を解決してから照合します。未使用材料の変更や端子の既定ゲイン 1 の明記だけでは新たな入力になりません。旧履歴から同値性を確定できないときは `unverified` です。
+- 各ケースの `input_history` は、訓練または検証で同じ物理入力を使った `known`、一致しなかった `new`、履歴のない旧資産や入力省略で照合できない `unverified` を示します。新しく測った独立参照は既知条件でも検算に使えます。`independent_input_history` が独立参照の内訳、`new_input_metrics` がそのうち `new` だけの誤差です。別格子入力で出力格子だけを変えても同じ入力です。出力格子上のマップは節点を動かすと別の入力です。時変マップの時刻を省略した場合、計算時刻が入力時刻にもなります。波形の別表現や入力マップの再標本化は見分けられないため、未知の設計群への精度は元の分割と軌道を確認して判断してください。
 - 同じケースの面とそこから取った線を学習や保留評価で二重計上することはできません。後から面と線の参照を照合する `score` では各量を別々に集計します。線で測った誤差が面全体にも当てはまるとは限りません。
 - `confirm` の独立確認に基づく順位・誤採択・取り逃しは `independent_comparison` で確認します。最上位の `best` は出所未確認の参照を含む再採点です。探索の保存後に候補の採否と物理適否が矛盾していると、元の採否を使う確認は停止します。条件の変更には `criteria` を指定してください。全負荷を独立確認した案は `confirmation=complete`、全負荷の採点ができても独立性が不足する案は `unverified`、一部未着・欠測は `partial`、全負荷未着は `none` です。独立参照のある負荷で違反が確定すれば、他の負荷が未着でも `independent_feasibility=infeasible` です。
 
@@ -208,11 +259,15 @@ NN の `width` は隠れ幅（既定24）、`epochs` は全訓練ケースを何
 
 検証では各量についてケース内の物理重み付き MSE をケース間で等重み平均して平方根をとります。その値を訓練尺度または指定尺度で割り、量間で平均した値が `score` です。採用条件を満たす中で小さい値を選びます。`metrics` の RMSE、MAE、最大絶対誤差は原単位です。有効なケースの誤差に加え、`missing_cases` と全欠測を含む [被覆率](observations.md) を確認します。観測範囲や入力情報の異なる比較は解釈を分けてください。
 
+例えば電極付近の電位誤差に上限を設けるには、入力に単位 `1` の二値マップ `electrode` を用意し、学習設定に `"selection":{"masks":{"phi":"electrode"},"max_rmse":{"phi":1.0}}` を指定します。上限を指定した量は、検証の各ケースで対象域全体の教師が必要です。省略・欠測は `audit` と候補の `unmet` に残り、採用されません。部分教師のまま比較する量は上限を外すか、比較すべき範囲を指定します。
+
+`evaluate` と、その後の `score` では、`metrics` が全域、`selection_metrics` が選定と同じ範囲の値です。`predict` の保存場も同じ定義で再採点できます。実測時だけ分かるマスクは [参照側の指定](models.md) を使い、教師に同名の配列を添えます。マスクや有効な参照がないときは当該ケースの `selection_unavailable` を確認します。選定域の誤差を全域で代用しません。
+
 モデル固有の `features`、`physics_weights`、`loss_scales` と、共通の選定条件 `selection` を分けて設定できます。場全体の誤差に加えてピークや断面輸送量の誤差も選定に使う場合は、[`selection.observations`](models.md#observation-errors) で検証時の許容値を指定します。指定した許容値を満たす候補がなければ `selected` は null です。既定の推論・探索と保留評価は停止します。調査のための予測・探索では `--model` で候補を選べます。`evaluate` は選定した1候補に限ります。出力 `index.json` の `features` が実際に使った入力列で、時刻は時系列の場合に別に付加されます。
 
 `audit` で候補別の `signature.features`、射影対象 `projected`、入力形式 `input_form`、学習方式 `training` を確認できます。学習・検証では条件とマップ、時系列の定義を揃えます。予測では候補が使わない条件・マップ・観測信号を省けます。特徴の生成、駆動、物理式、マスク、観測、`save_inputs` に必要なものは渡してください。指令信号は省略できません。後の照合には予測時に実際に渡した入力を使います。
 
-**学習記録と復元**　`summary.json` の候補ごとの `training` は場の勾配学習（field）、係数回帰（coefficients）、直接解（direct）を区別します。直接解は適合後に一度検証し、反復数 `epoch` と更新回数 `updates` を記録しません。旧履歴も参照できます。候補の設定・学習損失とケース別の検証記録は `候補名/validation.json`、復元用の構成・訓練統計は `model.json`、重みや基底は `候補名/weights.npz` に保存します。復元に教師ファイルや学習時の最適化設定は不要です。学習損失は方式間で比較せず、同じ教師位置での原単位の誤差と共通の尺度で比較します。
+**学習記録と復元**　`audit` は設定と入力を確認します。基底や射影を求めるのに十分な変動があるかは適合時に決まります。`fit` は全候補の学習と保存が終わると出力先を作成します。適合に失敗した場合は指摘された候補の設定を直し、同じ未使用の出力先で再実行できます。`summary.json` の候補ごとの `training` は場の勾配学習（field）、係数回帰（coefficients）、直接解（direct）を区別します。直接解は適合後に一度検証し、反復数 `epoch` と更新回数 `updates` を記録しません。旧履歴も参照できます。候補の設定・学習損失とケース別の検証記録は `候補名/validation.json`、復元用の構成・訓練統計は `model.json`、重みや基底は `候補名/weights.npz` に保存します。復元に教師ファイルや学習時の最適化設定は不要です。学習損失は方式間で比較せず、同じ教師位置での原単位の誤差と共通の尺度で比較します。
 
 **予測と選定を照合する**　単件の返却値、予測・探索の索引、その結果の採点・観測・設計確認には、実行名 `model`、検証での選定名 `selected`、規格化を含む `model.json` の SHA-256 `model_digest`、重みの `weight_id` が残ります。実行名と選定名が違う場合や未選定の場合は、探索で `best` が出ても調査用です。旧結果の欠けた項目は不明です。ダイジェストはファイル単位で、他候補の変更や整形でも変わります。全候補を移すときは `fit` の戻り値か `model.json` を読んだ辞書を `pl_field.fit_files(info)` に渡すと、予測に必要な相対パスの一覧を得られます。検証記録の一覧は `validation=True` で取得します。再採点や確認では同じ探索の `index.json`、`summary.json`、計画と配列を一緒に保管してください。
 
@@ -248,15 +303,15 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 この抜粋に実際の `cases` を加えます。位置や半径、部品ごとの材料と端子、接続、指令の値や切替時刻、運転条件を変更できます。`geometry.parts` の辞書全体を複数用意すると部品数の異なる案も生成できます。候補で有効な材料・端子・特徴名が一致するようにします。指定済みの部品対の間隔制限と必須接触は変えられません。観測チャネルが必要なモデルで未来の入力を設計することはできません。
 
 - リストだけなら直積の全件を列挙します。`budget` を指定するとその回数の乱数試行に変わり、`{"min":0.1,"max":0.2}` の連続一様抽出も使えます。`seed` で固定できます。重複試行はあり得ます。`variables` を省けば固定案の採点です。予算付きでは `"sampling":"sobol"` により準乱数の各成分を連続値またはリストの区間に割り当てられます。2の累乗の予算が適します。どの抽出法も最適性の保証はありません。大きい直積では試行数と結果 NPZ の容量を先に見積もってください。
-- `field` と `unit` が対象と一致するか確認します。`spatial` は `min/max/max_abs/mean/rms/cv/integral`。複数場の点ごとの積・断面・微分・時間積分も[観測と同じ定義](observations.md)で指定できます。`cv` は重み付き標準偏差÷絶対平均で単位は `1`。平均がゼロ付近なら未判定。`mask` は入力中の0/1の領域名。`interval:[開始秒,終了秒]` は内部の標本を両端込みで選びます。
+- `field` と `unit` が対象と一致するか確認します。`spatial` は `min/max/max_abs/mean/rms/cv/integral`。複数場の点ごとの積・断面・微分・時間積分も[観測と同じ定義](observations.md)で指定できます。`cv` は重み付き標準偏差÷絶対平均で単位は `1`。平均がゼロ付近なら未判定。CV は原点を移すと変わるため、絶対温度など原点に意味のある量で使います。`mask` は入力中の0/1の領域名。`interval:[開始秒,終了秒]` は内部の標本を両端込みで選びます。
 - `time` を省くと `all` で全標本を判定。`final`、`min`、`max`、`mean` は指定した時間集約に対する要求です。平均は指定範囲内の最初と最後の標本の間を台形積分した時間平均で、1点ならその値です。設計上限を全標本に課す場合は `spatial=max` と `upper` を指定し、時間平均を使いません。標本間の保証には別の確認が必要です。
 - `constraints` は一項ごとに `upper` または `lower` を指定。`margins` が負なら違反です。`worst` に最悪の負荷、時点または期間、値、点の極値なら座標も残します。`objectives` は `goal=min/max/target`。各負荷・対象時点で値、符号反転値、目標との絶対差へ変換し、それぞれ最悪のものを最小化します。複数目的は各項に正の `scale` を設定します。
-- 順位を付けられる案を尺度で割った目的値で比較します。全項目で同等以上かつ1項目以上で同点幅を超えて良い案があれば、その案に支配されます。`front` は支配されない案です。`weight` が0の項目もこの比較には含めます。`best` は `front` の中で重み付き和が最小の案で、同点なら列挙順で先の案です。同点許容差は絶対・相対とも 1e-12 です。
+- 順位を付けられる案を尺度で割った目的値で比較します。全項目で同等以上かつ1項目以上で同点幅を超えて良い案があれば、その案に支配されます。`front` は支配されない案です。`weight` が0の項目もこの比較には含めます。`best` は `front` の中で重み付き和が最小の案で、同点なら列挙順で先の案です。同点許容差は相対 1e-12 です。単一目的の単位によって微小な差が失われないよう固定の絶対幅は使いません。旧結果の予測順位は保存当時のものです。
 - `summary.json` の `feasible` は指定した条件での適合です。`invalid_input` は組立・入力不可、`unassessed` は採点不能、`infeasible` は制約違反、`indistinguishable` は条件変更をモデル入力で識別できない案です。`outside` は範囲外のため標準では順位から除いた案。`allow_outside:true` で探索対象に含めても外挿の記録は残ります。範囲内でも未知の構造・組合せに対する精度保証はありません。適合がなければ `best` は null です。
-- `requests.json` が再計算する設計と指令、`index.json` の `realized` が実現波形、`plan.json` が採点条件です。負荷ごとの各行に外部で求めた `truth` を足し、`confirm` で同じ制約と目的を採点します。保存後に基準を変える場合も、[予測と参照を一緒に再採点](observations.md#recheck)できます。未着の負荷がある案は `unconfirmed`、一部だけでも上限超過などが判明した案は `infeasible`。必要な観測が欠けた案は順位から除外します。`false_accepts` は誤採択、`missed` は取り逃しです。比較に使えた数は `comparable`、全負荷の独立確認が完了していない案の数は `incomplete` です。全体の誤差は届いた有効点のみで計算します。
+- `requests.json` が再計算する設計と指令、`index.json` の `realized` が実現波形、`plan.json` が採点条件です。新しい探索では `summary.json` も `index.json` と照合し、保存した順位や採否の取り違えを検出します。負荷ごとの各行に外部で求めた `truth` を足し、`confirm` で同じ制約と目的を採点します。保存後に基準を変える場合も、[予測と参照を一緒に再採点](observations.md#recheck)できます。未着の負荷がある案は `unconfirmed`、一部だけでも上限超過などが判明した案は `infeasible`。必要な観測が欠けた案は順位から除外します。`false_accepts` は誤採択、`missed` は取り逃しです。比較に使えた数は `comparable`、全負荷の独立確認が完了していない案の数は `incomplete` です。全体の誤差は届いた有効点のみで計算します。
 - `confirm` の上記の集計は、探索で `feasible` または `infeasible` と判定した案が対象です。`physical_comparison` は、範囲外や識別不能で順位から外した案も含め、予測と参照の両方で物理的な適否がわかる案を同じ方法で集計します。各案の `predicted_status` が探索時の扱い、`predicted_feasibility` が予測場の制約判定です。未確認の適合を推定せず、部分確認で確定した違反は比較に含めます。
 - 独立な確認だけを根拠にするときは `independent_comparison` を使います。誤採択の分母は `predicted_feasible`、見逃しの分母は `reference_feasible`。いずれもその比較の対象に限ります。`predicted_counts` は無効案を含む予測時の内訳、`confirmation_counts` は返却対象の完了・一部・未着・由来未確認の内訳です。選んだ一部を確認した結果を全案の率に広げないでください。
-- `physical_input_changed` は基準の物理入力との差、`model_input_changed` は実際に予測器に渡した入力との差です。無向の結線は両端と記載順を入れ替えても同一です。各 `loads[ケースID][基準名].delta` は同じ負荷の基準案に対する観測値の差（案−基準、原単位）です。各案で最悪の時点・位置は異なり得ます。`confirm` の `delta` は独立参照差で、`predicted_delta` と `delta_error`（予測差−参照差）を併記します。基準案自体を候補に含め、両案の全負荷を独立に確認してください。基準案が保存されていない場合、基準変更後の差や参照差は空欄です。
+- `physical_input_changed` と `model_input_changed` は、いずれかの負荷で基準案から物理入力・実効入力がそれぞれ変わったかを示します。基準案・変更を戻した対照・他候補と同じ負荷で比べ、物理的な変更を実効入力が区別できないときは `indistinguishable_loads` に元の負荷 ID が残ります。別の負荷で違いが見えてもその案は順位から外れます。物理入力が同じままの負荷は除外の理由になりません。無向の結線は両端と記載順を入れ替えても同一です。各 `loads[ケースID][基準名].delta` は同じ負荷の基準案に対する観測値の差（案−基準、原単位）です。各案で最悪の時点・位置は異なり得ます。`confirm` の `delta` は独立参照差で、`predicted_delta` と `delta_error`（予測差−参照差）を併記します。基準案自体を候補に含め、両案の全負荷を独立に確認してください。基準案が保存されていない場合、基準変更後の差や参照差は空欄です。
 - `individual_unavailable` は一変数だけを元に戻せなかった理由です。該当する変数を**すべて一緒に**戻したとき、`joint_input_changed` が true なら入力差あり、false なら差なし、null なら判別できません。例えば接している部品を両方 1 mm 動かせても、片側だけでは隙間や重なりを生じます。この場合の `identifiable` は案全体についての判定で、個々の変数や複数ある連動組それぞれの寄与は分かりません。`inactive` に入るのは単独で比較できて差がない変数だけです。
 - `loads` は負荷別の判定根拠、`feasibility` は物理条件への適合、`identifiable` と `inactive` はモデルに渡る入力で変更が区別できるか、`outside` は学習時の範囲外、`confirmation` は外部で確認できた範囲です。変更が相殺されて基準案と同じ実効入力になる場合は、基準を探索に含めなくても `same_input_as_base` が true になります。標準化後の単精度変換や縮約で消えた差も識別不能として扱います。入力が異なっても予測が異なる保証はありません。欠測下での `margin_upper_bound` は余裕の上限です。正でも適合とは限りません。
 
@@ -273,7 +328,7 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 }}
 ```
 
-各案は全負荷に同じ組立を適用します。`cases` にはモデルに入力できる基準組立と各負荷の基準マップが必要です。境界と間隔制限は基準に合わせます。マップを使わない問題では `maps` を省けます。外部場が変更に依存するなら各組立・負荷に対応するマップを渡します。`"fixed_maps":true` は、指定した変数に対して外部場を固定できる場合だけ使います。組立ごとに異なるマップを供給し、さらに指令や運転条件も変える場合、0.2.16からはそれらの変数に対する固定の明示が必要です。例えば駆動に依存する外部磁場は指令ごとに再計算し、対応する組立とマップで計画を分けます。探索出力はマップを相対パスで保持するため、フォルダごと移して `requests.json` と同じ場所に参照 JSON を置けば引き継げます。
+各案は全負荷に同じ組立を適用します。`cases` にはモデルに入力できる基準組立と各負荷の基準マップが必要です。境界と間隔制限は基準に合わせます。マップを使わない問題では `maps` を省けます。外部場が変更に依存するなら各組立・負荷に対応するマップを渡します。`"fixed_maps":true` は、指定した変数に対して外部場を固定できる場合だけ使います。組立ごとに異なるマップを供給し、さらに指令や運転条件も変える場合、0.2.16からはそれらの変数に対する固定の明示が必要です。例えば駆動に依存する外部磁場は指令ごとに再計算し、対応する組立とマップで計画を分けます。大きな直書きマップも探索出力の `maps/` にまとめ、複数の依頼から同じ NPZ を相対パスで参照します。フォルダごと移し、`requests.json` と同じ場所に参照 JSON を置いてください。大きな参照場は `truth` に NPZ のパスを指定すると、`confirm` が一案ずつ必要な負荷を読み出します。
 
 `pl-field brief work/run/summary.json --question "どの仮定を先に検証するか" -o work/question.json` は、外部送信を行わず、比較に使える情報を抽出します。設計の判断や外部計算の実行権限は利用者に残ります。
 
@@ -283,14 +338,14 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 |---|---|
 | 入力・状態 | `table.py` は行の変換、`data.py` は座標、対象、適合前の入力、教師と分割を担当。`geometry.py` と `signals.py` は実体化と特徴化。`data.case_data` でのみ端子と波形を結合 |
 | 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`models.py` は予測器の構築と入出力。`pod.py` は出力基底と係数学習 |
-| 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。場の学習と共通の検証選定・保存は `training.py`、直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込、正解との対応 |
-| 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`design.py` は候補生成、保存予測の呼出し、独立確認を担当 |
+| 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。場の学習と共通の検証選定・保存は `training.py`、直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込。`results.py` は予測資産の一覧、保存場と参照の対応 |
+| 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`exploration.py` は候補生成と予測の呼出し、`design.py` は保存案の再採点・独立確認を担当 |
 | 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |
 
-**同じ区分への追加**　U-Net と FNO は同じ格子入力・出力を使用します。例えば残差畳み込みを追加する場合は `models.py` の計算、`MODELS`、`build`、固有引数があれば `validate` を変更します。共通の入出力なら学習・探索に名前分岐を足しません。非既定の幅で保存復元し、物性マップだけの一括予測と比較を通します。座標勾配や訓練専用の基底を必要とする方式は固有処理も伴います。
+**同じ区分への追加**　U-Net と FNO は同じ格子入力・出力を使用します。例えば残差畳み込みを追加する場合は `models.py` の固有計算、`_ARCHITECTURES` の入力形式と説明、`build`、固有引数があれば `_option_names` と `validate` を変更します。共通の入出力なら学習・探索に名前分岐を足しません。非既定の幅で保存復元し、物性マップだけの一括予測と比較を通します。座標勾配や訓練専用の基底を必要とする方式は固有処理も伴います。
 
 **用途が異なる機能の追加**　外部正解を後日受け取る `confirm` は、モデル登録を増やさず実装しました。設計の入力 ID と照合し、負荷が欠けた候補は未確認とします。予測と参照計算の両方で `criteria.assess` を使い、モデルを復元せずに候補を再採点できます。新たな目的を加えるときも、必要な入力と結果の違いから共有範囲を決めます。
 
-**依存を外すとき**　ClearML の導入単位は `integrations/clearml` です。外すときは必要な重みを `export-model`、結果を `export-result` で退避し、ローカルで照合してから配布とキュー運用を終了できます。本体は SDK を参照しません。
+**依存を外すとき**　新規の学習受付を終了する方式は説明を外し、保存済みの構築処理と入力形式を残します。既存の変換、重み、入力順で再現できることを先に確かめます。ClearML の導入単位は `integrations/clearml` です。外すときは必要な重みを `export-model`、結果を `export-result` で退避し、ローカルで照合してから配布とキュー運用を終了できます。本体は SDK を参照しません。
 
 配布の確認は `python -m pip wheel . --no-deps -w dist` で作った wheel を別環境へ入れ、`python -m unittest discover -s tests` と上記の利用例を実行します。現時点で実装した範囲、確認結果、外部条件は[設計記録の引継ぎ](../docs/surrogate_platform_design.md#delivery)を参照してください。

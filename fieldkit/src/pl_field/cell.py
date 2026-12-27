@@ -10,6 +10,8 @@ from .grid import space_weights
 
 
 def validate_cell(options, spec, transformed):
+    if "y" not in spec["grid"] or "z" in spec["grid"]:
+        raise ValueError("cell_cnn requires a 2D grid")
     targets = spec["targets"]
     unscaled = options.get("unscaled", [])
     if not isinstance(unscaled, list) or not all(k in options["features"] for k in unscaled):
@@ -25,7 +27,7 @@ def validate_cell(options, spec, transformed):
     names = options.get("inventory", [])
     if "pair_scale" in options:
         f = options["pair_scale"]
-        if len(names) != 2 or targets[names[0]] != targets[names[1]]:
+        if len(names) != 2 or not targets[names[0]] or targets[names[0]] != targets[names[1]]:
             raise ValueError("pair_scale needs two inventory fields with the same unit")
         if type(f) not in (float, int) or not math.isfinite(f) or f <= 0:
             raise ValueError("pair_scale must be positive")
