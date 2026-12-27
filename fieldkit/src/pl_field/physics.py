@@ -1,14 +1,15 @@
 """Residuals in physical coordinates for one trajectory of scalar fields."""
 
 import ast
+import keyword
 import math
 import operator
 
 import torch
 
-from .data import binary_mask, check_keys, domain_fields
-from .equations import operators
-from .grid import space_widths
+from .data import _grid_axes, binary_mask, check_keys
+from .equations import on_grid, operators
+from .grid import interface_pair, space_widths, tensor_weights
 from .losses import point_loss, validate_loss
 
 
@@ -18,50 +19,121 @@ def _number(value, label):
     return float(value)
 
 
-def _support(term, inputs, x, y, t, grid, *, check_only):
+_BOUNDARIES = {
+    "left": ("x", 0), "right": ("x", -1),
+    "bottom": ("y", 0), "top": ("y", -1),
+    "front": ("z", 0), "back": ("z", -1),
+    "initial": ("t", 0), "final": ("t", -1),
+}
+
+
+def _coefficients(term, inputs, fields):
+    """Check declarations even on an optional, empty support. Values are sampled later."""
+    definitions = term.get("coefficients", {})
+    if not isinstance(definitions, dict):
+        raise ValueError("coefficients must be an object")
+    for name, spec in definitions.items():
+        if (not isinstance(name, str) or not name.isidentifier() or keyword.iskeyword(name)
+                or name in {"x", "y", "z", "t"} or name in fields or name in inputs):
+            raise ValueError(f"invalid or ambiguous coefficient {name}")
+        if not isinstance(spec, dict) or len({"value", "input", "table"} & spec.keys()) != 1:
+            raise ValueError(f"{name}: choose one coefficient value, input or table")
+        table = "table" in spec
+        keys = {"argument", "argument_unit", "table"} if table else {"value", "input", "range"}
+        check_keys(spec, keys | {"unit", "source"}, name)
+        labels = ("unit", "source", "argument_unit") if table else ("unit", "source")
+        for key in labels:
+            if not isinstance(spec.get(key), str) or not spec[key].strip():
+                raise ValueError(f"{name}: coefficient requires {key}")
+        if table:
+            arg, rows = spec.get("argument"), spec["table"]
+            if not isinstance(arg, str) or (arg in inputs) == (arg in fields):
+                raise ValueError(f"{name}: unknown or ambiguous table argument {arg}")
+            if (not isinstance(rows, list) or len(rows) < 2
+                    or any(not isinstance(row, (tuple, list)) or len(row) != 2 for row in rows)):
+                raise ValueError(f"{name}: table needs at least two [argument, value] pairs")
+            previous = -math.inf
+            for x, y in rows:
+                if _number(x, name) <= previous:
+                    raise ValueError(f"{name}: table arguments must increase")
+                _number(y, name)
+                previous = x
+        else:
+            if "input" in spec and (not isinstance(spec["input"], str) or spec["input"] not in inputs):
+                raise ValueError(f"{name}: unknown input {spec['input']}")
+            if "value" in spec:
+                _number(spec["value"], name)
+            if "range" in spec:
+                lo, hi = (_number(v, name) for v in spec["range"])
+                if lo > hi or ("value" in spec and not lo <= spec["value"] <= hi):
+                    raise ValueError(f"{name}: invalid coefficient range or value")
+    return definitions
+
+
+def _interface(term, axes):
+    if "interface" not in term:
+        return None
+    face = term["interface"]
+    check_keys(face, {"axis", "position", "resistance"}, "interface")
+    axis = face["axis"]
+    if axis not in axes or term.get("method", "grid") != "grid":
+        raise ValueError("interface requires an existing axis and grid differences")
+    pos = _number(face["position"], "interface position")
+    return axis, interface_pair(axes[axis], pos), pos
+
+
+def _support(term, inputs, axes, t, grid, *, check_only, timed, origin, interface):
     """Select residual samples separately from the stencil used to compute them."""
     region = term.get("region", "all")
     measure = term.get("measure", "cartesian")
     if measure not in ("cartesian", "axisymmetric", "samples"):
         raise ValueError(f"unknown measure {measure}")
-    if measure == "axisymmetric" and x[0] < 0:
-        raise ValueError("radius must be nonnegative")
-    boundaries = {
-        "left": (2, 0),
-        "right": (2, -1),
-        "bottom": (1, 0),
-        "top": (1, -1),
-        "initial": (0, 0),
-        "final": (0, -1),
-    }
-    if region not in boundaries and region not in ("all", "interior", "axis_interior"):
+    x = axes["x"]
+    if measure == "axisymmetric" and (len(axes) != 2 or x[0] < 0):
+        raise ValueError("axisymmetric measure requires 2D with nonnegative radius")
+    boundary = _BOUNDARIES.get(region)
+    if region == "interface":
+        if interface is None:
+            raise ValueError("region=interface requires a paired interface")
+        boundary = interface[:2]
+        key, index = boundary
+    elif boundary:
+        key, index = boundary
+        if key == "t":
+            if not timed:
+                raise ValueError(f"{region} needs an explicit time axis")
+            if region == "initial" and origin is not None and t[0] != origin:
+                raise ValueError("initial condition requires a sample at origin_time")
+        elif key not in axes:
+            raise ValueError(f"{region} requires axis {key}")
+        elif f"{key}_edges" in grid:
+            raise ValueError("cell centers do not sample spatial boundaries")
+    elif region not in ("all", "interior", "axis_interior"):
         raise ValueError(f"unknown region {region}")
-    if region in boundaries and boundaries[region][0] and "x_edges" in grid:
-        raise ValueError("cell centers do not sample spatial boundaries")
-    if region == "axis_interior" and x[0] != 0:
-        raise ValueError("axis_interior requires x[0] = 0")
+    if region == "axis_interior" and (len(axes) != 2 or x[0] != 0):
+        raise ValueError("axis_interior requires 2D with x[0] = 0")
     if "time" in term:
         start, end = (_number(v, "time") for v in term["time"])
         if start > end:
             raise ValueError("time requires start <= end")
+    shape = (len(t), *map(len, reversed(axes.values())))
     if "mask" in term:
-        mask = binary_mask(inputs, term["mask"])
+        mask = on_grid(binary_mask(inputs, term["mask"]), term["mask"], shape)
     if check_only:
         return None, None
 
-    keep = torch.ones((len(t), len(y), len(x)), device=x.device, dtype=torch.bool)
-    if region in boundaries:
-        dim, index = boundaries[region]
+    keep = torch.ones(shape, device=x.device, dtype=torch.bool)
+    if boundary:
+        dim = 0 if key == "t" else -1 - list(axes).index(key)
         keep.fill_(False)
         keep.select(dim, index).fill_(True)
     elif region in ("interior", "axis_interior"):
-        keep[:, [0, -1], :] = False
-        keep[:, :, -1] = False
-        if region == "interior":
-            keep[:, :, 0] = False
-
+        for i, axis in enumerate(axes, 1):
+            keep.select(-i, -1).fill_(False)
+            if region == "interior" or axis != "x":
+                keep.select(-i, 0).fill_(False)
     if "time" in term:
-        keep &= ((start <= t) & (t <= end))[:, None, None]
+        keep &= ((start <= t) & (t <= end)).reshape(-1, *(1,) * len(axes))
     if "mask" in term:
         keep &= mask
     if not keep.any():
@@ -71,7 +143,7 @@ def _support(term, inputs, x, y, t, grid, *, check_only):
     if measure == "samples":
         return keep, torch.ones_like(keep[keep], dtype=x.dtype)
     # Integrate the spatial total only over adjacent, applicable frames.
-    time = keep.any(dim=(1, 2))
+    time = keep.flatten(1).any(dim=1)
     wt = torch.zeros_like(t)
     if time.sum() == 1:
         wt[time] = 1
@@ -81,33 +153,56 @@ def _support(term, inputs, x, y, t, grid, *, check_only):
         wt[:-1] += half
         if (wt[time] == 0).any():
             raise ValueError("isolated times require separate terms or measure=samples")
-    wx, wy = space_widths({"measure": measure, "grid": grid}, x, y)
-    if region in ("left", "right"):
-        wx = 2 * math.pi * x if measure == "axisymmetric" else torch.ones_like(x)
-    elif region in ("bottom", "top"):
-        wy = torch.ones_like(y)
-    w = (wt[:, None, None] * (wy[:, None] * wx))[keep]
+    spatial = list(space_widths({"measure": measure, "grid": grid}, *axes.values()))
+    if boundary and key != "t":
+        # Integrate along the face. A radial wall carries circumference instead of area.
+        area = torch.ones_like(axes[key])
+        if key == "x" and measure == "axisymmetric":
+            area = 2 * math.pi * (area * interface[2] if region == "interface" else x)
+        spatial[list(axes).index(key)] = area
+    w = tensor_weights(*spatial, wt)[keep]
     if not torch.isfinite(w).all() or w.sum() <= 0:
         raise ValueError("nonfinite or zero measure")
     return keep, w
 
 
-def _residual(term, fields, inputs, x, y, t, coordinates, keep, cells):
+def _residual(term, fields, inputs, axes, t, coordinates, keep, *,
+              cells, masks, check_only, realized, cropped, pointwise, interface):
     method = term.get("method", "grid")
     if method not in ("grid", "autograd"):
         raise ValueError(f"unknown method {method}")
     auto = method == "autograd"
     if auto and keep is not None and (coordinates is None or not torch.is_grad_enabled()):
-        raise ValueError("autograd requires a pointwise model with coordinate gradients")
-    tt, yy, xx = torch.meshgrid(t, y, x, indexing="ij")
-    mesh = coordinates if auto and coordinates is not None else {"t": tt, "x": xx, "y": yy}
+        raise ValueError("autograd requires physical coordinate gradients")
+    grid_axes = {"t": t, **dict(reversed(axes.items()))}
+    values = torch.meshgrid(*grid_axes.values(), indexing="ij")
+    mesh = dict(zip(grid_axes, values))
+    shape = values[0].shape
+
+    def coordinate(key):
+        # Check only coordinates used by the term, and keep their original graph.
+        coord = on_grid(coordinates[key], key, shape)
+        if coord is not mesh[key]:
+            if coord.device != mesh[key].device or not torch.equal(coord, mesh[key]):
+                raise ValueError(f"{key}: gradients require physical coordinates")
+            mesh[key] = coord
+        return coord
+
     expression = term["expr"]
+    coefficients = _coefficients(term, inputs, fields)
     if len(expression) > 1024:
         raise ValueError("expr must be a short residual expression")
     tree = ast.parse(expression, mode="eval")
     if sum(1 for _ in ast.walk(tree)) > 200:
         raise ValueError("expression too large")
-    apply = operators(term, x, y, t, coordinates, cells=cells)
+    region = term.get("region")
+    if interface is not None:
+        required = ("face_flux",) if region == "interface" else ("conduction", "conduction_rz")
+        if not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in required
+                   for n in ast.walk(tree)):
+            raise ValueError("interface requires " + " or ".join(required))
+    apply = operators(term, axes, t, coordinate, cells=cells, realized=realized, cropped=cropped,
+                      pointwise=pointwise, interface=interface, boundary=_BOUNDARIES.get(region))
     ops = {
         ast.Add: operator.add,
         ast.Sub: operator.sub,
@@ -115,30 +210,77 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep, cells):
         ast.Div: operator.truediv,
     }
 
-    def read(node, active, spatial_diff=False):
+    def read(node, active, spatial_diff=(), *, on_face=False):
         # With no support, resolve every name and operation without sampling a value.
         def pointwise(fn, *args):
-            parts = [read(arg, active, spatial_diff) for arg in args]
+            parts = [read(arg, active, spatial_diff, on_face=on_face) for arg in args]
             return fn(*parts) if active is not None else None
 
-        def sample(value):
+        def sample(key, value, *, field):
+            if check_only:  # During audit, field entries are unit names.
+                return None
+            on_grid(value, key, shape)
+            if field and masks and key in masks:
+                name = masks[key]
+                domain = on_grid(binary_mask(inputs, name), name, shape)
+                if active is not None and not domain[active].all():
+                    raise ValueError(f"nonfinite operand: required samples outside the domain of {key}")
             if active is None:
                 return None
-            if auto and spatial_diff and not value.requires_grad:
-                # A time difference can require frames outside the scoring interval.
-                frames = value[active.any((1, 2))]
-                if not torch.equal(frames, frames[:, :1, :1].expand_as(frames)):
-                    raise ValueError("detached spatially varying coefficient in autograd derivative")
+            if auto and spatial_diff:
+                # A connected factor in a product can hide a detached coefficient.
+                # Check each varying operand, only along the axes being differentiated.
+                frames = value[active.flatten(1).any(1)]
+                varying = []
+                for i, axis in enumerate(axes, 1):
+                    if axis in spatial_diff and not torch.equal(frames, frames.narrow(-i, 0, 1).expand_as(frames)):
+                        varying.append(coordinate(axis))
+                if varying and (not value.requires_grad or not all(c.requires_grad for c in varying)
+                                or any(g is None for g in torch.autograd.grad(
+                                    value.sum(), varying, retain_graph=True, allow_unused=True))):
+                    raise ValueError(f"{key}: spatially varying operand disconnected from coordinates, use grid")
             return value[active]
 
         if isinstance(node, ast.Constant):
             constant = _number(node.value, "constant")
-            value = torch.full_like(xx[active], constant) if active is not None else None
+            value = torch.full_like(values[0][active], constant) if active is not None else None
+        elif isinstance(node, ast.Name) and node.id in coefficients:
+            spec = coefficients[node.id]
+            if active is None:
+                return None
+            if "value" in spec:
+                value = torch.full_like(values[0][active], spec["value"])
+            elif "input" in spec:
+                name = spec["input"]
+                value = sample(name, inputs[name], field=False)
+                if "range" in spec and not ((spec["range"][0] <= value) & (value <= spec["range"][1])).all():
+                    raise ValueError(f"{node.id}: coefficient input outside range")
+            else:
+                name = spec["argument"]
+                arg = sample(name, fields[name] if name in fields else inputs[name], field=name in fields)
+                x, y = torch.tensor(spec["table"], device=t.device, dtype=torch.float64).T.contiguous()
+                # Compare at the argument's resolution, then interpolate in double precision.
+                if arg.is_floating_point() and arg.dtype != x.dtype:
+                    x = x.to(arg.dtype).double()
+                    if not torch.isfinite(x).all() or not (x.diff() > 0).all():
+                        raise ValueError(f"{node.id}: insufficient precision for table arguments")
+                arg = arg.double()
+                if not ((x[0] <= arg) & (arg <= x[-1])).all():
+                    raise ValueError(f"{node.id}: table argument outside range")
+                # At a knot take the left slope, except at the first knot.
+                hi = torch.searchsorted(x, arg).clamp_min(1)
+                lo = hi - 1
+                f = (arg - x[lo]) / (x[hi] - x[lo])
+                value = y[lo] + f * (y[hi] - y[lo])
         elif isinstance(node, ast.Name):
+            if auto and active is not None and node.id in mesh and node.id in coordinates:
+                coordinate(node.id)
             matches = [src[node.id] for src in (mesh, inputs, fields) if node.id in src]
             if len(matches) != 1:
                 raise ValueError(f"unknown or ambiguous quantity {node.id}")
-            value = sample(matches[0])
+            value = sample(node.id, matches[0], field=node.id in fields)
+            if on_face and node.id == interface[0] and active is not None:
+                value = torch.full_like(value, interface[2])
         elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
             sign = operator.neg if isinstance(node.op, ast.USub) else operator.pos
             value = pointwise(sign, node.operand)
@@ -159,7 +301,7 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep, cells):
                 source = fields if name == "field" else inputs
                 if key not in source:
                     raise ValueError(f"unknown {name} {key!r}")
-                value = sample(source[key])
+                value = sample(key, source[key], field=name == "field")
             elif name == "abs" and len(node.args) == 1:
                 value = pointwise(torch.abs, node.args[0])
             else:
@@ -170,10 +312,12 @@ def _residual(term, fields, inputs, x, y, t, coordinates, keep, cells):
             raise ValueError("nonfinite operand or residual")
         return value
 
-    return read(tree.body, keep)
+    return read(tree.body, keep, on_face=region == "interface")
 
 
 _KEYS = {
+    "coefficients",
+    "interface",
     "name",
     "expr",
     "unit",
@@ -192,47 +336,82 @@ _KEYS = {
 }
 
 
+def _equation_inputs(sample):
+    # Shape equality cannot certify co-location of a separately supplied map.
+    if sample.map_axes.keys().isdisjoint(sample.raw):
+        return sample.raw
+    return {key: sample.raw[key] for key in sample.raw if key not in sample.map_axes}
+
+
 def validate_physics(spec, sample):
     """Check settings and references without predictions or probe values."""
     if not spec["physics"]:
         return
     try:
         _evaluate(
-            spec["physics"], spec["targets"], sample.raw, sample.x, sample.y, sample.t,
-            grid=spec["grid"], check_only=True,
+            spec["physics"], spec["targets"], _equation_inputs(sample), sample.axes, sample.t,
+            grid=spec["grid"], check_only=True, timed=sample.signature["timed"],
+            origin=sample.origin_time, realized=sample.realized,
         )
     except ValueError as exc:
         raise ValueError(f"{sample.id}: {exc}") from exc
 
 
-def evaluate_physics(terms, fields, inputs, x, y, t, *, coordinates=None, training=False, grid=None, masks=None):
-    """Return a differentiable weighted loss and per-term physical diagnostics."""
-    if not terms:
-        return x.new_zeros(()), {}
-    for axis in (x, y, t):
-        if (
-            axis.ndim != 1
-            or not len(axis)
-            or not torch.isfinite(axis).all()
-            or not (axis.diff() > 0).all()
-        ):
-            raise ValueError("physics axes must be finite, nonempty and strictly increasing")
-    shape = (len(t), len(y), len(x))
-    for source in (fields, inputs, coordinates or {}):
-        for key, value in source.items():
-            if value.shape != shape:
-                raise ValueError(f"{key} requires shape {shape}")
-    if masks is not None:
-        # Each operator checks only the samples its operands actually need.
-        check_keys(masks, fields, "target masks")
-        fields = domain_fields(fields, inputs, masks)
+def evaluate_sample(terms, fields, sample, spec, *, training=False, coordinates=None, external=False, cropped=False):
+    """Evaluate with the same physical layout in training, prediction and replay."""
     return _evaluate(
-        terms, fields, inputs, x, y, t, grid=grid or {}, coordinates=coordinates, training=training
+        terms, fields, _equation_inputs(sample), sample.axes, sample.t, timed=sample.signature["timed"],
+        origin=sample.origin_time, realized=sample.realized, grid=spec["grid"],
+        coordinates=coordinates, training=training, masks=None if external else spec.get("masks"), cropped=cropped,
+        pointwise=True,  # Only the independent coordinate decoder supplies a live graph here.
     )
 
 
-def _evaluate(terms, fields, inputs, x, y, t, *, grid, coordinates=None, training=False, check_only=False):
-    total = x.new_zeros(())
+def evaluate_physics(terms, fields, inputs, x=None, y=None, t=None, *, axes=None, timed=True,
+                     origin=None, realized=None, coordinates=None, training=False, grid=None, masks=None):
+    """Evaluate physical residuals on [t, ..., x]. The original x, y, t call remains valid."""
+    if axes is None:
+        axes = {"x": x, "y": y}
+    elif x is not None or y is not None:
+        raise ValueError("pass axes or x and y separately")
+    if not isinstance(axes, dict) or set(axes) not in (set("x"), set("xy"), set("xyz")):
+        raise ValueError("physics needs regular Cartesian axes x, x/y or x/y/z")
+    axes = {k: axes[k] for k in "xyz" if k in axes}
+    if not terms:
+        return axes["x"].new_zeros(()), {}
+    for name, axis in (*axes.items(), ("t", t)):
+        if (
+            not isinstance(axis, torch.Tensor)
+            or not axis.is_floating_point()
+            or axis.ndim != 1
+            or len(axis) < (1 if name == "t" else 2)
+            or not torch.isfinite(axis).all()
+            or not (axis.diff() > 0).all()
+        ):
+            raise ValueError("physics requires increasing, finite axes with two spatial samples or more")
+    if any(a.device != t.device or a.dtype != t.dtype for a in axes.values()):
+        raise ValueError("physics axes need a common floating point type and device")
+    if grid is not None:
+        # File and tensor inputs share the same rules for placement and cell faces.
+        if not isinstance(grid, dict):
+            raise ValueError("grid: expected object")
+        grid = {k: v.tolist() if isinstance(v, torch.Tensor) else v for k, v in {**axes, **grid}.items()}
+        layout = _grid_axes({"grid": grid})
+        if layout.keys() != axes.keys() or any(not torch.equal(layout[k].to(a), a) for k, a in axes.items()):
+            raise ValueError("grid coordinates must match the physical axes")
+    if not timed and len(t) != 1:
+        raise ValueError("steady physics requires one frame")
+    if masks is not None:
+        check_keys(masks, fields, "target masks")
+    return _evaluate(
+        terms, fields, inputs, axes, t, grid=grid or {}, coordinates=coordinates, training=training,
+        masks=masks, timed=timed, origin=origin, realized=realized,
+    )
+
+
+def _evaluate(terms, fields, inputs, axes, t, *, grid, timed, origin, realized,
+              coordinates=None, training=False, check_only=False, masks=None, cropped=False, pointwise=False):
+    total = axes["x"].new_zeros(())
     reports = {}
     names = set()
     for term in terms:
@@ -270,8 +449,13 @@ def _evaluate(terms, fields, inputs, x, y, t, *, grid, coordinates=None, trainin
                     raise ValueError("tolerance must be nonnegative")
 
             skip = check_only or (training and weight == 0)
-            keep, w = _support(term, inputs, x, y, t, grid, check_only=skip)
-            r = _residual(term, fields, inputs, x, y, t, coordinates, keep, "x_edges" in grid)
+            interface = _interface(term, axes)
+            keep, w = _support(term, inputs, axes, t, grid, check_only=skip, timed=timed, origin=origin,
+                               interface=interface)
+            r = _residual(
+                term, fields, inputs, axes, t, coordinates, keep, realized=realized, interface=interface,
+                cells="x_edges" in grid, masks=masks, check_only=check_only, cropped=cropped, pointwise=pointwise,
+            )
             if skip:
                 continue
             if w is None:
@@ -307,7 +491,7 @@ def _evaluate(terms, fields, inputs, x, y, t, *, grid, coordinates=None, trainin
                 "rms": float((value.square() * p).sum().sqrt()),
                 "mae": float((value.abs() * p).sum()),
                 "max_abs": float(value.abs().max()),
-                "worst_index_tyx": pos,
+                "worst_index_t" + "".join(reversed(axes)): pos,
                 "signed_integral": float((value * w).sum()),
                 "measure_total": float(w.sum()),
             }

@@ -14,6 +14,17 @@ X = [0.125, 0.375, 0.625, 0.875]
 Y = [0.25, 0.75]
 LIMIT = 306.5
 TARGET = 305.0
+PROBLEM = {
+    "grid": {
+        "x": X, "y": Y,
+        "x_edges": [0, 0.25, 0.5, 0.75, 1],
+        "y_edges": [0, 0.5, 1],
+    },
+    "targets": {"T": "K"},
+    "units": {"h": "W/K"},
+    "geometry_units": {"C": "J/K", "link": "W/K", "drive": "W"},
+    "drives": {"P": "rf", "Q": "bias"},
+}
 
 
 def case(name, material, contact, h, rf, bias):
@@ -79,7 +90,10 @@ def reference(row):
     rf = row["signals"]["rf"]["value"][0]
     bias = row["signals"]["bias"]["value"][1]
     # Do not attach a reference to a different geometry or command schedule.
-    if row != case(row["id"], material, g, h, rf, bias) or g < 0 or h <= 0:
+    expected = case(row["id"], material, g, h, rf, bias)
+    if geometry["links"][0]["a"] == "b":
+        expected["geometry"]["links"][0].update(a="b", b="a")
+    if row != expected or g < 0 or h <= 0:
         raise ValueError("outside the two-body reference problem")
     capacity = np.array([geometry["materials"][material]["C"], 2.0])
     conductance = np.array([[g + h, -g], [-g, g + h]])
@@ -106,42 +120,33 @@ def save(path, data):
 
 def generate(folder):
     folder.mkdir(exist_ok=True, parents=True)
-    rng = np.random.default_rng(42)
+    # Vary one component at a time under the same commands and cooling.
+    powers = {
+        "train": [(0, 0), (0, 18), (18, 0), (18, 18), (6, 6), (13.5, 13.5)],
+        "val": [(12, 12)],
+        "test": [(11.5, 15.25)],
+    }
     rows = []
     for material, contact, h in product(["light", "heavy"], [0, 1], [1, 1.3]):
-        powers = [(0, 0), (0, 18), (18, 0), (18, 18), *rng.uniform(0, 18, (4, 2))]
-        for split, (rf, bias) in zip(["train"] * 6 + ["val", "test"], powers):
-            row = case(f"heat-{len(rows)}", material, contact, h, rf, bias)
-            truth, _ = reference(row)
-            rows.append({**row, "split": split, "truth": truth})
-    limits = {"min": 0, "max": 18, "min_hold": 1, "max_energy": 18}
+        for split, pairs in powers.items():
+            for rf, bias in pairs:
+                row = case(f"heat-{len(rows)}", material, contact, h, rf, bias)
+                truth, _ = reference(row)
+                rows.append(dict(row, split=split, group=f"{rf:g}/{bias:g}", truth=truth))
+    limits = {"min": 0, "max": 18, "min_hold": 1, "max_energy": 18, "initial": 0}
     save(
         folder / "train.json",
         {
-            "grid": {
-                "x": X, "y": Y,
-                "x_edges": [0, 0.25, 0.5, 0.75, 1],
-                "y_edges": [0, 0.5, 1],
-            },
-            "targets": {"T": "K"},
-            "units": {"h": "W/K"},
-            "geometry_units": {"C": "J/K", "link": "W/K", "drive": "W"},
-            "drives": {"P": "rf", "Q": "bias"},
+            **PROBLEM,
             "signal_options": {
                 "channels": {"rf": limits, "bias": limits},
-                "windows": [0.5],
-                "integral": True,
+                "relaxations": [0.5, 2],
             },
+            # Fixed wiring. The two histories are continuous at command changes.
             "features": [
-                "h",
-                "geom_C",
-                "geom_link",
-                "drive_P",
-                "drive_Q",
-                "rf.integral",
-                "bias.integral",
-                "rf.mean_0.5s",
-                "bias.mean_0.5s",
+                "h", "geom_C", "geom_link",
+                "rf.memory_0.5s", "rf.memory_2s",
+                "bias.memory_0.5s", "bias.memory_2s",
             ],
             "physics": [
                 {
@@ -154,17 +159,32 @@ def generate(folder):
                     "loss": "huber",
                 }
             ],
-            "models": {"dense": {"kind": "mlp", "epochs": 100, "width": 32, "lr": 0.006}},
+            "models": {
+                "pod": {
+                    "kind": "pod", "weighted": True, "width": 48,
+                    "epochs": 320, "batch_size": 3, "every": 10, "lr": 0.004, "schedule": "cosine",
+                }
+            },
+            "selection": {
+                "max_residual": {"initial": 0.1},
+                "observations": {
+                    "end": {"field": "T", "unit": "K", "spatial": "mean", "time": "final", "max_abs": 0.15},
+                    "peak": {"field": "T", "unit": "K", "spatial": "max", "max_abs": 0.25},
+                },
+            },
             "seed": 42,
             "cases": rows,
         },
     )
-    loads = [case("nominal", "light", 0, 1, 10, 10), case("cooled", "light", 0, 1.3, 10, 10)]
-    save(folder / "request.json", {"cases": loads})
+
+    def loads(bias):
+        return [case(name, "light", 0, h, 10, bias) for name, h in (("nominal", 1), ("cooled", 1.3))]
+
+    save(folder / "request.json", {"cases": loads(10)})
     save(
         folder / "search.json",
         {
-            "cases": loads,
+            "cases": loads(8),  # Include the base in the 36 designs for independent deltas.
             "variables": {
                 "geometry.parts.a.material": ["light", "heavy"],
                 "geometry.links.0.weight": [0, 1],
@@ -186,10 +206,12 @@ def generate(folder):
     )
 
 
-def confirm(folder, search):
-    requests = json.loads((search / "requests.json").read_text(encoding="utf-8"))["cases"]
-    if not requests:
-        raise ValueError("no design requests")
+def confirm(folder, search, screen=False):
+    from _heat_reference import reference_inputs
+
+    requests, origins = reference_inputs(
+        folder, search, PROBLEM, "thermal.py: two-body matrix exponential v1", screen
+    )
     results = []
     for row in requests:
         truth, peak = reference(row)
@@ -198,15 +220,18 @@ def confirm(folder, search):
             f"{row['id']}  mean(t=2)={np.mean(truth['T'][-1]):.6f} K  "
             f"continuous peak={peak:.6f} K  margin={LIMIT - peak:+.6f} K"
         )
-    save(folder / "truths.json", {"cases": results})
+    save(folder / ("screen.json" if screen else "truths.json"), {"cases": results, "provenance": origins})
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data_dir", type=Path)
     parser.add_argument("--confirm", type=Path, metavar="SEARCH_DIR")
+    parser.add_argument("--screen", action="store_true", help="recalculate up to four designs")
     args = parser.parse_args()
+    if args.screen and not args.confirm:
+        parser.error("--screen requires --confirm")
     if args.confirm:
-        confirm(args.data_dir, args.confirm)
+        confirm(args.data_dir, args.confirm, args.screen)
     else:
         generate(args.data_dir)

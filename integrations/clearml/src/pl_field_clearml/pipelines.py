@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+import pl_field
 from clearml import Task
 from clearml.automation import PipelineController
 from packaging.utils import canonicalize_name
@@ -83,7 +84,7 @@ def submit(action, base, queue, settings, name, override=None):
         refs = config["Inputs"]
         dataset = assets.fetch_dataset(refs["dataset_id"])
         source = assets.input_file(dataset, refs["source_rel"], training=True)
-        operations.check_replacement(source, override)
+        pl_field.check_training_override(source, override)
     job = Task.clone(source_task=base, name=name or f"pl-field {action}")
     job.set_parameters_as_dict(config)
     if override:

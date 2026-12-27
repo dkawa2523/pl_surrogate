@@ -14,17 +14,21 @@ pl-field evaluate work/heat/run work/heat/data/train.json -o work/heat/test
 pl-field predict work/heat/run work/heat/data/request.json -o work/heat/pred
 pl-field plot work/heat/pred --field T --case nominal --frame 4 -o work/heat/nominal.png
 pl-field search work/heat/run work/heat/data/search.json -o work/heat/design
+python examples/thermal.py work/heat/data --confirm work/heat/design --screen
+pl-field confirm work/heat/design work/heat/data/screen.json -o work/heat/screened
 python examples/thermal.py work/heat/data --confirm work/heat/design
 pl-field confirm work/heat/design work/heat/data/truths.json -o work/heat/verify
 ```
 
 | ファイル | 何を確認するか |
 |---|---|
-| `data/train.json` | 1 ケースは 2 秒の独立な軌道です。48 軌道で学習し、8 軌道で学習時点を選びます。初期温度 `T−300` の残差にだけ Huber 損失を加えます |
+| `data/train.json` | 1 ケースは 2 秒の軌道です。材料・接触・冷却の 8 通りに同じ電力対を与え、電力対を `group` として訓練 6 組、検証 1 組、保留 1 組に分けます。各 48、8、8 軌道です |
+| `run/summary.json` | `selected` と、初期温度・終端平均・各時刻の最高温度の誤差条件を確認します。未達で `selected` が `null` なら、探索へ進む前に `unmet` を確認します |
+| `screened/summary.json` | `--screen` で選んだ最大 4 案について両負荷を独立計算します。残りは未確認です。次に全案の結果と比較します |
 | `test/index.json` | 保留した 8 軌道の温度誤差を K で読みます。材料と接触は学習側にも登場します。ここで測るのは既知の構成で新しい加熱振幅を与えたときの精度です |
 | `pred/index.json` と `nominal.png` | 予測温度は各ケースで 9 時点 × 2 行 × 4 列の `T` です。図は 1.0 秒の場です。後述の解析値と左・右の温度を比較できます |
 | `design/summary.json` と `design/requests.json` | 候補の変更箇所、最悪の条件、目的値と上限に対する余裕、候補別の再計算入力を取り出せます。余裕が負なら超過です。両負荷のケース ID は同じ候補 ID から始まります |
-| `data/truths.json` と `verify/summary.json` | 候補を熱回路で再計算して同じ条件で採点します。`predicted_best` と再計算後の `best`、予測上の誤採択 `false_accepts` と取り逃し `missed` を確認します。予測順位を採用理由にする前に参照解と照らします |
+| `data/truths.json` と `verify/summary.json` | 熱回路で再計算した各負荷の出所を `provenance` で確認します。`predicted_best` と `independent_comparison.best` を比較し、同じ `independent_comparison` 内の比較可能件数 `comparable`、誤採択 `false_accepts` と取り逃し `missed` を読みます。 |
 
 ## 組立と物理の対応
 
@@ -32,7 +36,11 @@ pl-field confirm work/heat/design work/heat/data/truths.json -o work/heat/verify
 
 左半分に部品 a、右半分に部品 b を置き、各部品の温度は内部で一様とします。材料 `light` と `heavy` は同じ体積の部品で熱容量 $C$ が 1、2 J/K の仮想材料です。b は `heavy` に固定し、a を交換します。接触部の熱コンダクタンス $g$ は `geometry.links[0].weight` で 0 または 1 W/K を選びます。両部品が幾何的に接していても $g=0$ のときは熱的に絶縁されています。冷却は両部品に共通の $h=1$ または $1.3$ W/K、初期温度と外気温は 300 K です。
 
-電源 `rf` は端子 P に接続した a を区間 $[0,1)$ 秒で、`bias` は端子 Q に接続した b を $[1,2)$ 秒で加熱します。電力の単位は W です。両系統は 2 秒で 0 W に戻ります。学習には現在の駆動、直近 0.5 秒の平均、開始からの積算電力量を使います。終端の瞬時値だけからは、どれだけ加熱したかは分かりません。
+電源 `rf` は端子 P に接続した a を区間 $[0,1)$ 秒で、`bias` は端子 Q に接続した b を $[1,2)$ 秒で加熱します。電力の単位は W です。両系統は 2 秒で 0 W に戻ります。端子の割当は固定です。配線自体を変える場合は[ヒーター例](#heaters)のように端子の空間情報も入力します。
+
+**履歴と空間分布**　温度は電力の切替時に連続です。各電源の履歴を、加熱前 0 W から始まる時定数 0.5 秒と 2 秒の[緩和特徴](../signals.md)で表し、冷却係数・熱容量・接触と組み合わせます。これらの時定数は入力を表すための値です。装置の応答遅れや参照計算の熱定数は変更しません。空間基底は訓練場だけを使い、面積と時間幅で重み付けした [POD](../models.md) で求めます。部品内の一様性を予測後の平均操作で強制する処理はありません。
+
+**検証での選定**　教師損失に初期温度 `T−300` の Huber 損失を加えます。検証では初期残差 0.1 K、終端の空間平均誤差 0.15 K、各時刻の空間最大値の誤差 0.25 K をそれぞれ絶対値の上限とし、全条件を満たす時点から場の RMSE で選びます。これらは例題用の許容値です。検証は 1 組の電力対に限られ、未知の構成・任意波形の精度や設計の適合を保証しません。
 
 例の教師と候補の再計算には次の熱収支を使います。部品 $i$ に対して $j$ はもう一方の部品です。
 
@@ -48,12 +56,57 @@ $$
 
 材料 2 種 × 接触 2 種 × `rf` 振幅 3 通り × `bias` 振幅 3 通りの 36 案を列挙します。2 負荷で計 72 軌道です。目的値は両負荷のうち悪い方の終端平均と 305 K との絶対差です。上限は時刻ごと・負荷ごとに判定します。
 
+手計算との照合に使う `request.json` は両負荷とも 10 W・10 W です。探索用 `search.json` では同じ軽量材・絶縁の構成で 10 W・8 W を基準にします。この案も 36 案に含め、全件確認後の `verify/summary.json` の各案の `loads` で基準からの参照差 `delta`、予測差 `predicted_delta`、予測差から参照差を引いた `delta_error` を負荷別に読めます。接触だけの効果を知るには、材料・両電力・冷却をそろえ、接触だけが違う 2 案の値を引きます。
+
 同梱条件の参照計算では 32 案が適合します。a が `heavy` で 14 W、16 W とした 2 案の最悪偏差はともに約 0.715206 K です。熱容量が等しい場合、収支の和から内部伝熱が消えるため平均温度は $g$ に依存しません。一方、上限に対する最小余裕は $g=0$ で約 0.204491 K、$g=1$ では約 0.014501 K です。丸め誤差ほどの順位差に注意し、局所ピークと余裕も比べてください。これらはプラズマ装置の予測精度や採用条件を示す数値ではありません。
 
-この例では全案を熱回路で確認できます。外部計算の件数を限る場合は候補ごとに両負荷をそろえ、予測で上限をわずかに超えた案も目的値を見て再計算に含めるか決めます。`confirm` は予測と同じ上限で判定します。未確認案が残ると、全体の取り逃し率や真の最良値は確定できません。
+この小さな回路は全案を直接計算できます。確認回数を制限する場合は、下の[ヒーター例](#heaters)と共通の `--screen` を使います。予測適合側・違反側のそれぞれで、目的値の最良案と残る案のうち上限に最も近い案を選びます。小さな変更の向きや余裕の符号は予測誤差で逆転し得るため、必ず両負荷の参照値を確認します。選んだ負荷の依頼が欠落・重複していると計算前に停止します。部分確認では基準案が未確認なら基準差は出ません。全体の取り逃し率や真の最良値の確認には全件の参照が必要です。
 
 ## 自分の計算に置き換える
 
 `train.json` で自分の格子、物理量と単位、[部品・物性・接続](../geometry.md)、入力波形、時刻、対応する教師を用意し、候補の自由度と制約を `search.json` で選びます。未知構造を評価する場合は構造族を分け、同一軌道由来のデータを別の集合に割り振らないようにします。教師の変更後は初期温度 300 K の式も適用可否を確認してください。
 
-自分の計算では、候補一覧の `requests.json` を外部ソルバーに渡します。各ケースの入力値と ID を維持し、対応する `truth` だけを追加して `confirm` に渡します。`thermal.py --confirm` はこの例の 2 部品と時刻・指令規則に限り参照温度を生成します。別の構造や波形へ同じ式を誤用しないよう、それ以外の入力は拒否します。
+自分の計算では、候補一覧の `requests.json` を外部ソルバーに渡します。各ケースの入力値と ID を維持し、対応する `truth` を追加して `confirm` に渡します。`thermal.py --confirm` はこの例の 2 部品と時刻・指令規則に限り参照温度を生成します。別の構造や波形へ同じ式を誤用しないよう、それ以外の入力は拒否します。両例の `--confirm` は同じフォルダにある `_heat_reference.py` を使い、格子、単位、端子と指令の対応、出力時刻、実現波形を確認します。区間一定の指令と実現波形が一致しない場合や、一次遅れ・線形補間がある場合は参照を作りません。実現波形に対応したソルバーで計算してください。
+
+独立確認には、`cases` と並べて `provenance` に各ケース ID ごとの計算版または実験番号 `source`、予測由来かを示す `derived_from_prediction`、学習・調整に使ったかを示す `used_for_training_or_tuning` を記録します。配布例の両フラグは `false` です。自分の計算では実際の履歴を記入してください。予測ファイルをそのまま `truth` に指定して誤差が 0 K になっても、独立確認には入りません。
+
+照合した負荷の件数は `matched_cases`、そのうち独立な負荷の件数は `independent_cases` です。`metrics` は照合全件、`independent_metrics` は独立な負荷だけの誤差です。この例の両件数は 72 です。独立な負荷が一部でもその誤差は集計できます。案として独立に採択できるかは `independent_comparison.best` と各案の `confirmation` で確認します。
+
+最上位の `best` や `comparable` は由来不明の旧データも含む再採点結果です。全負荷を独立に確認できた案は `confirmation=complete`、全負荷を採点できても独立性を確認できない案は `unverified` です。参照の欠落や計算不能があると `partial`、全負荷未着なら `none` です。1 負荷で独立に上限超過が確定すれば、他の負荷が未着でも `independent_feasibility=infeasible` になります。未着の負荷を残して適合とは判定しません。
+
+<a name="heaters"></a>
+
+## 3Dヒーターの配置と配線を変えて、確認すべき案を選ぶ
+
+[heaters.py](heaters.py) では、2個の直方体の下にある z=0 m の板の温度を直接予測します。左の高さ、表面の変換効率、左右の端子接続、各1秒の加熱順を変更します。冷却係数が2通りあっても、2秒後の面平均を302 Kに近づけ、1秒と2秒のどの標本も307 Kを超えないことが目標です。物理量と上限はこの合成例の設定です。
+
+`fieldkit` で次を実行します。保留の精度と見逃しを評価するため、分割、目的、上限、比較するモデルを生成時に決めます。
+
+~~~bash
+python examples/heaters.py work/lamps --unknown both
+pl-field fit work/lamps/train.json -o work/lamps/run
+pl-field evaluate work/lamps/run work/lamps/train.json -o work/lamps/held
+pl-field predict work/lamps/run work/lamps/request.json -o work/lamps/pred
+pl-field search work/lamps/run work/lamps/search.json -o work/lamps/design
+python examples/heaters.py work/lamps --confirm work/lamps/design --screen
+pl-field confirm work/lamps/design work/lamps/screen.json -o work/lamps/screened
+~~~
+
+**どの案を確認するか**　`design/summary.json` で変更内容、各負荷の最高温度・時刻・位置と上限余裕を比較します。`--screen` は予測値で選び、適合側と違反側のそれぞれで目的値が最も良い案と、それを除いて上限に最も近い案を選びます。識別可能で範囲内の案に絞り、全負荷の物理入力が重複した試行をまとめて最大4案の両負荷を計算します。乱数抽出時の全件集計は試行数を分母にするため、異なる案の数とは区別してください。`screened/summary.json` の `independent_comparison.best` は届いた参照内の最良です。この段階で残りの案の採否は分かりません。
+
+**全件での検算**　この例では全ての有効案を独立計算できます。上の結果を見て閾値やモデルを調整する前に実行します。
+
+~~~bash
+python examples/heaters.py work/lamps --confirm work/lamps/design
+pl-field confirm work/lamps/design work/lamps/truths.json -o work/lamps/verified
+pl-field search work/lamps/run work/lamps/search.json --model reduced -o work/lamps/reduced
+~~~
+
+- `both` の有効案は高さ2種×材質2種×結線2種×指令順2種の16案です。意図的な干渉案は計算依頼から除外します。`rf` は 6 W → 18 W と 18 W → 6 W で共に24 J、`bias` は10 Wを2秒です。最後の0 Wは停止指令です。出力時刻間に駆動が切り替わる問題ではピークを見逃さないよう追加時刻も確認します。
+- `reduced` は冷却、距離、物性の距離重み、駆動履歴を使います。`wired` は加えて端子P、Qの空間重みを使います。結線だけを変えて、距離や物性が同じでも実効入力に差が残るかを比較できます。前者は結線が区別できず、物理的に適合しても順位から外れる場合があります。
+- `--unknown structure`、`--unknown wave`、`--unknown both` を**別々の出力先**で実行できます。高さを構造族、最初の1秒の電力を波形族にします。指定した族は訓練・検証・保留間で共用しません。未経験の材質そのものや任意形状への性能は未確認です。
+- `verified/summary.json` の `loads` から、基準案に対する各負荷の最終面平均とピークの参照差、予測差、差の誤差を読みます。数値誤差より小さい参照差は符号評価から除きます。全案での `independent_comparison.physical_comparison` と、順位に使える案に限った比較を区別します。
+
+**参照計算の仮定**　部品中心を平行面に向けた点放射源とします。横方向距離を r、高さを z とすると、各部品の面上の熱流束は `η P z² / (π (r²+z²)²)` [W/m²] です。初期300 K、面熱容量2 J/(m² K)で、各点の `2 dT/dt = Σq − h(T−300)` を区間ごとに厳密に進めます。面内の熱拡散と遮蔽は含みません。温度は各区間で単調に変化します。面平均は指定節点での台形則です。参照は物理入力と発行時の指令を使い、距離特徴や学習済み予測に依存しません。
+
+両方の例で、参照を作るフォルダにその学習に使った `train.json` を置きます。`pl_field.training_usage(index, requests, source)` は探索の索引、依頼行のリスト、学習定義のパスから、各負荷の ID を訓練・検証での使用有無に対応させます。無向接続の端点順、部品の記載順、指令の既定値 `kind="command"` の明記・省略、空欄の既定値、出力格子・時刻だけが違う同一入力は再利用です。予測で訓練時の条件、マップや実測信号を省いた場合は使用歴を確定しません。入力マップ自体を再標本化した場合や別表現の同一波形は自動判別できないため、元軌道の履歴を確認してください。別ファイルの入力マップがあれば `root` に依頼側の基準フォルダを指定します。履歴がない場合、または新しい索引の分割情報と元ファイルが食い違い未使用を確認できない場合、独立とは判定しません。旧索引では元の学習ファイルを取り違えないようにしてください。独自の実験で同じデータを調整に使った場合も、由来と利用履歴を正しく設定してください。

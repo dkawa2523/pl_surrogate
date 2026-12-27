@@ -27,6 +27,8 @@ class TestAdvice(unittest.TestCase):
             "test_results": "SECRET",
         }
 
+        summary["models"]["a"]["metrics"]["T"].update(coverage=.25, count=1, expected=3)
+
         def review(packet):
             self.assertNotIn("SECRET", json.dumps(packet))
             self.assertNotIn("test", packet["evidence"]["counts"])
@@ -36,10 +38,24 @@ class TestAdvice(unittest.TestCase):
         result = advise(summary, "温度ピークを外す可能性は？", review)
         facts = result["briefing"]["evidence"]
         self.assertEqual(facts["models"]["a"]["score"], 0.1)
+        self.assertEqual(facts["models"]["a"]["epoch"], 10)
+        self.assertEqual(facts["models"]["a"]["metrics"]["T"]["coverage"], .25)
+        self.assertNotIn("coverage", facts["models"]["b"]["metrics"]["T"])
         self.assertEqual(facts["tradeoffs"][0]["metric"], "max_abs")
         self.assertEqual(facts["tradeoffs"][0]["alternative"], "b")
         with self.assertRaises(ValueError):
             briefing({"stage": "test"}, "結果を教えて")
+
+    def test_joint_comparison_excludes_raw_errors_and_distinguishes_unknown(self):
+        row = dict(id="pair", status="indistinguishable", identifiable=False,
+                   individual_unavailable={"geometry.parts.a": "SECRET", "geometry.parts.b": "gap"},
+                   joint_input_changed=None, margins={"T": 1})
+        summary = dict(stage="design", best=None, front=[], candidates=[row])
+        facts = briefing(summary, "組で比較できたか？")["evidence"]["examples"]["pair"]
+        self.assertEqual(facts["individual_unavailable_count"], 2)
+        self.assertIsNone(facts["joint_input_changed"])
+        self.assertFalse(facts["identifiable"])
+        self.assertNotIn("SECRET", json.dumps(facts))
 
     def test_boundary_examples_per_constraint(self):
         task = dict(
@@ -60,7 +76,10 @@ class TestAdvice(unittest.TestCase):
             src = root / "task.json"
             src.write_text(json.dumps(task))
             result = fit(src, root / "run")
-            self.assertIsNone(briefing(result, "採用可否")["evidence"]["selected"])
+            validation = briefing(result, "採用可否")["evidence"]
+            self.assertIsNone(validation["selected"])
+            self.assertEqual(validation["models"]["trial"]["training"], "direct")
+            self.assertNotIn("epoch", validation["models"]["trial"])
             src.write_text(json.dumps(plan))
             summary = search(root / "run", src, root / "design", model="trial")
             # A second load with no observed cells only bounds the temperature margin.

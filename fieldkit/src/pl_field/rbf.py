@@ -41,6 +41,8 @@ class RBF(nn.Module):
         self.register_buffer("coeff", torch.empty(n, size, dtype=torch.float64))
 
     def encode(self, sample, stats):
+        if not torch.equal(support_mask(sample, self.spec), self.support):
+            raise ValueError(f"{sample.id}: rbf requires the training target masks")
         values = []
         for i, key in enumerate(sample.names):
             x = standardized_channel(sample, stats, self.options, i, key, vector=key not in self.spatial)
@@ -84,10 +86,8 @@ class RBF(nn.Module):
         # At the solution, squared residual plus ridge penalty equals ridge * <Y, alpha>.
         return self.ridge * total / self.coeff.numel()
 
-    def forward(self, sample, stats):
-        if not torch.equal(support_mask(sample, self.spec), self.support):
-            raise ValueError(f"{sample.id}: rbf requires the training target masks")
-        values = self.mean + self._kernel(self.encode(sample, stats)[None])[0] @ self.coeff
+    def fields(self, x, stats):
+        values = self.mean + self._kernel(x[None])[0] @ self.coeff
         result = {}
         start = 0
         for i, k in enumerate(self.spec["targets"]):
@@ -101,9 +101,7 @@ class RBF(nn.Module):
                 raise FloatingPointError(f"{k}: rbf prediction outside numeric range")
             # Off-support values have no regression coefficients. A numerical fill
             # would give spurious values to pointwise physics and crossing stencils.
-            field = physical.new_full(sample.shape, float("nan"))
+            field = physical.new_full((1, *active.shape), float("nan"))
             field[0, active] = physical
             result[k] = field
         return result
-
-    fields = forward

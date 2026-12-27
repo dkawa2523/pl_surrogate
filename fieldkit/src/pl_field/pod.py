@@ -8,6 +8,7 @@ from torch.nn import functional as F
 
 from .data import check_keys
 from .grid import space_weights, widths
+from .optimization import accumulate, gradient_epochs
 from .profile import ProfileStep, paired_levels
 from .projection import map_modes, project_maps, snapshot_modes
 from .transforms import (fit_fields, fixed_support, normalize_fields, physical_fields,
@@ -225,8 +226,10 @@ class PODBranch(nn.Module):
             y = (y.reshape(len(x), mix.size(1), -1) * mix[:, :, None]).sum(1)
         return self.gain * y
 
-    def coefficient_objective(self, training, stats):
-        """Prepare coefficient batches, an optional paired loss and readout updates."""
+    def fit_coefficients(self, training, stats):
+        """Expose a checkpoint only after the required full-data readout fit."""
+        n = len(training)
+        micro = self.options.get("microbatch", n)
         x = torch.stack([self.encode(s, stats) for s, _ in training])
         y = self.coefficients.to(x)
         project = self.options.get("variable_projection", False)
@@ -240,12 +243,20 @@ class PODBranch(nn.Module):
             ids = list(indices)
             return F.mse_loss(self(x[ids]), y[ids])
 
-        def update_readout(last):
-            if project or last:
-                self.refit(x, y, self.options["ridge"])
+        def backward(indices, current):
+            # Draw pairs once per optimizer update, independently of memory chunks.
+            if self.step is not None:
+                paired = self.step.loss()
+                if not torch.isfinite(paired):
+                    raise FloatingPointError("nonfinite profile loss")
+                paired.backward()
+                current += paired.item() * len(indices) / n
+            return accumulate(loss, indices, micro, n, current)
 
-        paired = self.step.loss if self.step is not None else None
-        return loss, paired, update_readout if "ridge" in self.options else None
+        for progress in gradient_epochs(self, n, backward):
+            if project or ("ridge" in self.options and progress["epoch"] == self.options["epochs"]):
+                self.refit(x, y, self.options["ridge"])
+            yield progress
 
     @torch.no_grad()
     def refit(self, x, y, ridge):
@@ -273,8 +284,7 @@ class PODBranch(nn.Module):
         z[self.support] = y
         return z
 
-    def fields(self, s, stats):
-        x = self.encode(s, stats)
+    def fields(self, x, stats):
         z = self._decode(x)
         step = self.step
         distance = 0
@@ -282,6 +292,7 @@ class PODBranch(nn.Module):
             edge, inner = (0, 1) if step.low else (-1, -2)
             distance = float((x[self.axis] - self.knots[edge]) / (self.knots[edge] - self.knots[inner]))
             if distance > 0:
+                x = x.clone()
                 x[self.axis] = self.knots[edge]
                 # Other targets keep their normal extrapolation.
                 z[step.index] = self._decode(x)[step.index]

@@ -16,7 +16,7 @@ pl-field-clearml training-data work/plate/train.json --name capacitor --test-pro
 
 プロジェクト名の既定値は `pl-field` です。変更時は操作名の前に `--project 名前` を付けます。ログ中の JSON にある ID を以降の変数へ転記します。ID で固定し、同名の最新版は検索しません。
 
-- `training-data` は学習 JSON、そこから相対参照する CSV・入力配列・教師を取り込みます。登録時に全教師を用意してください。ファイルは JSON のディレクトリ以下に置き、絶対パス、`..`、シンボリックリンクを避けます。直書きの教師は数値 NPZ に分けます。
+- `training-data` は学習 JSON、そこから相対参照する CSV・入力配列・教師を取り込みます。登録時に全教師を用意してください。ファイルは JSON のディレクトリ以下に置き、絶対パス、`..`、シンボリックリンクを避けます。直書きの教師は数値 NPZ に分けます。線や面の教師、1D・2D・3D格子の配列も同じ手順です。配列の次元や単位は本体で検査します。部品と接続は `geometry` に原本を残します。外部の符号付き距離は `geometry.sdf` で指定し、値を `maps` の NPZ に入れます。格子と符号・対象境界の定義を含む JSON も一緒に移送します。
 - 開発版 `dataset_id` は入力全体と訓練・検証教師を含みます。`test` の教師だけを別版 `test_dataset_id` に保存します。保留ケースがなければ後者は `null` で、`evaluate` は使いません。独立試験にする場合は、管理者が `--test-project` および必要なら `--test-output-uri` を指定し、プロジェクト、保存先、キャッシュとキューの権限を分けます。学習側には保留教師の読取権限を与えず、評価側には両方を許可します。ID やプロジェクトを分けるだけではアクセス制御になりません。
 - `dataset` は指定した専用ディレクトリのファイルをまとめて新規登録します。予測要求と参照は別々に用意し、開示範囲外のデータを混ぜないでください。既定の保存先は SDK 設定に従い、`--output-uri` で共有先を選べます。資格情報は SDK・ワーカー側で管理し、JSON、URL、Git 差分、ログに含めません。
 
@@ -36,7 +36,9 @@ pl-field predict work/model work/plate/request.json -o work/local-result
 
 `--work` 指定時は新規の専用ディレクトリに作業ファイルを残します。省略時は一時領域です。`export-*` も新規の出力先を指定します。`work/val/summary.json` の `selected` と各候補の `validation.json` から選定理由を読みます。全候補を一度の学習で扱い、`model.json` と候補ごとの `weights.npz` を一つの Model にまとめます。検証基準を満たす候補がなく `selected` が `null` なら保留評価は実行しません。明示した候補の研究用の再現と採用判断を分けます。
 
-画面の `Candidates` は候補・量ごとに全有効域と選定域のRMSE、単位、実際に割った尺度を示します。選定域の `input` は物理入力、`truth` は検証教師側のマスクです。予測や探索では実行名と検証選定名を照合し、選定外の調査実行は `exploratory`、選定記録がない旧結果は `unknown` と表示します。画面では判定を再計算しません。
+`audit` は最初の訓練ケースの格子配列の軸順と各軸の点数を表示します。別格子に置いた入力は格子名ごとに、配列入力（maps）と部品から生成する列（geometry）を分けて示します。外部 SDF は配列名、内部の符号、対象境界を確認できます。体積を経由して面に戻す候補は、使用した体積格子名が記録されていれば表示します。面配置が指定されていれば、面上の u・v と世界座標の対応を原点（m）と基底で示します。予測の例には定常か時刻列（秒）を示し、有効点の被覆率が本体の集計にあれば `coverage` として記録します。3Dの保存予測は `export-result` で取り出してから、例えば `pl-field plot predictions --case probe --field T --frame 0 --axis z --at 0.25 -o slice.png` で z=0.25 m の断面を描けます。1D、2Dでは `--axis` と `--at` を省略します。
+
+学習専用の設定は各候補の `validation.json` の `options` で確認します。画面の `Candidates` は学習方式と、候補・量ごとの全有効域と選定域の RMSE、単位、実際に割った尺度を示します。線上の教師では観測名と線上の誤差を表示します。直接解は損失と検証スコアを単一の値で記録し、反復学習では履歴と採用した epoch を記録します。選定域の `input` は物理入力、`truth` は検証教師側のマスクです。予測や探索では実行名と検証選定名を照合し、選定外の調査実行は `exploratory`、選定記録がない旧結果は `unknown` と表示します。画面では判定を再計算しません。
 
 ```bash
 # 選定後、保留評価の担当者が実行
@@ -69,17 +71,27 @@ pl-field-clearml run score work/score.json
 
 | 操作 | Inputs とファイルの内容 | 結果キーと使い方 |
 |---|---|---|
-| `features` | 入力版。格子・単位・ケースを含む入力専用 JSON。分割・教師を除く | `features` で生成チャネルと配列を確認。学習の前提にはしない |
+| `features` | 入力専用 JSON または開発版の学習 JSON。保留教師は不要 | `features` で全行の生入力を確認。教師と分割は出力しない |
 | `audit` | 開発版の学習 JSON | `audit` で件数・特徴・範囲・形状を確認 |
 | `fit` | 開発版の学習 JSON。任意の `training_config` は後述 | `validation` と Model。`outputs` に ID、設定元、選定、照合値。差替え時は `effective_input` に実際の設定 |
 | `evaluate` | `fit_task_id` と対応した `test_dataset_id` のみ | `test_results` で確定設定・選定済み候補の保留誤差を読む |
 | `predict` | 教師なし要求の入力版と `model_id` または `fit_task_id` の一方。任意で `label` | `predictions` の場、単位、適用範囲 |
-| `score` | 参照の入力版と推論の `result_task_id` | `paired` で誤差と未対応を分ける |
-| `search` | 探索計画の入力版。モデル指定は `predict` と同じ | `designs` の候補、各負荷の場、`requests.json` を確認担当へ渡す |
-| `confirm` | 独立参照の入力版と探索の `result_task_id` | `confirmation` で順位・違反・未確認を調べる。`confirm/physical` は探索時の除外条件によらない制約の比較。判定基準を変えるときは参照入力に [`criteria`](../../fieldkit/observations.md) を加える |
+| `score` | 参照の入力版と推論の `result_task_id` | `paired` で誤差と未対応を分け、`score/independent` で独立参照の成績を確認 |
+| `search` | 探索計画の入力版。モデル指定は `predict` と同じ | `designs` の候補、各負荷の場、`requests.json` を確認担当へ渡す。`Linked changes` は単独で戻せない変数と、組で戻した際のモデル入力差を示す。`unknown` は組でも比較不能。個別の原因は `summary.json` の `individual_unavailable` を参照 |
+| `confirm` | 参照の入力版と探索の `result_task_id` | `confirmation` で順位・違反・未確認を調べる。`confirm/independent` は独立確認、`confirm/independent/physical` は探索時の除外条件によらない独立確認。基準を変えるときは参照入力に [`criteria`](../../fieldkit/observations.md) を加える |
 | `measure` | 観測定義の入力版と `result_task_id`。`result_key` は `predictions`（既定）、`test_results`、`designs` | `measurements` で保存済みの場を再計測。例は `{"observations":{"peak":{"field":"phi","spatial":"max"}}}` |
 
+`score` と `confirm` は本体と同じ [参照の出所](../../fieldkit/README.md#後着の正解と独立確認) を扱います。`References` 表でケースごとの出所と独立性を確認できます。通常の集計には出所不明や自己参照も含まれます。独立参照の件数と照合件数、`independent` の誤差を確認します。全欠測で計算できない誤差はスカラーとして送信しません。
+
+`confirm/predicted` は予測側の採否・無効件数、`confirm/confirmation` は独立確認済み、一部確認、由来未確認、未着の案数です。基準案と変更案を独立確認し、双方の変化量が得られたときは、`Changes from baseline` 表に負荷別の予測差と参照差、両者の差を物理単位で示します。誤採択は `false_accepts` を予測適合案数 `predicted_feasible` と、見逃しは `missed` を参照適合案数 `reference_feasible` と対にして読みます。両方の判定が得られた範囲の件数です。分母が 0 の場合に率は求められません。選択的に確認した結果から探索全体の率は推定できません。旧結果にない内訳や分母は表示しません。
+
 `measure` で `result_key` を `external` にすると、`result_task_id` を省略し、入力版ルートの `fields.json` とそこから参照する配列を観測します。`source_rel` はこの場合も観測定義を指します。
+
+[3D 場の断面・線の観測](../../fieldkit/observations.md)でも、相対パスで参照する NPZ と観測定義を同じ入力版に含めます。Task の `Measurements` 表にはケースごとの観測名・単位・完備性と、本体が返す場合は観測格子の形状を表示します。位置と値は `measurements` の `summary.json` で確認できます。
+
+[二材料の熱伝導と壁面消費](../../fieldkit/physics.md#balances)でも同じ操作を使います。`train.json` を `training-data` で分離し、予測要求、参照、再計測定義はそれぞれ専用の入力版にします。`measure` で `measure.json` と予測 Task を指定すると、モデルなしで保存場を検算できます。検証候補ごとの `fit` と `evaluate`、`predict`、`measure` の `Physics residuals` は本体から返された項だけを表示します。`signed_integral` の単位は残差単位と測度の積です。適用点のない任意項は `not_applicable`、未取得の数値は空欄です。学習履歴にない値は補いません。
+
+`TrainingJSON` で変更できる項目は `models`、`seed`、`selection`、`physics`、`physical_scales`、`features`、`reciprocals`、`save_inputs` です。検証基準を変えた比較は区別してください。単位・格子・測度・定義域・分割・教師・出力チャンネル順（`targets` のキー順）を変える場合はデータ版を分けます。`evaluate` は親の選定とモデル、実効設定の対応を確かめてから保留版を取得します。取得後に開発版と教師の結合を照合します。
 
 同じケースで手法を変える場合は `pl-field-clearml export-dataset "$DEV" -o work/dev` の `train.json` をコピーし、`models`、`physics` などを編集します。`cases` は参照と順序を含めて保持します。CSV なら同じ相対名のままです。`fit` の `Inputs.training_config` に `TrainingJSON` を指定し、`run fit` または `submit fit` に `--training-json 編集済み.json` を追加します。設定ファイル全体が Task に記録され、実際に使ったファイルは `effective_input` として保留評価にも再利用されます。設定画面へ開示できる場合だけ使います。既定の `dataset` モードは登録原本を読みます。
 
@@ -115,11 +127,11 @@ echo '{"Inputs":{"dataset_id":"参照ID","source_rel":"truths.json","result_task
 pl-field-clearml run confirm work/check.json
 ```
 
-材料・接触・二電源を変えた 36 案を各 2 負荷で比較します。独立解と照合した標本時刻の判定から、標本間の連続時間ピークの安全性までは保証できません。実データでは参照とその全相対ファイルを同じ構造で登録します。
+材料・接触・二電源を変えた 36 案を各 2 負荷で比較します。独立解と照合した標本時刻の判定から、標本間の連続時間ピークの安全性までは保証できません。外部計算では `requests.json` の負荷 ID を `index.json` の同じ ID に対応させ、部品と指令の原本や `realized` の実現波形を確認します。供給済みの形状や既知場を使う場合は、探索計画が参照する全 NPZ を入力版に含めます。参照を返すときは `requests.json` の各 `maps` が指す配列も、`designs` に収めた相対配置のまま `truths.json` と一緒に登録します。
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.10`、`pl-field-clearml==0.2.3`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.18`、`pl-field-clearml==0.2.11`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
 release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)

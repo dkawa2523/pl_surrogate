@@ -4,7 +4,8 @@ import torch
 from torch.nn import functional as F
 
 from .data import check_scales
-from .grid import space_widths, widths
+from .grid import space_widths, tensor_weights, time_widths, widths
+from .observables import teacher_values
 
 
 def validate_loss(loss, delta=1.0):
@@ -41,24 +42,28 @@ def point_loss(residual, loss, *, delta=1.0):
 
 
 def teacher_weights(spec, sample, options, device="cpu"):
-    x, y = sample.x, sample.y
-    dt = widths(sample.t)[:, None, None]
-    wx, wy = space_widths(spec, x, y)
+    axes = tuple(sample.axes.values())
+    dt = time_widths(sample)
+    spans = space_widths(spec, *axes)
     points = options.get("loss_measure") == "points"
-    area = x.new_ones(sample.shape[1:]) if points else wy[:, None] * wx
+    area = dt.new_ones(sample.shape[1:]) if points else tensor_weights(*spans)
     slopes = []
     if lengths := options.get("gradient_length"):
-        length = x.new_tensor([lengths.get(k, 0) for k in spec["targets"]])[:, None, None, None]
-        # Integrate slopes between sample locations, not across the exterior
-        # half cells. The transverse and temporal measures are unchanged.
-        dx = torch.pi * x.square().diff() if spec.get("measure") == "axisymmetric" else x.diff()
-        for dim, step, area_pair in (
-            (-1, x.diff(), wy[:, None] * dx),
-            (-2, y.diff()[:, None], y.diff()[:, None] * wx),
-        ):
-            weight = dt if points else dt * area_pair
-            slopes.append((dim, (length / step).to(device), weight.to(device)))
-    return (dt * area).to(device), slopes
+        length = dt.new_tensor([lengths.get(k, 0) for k in spec["targets"]]).reshape(-1, *(1,) * len(sample.shape))
+        # The edge measure replaces one nodal width. Keep transverse widths
+        # and physical times, and do not extrapolate across exterior faces.
+        for i, axis in enumerate(axes):
+            dim = -1 - i
+            step = axis.diff()
+            if points:
+                weight = dt.reshape(-1, *(1,) * area.ndim)
+            else:
+                radial = i == 0 and spec.get("measure") == "axisymmetric"
+                face = torch.pi * axis.square().diff() if radial else step
+                weight = tensor_weights(*spans[:i], face, *spans[i + 1:], dt)
+            factor = length / step.reshape(-1, *(1,) * i)
+            slopes.append((dim, factor.to(device), weight.to(device)))
+    return tensor_weights(area, dt).to(device), slopes
 
 
 def teacher_loss(pred, truth, quadrature, scales, options, inventory=()):
@@ -88,9 +93,9 @@ def teacher_loss(pred, truth, quadrature, scales, options, inventory=()):
         for dim, factor, weight in slopes:
             pair = mask.unfold(dim, 2, 1).all(-1)
             w = pair * weight
-            mass = w.sum((-3, -2, -1))
+            mass = w.flatten(2).sum(-1)
             cost = point_loss(r.diff(dim=dim) * factor, loss)
-            errors = errors + (w * cost).sum((-3, -2, -1)) / mass.masked_fill(mass == 0, 1)
+            errors = errors + (w * cost).flatten(2).sum(-1) / mass.masked_fill(mass == 0, 1)
     return (errors.sum(dim=1) / observed.sum(dim=1).clamp_min(1)).mean()
 
 
@@ -99,3 +104,19 @@ def target_fields(sample, truth, targets):
         truth[k] if k in truth else sample.x.new_full(sample.shape, float("nan"))
         for k in targets
     ]).flatten(1)
+
+
+def observation_loss(spec, sample, fields, truth, name, stats, options):
+    """Compare the physical field and reference on the same spatial and temporal support."""
+    pred, measure, _, times = teacher_values(spec, sample, fields, name)
+    valid = torch.isfinite(truth)
+    if not torch.isfinite(pred[valid]).all():
+        raise ValueError(f"{sample.id}: incomplete prediction for {name}")
+    field = spec["teachers"][name]["field"]
+    scale = options.get("loss_scales", {}).get(field, stats["scale"][list(spec["targets"]).index(field)])
+    residual = (pred[valid] - truth[valid]) / scale
+    cost = point_loss(residual, options.get("loss", "mse"))
+    if options.get("loss_measure") == "points":
+        measure = torch.ones_like(measure)
+    w = tensor_weights(measure, widths(times))[valid]
+    return (cost * (w / w.sum())).sum()

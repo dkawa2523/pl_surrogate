@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 
-from pl_field import Predictor, audit, confirm, fit, measure, run_prediction, score, search
+from pl_field import Predictor, audit, confirm, fit, measure, run_prediction, score, search, training_usage
 
 
 class PublicWorkflow(unittest.TestCase):
@@ -28,6 +28,15 @@ class PublicWorkflow(unittest.TestCase):
         p.write_text(json.dumps(value), encoding="utf8")
         return p
 
+    def test_model_labels_cannot_collide_with_output_paths(self):
+        for names in (("model.json",), ("Summary.json",), ("Trial", "trial")):
+            src = self.write("labels.json", dict(self.job, models=dict.fromkeys(names, {"kind": "mlp"})))
+            with self.assertRaisesRegex(ValueError, "distinct output paths"):
+                audit(src)
+            with self.assertRaisesRegex(ValueError, "distinct output paths"):
+                fit(src, self.root / "run")
+            self.assertFalse((self.root / "run").exists())
+
     def test_map_only_holdout_and_pairing(self):
         rows = []
         for i, part in enumerate(["train", "train", "val", "test"]):
@@ -35,13 +44,31 @@ class PublicWorkflow(unittest.TestCase):
             rows.append(dict(id=str(i), split=part, maps={"k": a.tolist()}, truth=f"{i}.npz"))
             if part != "test":
                 np.savez(self.root / f"{i}.npz", T=a + 300)
-        self.job.update(cases=rows, units={"k": "W/(m K)"})
+        peak = dict(field="T", spatial="max")
+        self.job.update(cases=rows, units={"k": "W/(m K)"},
+                        selection={"observations": {"peak": dict(peak, unit="K", max_abs=100)}})
         src = self.write("fit.json", self.job)
         run = self.root / "run"
         fit(src, run)
+        # Even after copying and renaming, a prediction is not an independent label.
+        query = dict(cases=[dict(id=r["id"], maps=r["maps"]) for r in rows[2:]])
+        generated = self.root / "generated"
+        entries = run_prediction(run, self.write("probe.json", query), generated)["cases"]
+        for row, entry in zip(rows[2:], entries, strict=True):
+            (self.root / row["truth"]).write_bytes((generated / entry["file"]).read_bytes())
+        with self.assertRaisesRegex(ValueError, "prediction NPZ"):
+            audit(src)
+        with self.assertRaisesRegex(ValueError, "prediction NPZ"):
+            run_prediction(run, src, self.root / "self-test", test=True)
         np.savez(self.root / "3.npz", T=np.arange(9).reshape(3, 3) + 303)
         result = run_prediction(run, src, self.root / "held", test=True)
         self.assertEqual(result["metrics"]["T"]["count"], 9)
+        ref = self.write("held.json", dict(cases=[rows[-1]], observations={"peak": peak}))
+        paired = score(self.root / "held", ref, self.root / "paired-held")
+        self.assertEqual(result["metrics"], paired["metrics"])
+        self.assertEqual(result["observation_errors"], paired["observation_errors"])
+        self.assertEqual(paired["independent_observation_errors"], {})
+        self.assertEqual(paired["observation_errors"]["peak"]["unit"], "K")
         for wrong in ("./0.npz", "other.npz"):
             rows[-1]["truth"] = wrong
             with self.assertRaisesRegex(ValueError, "label"):
@@ -62,12 +89,151 @@ class PublicWorkflow(unittest.TestCase):
         paired = score(folder, self.write("truth.json", {"cases": [labels]}), self.root / "metrics")
         self.assertAlmostEqual(paired["metrics"]["T"]["rmse"], 2)
         self.assertEqual(paired["unmatched"], ["b"])
+        self.assertEqual(paired["provenance"]["a"]["status"], "unknown")
+        self.assertFalse(paired["independent_metrics"])
+        support = folder / report["cases"][1]["support"]
+        original = support.read_bytes()
+        np.savez(support, k=req[1]["maps"]["k"])
+        with self.assertRaisesRegex(ValueError, "saved support"):
+            score(folder, self.root / "truth.json", self.root / "swapped")
+        rules = self.write("measure.json", dict(observations={"peak": peak}))
+        with self.assertRaisesRegex(ValueError, "saved support"):
+            measure(folder, rules, self.root / "bad-support")
+        support.write_bytes(original)
+        field = folder / report["cases"][1]["file"]
+        original = field.read_bytes()
+        field.write_bytes((folder / report["cases"][0]["file"]).read_bytes())
+        with self.assertRaisesRegex(ValueError, "saved file"):
+            measure(folder, rules, self.root / "bad-field")
+        field.write_bytes(original)
         labels["maps"] = req[1]["maps"]
         with self.assertRaisesRegex(ValueError, "changed"):
             score(folder, self.write("wrong.json", {"cases": [labels]}), self.root / "wrong")
         np.savez(self.root / "complex.npz", k=np.array(req[0]["maps"]["k"]) + 1j)
         with self.assertRaisesRegex(ValueError, "real"):
             p.predict({"id": "a", "maps": "complex.npz"}, root=self.root)
+
+    def test_history_matches_undirected_links_and_detects_wrong_split(self):
+        def row(d):
+            parts = {k: dict(shape="box", size=[.04, .04], center=[x, .1])
+                     for k, x in (("left", 0), ("right", d))}
+            return dict(id=str(d), geometry=dict(parts=parts, links=[dict(a="left", b="right")]),
+                        times=[0], signals={"rf": dict(time=[0, 1], value=[1, 0], unit="W")})
+
+        self.job.update(models={"m": dict(kind="mlp", epochs=1, features=["geom_sdf"])},
+                        cases=[dict(row(d), split=k, truth={"T": np.full((3, 3), 300+d).tolist()})
+                               for d, k in ((.1, "train"), (.2, "train"), (.15, "val"))])
+        src = self.write("train.json", self.job)
+        fit(src, self.root / "run")
+        loads = [dict(row(d), id="new"+str(i)) for i, d in enumerate((.1, .15, .18))]
+        for case in loads:
+            case["geometry"]["links"][0].update(a="right", b="left")
+        plan = dict(cases=loads, objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
+        search(self.root / "run", self.write("plan.json", plan), self.root / "design")
+        index = json.loads((self.root / "design/index.json").read_bytes())
+        requests = json.loads((self.root / "design/requests.json").read_bytes())["cases"]
+        for r in requests:
+            r["signals"]["rf"]["kind"] = "command"
+            r["geometry"]["parts"]["left"]["angle_deg"] = 0
+            r["geometry"]["links"][0]["contact"] = False
+        requests[0].update(grid=self.job["grid"], conditions={}, map_times={})
+        requests[1]["times"] = [0, .5]
+        self.assertEqual(list(training_usage(index, requests, src).values()), [True, True, False])
+        self.assertEqual(training_usage(index, [dict(requests[0], signals={})], src), {})
+        self.job["cases"][0]["split"] = "test"
+        unknown = training_usage(index, requests, self.write("wrong.json", self.job))
+        self.assertEqual(unknown, {"d000000/new1": True})
+
+    def test_reference_evidence_is_separate_from_matching_and_value_equality(self):
+        constant = np.full((3, 3), 300.)
+        self.job.update(
+            units={"p": "W"}, models={"m": dict(kind="rbf")},
+            cases=[dict(id=str(i), split=part, conditions={"p": i}, truth={"T": constant.tolist()})
+                   for i, part in enumerate(("train", "train", "val"))],
+        )
+        run, folder = self.root / "run", self.root / "design"
+        fit(self.write("train.json", self.job), run)
+        plan = dict(cases=[dict(id=k, conditions={"p": .5}) for k in ("first", "repeat")],
+                    objectives=[dict(field="T", unit="K", spatial="mean", goal="min")],
+                    constraints=[dict(field="T", unit="K", spatial="max", upper=305)])
+        search(run, self.write("plan.json", plan), folder)
+        a, b = json.loads((folder / "requests.json").read_bytes())["cases"]
+        saved = json.loads((folder / "index.json").read_bytes())["cases"]
+        a["truth"] = str(folder / saved[0]["file"])
+        b["truth"] = "copy.npz"
+        (self.root / b["truth"]).write_bytes((folder / saved[1]["file"]).read_bytes())
+        sources = {r["id"]: dict(source="measurement-" + r["id"], derived_from_prediction=False,
+                                 used_for_training_or_tuning=False) for r in (a, b)}
+        refs = dict(cases=[b, a], provenance=sources)
+        replay = confirm(folder, self.write("replay.json", refs), self.root / "replay")
+        self.assertEqual(replay["metrics"]["T"]["rmse"], 0)
+        self.assertEqual(replay["independent_metrics"], {})
+        self.assertEqual({v["status"] for v in replay["provenance"].values()}, {"self_reference"})
+        self.assertEqual(replay["candidates"][0]["confirmation"], "unverified")
+        self.assertEqual(replay["independent_comparison"]["comparable"], 0)
+        self.assertIsNone(replay["independent_comparison"]["best"])
+
+        # Independently supplied results can agree exactly and arrive out of order.
+        np.savez(self.root / "ref.npz", T=constant)
+        a["truth"], b["truth"] = "ref.npz", {"T": constant.tolist()}
+        measured = self.write("measured.json", refs)
+        paired = score(folder, measured, self.root / "paired")
+        self.assertAlmostEqual(paired["independent_metrics"]["T"]["rmse"], 0)
+        self.assertEqual(paired["independent_metrics"]["T"]["cases"], 2)
+        verified = confirm(folder, measured, self.root / "verified")
+        self.assertEqual(verified["independent_comparison"]["comparable"], 1)
+        self.assertEqual(verified["candidates"][0]["confirmation"], "complete")
+
+        sources[b["id"]]["used_for_training_or_tuning"] = True
+        b["truth"]["T"][0][0] = 310
+        peak = dict(peak=dict(field="T", spatial="max"))
+        subset = score(folder, self.write("peak.json", dict(refs, observations=peak)), self.root / "peak")
+        self.assertAlmostEqual(subset["observation_errors"]["peak"]["max_abs"], 10)
+        self.assertAlmostEqual(subset["independent_observation_errors"]["peak"]["max_abs"], 0)
+        mixed = confirm(folder, self.write("mixed.json", refs), self.root / "mixed")
+        self.assertEqual(mixed["provenance"][b["id"]]["status"], "reused")
+        self.assertEqual((mixed["matched_cases"], mixed["independent_cases"]), (2, 1))
+        self.assertEqual(mixed["independent_metrics"], subset["independent_metrics"])
+        self.assertEqual(mixed["metrics"]["T"]["max_abs"], 10)
+        self.assertEqual(mixed["candidates"][0]["independent_feasibility"], "unknown")
+        self.assertEqual(mixed["independent_comparison"]["comparable"], 0)
+        # A proven violation on one load survives even when the other is absent.
+        sources[b["id"]]["used_for_training_or_tuning"] = False
+        independent = dict(cases=[b], provenance={b["id"]: sources[b["id"]]})
+        partial = confirm(folder, self.write("partial.json", independent), self.root / "partial")
+        self.assertEqual(partial["candidates"][0]["confirmation"], "partial")
+        self.assertEqual(partial["candidates"][0]["independent_feasibility"], "infeasible")
+        self.assertEqual(len(partial["independent_comparison"]["false_accepts"]), 1)
+        summary = json.loads((folder / "summary.json").read_bytes())
+        summary["candidates"][0]["status"] = "infeasible"
+        (folder / "summary.json").write_text(json.dumps(summary))
+        with self.assertRaisesRegex(ValueError, "saved design status"):
+            confirm(folder, measured, self.root / "changed")
+        for broken in ([a["id"]], [a["id"], a["id"]]):
+            summary["candidates"][0]["cases"] = broken
+            (folder / "summary.json").write_text(json.dumps(summary))
+            with self.assertRaisesRegex(ValueError, "design loads"):
+                confirm(folder, measured, self.root / "broken")
+
+    def test_external_field_rejects_an_impossible_origin(self):
+        row = dict(id="a", times=[.1], fields={"T": [300, 301]})
+        req = self.write("measure.json", dict(observations=dict(peak=dict(field="T", spatial="max"))))
+        for origin in (.2, "0"):
+            self.write("fields.json", dict(grid=dict(x=[0, 1]), targets={"T": "K"},
+                                           cases=[dict(row, origin_time=origin)]))
+            with self.assertRaisesRegex(ValueError, "origin_time"):
+                measure(self.root, req, self.root / str(origin))
+
+    def test_external_temperature_cannot_mask_a_peak(self):
+        task = dict(grid=dict(x=[0, 1, 2]), targets={"T": "K"}, units={"zone": "K"},
+                    cases=[dict(id="a", fields={"T": [300, 451, 300]}, maps={"zone": [1, 0, 1]})])
+        rule = dict(field="T", spatial="max")
+        for domain in (True, False):
+            job = dict(task, masks={"T": "zone"}) if domain else task
+            self.write("fields.json", job)
+            req = self.write("check.json", dict(observations={"peak": rule if domain else dict(rule, mask="zone")}))
+            with self.assertRaisesRegex(ValueError, "mask requires unit"):
+                measure(self.root, req, self.root / str(domain))
 
     def test_small_field_error_can_hide_a_peak(self):
         rows = [dict(id=str(i), split="val" if i == 2 else "train", conditions={"p": p},
@@ -98,6 +264,56 @@ class PublicWorkflow(unittest.TestCase):
         incomplete = fit(self.write("fit.json", self.job), self.root / "missing")
         self.assertIsNone(incomplete["selected"])
         self.assertEqual(incomplete["models"]["base"]["observation_errors"]["peak"]["incomplete"], 1)
+
+    def test_changes_can_cancel_even_if_the_base_is_not_sampled(self):
+        def case(i, a, b):
+            return dict(id=str(i), times=[0, 1], signals={
+                k: dict(time=[0, 1], value=[v, 0], unit="W") for k, v in (("a", a), ("b", b))
+            })
+
+        self.job.update(
+            signal_options={"products": [["a", "b"]]}, features=["a*b"],
+            models={"m": dict(kind="vector", width=4, epochs=1)},
+            cases=[dict(case(i, i, i), split=part, truth={"T": np.full((2, 3, 3), i).tolist()})
+                   for i, part in enumerate(("train", "train", "val"), 2)],
+        )
+        run = self.root / "run"
+        fit(self.write("fit.json", self.job), run)
+        plan = dict(cases=[case("load", 2, 3)], budget=1,
+                    variables={"signals.a.value.0": [3], "signals.b.value.0": [2]},
+                    objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
+        result = search(run, self.write("plan.json", plan), self.root / "cancelled")
+        candidate = result["candidates"][0]
+        self.assertEqual(candidate["inactive"], [])  # Both changes matter when reversed alone.
+        self.assertTrue(candidate["same_input_as_base"])
+        self.assertEqual(candidate["status"], "indistinguishable")
+        self.assertIsNone(result["best"])
+        plan["cases"].append(case("other", 2, 2))
+        other = search(run, self.write("both.json", plan), self.root / "visible")
+        self.assertEqual(other["counts"], {"feasible": 1})
+
+    def test_portable_design_maps_use_the_case_grid_and_clock(self):
+        for dim, shape in ((1, (2,)), (3, (2, 2, 2, 2))):
+            grid = {k: [0, 1] for k in "xyz"[:dim]}
+            q = np.arange(np.prod(shape)).reshape(shape)
+            row = dict(id="probe", maps={"Q": q.tolist()})
+            if dim == 3:
+                row["times"] = [.1, 1.]
+            self.job.update(grid=grid, units={"Q": "W"}, models={"m": dict(kind="mlp", epochs=1)},
+                            cases=[dict(row, id=str(i), split=part, truth={"T": (300 + q).tolist()})
+                                   for i, part in enumerate(("train", "val"))])
+            run = self.root / f"run{dim}"
+            fit(self.write("job.json", self.job), run)
+            plan = dict(cases=[row], objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
+            inline = search(run, self.write("inline.json", plan), self.root / f"inline{dim}")
+            row["maps"] = "q.npz"
+            np.savez(self.root / "q.npz", Q=q)
+            stored = search(run, self.write("file.json", plan), self.root / f"file{dim}")
+            self.assertEqual(stored["candidates"], inline["candidates"])
+            index = json.loads((self.root / f"file{dim}/index.json").read_bytes())
+            signed = np.where(q == 0, -0., q)
+            repeat = dict(row, maps={"Q": signed.tolist()})
+            self.assertEqual(training_usage(index, [repeat], self.root / "job.json"), {"probe": True})
 
     def test_signal_only_and_transient_design(self):
         def case(i):
@@ -142,6 +358,9 @@ class PublicWorkflow(unittest.TestCase):
         for item in checked["candidates"]:
             self.assertEqual(item["margins"]["constraints.0"], -50)
             self.assertEqual(item["worst"]["constraints.0"]["time"], 1)
+        refs["cases"][0]["times"] = [0, .5, 2]
+        with self.assertRaisesRegex(ValueError, "changed"):
+            confirm(folder, self.write("retimed.json", refs), self.root / "retimed")
         plan["constraints"][0]["unit"] = "eV"
         with self.assertRaisesRegex(ValueError, "expected K"):
             search(run, self.write("bad.json", plan), self.root / "bad")
@@ -200,21 +419,23 @@ class PublicWorkflow(unittest.TestCase):
 
         # Train the same PINN alongside an operator, then compare both on the grid.
         self.job["physics"][0]["method"] = "grid"
+        self.job["models"]["grid"] = dict(self.job["models"]["pin"])
         self.job["models"]["pin"]["physics_methods"] = {"bulk": "autograd"}
         self.job["models"]["op"] = dict(kind="fno", width=4, modes=1, epochs=2)
         mixed = self.root / "mixed"
         fit(self.write("mixed.json", self.job), mixed)
-        for name in ("pin", "op"):
+        predictions = {}
+        for name in self.job["models"]:
             trace = json.loads((mixed / name / "validation.json").read_bytes())
-            if name == "pin":
-                old = json.loads((path / name / "validation.json").read_bytes())
-                self.assertEqual(trace["history"][0]["loss"], old["history"][0]["loss"])
             pred = Predictor(mixed, name).predict(dict(id="probe", conditions={"drive": 310}))
             t = pred["fields"]["T"][0]
+            predictions[name] = t
             laplace = (t[0, 1] + t[2, 1] + t[1, 0] + t[1, 2] - 4*t[1, 1]) / 0.1**2
             measured = trace["cases"]["probe"]["physics"]["bulk"]["max_abs"]
             self.assertAlmostEqual(measured, abs(laplace))
             self.assertEqual(pred["physics"]["bulk"]["max_abs"], measured)
+        # Same initialization, different training derivatives, same validation operator.
+        self.assertFalse(np.allclose(predictions["pin"], predictions["grid"], atol=1e-9, rtol=1e-10))
 
     def test_reject_shared_structure_despite_unseen_wave_pair(self):
         self.job.update(
@@ -281,7 +502,8 @@ class PublicWorkflow(unittest.TestCase):
         plan["variables"] = {"geometry.parts.probe.radius": [0.01, 0.01 + 1e-12, 0.02]}
         result = search(run, self.write("plan.json", plan), self.root / "radii")
         self.assertEqual(result["counts"], {"indistinguishable": 2, "feasible": 1})
-        self.assertEqual(result["best"], "d000002")
+        best = next(c for c in result["candidates"] if c["id"] == result["best"])
+        self.assertEqual(best["changes"]["geometry.parts.probe.radius"], 0.02)
 
 
 if __name__ == "__main__":

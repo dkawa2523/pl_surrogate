@@ -2,51 +2,35 @@
 
 from pathlib import Path
 
-import torch
-
 from .data import (
-    Sample,
     arrays,
-    binary_mask,
     check_keys,
+    field_sample,
     load,
     output_dir,
     physics_terms,
     truth_fields,
     save,
     spec_from,
-    vector,
 )
 from .design import saved_design
 from .inference import model_source, stored_case
-from .observables import OBSERVATION_KEYS, observe
-from .physics import evaluate_physics
+from .observables import observe_fields
+from .physics import evaluate_sample
 
 
 def _external(folder):
     obj = load(folder / "fields.json")
     check_keys(obj, {"grid", "targets", "measure", "masks", "units", "cases"}, "external field")
     spec = spec_from(obj)
-    x, y = (vector(spec["grid"][k], k, 2) for k in ("x", "y"))
     for row in obj["cases"]:
-        check_keys(row, {"id", "times", "fields", "maps"}, "external sample")
-        t = vector(row.get("times", [0.0]), "times")
-        raw = {}
+        check_keys(row, {"id", "times", "origin_time", "grid", "fields", "maps"}, "external sample")
         maps = arrays(row.get("maps", {}), folder)
         if set(maps) != set(spec.get("units", {})):
             raise ValueError("declare units for every external map")
-        for k, a in maps.items():
-            q = torch.tensor(a, dtype=x.dtype)
-            if (
-                q.shape not in ((len(y), len(x)), (len(t), len(y), len(x)))
-                or not torch.isfinite(q).all()
-            ):
-                raise ValueError(f"invalid external map {k}")
-            raw[k] = q.expand(len(t), -1, -1)
-        for mask in spec.get("masks", {}).values():
-            binary_mask(raw, mask)
-        s = Sample(row["id"], x, y, t, raw, [], {"timed": "times" in row}, "")
-        yield spec, s, truth_fields(s, spec, arrays(row["fields"], folder))
+        fields = arrays(row["fields"], folder)
+        s = field_sample(spec, row, maps, timed="times" in row, external_fields=fields)
+        yield spec, s, truth_fields(s, spec, fields)
 
 
 def measure(results, source, out):
@@ -63,6 +47,8 @@ def measure(results, source, out):
     if external and (folder / "index.json").exists():
         raise ValueError("choose external or saved fields only")
     idx = {} if external else load(folder / "index.json")
+    cropped = {e["id"] for e in idx.get("cases", ())
+               if "physics_times" in e and e["physics_times"] != e["times"]}
     result = dict(
         stage="measurement",
         origin=idx.get("stage", "external"),
@@ -73,18 +59,14 @@ def measure(results, source, out):
     def record(spec, s, fields):
         if not isinstance(s.id, str) or not s.id or s.id in result["cases"]:
             raise ValueError("missing or duplicate case id")
-        outputs = {}
-        for name, rule in rules.items():
-            check_keys(rule, OBSERVATION_KEYS, "observation")
-            outputs[name] = observe(spec, s, fields, rule)
-        result["cases"][s.id] = outputs
+        if s.query_grid is not None:
+            result.setdefault("case_grids", {})[s.id] = s.query_grid
+        if s.signature["timed"]:
+            result.setdefault("times", {})[s.id] = s.t.tolist()
+        result["cases"][s.id] = observe_fields(spec, s, fields, rules)
         if request.get("physics"):
             terms = physics_terms(spec, request["physics"])
-            # External fields were already masked by truth_fields and may be a subset.
-            _, report = evaluate_physics(
-                terms, fields, s.raw, s.x, s.y, s.t, grid=spec["grid"],
-                masks=None if external else spec.get("masks"),
-            )
+            _, report = evaluate_sample(terms, fields, s, spec, external=external, cropped=s.id in cropped)
             result.setdefault("physics", {})[s.id] = report
 
     if external:

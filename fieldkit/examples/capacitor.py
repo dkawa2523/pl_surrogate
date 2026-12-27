@@ -72,7 +72,13 @@ def make(directory):
     write("request.json", {"cases": [new, dict(id="extrapolation", conditions={"voltage": 12})]})
     write(
         "reference.json",
-        {"cases": [dict(new, truth={"phi": np.tile(4.5 * x / x[-1], (len(y), 1)).tolist()})]},
+        {
+            "cases": [dict(new, truth={"phi": np.tile(4.5 * x / x[-1], (len(y), 1)).tolist()})],
+            "provenance": {
+                new["id"]: dict(source="capacitor.py: analytic V*x/L v1",
+                                derived_from_prediction=False, used_for_training_or_tuning=False)
+            },
+        },
     )
 
 

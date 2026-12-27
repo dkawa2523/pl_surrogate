@@ -326,6 +326,35 @@ def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str,
     return _features(_traces(signals, options), times, options)
 
 
+def known_waveforms(spec, row):
+    """Forecasts can use planned commands, but only measurements received by the origin."""
+    waves = row.get("signals", {})
+    if "origin_time" not in row or not waves:
+        return waves
+    waves = dict(waves)
+    channels = spec.get("signal_options", {}).get("channels", {})
+    for name, record in waves.items():
+        if record.get("kind") != "observed":
+            continue
+        cfg = channels.get(name, {})
+        t = np.asarray(record["time"], dtype=float)
+        arrival = np.asarray(record.get("arrival", t), dtype=float)
+        if arrival.shape != t.shape or t.ndim != 1 or not np.isfinite(arrival).all() or np.any(arrival < t):
+            raise ValueError(f"{name}: invalid observation arrival")
+        known = _event_times(arrival, cfg.get("offset", 0), cfg.get("delay", 0), 0) <= row["origin_time"]
+        if not known.any():
+            raise ValueError(f"{name}: no measurement available at origin")
+        clipped = dict(record)
+        for key in ("time", "arrival", "value", "valid"):
+            if key in record:
+                values = np.asarray(record[key])
+                if values.shape != t.shape:
+                    raise ValueError(f"{name}: require one {key} per sample")
+                clipped[key] = values[known].tolist()
+        waves[name] = clipped
+    return waves
+
+
 def signal_data(signals, times, options, *, omitted=()):
     if omitted:
         # Only absent observations may be omitted. Never relax command constraints.

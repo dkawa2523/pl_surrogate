@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 from pl_field import Predictor, audit, fit, run_prediction, search
-from pl_field.models import design_inputs
 
 
 class ModelComparison(unittest.TestCase):
@@ -111,8 +110,9 @@ class ModelComparison(unittest.TestCase):
         self.assertGreater(abs(predictions["physics"] - predictions["data"]).max(), 1e-8)
 
     def test_unit_multipliers_preserve_extrapolation_and_constant_log_field(self):
-        self.job.update(physics=[], models={"v": dict(kind="vector", epochs=1, log_targets=["p"])})
-        values = []
+        common = dict(kind="vector", epochs=1, log_targets=["p"])
+        self.job.update(physics=[], models={"linear": common, "log": dict(common, log_features=["C"])})
+        values = {name: [] for name in self.job["models"]}
         for unit, c, pressure, p in [("F", 1e-12, "Pa", 1.), ("pF", 1., "kPa", .001)]:
             self.job.update(units={"V": "V", "C": unit}, targets={"p": pressure},
                             physical_scales={"p": p})
@@ -121,14 +121,15 @@ class ModelComparison(unittest.TestCase):
                 row["conditions"]["C"] = c
                 row["truth"] = {"p": np.full((5, 7), p).tolist()}
             fit(self.write(self.job), self.root / unit)
-            model = Predictor(self.root / unit)
-            pred = model.predict(dict(id="new", conditions={"V": 2, "C": 10*c}))
-            self.assertEqual(pred["outside"], ["C"])
-            # The response to changes in a constant training column is unknown.
-            inside = model.predict(dict(id="fixed", conditions={"V": 2, "C": c}))
-            self.assertEqual(inside["outside"], [])
-            values.append(inside["fields"]["p"] / p)
-        np.testing.assert_allclose(*values, rtol=1e-12)
+            for name, fields in values.items():
+                model = Predictor(self.root / unit, name)
+                pred = model.predict(dict(id="new", conditions={"V": 2, "C": 10*c}))
+                self.assertEqual(pred["outside"], ["C"])
+                inside = model.predict(dict(id="fixed", conditions={"V": 2, "C": c}))
+                self.assertEqual(inside["outside"], [])
+                fields.append(np.stack([inside["fields"]["p"], pred["fields"]["p"]]) / p)
+        for fields in values.values():
+            np.testing.assert_allclose(*fields, rtol=1e-12)
 
     def test_validation_region_is_not_a_prediction_input(self):
         self.job.update(units={"V": "V"}, selection={"masks": {"u": {"truth": "roi"}}},
@@ -222,8 +223,14 @@ class ModelComparison(unittest.TestCase):
             v = row["conditions"]["V"]
             row["truth"]["u"] = (np.array(row["truth"]["u"]) - 4).tolist()
             row["truth"]["T"] = (np.array(row["maps"]["strip"]) * np.exp(v)).tolist()
-        fit(self.write(self.job), self.run)
+        report = fit(self.write(self.job), self.run)["models"]["smooth"]
+        self.assertNotIn("epoch", report)
+        record = json.loads((self.run / "smooth/validation.json").read_text())
+        self.assertEqual(record["options"]["ridge"], .1)
+        self.assertNotIn("updates", record["history"][0])
+        self.assertNotIn("epoch", record["history"][0])
         p = Predictor(self.run)
+        self.assertNotIn("ridge", p.options)
         outputs = p.predict({**self.row, "conditions": {"V": 4}})["fields"]
         # Two standardized training values -1,+1, query at 0.5. Both centered targets
         # have direction [-2,+2] with kernel eigenvalue 1-exp(-0.5).
@@ -419,9 +426,13 @@ class ModelComparison(unittest.TestCase):
         p = Predictor(self.run)
         # Compare geometry in the predictor's input space up to rotations and signs.
         codes = []
-        for r in rows:
-            sample = p.sample({k: r[k] for k in ("id", "conditions", "maps")})
-            codes.append(design_inputs(p.model, sample, p.stats).flatten().tolist())
+        # Observe the tensor that actually reaches the learned layer.
+        def record(_, args):
+            codes.append(args[0].flatten().tolist())
+
+        with p.model.register_forward_pre_hook(record):
+            for r in rows:
+                p.predict({k: r[k] for k in ("id", "conditions", "maps")})
         actual = np.array(codes)
         expected = np.array([[-1, -1, 1], [1, -1, -1], [-1, 1, -1], [1, 1, 1],
                              [2, .5, 1]]) / [1, np.sqrt(2), np.sqrt(2)]
@@ -546,12 +557,18 @@ class ModelComparison(unittest.TestCase):
         self.assertAlmostEqual(float(np.ptp(first["T"])), 0)
         meta = self.run / "model.json"
         saved = json.loads(meta.read_text())
+        self.assertNotIn("loss", saved["models"]["basis"])
+        self.assertNotIn("epochs", saved["models"]["basis"])
         # A training loss can be retired without changing the predictor.
         saved["models"]["basis"]["loss"] = "retired"
         meta.write_text(json.dumps(saved, sort_keys=True))
         other = Predictor(self.run).predict(self.row)["fields"]
         for key in first:
             np.testing.assert_array_equal(first[key], other[key])
+        saved["models"]["basis"]["features"].reverse()
+        meta.write_text(json.dumps(saved))
+        with self.assertRaisesRegex(ValueError, "feature order"):
+            Predictor(self.run)
         self.job["models"]["basis"]["loss"] = "retired"
         with self.assertRaisesRegex(ValueError, "unknown loss"):
             audit(self.write(self.job))

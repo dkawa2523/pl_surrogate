@@ -17,13 +17,13 @@ from .training import audit, fit
 
 def _parser():
     p = argparse.ArgumentParser(
-        description="Learn, inspect and design physical fields on a 2D grid."
+        description="Learn, inspect and design physical fields on 1D, 2D and 3D grids."
     )
     p.add_argument("--threads", type=int, default=1, help="Torch CPU threads (default 1)")
     sub = p.add_subparsers(dest="action", required=True)
     sub.add_parser("models", help="list available predictors")
     for action, help_text in {
-        "features": "export raw input channels for new cases",
+        "features": "export raw inputs from a case or training definition without reading teacher files",
         "audit": "check training/validation inputs without opening test labels",
         "fit": "compare models, stop at validation",
         "predict": "predict new cases",
@@ -31,7 +31,7 @@ def _parser():
         "measure": "measure profiles, integrals and residuals on saved or external fields",
         "score": "compare saved predictions against paired reference cases",
         "search": "screen design variables across all specified loads",
-        "confirm": "reassess designs against independently obtained fields",
+        "confirm": "reassess designs and distinguish independent evidence from other matches",
         "plot": "render a physical frame to PNG",
         "brief": "prepare a local question and selected evidence for optional advice",
     }.items():
@@ -45,7 +45,9 @@ def _parser():
         if action == "plot":
             q.add_argument("--field", required=True)
             q.add_argument("--case", required=True)
-            q.add_argument("--frame", type=int, default=0)
+            q.add_argument("--frame", type=int, default=0, help="zero-based saved frame")
+            q.add_argument("--axis", choices=list("xyz"), help="normal axis of the 3D cut")
+            q.add_argument("--at", type=float, help="position along the normal axis [m]")
         else:
             q.add_argument("source", type=Path, help="JSON input")
         if action == "brief":
@@ -105,14 +107,14 @@ def main():
                 if a.action == "search"
                 else confirm(a.results, a.source, a.out)
             )
-            result = {k: v for k, v in report.items() if k not in {"candidates", "errors"}}
+            result = {k: v for k, v in report.items() if k not in {"candidates", "errors", "provenance"}}
         elif a.action == "brief":
             if a.out.exists():
                 raise FileExistsError(a.out)
             save(a.out, briefing(load(a.source), a.question))
             result = {"briefing": str(a.out)}
         else:
-            plot(a.results, a.field, a.case, a.frame, a.out)
+            plot(a.results, a.field, a.case, a.frame, a.out, axis=a.axis, at=a.at)
             result = {"plot": str(a.out)}
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
     except (

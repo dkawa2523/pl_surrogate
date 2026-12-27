@@ -1,4 +1,4 @@
-"""Planar assemblies. Check clearances in metres before sampling at grid points."""
+"""Check assemblies in metres before sampling them in world coordinates."""
 
 from dataclasses import dataclass
 from itertools import combinations
@@ -28,10 +28,10 @@ def _coords(value, label):
     return array.astype(float)
 
 
-def _point(part, key):
+def _point(part, key, dim):
     point = _coords(part.get(key), key)
-    if point.shape != (2,):
-        raise ValueError(f"{key} needs exactly two coordinates")
+    if point.shape != (dim,):
+        raise ValueError(f"{key} needs {dim} coordinates")
     return point
 
 
@@ -115,10 +115,20 @@ def _enters(p, q, tol):
 
 @dataclass
 class _Body:
-    points: np.ndarray  # polygon vertices, or a single centre for a circle
+    points: np.ndarray  # polygon, circle centre, or opposite corners in 1D and 3D
     radius: float = 0
 
     def sdf(self, points):
+        if self.points.shape[1] != 2:
+            lo, hi = self.points
+            # Outside, combine distances to the nearest face along each axis.
+            # Inside, the largest signed component gives the nearest exit.
+            offsets = [np.maximum(a - p, p - b) for p, a, b in zip(points, lo, hi)]
+            if len(offsets) == 1:
+                return offsets[0]
+            x, y, z = offsets
+            outside = np.hypot(np.hypot(x.clip(min=0), y.clip(min=0)), z.clip(min=0))
+            return outside + np.minimum(np.maximum(np.maximum(x, y), z), 0)
         if self.radius:
             return np.linalg.norm(points - self.points[0], axis=-1) - self.radius
         return _distance(points, self.points)
@@ -127,7 +137,7 @@ class _Body:
         return self.points.min(axis=0) - self.radius, self.points.max(axis=0) + self.radius
 
 
-def _gap(left, right, tol):
+def _planar_gap(left, right, tol):
     if left.radius:
         return right.sdf(left.points)[0] - left.radius
     if right.radius:
@@ -139,8 +149,33 @@ def _gap(left, right, tol):
     return dist
 
 
-def _assemble(parts):
+def _rotation(angle, dim):
+    if dim == 2:
+        a = np.deg2rad(_number(angle, "angle_deg"))
+        return np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    if dim == 1:
+        return np.eye(1)
+    turns = _coords(angle, "angle_deg")
+    if turns.ndim == 0:
+        turns = np.array([0, 0, turns.item()])
+    if turns.shape != (3,) or np.any(turns % 90):
+        raise ValueError("3D angle_deg needs quarter turns about z or [x, y, z]")
+    basis = np.eye(3)
+    for i, turn in enumerate(turns):
+        u, v = (i + 1) % 3, (i + 2) % 3
+        for _ in range(int((turn % 360) / 90)):
+            basis[[u, v]] = -basis[v], basis[u]
+    return basis
+
+
+def _assemble(parts, dim):
     """Resolve parent frames without depending on the order of input parts."""
+    dims = {"box": "size"}
+    if dim == 2:
+        dims.update(circle="radius", polygon="vertices")
+    allowed = {"center", "shape", "material", "parent", "boundary", "terminal", "gain", "role"}
+    if dim > 1:
+        allowed.add("angle_deg")
     pending = set(parts)
     frames, bodies = {}, {}
     while pending:
@@ -148,27 +183,11 @@ def _assemble(parts):
         for name in sorted(pending):
             part = _mapping(parts[name], name)
             shape = part.get("shape")
-            dims = {"circle": "radius", "box": "size", "polygon": "vertices"}
             if not isinstance(shape, str) or shape not in dims:
-                raise ValueError(f"{name}: expected circle, box or polygon")
-            _keys(
-                part,
-                {
-                    "center",
-                    "shape",
-                    dims[shape],
-                    "material",
-                    "parent",
-                    "angle_deg",
-                    "terminal",
-                    "gain",
-                    "role",
-                },
-                name,
-            )
-            center = _point(part, "center")
-            angle = np.deg2rad(_number(part.get("angle_deg", 0), "angle_deg"))
-            rotation = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+                raise ValueError(f"{name}: choose from {sorted(dims)} in {dim}D")
+            _keys(part, allowed | {dims[shape]}, name)
+            center = _point(part, "center", dim)
+            rotation = _rotation(part.get("angle_deg", 0), dim)
             if "parent" in part:
                 parent = part["parent"]
                 if not isinstance(parent, str) or parent not in parts:
@@ -184,17 +203,23 @@ def _assemble(parts):
                 if radius <= 0:
                     raise ValueError(f"{name}: radius must be positive")
                 body = _Body(center[None, :], radius)
-            else:
-                if shape == "box":
-                    size = _point(part, "size")
-                    if (size <= 0).any():
-                        raise ValueError(f"{name}: size must be positive")
+            elif shape == "box":
+                size = _point(part, "size", dim)
+                if (size <= 0).any():
+                    raise ValueError(f"{name}: size must be positive")
+                if dim == 2:
                     local = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * size / 2
+                    body = _Body(center + local @ rotation.T)
                 else:
-                    local = _coords(part.get("vertices"), "vertices")
-                    if local.ndim != 2 or local.shape[1] != 2 or len(local) < 3:
-                        raise ValueError(f"{name}: expected at least three [x,y] vertices")
+                    half = np.abs(rotation) @ size / 2
+                    body = _Body(np.stack([center - half, center + half]))
+            else:
+                local = _coords(part.get("vertices"), "vertices")
+                if local.ndim != 2 or local.shape[1] != 2 or len(local) < 3:
+                    raise ValueError(f"{name}: expected at least three [x,y] vertices")
                 body = _Body(center + local @ rotation.T)
+            if not np.isfinite(body.points).all():
+                raise ValueError(f"{name}: non-finite assembled coordinates")
             bodies[name] = body
             pending.remove(name)
         if len(pending) == previous:
@@ -202,16 +227,34 @@ def _assemble(parts):
     return bodies
 
 
-def _clearances(geometry, bodies, tol):
+def _shared_length(left, right, tol):
+    """Length of coincident polygon edges after checking disjoint interiors."""
+    if left.radius or right.radius:
+        return 0.0
+    total = 0.0
+    for a, b in zip(left.points, np.roll(left.points, -1, axis=0)):
+        length = np.linalg.norm(b - a)
+        direction = (b - a) / length
+        on_line = np.abs(_cross(direction, right.points - a)) <= tol
+        shared = on_line & np.roll(on_line, -1)
+        if shared.any():
+            start = np.clip((right.points - a) @ direction, 0, length)
+            total += np.abs(start - np.roll(start, -1))[shared].sum()
+    return total
+
+
+def _clearances(geometry, bodies, tol, dim):
     minimum = _number(geometry.get("min_gap", 0), "min_gap")
     if minimum < 0:
         raise ValueError("min_gap cannot be negative")
-    links = {}
+    links, contacts = {}, {}
     pairs = geometry.get("links", [])
     if not isinstance(pairs, list) or not all(isinstance(pair, dict) for pair in pairs):
         raise ValueError("links must be a list of objects")
     for link in pairs:
-        _keys(link, {"a", "b", "min_gap", "max_gap", "weight", "couplings"}, "link")
+        _keys(link, {"a", "b", "min_gap", "max_gap", "weight", "couplings", "contact"}, "link")
+        if not isinstance(link.get("contact", False), bool):
+            raise ValueError("contact must be boolean")
         a, b = link.get("a"), link.get("b")
         if a == b or any(not isinstance(k, str) or k not in bodies for k in (a, b)):
             raise ValueError(f"invalid link {a}, {b}")
@@ -223,10 +266,10 @@ def _clearances(geometry, bodies, tol):
     extents = {name: body.extent() for name, body in bodies.items()}
     if "bounds" in geometry:
         limits = _coords(geometry["bounds"], "bounds")
-        if limits.shape != (4,) or np.any(limits[:2] >= limits[2:]):
-            raise ValueError("expected [xmin, ymin, xmax, ymax] bounds")
+        if limits.shape != (2 * dim,) or np.any(limits[:dim] >= limits[dim:]):
+            raise ValueError("bounds need lower coordinates followed by upper coordinates")
         for name, (lo, hi) in extents.items():
-            if np.any(lo < limits[:2] - tol) or np.any(hi > limits[2:] + tol):
+            if np.any(lo < limits[:dim] - tol) or np.any(hi > limits[dim:] + tol):
                 raise ValueError(f"{name} exceeds bounds")
     for a, b in combinations(sorted(bodies), 2):
         link = links.get((a, b), {})
@@ -236,14 +279,28 @@ def _clearances(geometry, bodies, tol):
             raise ValueError(f"{a}, {b}: inconsistent gap range")
         low_a, high_a = extents[a]
         low_b, high_b = extents[b]
-        if np.isinf(hi) and np.any(np.maximum(low_a - high_b, low_b - high_a) > lo + tol):
+        spans = np.minimum(high_a, high_b) - np.maximum(low_a, low_b)
+        contact = link.get("contact")
+        if not contact and np.isinf(hi) and np.any(spans < -lo - tol):
             continue
-        gap = _gap(bodies[a], bodies[b], tol)
+        if dim == 2:
+            gap = _planar_gap(bodies[a], bodies[b], tol)
+        else:
+            gap = -spans.min() if np.all(spans > 0) else np.linalg.norm(spans.clip(max=0))
         if gap < -tol:
             raise ValueError(f"{a}, {b}: parts overlap")
         if not lo - tol <= gap <= hi + tol:
             raise ValueError(f"{a}, {b}: gap {gap:g} m outside [{lo:g}, {hi:g}] m")
-    return links
+        if contact:
+            if dim == 2:
+                size = _shared_length(bodies[a], bodies[b], tol)
+            else:
+                shared = spans[spans > tol]
+                size = np.prod(shared) if len(shared) == dim - 1 else 0.0
+            if gap > tol or size <= (tol if dim == 2 else 0):
+                raise ValueError(f"{a}, {b}: contact needs a shared face")
+            contacts[a, b] = size
+    return links, contacts
 
 
 def _mapping(value, label):
@@ -252,25 +309,20 @@ def _mapping(value, label):
     return value
 
 
-def encode_geometry(geometry: dict, x: np.ndarray, y: np.ndarray) -> dict[str, np.ndarray]:
-    """Return float64 (len(y), len(x)) channels. See geometry.md for input and units."""
-    _keys(
-        geometry,
-        {"parts", "min_gap", "bounds", "links", "materials", "background", "terminals"},
-        "geometry",
-    )
-    if not geometry:
-        return {}
-    parts = _mapping(geometry.get("parts"), "parts")
-    if not parts:
-        raise ValueError("geometry requires parts")
-    bodies = _assemble(parts)
-    scale = max(np.abs(b.points).max() + b.radius for b in bodies.values())
-    tol = 64 * np.finfo(float).eps * scale
-    for body in bodies.values():
-        if not body.radius:
-            body.points = _polygon(body.points, tol)
-    links = _clearances(geometry, bodies, tol)
+def surface_frame(surface):
+    """Return a plane's origin and unit vectors in the assembly's world frame."""
+    _keys(surface, {"origin", "basis"}, "surface")
+    origin = _coords(surface.get("origin"), "surface origin")
+    basis = _coords(surface.get("basis"), "surface basis")
+    if (origin.shape != (3,) or basis.shape != (2, 3)
+            or not np.allclose(basis @ basis.T, np.eye(2), rtol=1e-10, atol=1e-12)):
+        raise ValueError("surface needs world origin [m] and two orthonormal directions")
+    return origin, basis
+
+
+def _attributes(geometry, links, contacts):
+    """Validate all original values even when the caller selects only some channels."""
+    parts = geometry["parts"]
     materials = _mapping(geometry.get("materials", {}), "materials")
     ports = _mapping(geometry.get("terminals", {}), "terminals")
     props = set()
@@ -288,85 +340,197 @@ def encode_geometry(geometry: dict, x: np.ndarray, y: np.ndarray) -> dict[str, n
     if any(not k.isidentifier() for k in props | set(ports)):
         raise ValueError("property and terminal names must be identifiers")
 
-    x, y = _coords(x, "x"), _coords(y, "y")
-    if any(axis.ndim != 1 or not axis.size or np.any(np.diff(axis) <= 0) for axis in (x, y)):
-        raise ValueError("x and y must be non-empty, strictly increasing vectors in m")
-    points = np.stack(np.meshgrid(x, y), axis=-1)
-    shape = points.shape[:2]
-    fields = {
-        "geom_count": np.full(shape, float(len(parts))),
-        "geom_sdf": np.full(shape, np.inf),
-    }
-    roles = {p["role"] for p in parts.values() if "role" in p}
-    relations = {
-        k for link in links.values() for k in _mapping(link.get("couplings", {}), "couplings")
-    }
-    if any(not isinstance(k, str) or not k.isidentifier() for k in roles | relations):
-        raise ValueError("roles and coupling names must be identifiers")
-    names = ["link", "drive", "exposure"]
-    names += ["link_" + k for k in sorted(relations)]
-    names += ["solid_" + k for k in sorted(roles)] + ["sdf_" + k for k in sorted(roles)]
-    names += ["port_" + k for k in sorted(ports)]
-    names += sorted(props) + ["near_" + k for k in sorted(props)]
-    for name in names:
-        key = "geom_" + name
-        if key in fields or key == "geom_solid":
-            raise ValueError(f"property name conflicts with channel {key}")
-        fields[key] = np.zeros(shape)
-
-    for role in roles:
-        fields["geom_sdf_" + role].fill(np.inf)
-    # Smooth geometric descriptors reach grid points outside a part. They do
-    # not model fields produced by a unit current or solve a circuit.
-    length = max(np.ptp(x), np.ptp(y), scale if shape == (1, 1) else 0)
-    masks = np.zeros(shape)
-    linked = {name for pair in links for name in pair}
-    weights = {}
-    connected = set()
-    for name in sorted(parts):
-        part = parts[name]
-        sdf = bodies[name].sdf(points)
-        inside = sdf <= tol
-        masks += inside
+    roles, connected, boundaries, relations = set(), set(), set(), set()
+    for name, part in parts.items():
         if "role" in part:
-            role = part["role"]
-            fields["geom_solid_" + role][inside] = 1.0
-            key = "geom_sdf_" + role
-            fields[key] = np.minimum(fields[key], sdf)
-        fields["geom_sdf"] = np.minimum(fields["geom_sdf"], sdf)
-        influence = (1 + np.maximum(sdf, 0) / length) ** -2
-        fields["geom_exposure"] += influence
-        if materials or "material" in part:
-            material = part.get("material")
-            if not isinstance(material, str) or material not in materials:
-                raise ValueError(f"{name}: unknown material {material}")
-            for k, value in materials[material].items():
-                fields["geom_" + k] += value * inside
-                fields["geom_near_" + k] += value * influence
+            if not isinstance(part["role"], str) or not part["role"].isidentifier():
+                raise ValueError("role must be an identifier")
+            roles.add(part["role"])
+        material = part.get("material")
+        if (materials or "material" in part) and (not isinstance(material, str) or material not in materials):
+            raise ValueError(f"{name}: unknown material {material}")
         if "terminal" in part or "gain" in part:
             port = part.get("terminal")
             if not isinstance(port, str) or port not in ports:
                 raise ValueError(f"{name}: unknown terminal {port}")
             connected.add(port)
-            fields["geom_port_" + port] += _number(part.get("gain", 1), "gain") * influence
+            _number(part.get("gain", 1), "gain")
+        for key, value in _mapping(part.get("boundary", {}), "boundary").items():
+            _number(value, key)
+            boundaries.add(key)
+    for port, value in ports.items():
+        if port not in connected:
+            raise ValueError(f"terminal {port} not connected")
+        _number(value, port)
+    coefficients = {}
+    for pair, link in links.items():
+        row = {"geom_link": _number(link.get("weight", 0), "weight")}
+        for key, value in _mapping(link.get("couplings", {}), "couplings").items():
+            row["geom_link_" + key] = _number(value, key)
+            relations.add(key)
+        if pair in contacts:
+            row["geom_contact"] = contacts[pair]
+        coefficients[pair] = row
+    if any(not k.isidentifier() for k in boundaries | relations):
+        raise ValueError("boundaries and coupling names must be identifiers")
+    names = ["count", "sdf", "link", "drive", "exposure"]
+    groups = {"bc": boundaries, "boundary": boundaries, "link": relations,
+              "solid": roles, "sdf": roles, "port": ports}
+    # Reserve derived columns even when their source is absent in this assembly.
+    for prop in props:
+        prefix, _, key = prop.partition("_")
+        if (prop in names or prop in {"contact", "solid"}
+                or (prefix in groups or prefix == "near") and key.isidentifier()):
+            raise ValueError(f"material property {prop!r} conflicts with a geometry channel")
+    if contacts:
+        names.append("contact")
+    names += [f"{prefix}_{k}" for prefix, keys in groups.items() for k in sorted(keys)]
+    names += sorted(props) + ["near_" + k for k in sorted(props)]
+    names = ["geom_" + name for name in names] + ["geom_solid"]
+    return names, props, roles, coefficients
+
+
+def encode_geometry(geometry: dict, x, y=None, z=None, *, channels=None, surface=None) -> dict[str, np.ndarray]:
+    """Sample an assembly at ascending axes (m), returning arrays with x last."""
+    _keys(
+        geometry,
+        {"parts", "min_gap", "bounds", "links", "materials", "background", "terminals"},
+        "geometry",
+    )
+    if not geometry:
+        if channels:
+            raise ValueError("requested geometry channels without an assembly")
+        return {}
+    if y is None and z is not None:
+        raise ValueError("z requires y")
+    axes = [_coords(a, k) for a, k in zip((x, y, z), "xyz") if a is not None]
+    if any(a.ndim != 1 or not a.size or np.any(np.diff(a) <= 0) for a in axes):
+        raise ValueError("geometry axes must be non-empty, strictly increasing vectors in m")
+    if surface is not None:
+        if len(axes) != 2:
+            raise ValueError("surface needs two local axes")
+        origin, basis = surface_frame(surface)
+    dim = 3 if surface is not None else len(axes)
+    parts = _mapping(geometry.get("parts"), "parts")
+    if not parts:
+        raise ValueError("geometry requires parts")
+    bodies = _assemble(parts, dim)
+    scale = max(np.abs(b.points).max() + b.radius for b in bodies.values())
+    tol = 64 * np.finfo(float).eps * scale
+    for body in bodies.values():
+        if dim == 2 and not body.radius:
+            body.points = _polygon(body.points, tol)
+        elif dim != 2 and np.any(body.points[1] - body.points[0] <= tol):
+            raise ValueError("box too small to resolve at this coordinate scale")
+    links, contacts = _clearances(geometry, bodies, tol, dim)
+    names, props, roles, coefficients = _attributes(geometry, links, contacts)
+    if channels is not None:
+        channels = set(channels)
+        if missing := channels - set(names):
+            raise ValueError(f"unavailable geometry channels: {sorted(missing)}")
+        names = [name for name in names if name in channels]
+    shape = tuple(len(a) for a in reversed(axes))
+    fields = {k: np.zeros(shape) for k in names}
+    if not fields:
+        return {}
+
+    length = max(np.ptp(a) for a in axes) or scale
+    # Bound temporary distances and link weights by a slab. Never create
+    # three dense coordinate volumes or a volume for a plane query.
+    # About 2 MiB per float64 temporary, keeping at least one complete plane.
+    step = max(1, 2**18 // (shape[1] * shape[2])) if len(shape) == 3 else shape[0]
+    for i in range(0, shape[0], step):
+        slab = slice(i, i + step)
+        coords = [*axes[:-1], axes[-1][slab]]
+        if dim == 2:
+            points = np.stack(np.meshgrid(*coords), axis=-1)
+        elif surface is not None:
+            plane = origin + np.stack(np.meshgrid(*coords), axis=-1) @ basis
+            points = np.moveaxis(plane, -1, 0)
+        else:
+            points = np.meshgrid(*coords[::-1], indexing="ij", sparse=True)[::-1]
+        _sample({k: v[slab] for k, v in fields.items()}, points, length, tol, bodies,
+                geometry, props, roles, coefficients)
+    return fields
+
+
+def _sample(fields, points, length, tol, bodies, geometry, props, roles, coefficients):
+    parts = geometry["parts"]
+    materials = geometry.get("materials", {})
+    ports = geometry.get("terminals", {})
+    shape = next(iter(fields.values())).shape
+    if "geom_count" in fields:
+        fields["geom_count"].fill(len(parts))
+    for k in ["geom_sdf", *("geom_sdf_" + role for role in roles)]:
+        if k in fields:
+            fields[k].fill(np.inf)
+    if "geom_drive" in fields:
+        for port in ports:
+            if "geom_port_" + port not in fields:
+                fields["geom_port_" + port] = np.zeros(shape)
+    if fields.keys() == {"geom_count"}:
+        return
+    raw_props = [k for k in props if "geom_" + k in fields]
+    near_props = [k for k in props if "geom_near_" + k in fields]
+    masks = np.zeros(shape) if raw_props else None
+    linked = {n for pair, row in coefficients.items() if fields.keys() & row.keys() for n in pair}
+    weights = {}
+    for name in sorted(parts):
+        part = parts[name]
+        sdf = bodies[name].sdf(points)
+        inside = sdf <= tol
+        if "geom_solid" in fields:
+            fields["geom_solid"][inside] = 1.0
+        if "role" in part:
+            role = part["role"]
+            if "geom_solid_" + role in fields:
+                fields["geom_solid_" + role][inside] = 1.0
+            if "geom_sdf_" + role in fields:
+                target = fields["geom_sdf_" + role]
+                np.minimum(target, sdf, out=target)
+        if "geom_sdf" in fields:
+            np.minimum(fields["geom_sdf"], sdf, out=fields["geom_sdf"])
+        if raw_props:
+            masks += inside
+            for k in raw_props:
+                fields["geom_" + k] += materials[part["material"]][k] * inside
+        profile = None
+        for k, value in part.get("boundary", {}).items():
+            target, support = "geom_bc_" + k, "geom_boundary_" + k
+            if target in fields or support in fields:
+                if profile is None:
+                    profile = (1 + np.abs(sdf) / length) ** -2
+                if target in fields:
+                    fields[target] += value * profile
+                if support in fields:
+                    fields[support] += profile
+        # Geometric descriptors, never a solution of a circuit or field equation.
+        port = "geom_port_" + part["terminal"] if "terminal" in part else None
+        if not (near_props or name in linked or "geom_exposure" in fields or port in fields):
+            continue
+        influence = (1 + np.maximum(sdf, 0) / length) ** -2
+        if "geom_exposure" in fields:
+            fields["geom_exposure"] += influence
+        for k in near_props:
+            fields["geom_near_" + k] += materials[part["material"]][k] * influence
+        if port in fields:
+            fields[port] += part.get("gain", 1) * influence
         if name in linked:
             weights[name] = influence
 
-    fields["geom_solid"] = (masks > 0).astype(float)
-    for k in sorted(props):
+    for k in raw_props:
         raw = fields["geom_" + k]
         raw /= np.maximum(masks, 1)
         raw[masks == 0] = materials.get(geometry.get("background"), {}).get(k, 0)
-    for port in sorted(ports):
-        drive = _number(ports[port], port)
-        if port not in connected:
-            raise ValueError(f"terminal {port} not connected")
-        fields["geom_drive"] += drive * fields["geom_port_" + port]
-    for a, b in sorted(links):
-        weight = _number(links[a, b].get("weight", 0), "weight")
-        fields["geom_link"] += weight * weights[a] * weights[b]
-        for kind, coeff in links[a, b].get("couplings", {}).items():
-            fields["geom_link_" + kind] += _number(coeff, kind) * weights[a] * weights[b]
+    if "geom_drive" in fields:
+        for port in sorted(ports):
+            fields["geom_drive"] += ports[port] * fields["geom_port_" + port]
+    for a, b in sorted(coefficients):
+        row = coefficients[a, b]
+        if selected := fields.keys() & row.keys():
+            # Multiply endpoints first so their ordering cannot introduce a rounding difference.
+            pair = weights[a] * weights[b]
+            for key in selected:
+                fields[key] += row[key] * pair
     if any(not np.isfinite(v).all() for v in fields.values()):
         raise ValueError("non-finite geometry feature")
-    return fields

@@ -12,16 +12,15 @@ def validate_criteria(spec, plan):
         raise ValueError("specify design objectives")
     for kind in ["objectives", "constraints"]:
         for rule in plan.get(kind, []):
-            keys = OBSERVATION_KEYS | {"unit"}
             if kind == "constraints":
-                check_keys(rule, keys | {"upper", "lower"}, kind)
+                check_keys(rule, OBSERVATION_KEYS | {"upper", "lower"}, kind)
                 if ("upper" in rule) == ("lower" in rule):
                     raise ValueError("each constraint needs one upper or lower bound")
                 bound = rule.get("upper", rule.get("lower"))
                 if type(bound) not in (int, float):
                     raise ValueError("numeric bound required")
             else:
-                check_keys(rule, keys | {"goal", "target", "scale", "weight"}, kind)
+                check_keys(rule, OBSERVATION_KEYS | {"goal", "target", "scale", "weight"}, kind)
                 if rule.get("goal") not in {"min", "max", "target"}:
                     raise ValueError("objective goal: min/max/target")
                 if (rule["goal"] == "target") != ("target" in rule):
@@ -34,9 +33,7 @@ def validate_criteria(spec, plan):
                     raise ValueError("each objective needs a scale when combining objectives")
             if rule.get("spatial") == "profile":
                 raise ValueError("a design criterion must be scalar")
-            unit = observation_unit(spec, rule)
-            if rule["unit"] != unit:
-                raise ValueError(f"{rule['field']}: expected {unit}, got {rule['unit']}")
+            observation_unit(spec, rule, required=True)
     if not sum(r.get("weight", 1) for r in criteria) > 0:
         raise ValueError("objective weights cannot all be zero")
 
@@ -45,6 +42,10 @@ def _objective_loss(rule, v):
     if rule["goal"] == "target":
         return abs(v - rule["target"])
     return -v if rule["goal"] == "max" else v
+
+
+def _margin(rule, value):
+    return rule["upper"] - value if "upper" in rule else value - rule["lower"]
 
 
 def _worst(rule, samples):
@@ -88,9 +89,7 @@ def assess(plan, spec, loads):
                         load_values[s.id][key] = dict(loc, unit=rule["unit"])
                         if kind == "constraints":
                             mark = "margin" if observation["complete"] else "margin_upper_bound"
-                            load_values[s.id][key][mark] = (
-                                rule["upper"] - v if "upper" in rule else v - rule["lower"]
-                            )
+                            load_values[s.id][key][mark] = _margin(rule, v)
                         samples.append((v, loc))
                 except (ValueError, KeyError) as exc:
                     reasons[f"{key}/{s.id}"] = str(exc)
@@ -98,7 +97,7 @@ def assess(plan, spec, loads):
                 continue
             v, where = _worst(rule, samples)
             if kind == "constraints":
-                margin = rule["upper"] - v if "upper" in rule else v - rule["lower"]
+                margin = _margin(rule, v)
                 if any(k.startswith(key + "/") for k in reasons):
                     where["margin_upper_bound"] = margin
                 if margin < 0 or "margin_upper_bound" not in where:

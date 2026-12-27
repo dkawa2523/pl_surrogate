@@ -7,6 +7,22 @@ from pathlib import Path
 from .data import LABELS, load
 
 
+def check_training_override(source, replacement):
+    """Keep the physical problem and data bindings fixed when varying a training recipe.
+
+    Both JSON documents are interpreted beside the original data. A CSV reference
+    must retain its path, so neither the table nor teacher files need opening here.
+    """
+    editable = {"models", "seed", "selection", "physics", "physical_scales",
+                "features", "reciprocals", "save_inputs"}
+    original, proposed = load(source), load(replacement)
+    for key in (original.keys() | proposed.keys()) - editable:
+        # Target insertion order binds output channels, even with identical units.
+        if (key not in original or key not in proposed or original[key] != proposed[key]
+                or (key == "targets" and list(original[key]) != list(proposed[key]))):
+            raise ValueError(f"training override changed {key}, use a separate dataset")
+
+
 def _case(header, values):
     if len(values) != len(header):
         raise ValueError(f"expected {len(header)} columns, got {len(values)}")

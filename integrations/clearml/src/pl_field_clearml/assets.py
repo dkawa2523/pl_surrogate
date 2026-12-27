@@ -50,32 +50,38 @@ def _inside(root, rel):
     return path
 
 
-def input_file(root, source_rel, *, training=False):
+def input_file(root, source_rel, *, training=False, inputs_only=False):
     """Validate paths before the public loader opens any referenced file."""
     source = _inside(Path(root), source_rel)
-    cases = _read(source).get("cases")
+    _checked_input(source, training=training, inputs_only=inputs_only)
+    return source
+
+
+def _checked_input(source, *, training=False, inputs_only=False):
+    original = _read(source)
+    cases = original.get("cases")
     if isinstance(cases, str):
         _inside(source.parent, cases)
 
-    def check(value, *, held=False):
+    def check(value, *, held=False, required=True):
         path = _inside(source.parent, value) if isinstance(value, str) else None
         if held:
             if (path and path.exists()) or (path is None and value is not None):
                 raise ValueError(
                     "test truth in development dataset; register training separately"
                 )
-        elif path and not path.is_file():
+        elif required and path and not path.is_file():
             raise FileNotFoundError(path)
 
     cfg = pl_field.read_task(source)
     for row in cfg.get("cases", []):
         check(row.get("maps"))
         check(row.get("fields"))
-        check(row.get("truth"), held=training and row.get("split") == "test")
+        check(row.get("truth"), held=training and row.get("split") == "test", required=not inputs_only)
     for assembly in cfg.get("assemblies", {}).values():
         for value in assembly.get("maps", {}).values():
             check(value)
-    return source
+    return original, cfg
 
 
 def register_dataset(root, project, name, *, output_uri=None):
@@ -128,9 +134,9 @@ def register_training(
 ):
     """Stage only referenced files. Keep all inputs and partition IDs in development."""
     source = Path(source)
-    input_file(source.parent, source.name)
-    cfg = _read(source)
-    rows = pl_field.read_task(source)["cases"]
+    cfg, task = _checked_input(_inside(source.parent, source.name))
+    # Check aliases before copying breaks hard links between inputs and labels.
+    rows = pl_field.task_cases(task, source.parent)
     with TemporaryDirectory() as tmp:
         dev, held = Path(tmp) / "dev", Path(tmp) / "held"
         dev.mkdir()
@@ -157,10 +163,7 @@ def register_training(
                     dest = target / row[key]
                     dest.parent.mkdir(exist_ok=True)
                     with dest.open("xb") as out:
-                        np.savez(
-                            out,
-                            **{k: np.asarray(a, dtype=float) for k, a in value.items()},
-                        )
+                        pl_field.write_npz(out, {k: np.asarray(a, dtype=float) for k, a in value.items()})
                 elif target == held:
                     raise ValueError(f"missing test truth for {row['id']}")
         _write(dev / source.name, cfg)
@@ -200,9 +203,20 @@ def register_training(
         }
 
 
-def evaluation_input(dataset_id, source_rel, test_dataset_id, work, *, effective=None):
+def evaluation_input(dataset_id, source_rel, test_dataset_id, work, *, effective=None, source_digest=None):
     """Join the exact development version and its isolated labels in fresh storage."""
     dev = fetch_dataset(dataset_id, "development")
+    source = _inside(dev, source_rel)
+    if not source.is_file():
+        raise ValueError("training file missing from the development dataset")
+    _, task = _checked_input(source, training=True)
+    if effective is not None:
+        pl_field.check_training_override(source, effective)
+    if source_digest is not None and _digest(effective or source) != source_digest:
+        raise ValueError("training file changed since fit")
+    tests = {r["id"]: r["truth"] for r in task["cases"] if r["split"] == "test"}
+    if not tests:
+        raise ValueError("no holdout labels requested")
     held = fetch_dataset(test_dataset_id, "holdout")
     binding = _read(_inside(held, "holdout.json"))
     if (
@@ -211,18 +225,12 @@ def evaluation_input(dataset_id, source_rel, test_dataset_id, work, *, effective
         or binding["dev_digest"] != _digest(dev)
     ):
         raise ValueError("holdout does not match the development dataset")
-    source = input_file(dev, source_rel, training=True)
-    rows = pl_field.read_task(source)["cases"]
-    tests = {r["id"]: r["truth"] for r in rows if r["split"] == "test"}
-    if not tests or tests != binding["labels"]:
+    if tests != binding["labels"]:
         raise ValueError("inconsistent holdout label references")
     target = Path(work) / "evaluation"
     shutil.copytree(dev, target)
     if effective is not None:
         shutil.copyfile(effective, target / source_rel)
-        source = input_file(target, source_rel, training=True)
-        if pl_field.read_task(source)["cases"] != rows:
-            raise ValueError("training override changed cases")
     for rel in set(tests.values()):
         dst = _inside(target / Path(source_rel).parent, rel)
         _copy(_inside(held, rel), dst)

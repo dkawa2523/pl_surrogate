@@ -4,6 +4,8 @@
 
 ## 最小例
 
+Python からは `read_task(path)` で CSV を展開できます。`task_cases(read_task(path), path.parent, inputs_only=True)` は入力と教師の参照が重ならないことを調べ、入力列に絞ったケースを返します。`path` は JSON の `Path` です。`inputs_only` 省略時は教師・分割情報を保持し、分割間の教師ファイル共有も検査します。配布用の学習設定だけを差し替える際は `check_training_override(original, replacement)` で物理問題とデータ参照を維持したか確認できます。
+
 以下の内容を空の作業ディレクトリで `train.json` に保存する。
 
 ```json
@@ -51,11 +53,14 @@ id,time_s,power
 ```
 
 ```sh
+pl-field features train.json -o raw
 pl-field audit train.json
 pl-field fit train.json -o run
 pl-field predict run new.json -o pred
 pl-field evaluate run train.json -o heldout
 ```
+
+`features` は教師 NPZ が届く前にも実行できる。CSV の全行から時刻と入力を取り出し、この例では `raw/index.json` と各ケースの `power` [W] の配列を保存する。分割・群・教師の列は出力しない。別の行を含め、教師ファイルを `maps` にも指定すると読込前に拒否する。分割と学習候補の検査には `audit` を使う。
 
 `pred/index.json` の各行で `id`、`times`、`conditions`、`file` を一緒に読む。`002` は2 ms、`001` は1 ms に対応する。各 NPZ の `temperature[0]` はその時点の [y, x] の温度場 [K]。上の生成式による左下の格子点 [0, 0] の参照値はそれぞれ307 K、306 K。学習済みモデルの出力とは差が生じ得る。`heldout/index.json` の誤差は D に対する値である。
 

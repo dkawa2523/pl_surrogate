@@ -3,11 +3,39 @@
 import json
 
 
+def _physics(logger, group, cases):
+    # Optional, empty regions have no residual. Never turn a missing value into zero.
+    columns = ("status", "count", "relation", "unit", "rms", "max_abs", "violation_fraction",
+               "measure_total", "signed_integral")
+    rows = [["case", "term", *columns]]
+    for case, terms in cases:
+        for name, values in terms.items():
+            rows.append([case, name, *(values.get(key, "") for key in columns)])
+    if len(rows) > 1:
+        logger.report_table("Physics residuals", group, iteration=0, table_plot=rows)
+
+
 def report(logger, action, summary, work):
+    surface = summary.get("spec", summary).get("surface")
+    if surface:
+        logger.report_text(f"Surface (u, v) in world coordinates: origin [m] {surface['origin']}, "
+                           f"basis {surface['basis']}")
+    if action in ("audit", "fit"):
+        for label, model in summary["models"].items():
+            if "volume_grid" in model:
+                logger.report_text(f"{label}: surface sampled from volume grid {model['volume_grid']}")
     if action == "audit":
-        logger.report_text(
-            f"Grid y,x: {summary['shape_yx']}, targets: {summary['targets']}"
-        )
+        signature = next(iter(summary["models"].values()), {}).get("signature", {})
+        if sdf := signature.get("sdf"):
+            logger.report_text(f"Supplied SDF {sdf['map']} [m], inside {sdf['inside']}, boundary {sdf['boundary']}")
+        for name, info in summary.get("map_grids", {}).items():
+            for source in ("maps", "geometry"):
+                if info.get(source):
+                    logger.report_text(f"Inputs on {name} ({source}): {info[source]}")
+        for key, shape in summary.items():
+            if key.startswith("shape_"):
+                axes = "v,u" if surface else ",".join(key.removeprefix("shape_"))
+                logger.report_text(f"Grid {axes}: {shape} (first training case), targets: {summary['targets']}")
         ranges = [["candidate", "input", "train min", "train max", "projected"]]
         for label, model in summary["models"].items():
             projected = model.get("projected")
@@ -28,20 +56,29 @@ def report(logger, action, summary, work):
         logger.report_text(f"Validation selection: {summary['selected']}")
         masks = summary.get("selection", {}).get("masks", {})
         records = [[
-            "candidate", "kind", "epoch", "field", "unit", "RMSE (all valid)",
+            "candidate", "kind", "training", "epoch", "quantity", "unit", "RMSE (all valid)",
             "selection region", "RMSE (selection)", "scale", "validation score", "unmet conditions",
         ]]
         for label, model in summary["models"].items():
-            trace = json.loads((work / "run" / label / "validation.json").read_bytes())
-            for item in trace["history"]:
+            path = work / "run" / label / "validation.json"
+            trace = json.loads(path.read_bytes()) if path.is_file() else {}
+            _physics(logger, f"validation/{label}",
+                     ((case, row.get("physics", {})) for case, row in trace.get("cases", {}).items()))
+            for item in trace.get("history", []):
                 for key, title in (
                     ("score", "validation/score"),
                     ("loss", "training/loss"),
                 ):
-                    logger.report_scalar(title, label, item[key], item["epoch"])
-            logger.report_single_value(f"{label}/best_epoch", model["epoch"])
+                    if item.get(key) is None:
+                        continue
+                    if "epoch" in item:
+                        logger.report_scalar(title, label, item[key], item["epoch"])
+                    else:
+                        logger.report_single_value(f"{label}/{title}", item[key])
+            if "epoch" in model:
+                logger.report_single_value(f"{label}/best_epoch", model["epoch"])
             _metrics(logger, label, model["metrics"])
-            _observations(logger, label, model)
+            _observations(logger, label, model.get("observation_errors", {}))
             for field, row in model.get("selection_metrics", model["metrics"]).items():
                 mask = masks.get(field)
                 if isinstance(mask, dict):
@@ -49,13 +86,16 @@ def report(logger, action, summary, work):
                 else:
                     region = f"input: {mask}" if mask else "all valid"
                 records.append([
-                    label, model["kind"], model["epoch"], field, row["unit"],
+                    label, model["kind"], model.get("training", "unknown"), model.get("epoch", ""),
+                    field, row["unit"],
                     model["metrics"][field]["rmse"], region, row["rmse"],
                     model.get("selection_scales", {}).get(field, "unknown"),
                     model["score"], ", ".join(model["unmet"]),
                 ])
         logger.report_table("Candidates", "validation", iteration=0, table_plot=records)
     if "model" in summary:
+        if "volume_grid" in summary:
+            logger.report_text(f"Surface sampled from volume grid {summary['volume_grid']}")
         selected = summary.get("selected", "unknown")
         label = summary["model"]
         if "selected" in summary and selected != label:
@@ -67,37 +107,86 @@ def report(logger, action, summary, work):
         )
     if "metrics" in summary:
         _metrics(logger, action, summary["metrics"])
-        _observations(logger, action, summary)
+        _observations(logger, action, summary.get("observation_errors", {}))
     if "cases" in summary:
         logger.report_single_value(f"{action}/cases", len(summary["cases"]))
+    if action == "measure":
+        _physics(logger, action, summary.get("physics", {}).items())
+        rows = [["case", "observation", "unit", "complete", "sample shape"]]
+        for case, observations in summary["cases"].items():
+            for name, item in observations.items():
+                shape = " × ".join(map(str, item.get("shape", ())))
+                rows.append([case, name, item["unit"], item["complete"], shape])
+        if len(rows) > 1:
+            logger.report_table("Measurements", action, iteration=0, table_plot=rows)
     if "unmatched" in summary:
         logger.report_single_value("score/unmatched", len(summary["unmatched"]))
         logger.report_text(f"Unmatched cases: {summary['unmatched'][:20]} (first 20)")
+    if "provenance" in summary:
+        rows = [["case", "reference status", "source"]]
+        for case, origin in summary["provenance"].items():
+            rows.append([case, origin["status"], origin.get("source", "")])
+        logger.report_table("References", action, iteration=0, table_plot=rows)
+        logger.report_text("Unfiltered comparisons include all matched references.")
+    if "independent_metrics" in summary:
+        if "matched_cases" in summary:
+            logger.report_text(f"Independent references: {summary['independent_cases']} / {summary['matched_cases']} matched")
+        _metrics(logger, f"{action}/independent", summary["independent_metrics"])
+        _observations(logger, f"{action}/independent", summary.get("independent_observation_errors", {}))
+    if action in ("search", "confirm"):
+        rows = [["candidate", "cannot revert alone", "joint input changed", "identifiable"]]
+        for candidate in summary["candidates"]:
+            if blocked := candidate.get("individual_unavailable"):
+                changed = candidate.get("joint_input_changed")
+                rows.append([candidate["id"], ", ".join(blocked),
+                             "unknown" if changed is None else changed, candidate["identifiable"]])
+        if len(rows) > 1:
+            logger.report_table("Linked changes", action, iteration=0, table_plot=rows)
     if action == "confirm":
         logger.report_text(f"Comparison criteria: {summary.get('criteria_source', 'unknown')}")
         logger.report_single_value("confirm/incomplete", summary["incomplete"])
+        for status, count in summary.get("confirmation_counts", {}).items():
+            logger.report_single_value(f"confirm/confirmation/{status}", count)
+        for status, count in summary.get("predicted_counts", {}).items():
+            logger.report_single_value(f"confirm/predicted/{status}", count)
+        deltas = [["case", "criterion", "unit", "model input changed", "predicted Δ", "reference Δ", "Δ error"]]
+        for candidate in summary["candidates"]:
+            for case, points in candidate.get("loads", {}).items():
+                for name, point in points.items():
+                    if "delta_error" in point:
+                        deltas.append([case, name, point["unit"], candidate.get("model_input_changed", "unknown"),
+                                       point["predicted_delta"], point["delta"], point["delta_error"]])
+        if len(deltas) > 1:
+            logger.report_table("Changes from baseline", action, iteration=0, table_plot=deltas)
+        independent = summary.get("independent_comparison", {})
+        if independent:
+            logger.report_text(f"Independent best: {independent['best']}, front: {independent['front']}")
         for group, counts in (
-            ("confirm", summary), ("confirm/physical", summary.get("physical_comparison"))
+            ("confirm", summary), ("confirm/physical", summary.get("physical_comparison")),
+            ("confirm/independent", independent),
+            ("confirm/independent/physical", independent.get("physical_comparison")),
         ):
-            if counts is not None:
-                logger.report_single_value(f"{group}/comparable", counts["comparable"])
+            if counts:
+                for key in ("comparable", "predicted_feasible", "reference_feasible"):
+                    if key in counts:  # Earlier comparisons omit the two denominators.
+                        logger.report_single_value(f"{group}/{key}", counts[key])
                 for key in ("false_accepts", "missed"):
                     logger.report_single_value(f"{group}/{key}", len(counts[key]))
-    if "counts" in summary:
-        for key, count in summary["counts"].items():
-            logger.report_single_value(f"{action}/{key}", count)
-    if "best" in summary:
-        logger.report_text(
-            f"{action} best: {summary['best']}, front: {summary['front']}"
-        )
+    result = summary.get("design", summary)
+    for key, count in result.get("counts", {}).items():
+        logger.report_single_value(f"{action}/{key}", count)
+    if "best" in result:
+        group = "All matched references" if action == "confirm" else action
+        logger.report_text(f"{group} best: {result['best']}, front: {result['front']}")
     if action in ("predict", "evaluate", "features"):
         first = summary["cases"][0]
-        logger.report_text(
-            f"Example: {first['id']}, times [s]: {first['times'][:20]} (first 20)"
-        )
+        timing = ("steady" if first.get("timed") is False
+                  else f"times [s]: {first['times'][:20]} (first 20)")
+        logger.report_text(f"Example: {first['id']}, {timing}")
         if action == "features":
             logger.report_text(f"Features: {first['features']}")
         else:
+            _physics(logger, action, ((row["id"], row.get("physics", {})) for row in summary["cases"]))
             logger.report_text(f"Units: {summary['spec']['targets']}")
             outside = [
                 (row["id"], row["outside"])
@@ -109,8 +198,8 @@ def report(logger, action, summary, work):
                 logger.report_text(f"Outside training range: {outside[:20]} (first 20)")
 
 
-def _observations(logger, group, result):
-    for name, row in result.get("observation_errors", {}).items():
+def _observations(logger, group, errors):
+    for name, row in errors.items():
         logger.report_text(
             f"{group}/{name}: max absolute error {row['max_abs']} [{row['unit']}], "
             f"incomplete cases: {row['incomplete']}"
@@ -119,7 +208,12 @@ def _observations(logger, group, result):
 
 def _metrics(logger, group, metrics):
     for field, row in metrics.items():
+        logger.report_single_value(f"{group}/{field}/cases", row["cases"])
+        if row.get("coverage") is not None:
+            logger.report_single_value(f"{group}/{field}/coverage", row["coverage"])
         for key in ("rmse", "mae", "max_abs"):
+            if row[key] is None:
+                continue
             logger.report_single_value(
                 f"{group}/{field}/{key} [{row['unit']}]", row[key]
             )

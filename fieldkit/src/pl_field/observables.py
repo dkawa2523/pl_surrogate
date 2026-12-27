@@ -4,18 +4,25 @@ import math
 
 import torch
 
-from .data import binary_mask, check_keys
-from .grid import gradient, space_weights, widths
+from .data import (
+    binary_mask, check_keys, check_mask_unit, field_sample, point_layout, require_names, spec_from, truth_fields, vector,
+)
+from .grid import bracket, gradient, interpolate, section_grid, snap_node, space_weights, tensor_weights, widths
 
 OBSERVATION_KEYS = {
     "field",
+    "unit",
     "spatial",
     "time",
     "interval",
     "mask",
     "section",
+    "points",
+    "weights",
+    "times",
     "derivative",
 }
+_SAMPLE_REDUCTIONS = {"profile", "max", "max_abs", "min"}
 
 
 def field_names(rule):
@@ -30,14 +37,16 @@ def field_names(rule):
     return names
 
 
-def _definition(spec, rule):
+def _definition(spec, rule, *, require_unit=False):
     names = field_names(rule)
+    if "mask" in rule:
+        check_mask_unit(spec, rule["mask"])
     targets = spec["targets"]
     for name in names:
         if name not in targets:
             raise ValueError(f"unknown field {name}")
     unit = targets[names[0]] if len(names) == 1 else "*".join(f"({targets[k]})" for k in names)
-    spatial = rule["spatial"]
+    spatial = rule.get("spatial")
     if spatial not in {
         "mean",
         "rms",
@@ -52,57 +61,194 @@ def _definition(spec, rule):
     mode = rule.get("time", "all")
     if mode not in {"all", "final", "max", "min", "mean", "integral"}:
         raise ValueError("unknown time reduction")
-    if spatial == "profile" and ("section" not in rule or mode not in ("all", "final")):
-        raise ValueError("profile requires a section and time=all or final")
-    if "derivative" in rule:
-        if rule["derivative"] not in ("dx", "dy", "-dx", "-dy"):
-            raise ValueError("choose dx, dy, -dx or -dy")
-        unit = f"({unit})/m"
+    axes = [k for k in "xyz" if k in spec["grid"]]
+    dimension = len(axes)
+    local = []
+    if "weights" in rule and "points" not in rule:
+        raise ValueError("weights require explicit points")
+    if "points" in rule:
+        if "section" in rule or "x_edges" in spec["grid"]:
+            raise ValueError("points require a nodal grid and no additional section")
+        if spatial == "integral":
+            raise ValueError("point weights alone cannot specify a physical integral")
+        if spatial != "profile" and "weights" not in rule:
+            raise ValueError("point aggregates require explicit weights")
     if "section" in rule:
         section = rule["section"]
-        check_keys(section, {"axis", "at", "span", "normal"}, "section")
-        if section.get("axis") not in ("x", "y") or type(section.get("at")) not in (
-            int,
-            float,
-        ):
-            raise ValueError("section requires axis=x/y and numeric at [m]")
-        if "normal" in section and (section["normal"] not in (-1, 1) or spatial != "integral"):
-            raise ValueError("normal must be +1 or -1 for a section integral")
+        if isinstance(section, dict) and "axis" in section:
+            check_keys(section, {"axis", "at", "span", "normal"}, "section")
+            if (section["axis"] not in axes or type(section.get("at")) not in (int, float)
+                    or not math.isfinite(section["at"]) or dimension != 2):
+                raise ValueError("axis/at requires a 2D grid and numeric at [m]")
+            dimension -= 1
+        else:
+            check_keys(section, {"origin", "basis", "u", "v", "unit", "normal"}, "section")
+            local = [k for k in "uv" if k in section]
+            dimension = len(local)
+            if ("u" not in local or dimension > len(axes)
+                    or spec.get("measure") == "axisymmetric" or "x_edges" in spec["grid"]):
+                raise ValueError("line/plane requires compatible Cartesian nodal axes")
+            if section.get("unit", "m") != "m":
+                raise ValueError("section coordinates require length unit m")
+        if "normal" in section and (type(section["normal"]) not in (int, float)
+                or section["normal"] not in (-1, 1) or spatial != "integral"
+                or dimension != len(axes) - 1):
+            raise ValueError("normal must be +1 or -1 for a codimension-one section integral")
+    if spatial == "profile" and (("section" not in rule and "points" not in rule and dimension != 1)
+                                 or mode not in ("all", "final")):
+        raise ValueError("profile requires points, a section or a 1D field and time=all or final")
+    if "derivative" in rule:
+        if rule["derivative"] not in [sign + "d" + k for sign in ("", "-") for k in axes + local]:
+            raise ValueError("derivative requires a source axis or a section tangent")
+        unit = f"({unit})/m"
     if spatial == "cv":
         unit = "1"
     if spatial == "integral":
-        d = 2 + (spec.get("measure") == "axisymmetric") - ("section" in rule)
+        d = dimension + (spec.get("measure") == "axisymmetric")
         unit = f"({unit})*m" + (str(d) if d > 1 else "")
     if mode == "integral":
         unit = f"({unit})*s"
+    if (require_unit or "unit" in rule) and rule.get("unit") != unit:
+        raise ValueError(f"{rule['field']}: expected {unit}, got {rule.get('unit')}")
     return names, unit
 
 
-def observation_unit(spec, rule):
-    return _definition(spec, rule)[1]
+def observation_unit(spec, rule, *, required=False):
+    return _definition(spec, rule, require_unit=required)[1]
 
 
-def _slice(z, valid, sample, section, spec, how):
-    """Interpolate across a cut, using both sides only if the cut is off-node."""
+def _named_rules(rules, *, selection=False):
+    if not isinstance(rules, dict):
+        raise ValueError("observations must map names to rules")
+    keys = OBSERVATION_KEYS | {"max_abs"} if selection else OBSERVATION_KEYS
+    for name, rule in rules.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("observation name cannot be empty")
+        check_keys(rule, keys, f"observation {name}")
+        yield name, rule
+
+
+def check_observations(spec, rules, *, selection=False):
+    """Only scalar observations have a pointwise error or an acceptance limit."""
+    for name, rule in _named_rules(rules, selection=selection):
+        unit = observation_unit(spec, rule, required=selection)
+        if rule["spatial"] == "profile":
+            raise ValueError("observation errors need named scalar observations")
+        if selection:
+            limit = rule.get("max_abs")
+            if type(limit) not in (int, float) or not 0 <= limit < math.inf:
+                raise ValueError(f"{name}: specify unit {unit} and nonnegative max_abs")
+
+
+def _locations(rule, axes):
+    """Resolve an affine section or an ordered list of observation points in metres."""
+    if "points" not in rule:
+        section = rule["section"]
+        local = [vector(section[k], k, 2).to(axes["x"].device) for k in "uv" if k in section]
+        return section_grid(section.get("origin"), section.get("basis"), local, axes)
+    layout = point_layout(rule, device=axes["x"].device)
+    p = layout["points"]
+    if p.shape[1] != len(axes):
+        raise ValueError("points require one coordinate per source axis, in x,y,z order")
+    w = layout["weights"] if "weights" in layout else p.new_ones(len(p))
+    return p, w, ()
+
+
+def _times(sample, rule):
+    t = sample.t[sample.requested]
+    if "times" not in rule:
+        return t
+    if not sample.signature["timed"]:
+        raise ValueError("observation times require a timed field")
+    q = vector(rule["times"], "observation times").to(t)
+    if q[0] < t[0] or q[-1] > t[-1]:
+        raise ValueError("observation times outside requested field times")
+    return q
+
+
+def check_teachers(spec):
+    """Resolve the common scoring quantities before building any candidate."""
+    units = dict(spec["targets"])
+    for name, rule in _named_rules(spec.get("teachers", {})):
+        require_names([name], "teacher")
+        if name in spec["targets"]:
+            raise ValueError(f"teacher {name}: use a name distinct from the field")
+        check_keys(rule, {"field", "unit", "spatial", "section", "time", "points", "weights", "times"},
+                   f"teacher {name}")
+        if (not isinstance(rule.get("field"), str) or rule.get("spatial") != "profile"
+                or rule.get("time", "all") != "all"
+                or not ("points" in rule or isinstance(rule.get("section"), dict) and "u" in rule["section"])):
+            raise ValueError(f"teacher {name}: specify a field profile on points or an affine section")
+        units[name] = observation_unit(spec, rule, required=True)
+        units.pop(rule["field"], None)
+        axes = {k: vector(spec["grid"][k], k, 2) for k in "xyz" if k in spec["grid"]}
+        positions, _, _ = _locations(rule, axes)
+        for axis, q in zip(axes.values(), positions.unbind(-1)):
+            bracket(axis, q)
+    return units
+
+
+def check_observed_labels(spec, s, truth, *, required):
+    """Training can omit an observation. Assessment requires every requested reference."""
+    for name, rule in spec.get("teachers", {}).items():
+        if required and (name not in truth or not torch.isfinite(truth[name]).any()):
+            raise ValueError(f"{s.id}: missing reference for {name}")
+        if name not in truth:
+            continue
+        _times(s, rule)
+        if rule["field"] in truth:
+            raise ValueError(f"{s.id}: do not count {name} and its source field twice")
+        if rule["field"] in s.domains:
+            domain = s.domains[rule["field"]]
+            probe, *_ = teacher_values(spec, s, {rule["field"]: domain.double()}, name)
+            if not torch.isfinite(probe[torch.isfinite(truth[name])]).all():
+                raise ValueError(f"{s.id}: {name} outside physical domain")
+
+
+def teacher_measure(sample, rule):
+    """Fit statistics at measured locations and times without predicting a field."""
+    _, weights, _ = _locations(rule, sample.axes)
+    return tensor_weights(weights, widths(_times(sample, rule)))
+
+
+def teacher_values(spec, sample, fields, name):
+    """The physical observation and its own quadrature, coordinates and clock."""
+    rule = spec["teachers"][name]
+    values, _, weights, position, times = _sampled(spec, sample, fields, rule, [rule["field"]])
+    return values, weights, position, times
+
+
+def observe_fields(spec, sample, fields, rules):
+    """Measure named scalars and profiles on a physical field, regardless of its origin."""
+    results = {}
+    for name, rule in _named_rules(rules):
+        try:
+            results[name] = observe(spec, sample, fields, rule)
+        except ValueError as exc:
+            raise ValueError(f"{sample.id}: observation {name}: {exc}") from exc
+    return results
+
+
+def _slice(z, selected, sample, section, spec, how):
+    """Axis cut with clipped nodal, cell or annular weights."""
     vertical = section["axis"] == "x"
     across, along = (sample.x, sample.y) if vertical else (sample.y, sample.x)
     dim = 2 if vertical else 1
-    at = section["at"]
-    if not across[0] <= at <= across[-1]:
-        raise ValueError("section outside grid")
-    j = int(torch.searchsorted(across, across.new_tensor(at)))
+    at = across.new_tensor(section["at"])
+    at = snap_node(across, at, at.abs())
+    i, j, frac = bracket(across, at)
     part = z.select(dim, j)
-    mask = valid.select(dim, j)
-    if across[j] != at:
-        frac = (at - across[j - 1]) / (across[j] - across[j - 1])
-        part = torch.lerp(z.select(dim, j - 1), part, frac)
-        mask = mask & valid.select(dim, j - 1)
+    mask = torch.ones_like(part, dtype=torch.bool) if selected is None else selected.select(dim, j)
+    if i != j:
+        part = torch.lerp(z.select(dim, i), part, frac.to(z))
+        if selected is not None:
+            mask = mask & selected.select(dim, i)
     faces = spec["grid"].get("y_edges" if vertical else "x_edges")
     bounds = along if faces is None else faces
     lo, hi = section.get("span", (bounds[0], bounds[-1]))
     if not bounds[0] <= lo < hi <= bounds[-1]:
         raise ValueError("span outside grid or empty")
-    if how in ("profile", "max", "max_abs", "min"):
+    if how in _SAMPLE_REDUCTIONS:
         return part, mask & (along >= lo) & (along <= hi), torch.ones_like(along), along
     radial = spec.get("measure") == "axisymmetric"
     w = widths(along, faces, radial=radial and not vertical, span=section.get("span"))
@@ -113,104 +259,165 @@ def _slice(z, valid, sample, section, spec, how):
     return part * section.get("normal", 1), mask & (w > 0), w, along
 
 
+def _spatial(spec, s, fields, rule, names):
+    """Differentiate in the source space or along the sampled section, never both."""
+    valid = torch.ones_like(fields[names[0]], dtype=torch.bool)
+    for k in names:
+        if k in s.domains:
+            valid &= s.domains[k]
+    z = fields[names[0]]
+    if len(names) > 1:
+        # Avoid NaN * 0 in the backward pass, including missing product factors.
+        known = valid.clone()
+        for k in names:
+            known &= torch.isfinite(fields[k])
+        z = z[known]
+        for k in names[1:]:
+            z = z * fields[k][known]
+            if not torch.isfinite(z).all():
+                raise ValueError("nonfinite field product")
+        z = z.new_full(valid.shape, torch.nan).masked_scatter(known, z)
+    derivative = rule.get("derivative", "")
+    key = derivative[-1:]
+    if key in s.axes:
+        z = gradient(z.masked_fill(~valid, torch.nan), s.axes[key], -1 - list(s.axes).index(key))
+    if derivative.startswith("-"):
+        z = -z
+    if rule.get("mask") in s.map_axes:
+        raise ValueError("observation masks must use the observed field grid")
+    mask = binary_mask(s.raw, rule["mask"]) if "mask" in rule else None
+    section = rule.get("section")
+    if "points" in rule or section:
+        # Only the explicit selection narrows the requested section. A required
+        # neighbour outside the physical domain leaves a gap in either syntax.
+        if s.domains:
+            z = z.masked_fill(~valid, torch.nan)
+        if section and "axis" in section:
+            return _slice(z, mask, s, section, spec, rule["spatial"])
+        position, weights, arc = _locations(rule, s.axes)
+        z, selected = interpolate(z, s.axes, position, mask)
+        if key in ("u", "v"):
+            i = "uv".index(key)
+            z = gradient(z, arc[i], -1 - i)
+        use = torch.ones_like(z, dtype=torch.bool) if selected is None else selected
+        return z * (section or {}).get("normal", 1), use, weights, position
+    if mask is not None:
+        valid &= mask
+    weights = space_weights(spec, *s.axes.values())
+    return z, valid, weights, s.x if len(s.axes) == 1 else None
+
+
+def _sampled(spec, sample, fields, rule, names):
+    """Interpolate before reduction. Computational initial frames are not measurements."""
+    z, valid, area, pos = _spatial(spec, sample, fields, rule, names)
+    t = _times(sample, rule)
+    z, valid = z[sample.requested], valid[sample.requested]
+    if "times" in rule:
+        i, j, fraction = bracket(sample.t[sample.requested], t)
+        if not torch.equal(valid[i], valid[j]):
+            raise ValueError("cannot interpolate across a change in observation support")
+        frac = fraction.reshape(-1, *(1,) * area.ndim).to(z)
+        z, valid = torch.lerp(z[i], z[j], frac), valid[i]
+    return z, valid, area, pos, t
+
+
 def _reduce(z, w, mode):
     if mode in ("max", "min", "max_abs"):
         v = z.abs() if mode == "max_abs" else z
         i = v.argmin() if mode == "min" else v.argmax()
-        return float(v[i]), int(i)
+        return v[i], i
     if mode == "integral":
-        return float((w * z).sum()), None
+        return (w * z).sum(), None
     w = w / w.sum()
     mean = (w * z).sum()
     if mode == "rms":
-        mean = (w * z.square()).sum().sqrt()
+        mean = torch.linalg.vector_norm(w.sqrt() * z)
     elif mode == "cv":
         if mean.abs() <= z.abs().max() * 1e-12:
             return None, None
-        mean = (w * (z - mean).square()).sum().sqrt() / mean.abs()
-    return float(mean), None
+        mean = torch.linalg.vector_norm(w.sqrt() * (z - mean)) / mean.abs()
+    return mean, None
 
 
-def observe(spec, s, fields, rule):
-    """Scalar series, profiles and one-sided bounds. No thresholds or model access."""
+def _calculate(spec, s, fields, rule):
+    """Keep the graph through spatial and temporal aggregation."""
     names, unit = _definition(spec, rule)
-    mode = rule.get("time", "all")
-    how = rule["spatial"]
     for name in names:
         if name not in fields:
             raise ValueError(f"missing field {name}")
-    z = fields[names[0]]
-
-    valid = torch.ones_like(z, dtype=torch.bool)
-    masks = spec.get("masks", {})
-    for name in names:
-        if name in masks:
-            valid &= binary_mask(s.raw, masks[name])
-    # Multiply on the original grid before differentiation or interpolation.
-    # A missing factor stays missing even when another factor is zero.
-    for name in names[1:]:
-        z = z * fields[name]
-        if (valid & torch.isinf(z)).any():
-            raise ValueError("nonfinite field product")
-    if "derivative" in rule:
-        diff = rule["derivative"]
-        dim, axis = (2, s.x) if diff.endswith("x") else (1, s.y)
-        z = gradient(z.masked_fill(~valid, float("nan")), axis, dim)
-        if diff.startswith("-"):
-            z = -z
-    if "mask" in rule:
-        valid = valid & binary_mask(s.raw, rule["mask"])
+    mode = rule.get("time", "all")
+    how = rule["spatial"]
+    z, valid, weights, position, clock = _sampled(spec, s, fields, rule, names)
     section = rule.get("section")
-    if section:
-        z, valid, weights, along = _slice(z, valid, s, section, spec, how)
-    else:
-        weights = space_weights(spec, s.x, s.y)
-    left, right = rule.get("interval", [s.t[0], s.t[-1]])
-    if not s.t[0] <= left <= right <= s.t[-1]:
+    embedded = "points" in rule or section and "axis" not in section
+    measured = section and (embedded or how not in _SAMPLE_REDUCTIONS)
+    result = dict(unit=unit)
+    if measured:
+        area = weights.ndim == 2 or spec.get("measure") == "axisymmetric"
+        result.update(measure_total=weights.sum(), measure_unit="m2" if area else "m")
+    if embedded:
+        result["shape"] = list(weights.shape)
+        if "weights" in rule:
+            result["weights"] = weights
+        if how == "profile":
+            result.update(position=position, position_unit="m")
+    left, right = rule.get("interval", [clock[0], clock[-1]])
+    if not clock[0] <= left <= right <= clock[-1]:
         raise ValueError("interval outside trajectory")
-    frames = torch.where((s.t >= left) & (s.t <= right))[0]
+    frames = torch.where((clock >= left) & (clock <= right))[0]
     if not len(frames):
         raise ValueError("no samples within interval")
     if mode == "final":
         frames = frames[-1:]
-    times = s.t[frames]
+    times = clock[frames]
     if mode == "integral" and (len(times) < 2 or times[0] != left or times[-1] != right):
         raise ValueError("time integral requires at least two samples and sampled endpoints")
     values, missing = [], []
     spatial_bound = "upper" if how == "min" else "lower"
     for i in frames:
-        loc = {"time": float(s.t[i])}
+        loc = {"time": clock[i]}
         use = valid[i]
         ok = use & torch.isfinite(z[i])
-        loc.update(count=int(ok.sum()), expected=int(use.sum()))
-        complete = bool(ok.any()) and torch.equal(ok, use)
+        loc.update(count=ok.sum(), expected=use.sum())
+        present = bool(ok.any())
+        complete = present and torch.equal(ok, use)
+        if (measured or "points" in rule) and ("mask" in rule or not complete):
+            quantity = "weight" if "points" in rule else "measure"
+            loc["selected_" + quantity] = weights[use].sum()
+            if not complete:
+                loc["covered_" + quantity] = weights[ok].sum()
         if not complete:
             missing.append(loc["time"])
         if how == "profile":
-            values.append(
-                {
-                    **loc,
-                    "position": along[use].tolist(),
-                    "value": [float(v) if torch.isfinite(v) else None for v in z[i][use]],
-                }
-            )
+            if embedded:
+                loc["value"] = z[i].masked_fill(~use, torch.nan)
+            else:
+                loc.update(position=position[use], value=z[i][use])
+            values.append(loc)
             continue
-        if not ok.any() or not complete and how not in ("max", "max_abs", "min"):
+        if not present or not complete and how not in _SAMPLE_REDUCTIONS:
+            # Preserve the partial quadrature for inspection only. Never mix
+            # it into the series used by decision limits or time reductions.
+            if how == "integral" and mode in ("all", "final") and present:
+                loc["partial_integral"], _ = _reduce(z[i][ok], weights[ok], how)
+            result.setdefault("partial", []).append(loc)
             continue
         value, index = _reduce(z[i][ok], weights[ok], how)
         if value is None:  # undefined CV at this frame only
             missing.append(loc["time"])
             continue
-        if not math.isfinite(value):
+        if not torch.isfinite(value):
             raise ValueError("nonfinite spatial statistic")
         if index is not None:
             pos = ok.nonzero()[index]
-            if section:
+            if embedded:
+                loc.update(zip(s.axes, position[tuple(pos)]))
+            elif section:
                 across = section["axis"]
                 loc[across] = section["at"]
-                loc["y" if across == "x" else "x"] = float(along[pos[0]])
+                loc["y" if across == "x" else "x"] = position[pos[0]]
             else:
-                loc.update(x=float(s.x[pos[1]]), y=float(s.y[pos[0]]))
+                loc.update((k, axis[j]) for (k, axis), j in zip(s.axes.items(), pos.flip(0)))
         if not complete:
             loc["bound"] = spatial_bound
         values.append(dict(loc, value=value))
@@ -233,14 +440,70 @@ def observe(spec, s, fields, rule):
             values = []
         else:
             w = widths(times)
-            v = times.new_tensor([p["value"] for p in values])
+            v = torch.stack([p["value"] for p in values])
             value = (w * v).sum()
             if mode == "mean":
                 value = value / w.sum()
             if not torch.isfinite(value):
                 raise ValueError("nonfinite temporal statistic")
-            point = {"value": float(value), "sample_span": [float(times[0]), float(times[-1])]}
+            point = {"value": value, "sample_span": [times[0], times[-1]]}
             if missing:  # positive quadrature weights preserve spatial extrema bounds
                 point["bound"] = spatial_bound
             values = [point]
-    return dict(unit=unit, values=values, complete=not missing, incomplete_times=missing)
+    result.update(values=values, complete=not missing, incomplete_times=missing)
+    return result
+
+
+def _report(value):
+    """Convert to JSON only at the reporting boundary. Gaps keep their location."""
+    if isinstance(value, torch.Tensor):
+        return _report(value.detach().tolist())
+    if isinstance(value, dict):
+        return {key: _report(v) for key, v in value.items()}
+    if isinstance(value, list):
+        return [_report(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+def observe(spec, s, fields, rule):
+    """Scalar series, profiles and one-sided bounds. No thresholds or model access."""
+    return _report(_calculate(spec, s, fields, rule))
+
+
+def observe_tensor(fields, rule, *, grid, targets, times=None, maps=None, masks=None, measure="cartesian"):
+    """Observe physical tensors without detaching. The first output axis indexes frames.
+
+    A spatial field may omit its leading time dimension when steady. Coordinates
+    and masks are fixed. Incomplete observations cannot be used as training targets.
+    """
+    check_keys(rule, OBSERVATION_KEYS, "observation")
+    spec = spec_from(dict(grid=grid, targets=targets, measure=measure, masks=masks or {}))
+    names = field_names(rule)
+    values = {}
+    for k in names:
+        value = fields.get(k)
+        if not isinstance(value, torch.Tensor) or not value.is_floating_point():
+            raise ValueError(f"{k}: expected a floating field tensor")
+        values[k] = value
+    device = values[names[0]].device
+    if any(v.device != device for v in values.values()):
+        raise ValueError("field tensors must share a device")
+    row = {"id": "tensor"}
+    if times is not None:
+        row["times"] = times
+    sample = field_sample(spec, row, maps or {}, timed=times is not None,
+                          device=device, external_fields=values)
+    result = _calculate(spec, sample, truth_fields(sample, spec, values), rule)
+    if not result["complete"]:
+        raise ValueError("incomplete observation cannot be used as a tensor")
+    points = result["values"]
+    if "position" in points[0] and any(
+        not torch.equal(p["position"], points[0]["position"]) for p in points[1:]
+    ):
+        raise ValueError("profile positions vary with time, use measure for individual frames")
+    output = torch.stack([p["value"] for p in points])
+    if not torch.isfinite(output).all():
+        raise ValueError("observation tensor requires full coverage")
+    return output

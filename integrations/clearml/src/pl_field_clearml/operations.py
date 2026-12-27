@@ -2,7 +2,6 @@
 
 import json
 import shutil
-from hashlib import sha256
 from pathlib import Path
 
 import pl_field
@@ -82,20 +81,11 @@ def validate(action, refs):
         raise ValueError(f"{action}: missing {missing}")
 
 
-def check_replacement(source, replacement):
-    """Never upload an edited cases table as a training configuration."""
-    if (
-        json.loads(replacement.read_bytes())["cases"]
-        != json.loads(source.read_bytes())["cases"]
-    ):
-        raise ValueError("TrainingJSON must retain the original cases and split")
-
-
 def _fit(task, refs, work, root, source, override):
     origin = refs["training_config"]
     if origin == "TrainingJSON":
         if override is not None:
-            check_replacement(source, override)
+            pl_field.check_training_override(source, override)
         elif not task.get_configuration_object(name="TrainingJSON"):
             raise ValueError(
                 "TrainingJSON was requested but no configuration was attached"
@@ -106,7 +96,7 @@ def _fit(task, refs, work, root, source, override):
                 str(override or "TrainingJSON.json"), name="TrainingJSON"
             )
         )
-        check_replacement(source, replacement)
+        pl_field.check_training_override(source, replacement)
         copied = shutil.copytree(root, work / "dev")
         (copied / refs["source_rel"]).write_bytes(replacement.read_bytes())
         source = assets.input_file(copied, refs["source_rel"], training=True)
@@ -127,7 +117,7 @@ def _fit(task, refs, work, root, source, override):
         dev_dataset_id=refs["dataset_id"],
         source_rel=refs["source_rel"],
         config_origin=origin,
-        source_digest=sha256(source.read_bytes()).hexdigest(),
+        source_digest=assets._digest(source),
         **model,
     )
     assets.save_outputs(task, work, info)
@@ -139,21 +129,25 @@ def _evaluate(task, refs, work, out):
     info = assets.fit_outputs(fit_id)
     if not info["selected"]:
         raise ValueError("validation did not select a model")
+    if not info.get("package_digest") or not info.get("source_digest"):
+        raise ValueError("fit receipt missing model or training file digest")
+    run = assets.fetch_model(task, info["model_id"], digest=info["package_digest"])
+    model = json.loads((run / "model.json").read_bytes())
+    if info["selected"] != model["selected"] or info["selected"] not in model["models"]:
+        raise ValueError("model selection differs from the fit receipt")
     effective = None
     if info["config_origin"] == "TrainingJSON":
         effective = assets.fetch_result(fit_id, "effective_input")
+    elif info["config_origin"] != "dataset":
+        raise ValueError("unknown training configuration origin")
     source = assets.evaluation_input(
         info["dev_dataset_id"],
         info["source_rel"],
         refs["test_dataset_id"],
         work,
         effective=effective,
+        source_digest=info["source_digest"],
     )
-    if sha256(source.read_bytes()).hexdigest() != info["source_digest"]:
-        raise ValueError("training file changed since fit")
-    run = assets.fetch_model(task, info["model_id"], digest=info["package_digest"])
-    if info["selected"] != json.loads((run / "model.json").read_bytes())["selected"]:
-        raise ValueError("model selection differs from the fit receipt")
     return pl_field.run_prediction(run, source, out, model=info["selected"], test=True)
 
 
@@ -167,7 +161,8 @@ def execute(task, action, refs, work, *, override=None):
     else:
         root = assets.fetch_dataset(refs["dataset_id"])
         source = assets.input_file(
-            root, refs["source_rel"], training=action in ("fit", "audit")
+            root, refs["source_rel"], training=action in ("fit", "audit"),
+            inputs_only=action == "features",
         )
         if action == "fit":
             return _fit(task, refs, work, root, source, override)
