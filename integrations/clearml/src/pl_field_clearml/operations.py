@@ -106,9 +106,9 @@ def _fit(task, refs, work, root, source, override):
         )
     run = work / "run"
     summary = pl_field.fit(source, run)
-    validation = work / "validation"
-    assets.copy_fit(run, validation, summary, validation=True)
-    assets.upload(task, "validation", validation)
+    records = work / summary["stage"]
+    assets.copy_fit(run, records, summary, validation=True)
+    assets.upload(task, summary["stage"], records)
     if origin == "TrainingJSON":
         assets.upload(task, "effective_input", source)
     model = assets.upload_model(task, run)
@@ -127,13 +127,19 @@ def _fit(task, refs, work, root, source, override):
 def _evaluate(task, refs, work, out):
     fit_id = refs["fit_task_id"]
     info = assets.fit_outputs(fit_id)
+    if info.get("train_only"):
+        raise ValueError("train_only skipped validation. Use predict with a label and score with references")
     if not info["selected"]:
         raise ValueError("validation did not select a model")
     if not info.get("package_digest") or not info.get("source_digest"):
         raise ValueError("fit receipt missing model or training file digest")
     run = assets.fetch_model(task, info["model_id"], digest=info["package_digest"])
     model = json.loads((run / "model.json").read_bytes())
-    if info["selected"] != model["selected"] or info["selected"] not in model["models"]:
+    if (
+        model.get("train_only")
+        or info["selected"] != model["selected"]
+        or info["selected"] not in model["models"]
+    ):
         raise ValueError("model selection differs from the fit receipt")
     effective = None
     if info["config_origin"] == "TrainingJSON":

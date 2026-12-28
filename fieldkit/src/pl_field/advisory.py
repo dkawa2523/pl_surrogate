@@ -20,6 +20,31 @@ def _number(value):
     return value
 
 
+def _candidate(model, default_features=None):
+    item = {
+        "kind": _label(model["kind"]),
+        "features": [_label(k) for k in model.get("features", default_features)],
+    }
+    if "training" in model:
+        item["training"] = _label(model["training"])
+    if "epoch" in model:
+        item["epoch"] = _number(model["epoch"])
+    return item
+
+
+def _training(summary):
+    if summary["train_only"] is not True or summary["selected"] is not None:
+        raise ValueError("expected training without validation or selection")
+    return {
+        "train_only": True,
+        "selected": None,
+        "counts": {"train": _number(summary["counts"]["train"])},
+        "models": {_label(k): _candidate(v) for k, v in summary["models"].items()},
+        "interpretation": "訓練のみ。検証と選定は未実施で、反復学習の epoch は最終時点。精度や優劣は不明。",
+        "next": "候補名を指定して予測し、訓練と独立した参照が届いたら score で誤差を確かめる。",
+    }
+
+
 def _validation(summary):
     selected = summary["selected"]
     if selected is not None:
@@ -35,16 +60,11 @@ def _validation(summary):
                    if values.get(k) is not None},
             }
         models[_label(name)] = {
-            "kind": _label(model["kind"]),
+            **_candidate(model, summary["features"]),
             "score": _number(model["score"]),
             "metrics": metrics,
-            "features": [_label(k) for k in model.get("features", summary["features"])],
             "unmet": [_label(k) for k in model.get("unmet", [])],
         }
-        if "training" in model:
-            models[name]["training"] = _label(model["training"])
-        if "epoch" in model:
-            models[name]["epoch"] = _number(model["epoch"])
         if "selection_metrics" in model:
             models[name]["selection_rmse"] = {
                 _label(k): _number(v["rmse"]) for k, v in model["selection_metrics"].items()
@@ -128,6 +148,11 @@ def _design(summary):
     if "selected" in summary:
         selected = summary["selected"]
         source["selected"] = None if selected is None else _label(selected)
+    for key in ("train_only", "physics_skipped"):
+        if key in summary:
+            if type(summary[key]) is not bool:
+                raise ValueError(f"expected a boolean for {key}")
+            source[key] = summary[key]
     best = _label(summary["best"]) if summary.get("best") is not None else None
     front = [_label(k) for k in summary["front"]]
     focus = set(front[:5]) | {best}
@@ -147,6 +172,10 @@ def _design(summary):
                 for k, v in row.get("worst", {}).items()
             },
         }
+        if "feasibility" in row:
+            item["feasibility"] = _label(row["feasibility"])
+        if status == "unvalidated" and counts[status] == 1:
+            focus.add(cid)
         if row.get("individual_unavailable"):
             # Keep design paths and raw error messages out of the briefing.
             item["individual_unavailable_count"] = len(row["individual_unavailable"])
@@ -175,9 +204,13 @@ def _design(summary):
         examples[item["id"]] = item
     if partial:
         examples[partial["id"]] = partial
-    linked = ""
+    notes = ""
+    if source.get("train_only"):
+        notes += "使用モデルの検証と選定は未実施。予測順位は付けず、制約適否は feasibility を参照。"
+    if source.get("physics_skipped"):
+        notes += "探索時の物理残差の検算は省略。"
     if any("joint_input_changed" in item for item in examples.values()):
-        linked = ("joint_input_changed は単独比較不能な変更を組で戻したときの入力差の有無。"
+        notes += ("joint_input_changed は単独比較不能な変更を組で戻したときの入力差の有無。"
                   "null は判別不能。組で入力差があっても個々の寄与は不明。")
     return {
         **source,
@@ -191,10 +224,10 @@ def _design(summary):
         "near_limit": {k: r["id"] for k, r in nearest.items()},
         "interpretation": "設計候補は予測上の結果。selected がなければ選定不明、null または model と異なれば調査用。"
                           "objectives は最小化向けに換算した値、worst は実単位。余裕の上限でも負なら違反。"
-                          "方向と尺度は探索時の plan.json、再採点時は request.criteria で照合。" + linked,
+                          "方向と尺度は探索時の plan.json、再採点時は request.criteria で照合。" + notes,
         "next": (
-            "基準案・候補・境界近傍を同一条件で再計算し、外挿と制約違反を確認する。"
-            if front or best
+            "基準案・候補・境界近傍を同一条件で独立に再計算し、外挿と制約違反を確認する。"
+            if front or best or counts.get("unvalidated")
             else "採用できない理由を入力の識別、外挿、計算不能、制約違反に分け、必要な再計算を絞る。"
         ),
     }
@@ -204,12 +237,14 @@ def briefing(summary: dict, question: str) -> dict:
     """Extract only approved aggregate columns from fit or search summary.json."""
     try:
         stage = summary["stage"]
-        if stage == "validation":
+        if stage == "training":
+            evidence = _training(summary)
+        elif stage == "validation":
             evidence = _validation(summary)
         elif stage == "design":
             evidence = _design(summary)
         else:
-            raise ValueError("expected a validation or design summary")
+            raise ValueError("expected a training, validation or design summary")
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError("expected an intact fit or search summary.json") from exc
     return {

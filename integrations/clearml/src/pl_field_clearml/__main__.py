@@ -43,7 +43,7 @@ def _parser():
         q.add_argument("id", help="Task ID" if kind == "result" else f"{kind} ID")
         if kind == "result":
             q.add_argument(
-                "key", choices=["validation", *FILE_RESULTS, *operations.RESULTS.values()]
+                "key", choices=["training", "validation", *FILE_RESULTS, *operations.RESULTS.values()]
             )
         q.add_argument("-o", "--out", type=Path, required=True)
     for key, about in {

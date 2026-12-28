@@ -1,4 +1,4 @@
-"""Generate two small problems for fit, prediction and independent field measurement."""
+"""Generate a small problem for fit, prediction and independent field measurement."""
 
 import argparse
 import json
@@ -43,13 +43,14 @@ def wall():
     # The other components vanish by construction. The only open flux is at x=2.
     speed = dict(argument="Tw", argument_unit="K", unit="m/s",
                  source="synthetic wall v1", table=[[300, .1], [400, .3]])
+    source = "-decay*c"
     problem = dict(
         grid={"x": x.tolist(), "y": [0, 1, 3], "z": [0, .25, .5]},
         targets={"c": "mol/m3", "J": "mol/(m2 s)"},
         units={"Tw": "K", "decay": "1/s"},
         physics=[
             dict(name="initial", expr="c-2", region="initial", unit="mol/m3", weight=.1),
-            dict(name="gas", expr="continuity(c,J,0,0,-decay*c)", unit="mol/(m3 s)", weight=.02),
+            dict(name="gas", expr=f"continuity(c,J,0,0,{source})", unit="mol/(m3 s)", weight=.02),
             dict(name="closed", expr="normal(J,0,0)", region="left", unit="mol/(m2 s)", weight=.1),
             dict(name="wall", expr="normal(J,0,0)-speed*c", region="right",
                  coefficients={"speed": speed}, unit="mol/(m2 s)", weight=.1),
@@ -60,7 +61,7 @@ def wall():
         dict(name="stock_start", expr="c", region="initial", unit="mol/m3"),
         dict(name="stock_end", expr="c", region="final", unit="mol/m3"),
         dict(name="outflow", expr="normal(J,0,0)", region="right", unit="mol/(m2 s)"),
-        dict(name="source", expr="-decay*c", unit="mol/(m3 s)"),
+        dict(name="source", expr=source, unit="mol/(m3 s)"),
     ]
 
     def case(name, temperature, decay):
@@ -74,6 +75,41 @@ def wall():
     return problem, budget, case, train, (320, .02), (380, .06), (360, 0)
 
 
+def joule():
+    """A voltage drives a conducting bar with both ends held at 300 K."""
+    x = np.linspace(0, 1, 13)
+    sigma, kappa = 2., 2.
+    heat = "sigma*dx(V)**2"
+    material = dict(sigma=dict(value=sigma, unit="S/m", source="uniform bar v1"),
+                    k=dict(value=kappa, unit="W/(m K)", source="uniform bar v1"))
+    problem = dict(
+        grid={"x": x.tolist()}, targets={"V": "V", "T": "K"}, units={"drive": "V"},
+        physical_scales={"V": 4, "T": 2},
+        models={"coupled": dict(kind="coordinate", width=24, epochs=300, every=10, lr=.01)},
+        physics=[
+            dict(name="potential", expr="laplace(V)", unit="V/m2", region="interior", scale=4, weight=1),
+            dict(name="thermal", expr=f"conduction(T,k)-{heat}", coefficients=material,
+                 unit="W/m3", region="interior", scale=32, weight=1),
+            dict(name="ground", expr="V", unit="V", region="left", scale=4, weight=1),
+            dict(name="drive_end", expr="V-drive", unit="V", region="right", scale=4, weight=1),
+            *[dict(name=f"bath_{side}", expr="T-300", unit="K", region=side, scale=2, weight=1)
+              for side in ("left", "right")],
+        ])
+    budget = [
+        dict(name="heating", expr=heat, coefficients={"sigma": material["sigma"]}, unit="W/m3"),
+        *[dict(name=f"out_{side}", expr="normal(-k*dx(T))", coefficients={"k": material["k"]},
+               unit="W/m2", region=side) for side in ("left", "right")],
+    ]
+
+    def case(name, voltage, observed=("V", "T")):
+        row = dict(id=name, conditions={"drive": voltage})
+        exact = {"V": voltage*x, "T": 300 + sigma*voltage**2*x*(1-x)/(2*kappa)}
+        return row, {k: exact[k].tolist() for k in observed}
+
+    train = [(1, ()), (2, ("T",)), (3, ()), (4, ("T",))]
+    return problem, budget, case, train, (1.5,), (3.5,), (2.5,)
+
+
 def generate(folder, example):
     problem, diagnostics, case, train, val, test, probe = example()
     cases = []
@@ -81,9 +117,10 @@ def generate(folder, example):
         for args in params:
             row, truth = case(str(len(cases)), *args)
             cases.append(dict(row, split=split, truth=truth))
-    options = dict(kind="mlp", width=32, epochs=100, every=10, lr=.01)
-    task = dict(problem, cases=cases, seed=21,
-                models={"data": dict(options, physics_weights={}), "constrained": options})
+    task = dict(problem, cases=cases, seed=21)
+    if "models" not in task:
+        options = dict(kind="mlp", width=32, epochs=100, every=10, lr=.01)
+        task["models"] = {"data": dict(options, physics_weights={}), "constrained": options}
     request, truth = case("new", *probe)
     origin = dict(source=f"{example.__name__} analytical solution v1",
                   derived_from_prediction=False, used_for_training_or_tuning=False)
@@ -96,8 +133,9 @@ def generate(folder, example):
 
 
 if __name__ == "__main__":
+    examples = {"layers": layers, "wall": wall, "joule": joule}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("problem", choices=("layers", "wall"))
+    parser.add_argument("problem", choices=examples)
     args = parser.parse_args()
-    generate(args.directory, layers if args.problem == "layers" else wall)
+    generate(args.directory, examples[args.problem])

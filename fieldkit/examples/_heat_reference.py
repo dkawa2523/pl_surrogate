@@ -7,6 +7,8 @@ from pl_field import training_usage
 
 def shortlist(summary, index):
     """Check the leading pair and probe promising or borderline rejected designs."""
+    if index.get("train_only"):
+        raise ValueError("automatic screening requires validation, omit --screen to check all designs")
     inputs = {r["id"]: r["input_id"] for r in index["cases"]}
     distinct = {}
     for c in summary["candidates"]:

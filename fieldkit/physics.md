@@ -2,6 +2,47 @@
 
 訓練設定の `physics` は同じケースの予測に適用する項の配列。省略時は教師だけを使う。各式は実単位に逆変換した予測、ケースの入力、実座標を参照する。条件、部品、駆動をどの予測器へ渡したかによらず、式に必要な量と微分方法がそろえば利用できる。
 
+<a id="boundary"></a>
+## 訓練用の正解場を使わずに電位を学ぶ
+
+[平行平板の例](examples/capacitor.py) の `boundary.json` は 5 件の `train` に `truth` を持ちません。電荷のない一様媒質で、内部に Laplace 方程式、左右に電極電位、上下に対称条件 `dy(phi)=0` を置き、入力電圧から電位場を学びます。教師から電位の尺度を求められないため、代表電圧 9 V を `physical_scales.phi` に指定します。残差の尺度は電圧、電圧÷長さ、電圧÷長さ²をそれぞれ使います。
+
+```sh
+python examples/capacitor.py work/plate
+pl-field audit work/plate/boundary.json
+pl-field fit work/plate/boundary.json -o work/bc
+pl-field predict work/bc work/plate/request.json -o work/bc_pred
+pl-field score work/bc_pred work/plate/reference.json -o work/bc_score
+pl-field evaluate work/bc work/plate/boundary.json -o work/bc_test
+```
+
+既に最新の例を生成していれば先頭行を省きます。重みの更新に正解場は使いませんが、保存する時点は 2 件の `val` の参照で選びます。`score` は新規の 4.5 V を解析解と照合し、参照のない 12 V は `unmatched` に残します。`evaluate` は選定後の保留 2 件を対象にします。
+
+<a id="train-only"></a>
+### 検証用の正解もないとき
+
+上の平板例の `train_only.json` は同じ訓練 5 件だけを使います。訓練前に更新予算を決め、最終時点の各候補を保存します。正解ファイルは `score` で後日照合するまで不要です。
+
+```sh
+pl-field audit work/plate/train_only.json
+pl-field fit work/plate/train_only.json -o work/trial
+pl-field predict work/trial work/plate/request.json --model smooth -o work/trial_pred
+pl-field search work/trial work/plate/explore.json --model smooth -o work/trial_design
+pl-field score work/trial_pred work/plate/reference.json -o work/trial_score
+```
+
+- 自分の設定では最上位を `"train_only": true` とし、すべてのケースを `"split":"train"` にします。`selection` は省きます。既定の学習は引き続き検証参照を要求します。参照不足で自動的に訓練のみへ移行することはありません。
+- `audit` の `training` が `field` の方式が対象です。教師を併用できます。教師から作る基底・変換には元の教師が必要です。RBF の直接適合と POD の係数回帰は対象外です。教師のないケースには勾配の流れる物理項が必要です。
+- `summary.json` は `stage="training"`、`train_only=true`、`selected=null` です。各候補の設定と履歴は `候補名/training.json` にあります。`epoch` は最終周回、`every` は履歴の記録間隔です。検証による優劣や精度は未評価です。復元には従来と同じ `model.json` と候補の `weights.npz` を使います。
+- 単件は `Predictor("work/trial", model="smooth")` のように指定します。`evaluate` は検証で選んだ候補専用です。後から `score` で参照のある範囲を測っても、元の選定記録は変わりません。そこで選び直した場合は別の参照で最終評価します。
+- `explore.json` は電圧を3通り試し、検算を明示的に省いても最大電位 6 V の制約と余裕を調べます。未評価モデルの予測からは自動で推薦しません。独立に確認する場合は、探索で生成した `requests.json` の条件に沿って参照を用意します。
+
+### 部分教師と補助場
+
+一部の地点にだけ教師がある場合は [点列・断面の教師](observations.md#点列と時刻を指定する) または欠測を含む格子場を使います。`teachers` の観測は元の場に代わる採点量です。訓練では省略でき、検証・保留では各ケースにその観測の参照が必要です。線だけで照合した場合、線から離れた位置の精度は未確認です。
+
+流束などを候補内部でのみ学ぶ場合は、候補の `internal_targets` に量名ごとの `unit` と `scale`、`internal_physics` に正の重み付きの式を指定します。内部量は予測にも共通検証にも出ません。後から流束自体を検算したい場合は公開する `targets` に含め、検証で比較する観測を用意します。
+
 ## 電極電位と領域内部の電荷を別々に扱う例
 
 対象は直交二次元格子上の静電場とする。電位 `V` [V] を予測し、`drive` [V]、絶対誘電率 `eps` [F/m]、独立な正味電荷密度 `rho` [C/m³]、内部のうち式を適用する点 `bulk` [1] を入力する。例の `scale` は損失の基準量であり、装置の合否値は表さない。
@@ -66,9 +107,14 @@
 | `normal(jx,...)` | 空間境界での外向き法線成分。次元に合わせて x、y、z の順に成分を指定 |
 | `conduction(T,k)`、`conduction_rz(T,k)`、`face_flux(T,k)` | [層間の熱移動](#balances)。節点格子上の熱流束の発散（直交・軸対称）と界面の熱流束密度。格子法のみ |
 
+<a id="origin"></a>
+### 起点と時間差分
+
 `region=initial` はケースに `origin_time` [s] があればその時刻、なければ最初の標本を検査します。定常では初期・終端の指定はできません。単時点では `dt` を使えません。
 
-例えば起点 0 s、`times=[0.1,0.5]` の新規学習では、既定の `forecast_start="origin"` で 0 s も計算します。入力の統計と GRU の更新、`features` の出力は 3 時点、教師と返却場は 2 時点です。`physics`、`internal_physics` や推論時の式を変更しても計算時刻は変わりません。時変マップは全計算時刻分を渡すか、全区間を覆う `map_times` を指定します。`score` と `confirm` には元の入力と返却時刻分の正解を渡します。
+例えば起点 0 s、`times=[0.1,0.5]` で既定の `forecast_start="origin"` なら、入力と `features` は 3 時点、教師と返却場は 2 時点です。GRU は起点から更新します。各時刻を独立に予測する候補では、訓練時の入力統計と予測に補助起点を含めるかを、重みのある物理項が使う予測値で決めます。検証・推論時は実行する検算ごとに必要性を判断します。
+
+例えば予測場 `T` と既知入力 `Q` の終端だけを検査するとき、`T` や `dt(Q)-T` なら 2 時点の予測で足ります。`dt(Q)` の差分には起点を含む 3 時点の入力を使います。同じ格子差分で `dt(T)` を求める場合は起点の予測も必要です。検算の重みが 0 でも、検算を実行するにはその入力が必要です。時変マップは全計算時刻分を渡すか、全区間を覆う `map_times` を指定します。`score` と `confirm` には元の入力と返却時刻分の正解を渡します。
 
 起点がある学習で最初の要求時刻から計算するには、最上位に `"forecast_start": "first_query"` を指定します。実測の到着期限は変わりません。起点の値を計算しない場合、初期項は指定できません。`audit` の各モデルの `signature.forecast_start` で確認できます。この項目のない旧モデルと旧予測だけは、学習時の共通 `physics` に初期項があれば起点、なければ最初の要求からという元の扱いを維持します。
 
@@ -82,10 +128,12 @@
 
 訓練教師のない量には `physical_scales` を与える。最初の1 epochを終えてどの訓練ケースでもその量や空間微分に対する物理損失の勾配がゼロなら停止する。例えば電気伝導率が全域でゼロなら電流の式だけでは電位を学べない。勾配があっても解の一意性は保証されない。電位の絶対値が必要なら基準電位も与える。
 
-<a id="balances"></a>
-## 二材料の接触と壁面消費
+**観測と物理項の重み**　同じ測定の点列は一つの `teachers` 項にまとめます。観測名ごとに一つの誤差を数えるので、同じ点を複数の名前に分割すると学習への寄与や検証の配分が変わります。物理項も各項の測度で平均してから足します。例えば同じ式を体積比 1:7 の二領域に分け、全域の平均と同じ効果にするには、同じ尺度・損失で重みを 1/8 と 7/8 にします。領域別の報告だけが欲しい場合は、全域の学習項を維持し、重み 0 の項または保存後の `measure` を使います。共通の検算報告の `weight` は式の設定です。候補の学習には [候補別の重みと微分方法](models.md) が優先されます。
 
-`fieldkit` で空の出力先を指定します。過渡の例は先頭行の `layers` を `wall` に替え、別の出力先で同じ手順を実行します。
+<a id="balances"></a>
+## 二材料の接触、壁面消費、電熱連成
+
+`fieldkit` で未作成の出力先を指定します。先頭のコマンドで[生成例](examples/balances.py)を選びます。二材料なら `layers`、3D 過渡の壁面消費なら `wall`、温度の部分教師から電位も学ぶ場合は `joule` です。別の問題を試すときは新しい出力先を使います。
 
 ```sh
 python examples/balances.py work/demo layers
@@ -97,7 +145,11 @@ pl-field score work/pred work/demo/reference.json -o work/paired
 pl-field measure work/pred work/demo/measure.json -o work/check
 ```
 
-[生成例](examples/balances.py)は教師のみと物理損失併用の候補を同じ検証条件で比較します。`predict` に `--model constrained` または `--model data` を付ければ候補を指定できます。保留評価、別条件での解析解との照合、保存値からの離散検算は別々です。`work/check/summary.json` の `physics.new` で各項を確認します。残差の小ささだけでは予測精度や設計限界を保証できません。設計の上限は探索条件に指定します。
+`layers` と `wall` は教師のみと物理損失併用の候補を同じ検証条件で比較します。`predict` に `--model constrained` または `--model data` を付ければ候補を指定できます。保留評価、別条件での解析解との照合、保存値からの離散検算は別々です。`work/check/summary.json` の `physics.new` で各項を確認します。残差の小ささだけでは予測精度や設計限界を保証できません。設計の上限は探索条件に指定します。
+
+**電熱連成**　`joule` は長さ 1 m の一様な棒の左端を接地し、右端に電圧を与え、両端を 300 K に保ちます。電気伝導率 2 S/m と熱伝導率 2 W/(m K) は一定です。候補 `coupled` は電位の勾配から発熱密度 `sigma*dx(V)**2` を求めて熱伝導式に使います。訓練 1、2、3、4 V の全件に方程式と境界条件を適用し、2、4 V にだけ温度教師を追加します。検証 1.5 V と保留 3.5 V には電位と温度の両方を用意します。
+
+新規 2.5 V の解析解では中央の最高温度が 300.78125 K、単位断面積当たりの発熱が 12.5 W/m² です。`work/paired/summary.json` で各場の誤差を、`work/check/summary.json` で `heating` の `signed_integral` と両端 `out_left`、`out_right` の `signed_integral` の和を確認します。予測した発熱と流出が釣り合っていても、両方が解析値からずれることがあります。
 
 **層間の熱移動**　節点格子で `conduction(T,k)` は内部の $-\nabla\cdot(k\nabla T)$、回転体は `conduction_rz(T,k)` と `measure=axisymmetric` を使います。熱源 $Q$ があれば `conduction(T,k)-Q` とします。正の熱伝導率と隣接点の中点にある面を使い、同じ流束が両側の収支に逆符号で入ります。
 
@@ -124,10 +176,25 @@ print("全体の収支差 [mol]", balance, "局所の最大絶対残差 [mol/(m�
 
 この時刻列で解析場を同じように積分すると、初期在庫6 mol、終端在庫約5.375005 mol、流出約0.625039 mol、収支差は約 $4.41\times10^{-5}$ mol です。予測値との比較では標本間隔による誤差も考慮します。`gas.signed_integral` は点ごとの微分残差の積分で、境界から求めた収支とは一般に一致しません。逆に収支だけでは局所の違反が相殺されます。両方を確認してください。
 
+途中の過不足が終端で相殺される場合は、上の `measure.json` で在庫2項の `region` を `all` に変え、例えば `"time":[0.2,0.2]` と `"time":[0.5,0.5]` にします。`closed`、`outflow`、`source` はすべて `"time":[0.2,0.5]` にそろえ、別の出力先で同じ計算をします。`time` は既存の標本を絞るため、両端の標本があり、面流束の `measure_unit` が `m2*s`、体積源が `m3*s` であることを確かめます。初期条件と収支だけでは内部の濃度と流束を一意に決められません。教師を減らす際は輸送則や内部の観測を補ってください。
+
 **係数**　既知の量名や数値を直接使えます。項の `coefficients` で名前を付ける場合は `unit` と版を含む出典 `source`、次のいずれかを指定します。
 
 - 定数 `"value":2` または既知の条件・物性・場 `"input":"geom_k"`。必要に応じて閉区間 `"range":[1,5]` を指定します。保存後も必要な補助場は `save_inputs` に含めます。
 - `"argument":"Tw","argument_unit":"K","table":[[300,0.1],[400,0.3]]`。入力または予測量を引数とし、昇順の表を区分線形補間します。節点では左区間、先頭だけ右区間の勾配を使います。必要な近傍を含め、外挿や入力精度で区別できない表を拒否します。
+
+係数名は各項の中で有効です。連成する項の交換量は設定生成時に同じ定義から作ります。例えば空間輸送のない等モル反応 A → B で、濃度 `A` と `B` が mol/m³、既知温度 `Tw` が K のときは、次の配列を `physics` に使えます。独立に測った総量や純流入があれば、項同士で相殺される誤差も確認できます。
+
+```python
+rate = dict(argument="Tw", argument_unit="K", unit="1/s",
+            source="example v1", table=[[300, 0.5], [400, 1.5]])
+exchange = "k*A"
+physics = [
+    dict(name=name, expr=f"dt({species}){sign}({exchange})",
+         unit="mol/(m3 s)", coefficients={"k": rate}, weight=1)
+    for name, species, sign in [("loss_A", "A", "+"), ("gain_B", "B", "-")]
+]
+```
 
 `input` の `unit` は指定した入力と、表の `argument_unit` は実際に参照する場または入力と照合します。外部場と入力の名前が重なっても、入力の単位は外部場から引き継ぎません。温度表に波形を使うなら、例えば `"argument":"sensor.value"` とし、`sensor` に K で与えた温度が必要です。瞬時値・時間窓平均・緩和応答・端子駆動は元波形の単位、観測の経過時間は秒です。電力 W の積算は J です。ファイルから使う係数入力と表引数では、単位が未指定なら照合できないため停止します。生のテンソルでの単位と、任意の式全体の次元は利用者が確認してください。単位換算は行いません。
 

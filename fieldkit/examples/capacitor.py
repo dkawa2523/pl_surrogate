@@ -31,19 +31,12 @@ def make(directory):
         cases=cases,
         seed=13,
     )
-    terms = [
-        dict(
-            name="interior",
-            expr="laplace(phi)",
-            region="interior",
-            unit="V/m2",
-            weight=0.001,
-            scale=1e5,
-            loss="huber",
-        ),
+    interior = dict(name="interior", expr="laplace(phi)", region="interior", unit="V/m2")
+    electrodes = [
         dict(name="ground", expr="phi", region="left", unit="V", weight=0.1),
         dict(name="electrode", expr="phi-voltage", region="right", unit="V", weight=0.1),
     ]
+    terms = [dict(interior, weight=0.001, scale=1e5, loss="huber"), *electrodes]
 
     def write(name, payload):
         (directory / name).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf8")
@@ -68,7 +61,32 @@ def make(directory):
             models={"smooth": {"kind": "coordinate", "epochs": 60}},
         ),
     )
+    # No training solutions. Close the sides with symmetry conditions and
+    # retain independent validation fields to choose the checkpoint.
+    voltage = 9.0
+    field = voltage / x[-1]
+    boundary = dict(
+        problem,
+        cases=[{k: v for k, v in row.items() if k != "truth" or row["split"] != "train"}
+               for row in cases],
+        physical_scales={"phi": voltage},
+        physics=[
+            dict(interior, scale=field / x[-1], weight=1),
+            *[dict(term, scale=voltage, weight=1) for term in electrodes],
+            *[dict(name=side, expr="dy(phi)", region=side, unit="V/m", scale=field, weight=1)
+              for side in ("top", "bottom")],
+        ],
+        models={"smooth": dict(kind="coordinate", width=24, epochs=180, every=10, lr=0.005)},
+    )
+    write("boundary.json", boundary)
+    write("train_only.json", dict(boundary, train_only=True,
+                                  cases=[r for r in boundary["cases"] if r["split"] == "train"]))
     new = dict(id="new", conditions={"voltage": 4.5})
+    write("explore.json", dict(
+        cases=[new], variables={"conditions.voltage": [2.5, 4.5, 6.5]}, physics=[],
+        objectives=[dict(field="phi", unit="V", spatial="mean", goal="max")],
+        constraints=[dict(field="phi", unit="V", spatial="max", upper=6)],
+    ))
     write("request.json", {"cases": [new, dict(id="extrapolation", conditions={"voltage": 12})]})
     write(
         "reference.json",

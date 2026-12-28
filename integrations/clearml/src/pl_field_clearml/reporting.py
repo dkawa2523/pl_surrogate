@@ -20,6 +20,7 @@ def _physics(logger, group, cases):
 
 
 def report(logger, action, summary, work):
+    train_only = summary.get("train_only", False)
     surface = summary.get("spec", summary).get("surface")
     if surface:
         logger.report_text(f"Surface (u, v) in world coordinates: origin [m] {surface['origin']}, "
@@ -28,6 +29,8 @@ def report(logger, action, summary, work):
             logger.report_text("Reference surface matched" if summary["surface_checked"]
                                else "Surface assumed for comparison only, excluded from independent results")
     if action in ("audit", "fit"):
+        if train_only:
+            logger.report_text("train_only: no validation or candidate selection")
         if repeats := summary.get("repeated_validation_inputs"):
             logger.report_text(f"Validation inputs also used for training ({len(repeats)}): {repeats[:20]}")
         for label, model in summary["models"].items():
@@ -40,9 +43,10 @@ def report(logger, action, summary, work):
         if sdf := signature.get("sdf"):
             logger.report_text(f"Supplied SDF {sdf['map']} [m], inside {sdf['inside']}, boundary {sdf['boundary']}")
         for name, info in summary.get("map_grids", {}).items():
+            measure = f", {info['measure']}" if "measure" in info else ""
             for source in ("maps", "geometry"):
                 if info.get(source):
-                    logger.report_text(f"Inputs on {name} ({source}): {info[source]}")
+                    logger.report_text(f"Inputs on {name} ({source}{measure}): {info[source]}")
         for key, shape in summary.items():
             if key.startswith("shape_"):
                 axes = "v,u" if surface else ",".join(key.removeprefix("shape_"))
@@ -64,22 +68,25 @@ def report(logger, action, summary, work):
                 "Training ranges", "audit", iteration=0, table_plot=ranges
             )
     if action == "fit":
-        logger.report_text(f"Validation selection: {summary['selected']}")
-        masks = summary.get("selection", {}).get("masks", {})
-        records = [[
-            "candidate", "kind", "training", "epoch", "quantity", "unit", "RMSE (all valid)",
-            "selection region", "RMSE (selection)", "scale", "validation score", "unmet conditions",
-        ]]
+        stage = "training" if train_only else "validation"
+        columns = ["candidate", "kind", "training"]
+        series = {"loss": "training/loss"}
+        if train_only:
+            columns.append("final epoch")
+        else:
+            logger.report_text(f"Validation selection: {summary['selected']}")
+            masks = summary.get("selection", {}).get("masks", {})
+            series["score"] = "validation/score"
+            columns.extend([
+                "epoch", "quantity", "unit", "RMSE (all valid)", "selection region",
+                "RMSE (selection)", "scale", "validation score", "unmet conditions",
+            ])
+        records = [columns]
         for label, model in summary["models"].items():
-            path = work / "run" / label / "validation.json"
+            path = work / "run" / label / f"{stage}.json"
             trace = json.loads(path.read_bytes()) if path.is_file() else {}
-            _physics(logger, f"validation/{label}",
-                     ((case, row.get("physics", {})) for case, row in trace.get("cases", {}).items()))
             for item in trace.get("history", []):
-                for key, title in (
-                    ("score", "validation/score"),
-                    ("loss", "training/loss"),
-                ):
+                for key, title in series.items():
                     if item.get(key) is None:
                         continue
                     if "epoch" in item:
@@ -87,7 +94,14 @@ def report(logger, action, summary, work):
                     else:
                         logger.report_single_value(f"{label}/{title}", item[key])
             if "epoch" in model:
-                logger.report_single_value(f"{label}/best_epoch", model["epoch"])
+                epoch_key = "final_epoch" if train_only else "best_epoch"
+                logger.report_single_value(f"{label}/{epoch_key}", model["epoch"])
+            candidate = [label, model["kind"], model.get("training", "unknown"), model.get("epoch", "")]
+            if train_only:
+                records.append(candidate)
+                continue
+            _physics(logger, f"validation/{label}",
+                     ((case, row.get("physics", {})) for case, row in trace.get("cases", {}).items()))
             _metrics(logger, label, model["metrics"])
             _observations(logger, label, model.get("observation_errors", {}))
             for field, row in model.get("selection_metrics", model["metrics"]).items():
@@ -97,25 +111,26 @@ def report(logger, action, summary, work):
                 else:
                     region = f"input: {mask}" if mask else "all valid"
                 records.append([
-                    label, model["kind"], model.get("training", "unknown"), model.get("epoch", ""),
-                    field, _unit(row),
+                    *candidate, field, _unit(row),
                     model["metrics"][field]["rmse"], region, row["rmse"],
                     model.get("selection_scales", {}).get(field, "unknown"),
                     model["score"], ", ".join(model["unmet"]),
                 ])
-        logger.report_table("Candidates", "validation", iteration=0, table_plot=records)
+        logger.report_table("Candidates", stage, iteration=0, table_plot=records)
     if "model" in summary:
         if "volume_grid" in summary:
             logger.report_text(f"Surface sampled from volume grid {summary['volume_grid']}")
-        selected = summary.get("selected", "unknown")
+        selected = "skipped (train_only)" if train_only else summary.get("selected", "unknown")
         label = summary["model"]
-        if "selected" in summary and selected != label:
+        if train_only or ("selected" in summary and selected != label):
             label += " (exploratory)"
         logger.report_text(
             f"Model: {label}, validation selection: {selected}, "
             f"model.json: {summary.get('model_digest', 'unknown')}, "
             f"weights: {summary.get('weight_id', 'unknown')}"
         )
+    if summary.get("physics_skipped"):
+        logger.report_text("Physics residuals skipped when generating the predicted fields")
     if "metrics" in summary:
         _metrics(logger, action, summary["metrics"])
         _observations(logger, action, summary.get("observation_errors", {}))
@@ -204,7 +219,9 @@ def report(logger, action, summary, work):
     result = summary.get("design", summary)
     for key, count in result.get("counts", {}).items():
         logger.report_single_value(f"{action}/{key}", count)
-    if "best" in result:
+    if train_only and result.get("stage") == "design":
+        logger.report_text("train_only: predicted designs are unranked. Check feasibility and independent references.")
+    elif "best" in result:
         group = "All matched references" if action == "confirm" else action
         logger.report_text(f"{group} best: {result['best']}, front: {result['front']}")
     if action in ("predict", "evaluate", "features"):

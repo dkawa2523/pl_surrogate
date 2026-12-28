@@ -24,9 +24,10 @@ def fit_files(info, *, validation=False):
     ):
         raise ValueError("invalid model selection")
     require_names(models, "model labels")
-    root, detail = (
-        ("summary.json", "validation.json") if validation else ("model.json", "weights.npz")
-    )
+    root, detail = "model.json", "weights.npz"
+    if validation:
+        root = "summary.json"
+        detail = "training.json" if info.get("train_only") else "validation.json"
     return [root, *(f"{label}/{detail}" for label in models)]
 
 
@@ -54,7 +55,8 @@ def _prediction_tag(entry, spec):
 
 def model_source(index):
     """Carry recorded provenance only. Older results may not record selection."""
-    keys = ("model", "selected", "model_digest", "weight_id", "volume_grid", "surface")
+    keys = ("model", "selected", "model_digest", "weight_id", "volume_grid", "surface",
+            "train_only", "physics_skipped")
     result = {k: index[k] for k in keys if k in index}
     if "surface" in index.get("spec", {}):
         result["surface"] = index["spec"]["surface"]

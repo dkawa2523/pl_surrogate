@@ -107,7 +107,7 @@ def _interface(term, axes):
     return axis, interface_pair(axes[axis], pos), pos
 
 
-def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface):
+def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface, frames_only=False):
     """Select residual samples separately from the stencil used to compute them."""
     region = term.get("region", "all")
     measure = term.get("measure", "cartesian")
@@ -165,6 +165,8 @@ def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface)
         if term.get("optional", False):
             return None, None, None
         raise ValueError("no applicable points")
+    if frames_only:
+        return keep.flatten(1).any(1), None, None
     if measure == "samples":
         return keep, None, "1"
     # Promote the axes before forming differences and products. The stencil
@@ -228,17 +230,19 @@ def physics_inputs(terms):
 
 
 def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
-              cells, field_domain, check_only, realized, cropped, pointwise, interface):
+              cells, field_domain, field_frames, check_only, realized, cropped, pointwise, interface):
     method = term.get("method", "grid")
     if method not in ("grid", "autograd"):
         raise ValueError(f"unknown method {method}")
     auto = method == "autograd"
-    if auto and keep is not None and (coordinates is None or not torch.is_grad_enabled()):
+    if auto and not check_only and keep is not None and (coordinates is None or not torch.is_grad_enabled()):
         raise ValueError("autograd requires physical coordinate gradients")
     grid_axes = {"t": t, **dict(reversed(axes.items()))}
     values = torch.meshgrid(*grid_axes.values(), indexing="ij")
     mesh = dict(zip(grid_axes, values))
     shape = values[0].shape
+    field_shape = shape if field_frames is None else (len(t[field_frames]), *shape[1:])
+    needs_origin = False
 
     def coordinate(key):
         # Check only coordinates used by the term, and keep their original graph.
@@ -265,35 +269,43 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
         ast.Div: operator.truediv,
     }
 
-    def read(node, active, spatial_diff=(), *, on_face=False):
+    def read(node, active, spatial_diff=(), *, on_face=False, frames=None):
         # With no support, resolve every name and operation without sampling a value.
         def pointwise(fn, *args):
-            parts = [read(arg, active, spatial_diff, on_face=on_face) for arg in args]
+            parts = [read(arg, active, spatial_diff, on_face=on_face, frames=frames) for arg in args]
             return fn(*parts) if active is not None else None
 
         def sample(key, value, *, field):
+            nonlocal needs_origin
             if check_only:  # During audit, field entries are unit names.
+                if field and frames is not None and frames[0]:
+                    needs_origin = True
                 return None
-            on_grid(value, key, shape)
+            on_grid(value, key, field_shape if field else shape)
             if field and field_domain is not None and (domain := field_domain(key)) is not None:
                 on_grid(domain, key, shape)
                 if active is not None and not domain[active].all():
                     raise ValueError(f"nonfinite operand: required samples outside the domain of {key}")
             if active is None:
                 return None
+            selected = active
+            if field and field_frames is not None:
+                if active[0].any():
+                    raise ValueError(f"{key} requires a prediction at origin_time")
+                selected = active[field_frames]
             if auto and spatial_diff:
                 # A connected factor in a product can hide a detached coefficient.
                 # Check each varying operand, only along the axes being differentiated.
-                frames = value[active.flatten(1).any(1)]
+                samples = value[selected.flatten(1).any(1)]
                 varying = []
                 for i, axis in enumerate(axes, 1):
-                    if axis in spatial_diff and not torch.equal(frames, frames.narrow(-i, 0, 1).expand_as(frames)):
+                    if axis in spatial_diff and not torch.equal(samples, samples.narrow(-i, 0, 1).expand_as(samples)):
                         varying.append(coordinate(axis))
                 if varying and (not value.requires_grad or not all(c.requires_grad for c in varying)
                                 or any(g is None for g in torch.autograd.grad(
                                     value.sum(), varying, retain_graph=True, allow_unused=True))):
                     raise ValueError(f"{key}: spatially varying operand disconnected from coordinates, use grid")
-            return value[active]
+            return value[selected]
 
         if isinstance(node, ast.Constant):
             constant = _number(node.value, "constant")
@@ -301,6 +313,8 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
         elif isinstance(node, ast.Name) and node.id in coefficients:
             spec = coefficients[node.id]
             if active is None:
+                if frames is not None and (name := spec.get("argument")) in fields:
+                    sample(name, fields[name], field=True)
                 return None
             if "value" in spec:
                 value = torch.full_like(values[0][active], spec["value"])
@@ -359,13 +373,16 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
             elif name == "abs" and len(node.args) == 1:
                 value = pointwise(torch.abs, node.args[0])
             else:
-                value = apply(name, node.args, active, spatial_diff, read)
+                value = apply(name, node.args, active, spatial_diff, read, frames)
         else:
             raise ValueError("unsupported expression syntax")
         if active is not None and not torch.isfinite(value).all():
             raise ValueError("nonfinite operand or residual")
         return value
 
+    if check_only:
+        read(tree.body, None, frames=keep)
+        return needs_origin
     return read(tree.body, keep, on_face=region == "interface")
 
 
@@ -397,14 +414,14 @@ def _equation_inputs(sample):
     return {key: sample.raw[key] for key in sample.raw if key not in sample.map_axes}
 
 
-def validate_physics(spec, sample):
-    """Check settings and references without predictions or probe values."""
+def validate_physics(spec, sample, *, check_origin=False):
+    """Check declarations and, if requested, trace the frames needed from predicted fields."""
     if not spec["physics"]:
-        return
+        return False
     try:
-        _evaluate(
+        return _evaluate(
             spec["physics"], spec["targets"], _equation_inputs(sample), sample.axes, sample.t,
-            layout=spec, check_only=True, timed=sample.signature["timed"],
+            layout=spec, check_only=True, check_origin=check_origin, timed=sample.signature["timed"],
             origin=sample.origin_time, realized=sample.realized,
         )
     except ValueError as exc:
@@ -413,9 +430,17 @@ def validate_physics(spec, sample):
 
 def evaluate_sample(terms, fields, sample, spec, *, training=False, coordinates=None, external=False, cropped=False):
     """Evaluate with the same physical layout in training, prediction and replay."""
+    if not terms:
+        return sample.x.new_zeros(()), {}
+    # Keep the original time axis for stencils, integration and report indices.
+    # Only the predicted fields may be shorter than the known inputs.
+    field_frames = None
+    if sample.physics_sample is not None:
+        sample = sample.physics_sample
+        field_frames = sample.requested
     return _evaluate(
         terms, fields, _equation_inputs(sample), sample.axes, sample.t, timed=sample.signature["timed"],
-        origin=sample.origin_time, realized=sample.realized, layout=spec,
+        origin=sample.origin_time, realized=sample.realized, layout=spec, field_frames=field_frames,
         coordinates=coordinates, training=training, field_domain=None if external else sample.domains.get, cropped=cropped,
         pointwise=True,  # Only the independent coordinate decoder supplies a live graph here.
     )
@@ -471,7 +496,8 @@ def evaluate_physics(terms, fields, inputs, x=None, y=None, t=None, *, axes=None
 
 
 def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized,
-              coordinates=None, training=False, check_only=False, field_domain=None, cropped=False, pointwise=False):
+              coordinates=None, training=False, check_only=False, check_origin=False,
+              field_domain=None, field_frames=None, cropped=False, pointwise=False):
     grid = layout["grid"]
     total = axes["x"].new_zeros(())
     reports = {}
@@ -514,14 +540,17 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             interface = _interface(term, axes)
             mask = binary_mask(inputs, term["mask"], layout, realized) if "mask" in term else None
             keep, w, support_unit = _support(
-                term, mask, axes, t, grid, check_only=skip, timed=timed, origin=origin, interface=interface,
+                term, mask, axes, t, grid, check_only=skip and not check_origin, frames_only=check_origin,
+                timed=timed, origin=origin, interface=interface,
             )
             r = _residual(
                 term, fields, inputs, axes, t, coordinates, keep, realized=realized, interface=interface,
                 coefficients=_coefficients(term, inputs, fields, layout, realized),
-                cells="x_edges" in grid, field_domain=field_domain, check_only=check_only,
+                cells="x_edges" in grid, field_domain=field_domain, field_frames=field_frames, check_only=check_only,
                 cropped=cropped, pointwise=pointwise,
             )
+            if check_only and r:
+                return True
             if skip:
                 continue
             if keep is None:
@@ -574,4 +603,4 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             reports[name] = info
         except (SyntaxError, TypeError, KeyError, ValueError, OverflowError) as exc:
             raise ValueError(f"physics term {name!r}: {exc}") from exc
-    return total, reports
+    return False if check_only else (total, reports)

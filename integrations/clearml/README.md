@@ -38,7 +38,7 @@ pl-field predict work/model work/plate/request.json -o work/local-result
 
 `--work` 指定時は新規の専用ディレクトリに作業ファイルを残します。省略時は一時領域です。`export-*` も新規の出力先を指定します。`work/val/summary.json` の `selected` と各候補の `validation.json` から選定理由を読みます。全候補を一度の学習で扱い、`model.json` と候補ごとの `weights.npz` を一つの Model にまとめます。検証基準を満たす候補がなく `selected` が `null` なら保留評価は実行しません。明示した候補の研究用の再現と採用判断を分けます。
 
-`audit` は最初の訓練ケースの格子配列の軸順と各軸の点数を表示します。別格子に置いた入力は格子名ごとに、配列入力（maps）と部品から生成する列（geometry）を分けて示します。外部 SDF は配列名、内部の符号、対象境界を確認できます。体積を経由して面に戻す候補は、使用した体積格子名が記録されていれば表示します。面配置が指定されていれば、面上の u・v と世界座標の対応を原点（m）と基底で示します。予測の例には定常か時刻列（秒）を示し、有効点の被覆率が本体の集計にあれば `coverage` として記録します。3Dの保存予測は `export-result` で取り出してから、例えば `pl-field plot predictions --case probe --field T --frame 0 --axis z --at 0.25 -o slice.png` で z=0.25 m の断面を描けます。1D、2Dでは `--axis` と `--at` を省略します。
+`audit` は最初の訓練ケースの格子配列の軸順と各軸の点数を表示します。別格子に置いた入力は格子名ごとに、配列入力（maps）と部品から生成する列（geometry）を分けて示します。別格子で `measure` を指定した場合はその値も表示します。外部 SDF は配列名、内部の符号、対象境界を確認できます。体積を経由して面に戻す候補は、使用した体積格子名が記録されていれば表示します。面配置が指定されていれば、面上の u・v と世界座標の対応を原点（m）と基底で示します。予測の例には定常か時刻列（秒）を示し、有効点の被覆率が本体の集計にあれば `coverage` として記録します。3Dの保存予測は `export-result` で取り出してから、例えば `pl-field plot predictions --case probe --field T --frame 0 --axis z --at 0.25 -o slice.png` で z=0.25 m の断面を描けます。1D、2Dでは `--axis` と `--at` を省略します。
 
 学習専用の設定は各候補の `validation.json` の `options` で確認します。画面の `Candidates` は学習方式と、候補・量ごとの全有効域と選定域の RMSE、単位、実際に割った尺度を示します。線上の教師では観測名と線上の誤差を表示します。直接解は損失と検証スコアを単一の値で記録し、反復学習では履歴と採用した epoch を記録します。選定域の `input` は物理入力、`truth` は検証教師側のマスクです。予測や探索では実行名と検証選定名を照合し、選定外の調査実行は `exploratory`、選定記録がない旧結果は `unknown` と表示します。画面では判定を再計算しません。
 
@@ -67,6 +67,30 @@ pl-field-clearml run score work/score.json
 
 平行平板の解析解は電圧に `x/0.01` を掛けた値です。`index.json` の対応する NPZ で 4.5 V 時の中央を 2.25 V と比較します。12 V は訓練範囲外です。参照のないケースは `unmatched` に残ります。保留 4 V・8 V の結果は選定に戻しません。手元のモデルを直接登録する場合は `pl-field-clearml import-model work/local-fit/run --name from-local` を使います。再学習は行いません。元の学習データと分割の対応を証明できないため、移入した Model のみでは `evaluate` は行えません。
 
+### 検証用の教師がまだないとき
+
+上の平行平板の `train_only.json` で、教師を使わずに境界条件と方程式から学習できます。学習 JSON の最上位に `"train_only": true` を置き、全ケースを `"split": "train"` として `selection` を省きます。候補には場の学習を行う方式を使います。訓練教師があれば併用できます。`training-data` と `run fit` の操作は共通で、保留版は不要です。
+
+```bash
+pl-field-clearml training-data work/plate/train_only.json --name plate-training
+TRAIN='この登録の dataset_id を転記'
+echo "{\"Inputs\":{\"dataset_id\":\"$TRAIN\",\"source_rel\":\"train_only.json\"}}" > work/train-fit.json
+pl-field-clearml run fit work/train-fit.json
+TRIAL='この fit の task_id を転記'
+pl-field-clearml export-result "$TRIAL" training -o work/training
+
+# 上で登録した要求と独立参照を再利用
+echo "{\"Inputs\":{\"dataset_id\":\"$REQ\",\"source_rel\":\"request.json\",\"fit_task_id\":\"$TRIAL\",\"label\":\"smooth\"}}" > work/trial-predict.json
+pl-field-clearml run predict work/trial-predict.json
+FORECAST='この predict の task_id を転記'
+echo "{\"Inputs\":{\"dataset_id\":\"$REF\",\"source_rel\":\"reference.json\",\"result_task_id\":\"$FORECAST\"}}" > work/trial-score.json
+pl-field-clearml run score work/trial-score.json
+```
+
+`outputs` に `train_only: true` と `selected: null` が残り、検証・選定を行っていないことが分かります。`training` の `summary.json` と候補別の `training.json` に最終 epoch と設定・損失履歴を記録し、Model には各候補の最終重みを収めます。画面には `final_epoch` と訓練損失を表示します。候補が一つでも `predict` と `search` の `Inputs.label` が必要です。`evaluate` は使えません。後日 `score` で得た誤差を選定結果に書き戻すことはありません。
+
+訓練のみのモデルを使う探索では、制約適否 `feasibility` は記録し、予測順位は付けません。`unvalidated` は検証を経ていないため順位から外れた案です。独立確認には `confirm` を使います。モデルの検証有無にかかわらず、予測要求や探索計画で `"physics": []` を明示すると、その実行で物理残差の検算を省略し、`physics_skipped: true` が残ります。探索で省略指定がなければモデルに保存した式で検算します。
+
 ## 自分のデータで操作を選ぶ
 
 `run 操作 設定.json` の `Inputs` は下表の項目です。「入力版」は `dataset_id` とそのルートからの相対 JSON 名 `source_rel` です。`Runtime.threads` は正整数で既定値 1。実行ごとに新規 Task を作成します。`export-result TASK_ID キー -o 保存先` で完了した結果を取り出せます。
@@ -75,9 +99,9 @@ pl-field-clearml run score work/score.json
 |---|---|---|
 | `features` | 入力専用 JSON または開発版の学習 JSON。保留教師は不要 | `features` で全行の生入力を確認。教師と分割は出力しない |
 | `audit` | 開発版の学習 JSON | `audit` で件数・特徴・範囲・形状を確認 |
-| `fit` | 開発版の学習 JSON。任意の `training_config` は後述 | `validation` と Model。`outputs` に ID、設定元、選定、照合値。差替え時は `effective_input` に実際の設定 |
+| `fit` | 開発版の学習 JSON。任意の `training_config` は後述 | `validation`（訓練のみなら `training`）と Model。`outputs` に ID、設定元、選定、照合値。差替え時は `effective_input` に実際の設定 |
 | `evaluate` | `fit_task_id` と対応した `test_dataset_id` のみ | `test_results` で確定設定・選定済み候補の保留誤差を読む |
-| `predict` | 教師なし要求の入力版と `model_id` または `fit_task_id` の一方。任意で `label` | `predictions` の場、単位、適用範囲 |
+| `predict` | 教師なし要求の入力版と `model_id` または `fit_task_id` の一方。選定済みの候補がないときは `label` が必須 | `predictions` の場、単位、適用範囲 |
 | `score` | 参照の入力版と推論の `result_task_id` | `paired` で誤差と未対応を分け、`score/independent` で独立参照の成績を確認 |
 | `search` | 探索計画の入力版。モデル指定は `predict` と同じ | `designs` の候補、各負荷の場、`requests.json` を確認担当へ渡す。`Linked changes` は単独で戻せない変数と、組で戻した際のモデル入力差を示す。`unknown` は組でも比較不能。個別の原因は `summary.json` の `individual_unavailable` を参照 |
 | `confirm` | 参照の入力版と探索の `result_task_id` | `confirmation` で順位・違反・未確認を調べる。`confirm/independent` は独立確認、`confirm/independent/physical` は探索時の除外条件によらない独立確認。基準を変えるときは参照入力に [`criteria`](../../fieldkit/observations.md) を加える |
@@ -135,7 +159,7 @@ pl-field-clearml run confirm work/check.json
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.24`、`pl-field-clearml==0.2.17`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.28`、`pl-field-clearml==0.2.19`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
 release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)
@@ -157,7 +181,9 @@ pl-field-clearml submit fit work/fit.json --template 'fit の template_id' --que
 }
 ```
 
-`pl-field-clearml pipeline predict-score work/pair.json` では `template predict` と `template score` を用意します。
+`train_only` の場合は `run fit` または `submit fit` だけで学習を終えます。`fit-evaluate` の親が訓練のみだった場合も保留教師の取得前に後段を見送ります。
+
+`pl-field-clearml pipeline predict-score work/pair.json` では `template predict` と `template score` を用意します。選定候補がない場合は `predict` に `"label":"smooth"` のように候補名も指定します。
 
 ```json
 {

@@ -22,12 +22,12 @@ def _parser():
     for action, help_text in {
         "features": "export raw inputs from a case or training definition without reading teacher files",
         "audit": "check training/validation inputs without opening test labels",
-        "fit": "compare models, stop at validation",
+        "fit": "train candidates and select by validation unless train_only is true in the task JSON",
         "predict": "predict new cases",
         "evaluate": "evaluate the validation winner on held-out cases in the original training JSON",
         "measure": "measure profiles, integrals and residuals on saved or external fields",
         "score": "compare saved predictions against paired reference cases",
-        "search": "screen design variables across all specified loads",
+        "search": "screen designs across all loads, optionally setting physics to [] to skip residual checks",
         "confirm": "reassess designs and distinguish independent evidence from other matches",
         "plot": "render a physical frame to PNG",
         "brief": "prepare a local question and selected evidence for optional advice",
@@ -36,7 +36,7 @@ def _parser():
         if action in {"predict", "evaluate", "search"}:
             q.add_argument("run", type=Path)
             q.add_argument("--model", help="validation winner only" if action == "evaluate"
-                           else "trained label, defaults to validation winner")
+                           else "candidate label, required for train_only or when validation chose no winner")
         if action in {"score", "confirm", "plot", "measure"}:
             q.add_argument("results", type=Path)
         if action == "plot":

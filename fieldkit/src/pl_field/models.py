@@ -9,7 +9,7 @@ from torch.nn import functional as F
 
 from .cell import CellCNN, prepare_cell, validate_cell
 from .data import check_keys, check_scales, map_layouts, point_layout, require_names, vector
-from .grid import bracket, interpolate, section_grid, tensor_weights, widths
+from .grid import bracket, interpolate, section_grid, tensor_weights
 from .pod import build_branch, field_basis, prepare_pod, validate_pod
 from .projection import map_modes, project_maps
 from .rbf import RBF, prepare_rbf, validate_rbf
@@ -36,7 +36,7 @@ MODELS = {kind: text for kind, (_, text) in _ARCHITECTURES.items() if text}
 FOURIER = {"fno", "uno"}
 PROJECTABLE = {"mlp", "coordinate", "unet", "pod", *FOURIER}
 
-# Keep fit settings in validation.json. Older model.json files also contain them.
+# Keep fit settings in training or validation reports. Older model.json files also contain them.
 UPDATE_OPTIONS = {
     "epochs", "lr", "loss", "loss_measure", "every", "loss_scales", "gradient_length",
     "physics_weights", "physics_methods", "batch_size", "microbatch", "optimizer", "weight_decay",
@@ -123,11 +123,6 @@ def input_form(options):
     return _ARCHITECTURES[kind][0]
 
 
-def model_sample(sample, form, terms):
-    """Keep an auxiliary origin only for a recurrent state or a physical check."""
-    return sample if form == "history" or terms else sample.at_outputs()
-
-
 def needs_coordinates(form, terms):
     required = any(t.get("method") == "autograd" for t in terms)
     if required and form != "points":
@@ -173,10 +168,7 @@ def validate(options, spec, *, built=False, validation=()):
     if not built:
         training, _ = _option_names(options)
         check_keys(options, training, "model")
-    form = input_form(options)
-    transformed = validate_transforms(options, spec["targets"], (
-        (model_sample(s, form, spec["physics"]), y) for s, y in validation
-    ))
+    transformed = validate_transforms(options, spec["targets"], validation)
     if kind == "rbf":
         validate_rbf(options)
     elif kind == "cell_cnn":
@@ -288,11 +280,11 @@ def _check_constant(sample, names):
             raise ValueError(f"{sample.id}: {k} must be spatially constant")
 
 
-def prepare_options(options, data, spec):
+def prepare_options(options, data, spec, *, validation):
     """Resolve how to fit a candidate independently of its input layout."""
     sample = data["train"][0][0]
     features = options["features"]
-    validate(options, spec, validation=data["val"])
+    validate(options, spec, validation=validation)
     kind = options["kind"]
     method = "field"
     if options.get("input_basis", "variance") != "variance":
@@ -536,24 +528,38 @@ def _map_size(axes, spatial):
     return math.prod(map(len, axes.values()))
 
 
-def _flat_columns(sample, stats, options, order, scalars=()):
+def _columns(sample, stats, options, order, scalars=()):
     keys = input_names(sample)
-    return torch.cat([
+    return [
         standardized_channel(sample, stats, options, i, keys[i],
-                             vector=i >= len(sample.names) or keys[i] in scalars).flatten(1)
+                             vector=i >= len(sample.names) or keys[i] in scalars)
         for i in order
-    ], 1)
+    ]
+
+
+def _flat_columns(columns):
+    return torch.cat([v.flatten(1) for v in columns], 1)
 
 
 def _map_projection(options, spec, training, stats, indices, pixels):
     maps = measure = None
     if training is not None:
         first = training[0][0]
+        blocks = []
+        for sample, _ in training:
+            columns = _columns(sample, stats, options, indices)
+            # Collapse broadcast time before stacking, flattening or resampling.
+            # A single time-varying channel needs the full joint trajectory.
+            if len(sample.t) > 1 and all(v.stride(0) == 0 for v in columns):
+                columns = [v[:1] for v in columns]
+            if "latent_grid" in options:
+                blocks.append(_operator_grid(torch.stack(columns, 1), options).flatten(1))
+            else:
+                blocks.append(_flat_columns(columns))
+        counts = [len(block) for block in blocks]
+        maps = torch.cat(blocks)
+        del blocks
         if "latent_grid" in options:
-            maps = torch.cat([_operator_grid(torch.stack([
-                standardized_channel(s, stats, options, j, s.names[j])
-                for j in indices
-            ], 1), options).flatten(1) for s, _ in training])
             # Uniform latent cells have equal volume except along a radius.
             nx = options["latent_grid"][-1]
             wx = maps.new_ones(nx)
@@ -564,12 +570,10 @@ def _map_projection(options, spec, training, stats, indices, pixels):
             space = wx.repeat(pixels // nx)
             space /= space.sum()
         else:
-            maps = torch.cat([_flat_columns(s, stats, options, indices) for s, _ in training])
             weights = [tensor_weights(*input_measure(first, spec, k)).flatten()
                        for k in options["projected"]]
             space = torch.cat([w / w.sum() for w in weights]) / len(weights)
-        times = [widths(s.t) for s, _ in training]
-        measure = space, torch.cat([w / w.sum() for w in times]) / len(times)
+        measure = space, counts
     weighted = options.get("loss_measure") != "points"
     return map_modes(maps, training, options, spec, stats, pixels, weighted=weighted, measure=measure)
 
@@ -690,14 +694,17 @@ def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
     _check_constant(sample, model.condition_names)
     form = model.input_form
     if model.scalar_inputs is not None:
-        z = _flat_columns(sample, stats, model.options, model.frame_order, model.scalar_inputs)
+        z = _flat_columns(_columns(sample, stats, model.options, model.frame_order, model.scalar_inputs))
     else:
         z = standardized(sample, stats, model.options, vector=form == "vector")
     if form in {"vector", "dense"}:
         return (z,), None
     axes = getattr(model, "volume_axes", sample.axes)
+    # Differentiate on the equation clock, even if only the requested
+    # coordinates are passed through the pointwise decoder.
+    support = sample.physics_sample if derivatives else None
     if points is None:
-        t, *space = torch.meshgrid(sample.t, *reversed(axes.values()), indexing="ij")
+        t, *space = torch.meshgrid((support or sample).t, *reversed(axes.values()), indexing="ij")
         xyz = dict(zip(axes, reversed(space)))
     else:
         q = point_layout({"points": points})["points"]
@@ -711,8 +718,9 @@ def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
     coords = None
     if derivatives:
         coords = {k: v.clone().requires_grad_() for k, v in {**xyz, "t": t}.items()}
-        t = coords["t"]
-    position = [2 * ((coords or xyz)[k] - axis[0]) / (axis[-1] - axis[0]) - 1
+        xyz = coords if support is None else {k: v[support.requested] for k, v in coords.items()}
+        t = xyz["t"]
+    position = [2 * (xyz[k] - axis[0]) / (axis[-1] - axis[0]) - 1
                 for k, axis in axes.items()]
     if form in {"history", "points"}:
         tau = t * 0

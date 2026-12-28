@@ -14,9 +14,9 @@ from .data import (
     spec_from, split_identity, write_npz,
 )
 from .metrics import assessment_labels, compare_case, comparison_metrics, summarize
-from .models import build, check_query, model_inputs, model_sample, needs_coordinates, predict_fields
+from .models import build, check_query, model_inputs, needs_coordinates, predict_fields
 from .observables import check_observed_labels, check_teachers, observation_masks, observe_fields, with_quadrature
-from .physics import evaluate_sample, physics_inputs
+from .physics import evaluate_sample, physics_inputs, validate_physics
 from .results import match_surface, save_fields
 from .table import read_task
 from .transforms import range_flags
@@ -36,21 +36,38 @@ def assessment_masks(rules, regions):
     return observation_masks(rules, selection=True).union(v for v in regions.values() if isinstance(v, str))
 
 
-def _record_inputs(digest, args, model, sample):
-    """Preserve argument and case boundaries. Never mutate data used by the model."""
-    digest.update(len(args).to_bytes(4, "little"))
-    for arg in args:
-        # A diagnostic origin cannot change independent output frames.
-        if sample.requested.start and model.input_form != "history":
-            arg = arg[sample.requested]
-        a = arg.detach().cpu().numpy()
-        digest.update(f"{a.dtype}:{a.shape}|".encode())
-        digest.update(np.ascontiguousarray(np.where(a == 0, 0, a)))
+def _record_inputs(frames, args, model, sample):
+    """Fingerprint what each requested output can see, after projection and casting."""
+    arrays = [x.detach().cpu().numpy() for x in args]
+    first = sample.requested.start or 0
+    history = model.input_form == "history"
+    digest = sha256() if history else None
+    for i in range(0 if history else first, len(sample.t)):
+        if not history:
+            digest = sha256()
+        for array in arrays:
+            a = array if model.input_form == "fixed" else array[i]
+            digest.update(f"{a.dtype}:{a.shape}|".encode())
+            digest.update(np.ascontiguousarray(np.where(a == 0, 0, a)))
+        if i >= first:
+            frames.append(digest.digest())
+
+
+def model_sample(sample, form, terms, spec):
+    """Only a state update or a required field stencil needs an auxiliary prediction."""
+    if form == "history" or not sample.requested.start:
+        return sample
+    if terms and validate_physics(dict(spec, physics=terms), sample, check_origin=True):
+        return sample
+    frames = sample.at_outputs()
+    if terms:
+        frames.physics_sample = sample
+    return frames
 
 
 def evaluate_case(model, sample, spec, stats, terms, *, comparison=None):
     """Use identical physical predictions and residuals in selection and inference."""
-    sample = model_sample(sample, model.input_form, terms)
+    sample = model_sample(sample, model.input_form, terms, spec)
     deriv = needs_coordinates(model.input_form, terms)
     if deriv and hasattr(model, "volume_axes"):
         raise ValueError("autograd on a volume cannot serve as a surface derivative")
@@ -90,6 +107,9 @@ class Predictor:
             if len(order) != len(units) or set(order) != units.keys():
                 raise ValueError("model output order does not match target units")
             self.spec["targets"] = {name: units[name] for name in order}
+        if info.get("train_only") and not model:
+            raise ValueError("train_only has no validation winner for evaluate. "
+                             "Specify a model for predict or search and use score for later references")
         self.label = model or info["selected"]
         if self.label is None:
             raise ValueError(
@@ -113,6 +133,8 @@ class Predictor:
             model=self.label, selected=info["selected"],
             model_digest=sha256(content).hexdigest(), weight_id=self.weight_id,
         )
+        if info.get("train_only"):
+            self.source["train_only"] = True
         if "volume_grid" in self.options:
             self.source["volume_grid"] = self.options["volume_grid"]
         if self.weight_id != info["weights"][self.label]:
@@ -131,18 +153,19 @@ class Predictor:
         check_query(self.model.options, sample, self.model.scalar_inputs)
         return sample
 
-    def design_load(self, sample, *, predict):
+    def design_load(self, sample, *, predict, physics=None):
         """Keep physical and actual predictor inputs paired for a single load."""
-        digest = sha256()
+        frames = []
         if predict:
-            result = self.forward(sample, comparison=digest)
+            result = self.forward(sample, physics, comparison=frames)
         else:
             result = None
             with torch.no_grad():
-                s = model_sample(sample, self.model.input_form, self.spec["physics"])
+                # A comparison-only load never evaluates equations.
+                s = model_sample(sample, self.model.input_form, (), self.spec)
                 args, _ = model_inputs(self.model, s, self.stats)
-                _record_inputs(digest, args, self.model, s)
-        return (sample.trajectory, digest.digest()), result
+                _record_inputs(frames, args, self.model, s)
+        return (sample.trajectory, frames), result
 
     def forward(self, s, physics=None, *, comparison=None):
         terms = self.spec["physics"] if physics is None else physics_terms(self.spec, physics)
@@ -158,6 +181,8 @@ class Predictor:
             **_layout_metadata(s, self.spec),
             **s.forecast_metadata(),
         }
+        if physics is not None and not terms:
+            meta["physics_skipped"] = True
         return fields, meta
 
     @torch.no_grad()
@@ -263,6 +288,8 @@ def run_prediction(run, source, out, *, model=None, test=False):
         source=Path(source).name,
         terms=p.spec["physics"] if terms is None else terms,
     )
+    if terms == []:
+        result["physics_skipped"] = True
     if regions:
         result["selection_masks"] = regions
     if test:

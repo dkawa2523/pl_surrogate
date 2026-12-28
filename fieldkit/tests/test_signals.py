@@ -14,9 +14,11 @@ class TestSignals(unittest.TestCase):
             "main": {"time": [0, 0.25, 1], "value": [0, 8, 0], "unit": "W"},
             "bias": {"time": [0, 0.6, 1], "value": [2, 0, 0], "unit": "V"},
         }
-        options = {"integral": True, "windows": [0.5, 1], "products": [["main", "bias"]]}
+        pair = [["main", "bias"]]
+        options = {"integral": True, "windows": [0.5, 1], "products": pair, "product_integrals": pair}
         z = encode_signals(signals, [0.5, 1], options)
         np.testing.assert_allclose(z["main*bias"], [16, 0])
+        np.testing.assert_allclose(z["main*bias.integral"], [4, 5.6])
         np.testing.assert_allclose(z["main.integral"], [2, 6])
         self.assertEqual(z["main.mean_0.5s"][1], 8)
         self.assertEqual(z["main.mean_1s"][1], 6)

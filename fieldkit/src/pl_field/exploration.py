@@ -10,11 +10,11 @@ import numpy as np
 
 from .criteria import assess, validate_criteria
 from .data import (
-    arrays, check_keys, file_digest, map_values, output_dir, rows, save, saved_inputs, write_npz,
+    arrays, check_keys, file_digest, geometry_controls, map_values, output_dir, rows, save, saved_inputs, write_npz,
 )
 from .design import (
-    assess_prediction, changes_from_base, design_criteria, design_status,
-    design_summary, json_digest, load_id,
+    assess_prediction, changes_from_base, decision_frames, design_criteria, design_status,
+    design_summary, input_decisions, json_digest, load_id,
 )
 from .inference import Predictor, evaluation_inputs, prediction_spec
 from .results import save_fields
@@ -58,58 +58,44 @@ def _gap_rules(case):
     }
 
 
-def _compare_changes(p, base, change, trial, actual, baseline, root, assemblies):
-    """Compare each change against a feasible control, and linked changes as a group."""
-    hidden = set()
-
-    def compare(control):
-        # A visible change on one load cannot justify a blind prediction on another.
-        changed = visible = False
-        for row, (physical, effective), (other, args) in zip(base, actual, control, strict=True):
-            if physical == other:
+def _compare_changes(load, base, change, trial, actual, baseline, assemblies):
+    """Keep frame differences, never the fields of counterfactual designs."""
+    def differences(control):
+        result = {}
+        for name, current in actual.items():
+            other = control[name]
+            if current["physical"] == other["physical"]:
                 continue
-            changed = True
-            if effective == args:
-                hidden.add(row["id"])
-            else:
-                visible = True
-        return visible if changed else None
+            pairs = product(current["frames"], other["frames"] + other.get("nearby", []))
+            pairs = [*pairs, *product(current.get("nearby", []), other["frames"])]
+            result[name] = [[i for i, (x, y) in enumerate(zip(a, b, strict=True)) if x != y]
+                            for a, b in pairs]
+        return result
 
-    model_change = compare(baseline)
+    relative = differences(baseline)
 
     def without(keys):
         control = _trial(base, {k: v for k, v in change.items() if k not in keys}, assemblies)
         if control == trial:
-            return None  # The proposal already uses the base setting.
+            return {}
         if control == base:
-            return model_change
-        samples = (p.sample(r, root, share=True, history=False, extra_inputs=()) for r in control)
-        return compare([p.design_load(s, predict=False)[0] for s in samples])
+            return relative
+        return differences({r["id"]: load(r) for r in control})
 
-    inactive, unavailable = [], {}
-    for key in change if model_change is not None else ():
+    controls, unavailable = {}, {}
+    for key in change if relative else ():
         try:
-            if without({key}) is False:
-                inactive.append(key)
+            controls[key] = without({key})
         except (KeyError, ValueError, FloatingPointError, TypeError, IndexError) as exc:
             unavailable[key] = str(exc)
-    result = dict(inactive=inactive, identifiable=True,
-                  physical_input_changed=model_change is not None, model_input_changed=bool(model_change))
+    result = dict(inputs=actual, base=relative, controls=controls)
     if unavailable:
         result["individual_unavailable"] = unavailable
-        joint = None
         if len(unavailable) > 1:
             try:
-                joint = without(unavailable)
+                result["joint"] = without(unavailable)
             except (KeyError, ValueError, FloatingPointError, TypeError, IndexError) as exc:
                 result["joint_unavailable"] = str(exc)
-        result["joint_input_changed"] = joint
-        result["identifiable"] = joint is True
-    # Individually visible changes can cancel even if the base was never drawn.
-    if model_change is False:
-        result["same_input_as_base"] = True
-    if hidden:
-        result.update(identifiable=False, indistinguishable_loads=hidden)
     return result
 
 
@@ -268,11 +254,15 @@ def search(run, source, out, *, model=None):
             "assemblies",
             "fixed_maps",
             "save_inputs",
+            "physics",
         },
         "design",
     )
     if type(plan.get("allow_outside", False)) is not bool:
         raise ValueError("allow_outside must be boolean")
+    physics = plan.get("physics")
+    if "physics" in plan and physics != []:
+        raise ValueError("omit physics to use the saved checks or set physics=[] to skip them")
     p.spec = prediction_spec(p.spec, plan)
     validate_criteria(p.spec, plan)
     plan.update(design_criteria(p.spec, plan))
@@ -283,8 +273,26 @@ def search(run, source, out, *, model=None):
     extra_masks = {
         r["mask"] for k in ("objectives", "constraints") for r in plan.get(k, []) if "mask" in r
     }
-    extras = evaluation_inputs(p.spec, extra_masks)
-    original_inputs, original_loads = [], {}
+    extras = evaluation_inputs(p.spec, extra_masks, physics=physics)
+    original_inputs, original_loads, frames = {}, {}, {}
+    labels = {}
+    geometries = {r["id"]: {} for r in base}
+
+    def load(row, sample=None):
+        predict = sample is not None
+        if not predict:
+            sample = p.sample(row, root, share=True, history=False, extra_inputs=())
+        (physical, effective), result = p.design_load(sample, predict=predict, physics=physics)
+        # Only equality within this search matters, not the fingerprints themselves.
+        key = dict(physical=labels.setdefault(physical, len(labels)),
+                   frames=[[labels.setdefault(x, len(labels)) for x in effective]])
+        for local, control in geometry_controls(p.spec, sample, row, geometries[row["id"]]):
+            (_, alternate), _ = p.design_load(control, predict=False, physics=physics)
+            variant = [labels.setdefault(x, len(labels)) for x in alternate]
+            if variant not in key["frames"] and variant not in key.get("nearby", ()):
+                key.setdefault("frames" if local else "nearby", []).append(variant)
+        return (key, result) if predict else key
+
     layouts = {}
     for r in base:
         if any(ch.get("kind") == "observed" for ch in r.get("signals", {}).values()):
@@ -292,8 +300,8 @@ def search(run, source, out, *, model=None):
         sample = p.sample(r, root, share=True, history=False, extra_inputs=extras)
         saved_inputs(p.spec, sample.raw)
         # Fail before search if model or criterion is not applicable to this task.
-        key, (fields, _) = p.design_load(sample, predict=True)
-        original_inputs.append(key)
+        original_inputs[r["id"]], (fields, _) = load(r, sample)
+        frames[r["id"]] = decision_frames(sample, plan)
         if assemblies:
             layouts[r["id"]] = sample.axes, sample.t, sample.map_axes
         sample = sample.at_outputs()
@@ -309,7 +317,7 @@ def search(run, source, out, *, model=None):
     _bundle_maps(base, assemblies, root, folder, p.spec, layouts)
     root = folder
     requests, entries, items = [], [], []
-    inputs_seen = {}
+    comparisons = {}
     for i, change in enumerate(_proposals(plan)):
         label = f"d{i:06}"
         item = {"id": label, "changes": change}
@@ -326,9 +334,10 @@ def search(run, source, out, *, model=None):
             item.update(status="invalid_input", reason=str(exc))
             continue
         try:
-            keys, predictions = zip(*(p.design_load(s, predict=True) for s in samples))
+            keys, predictions = zip(*(load(r, s) for r, s in zip(trial, samples, strict=True)))
             samples = [s.at_outputs() for s in samples]
-            item.update(_compare_changes(p, base, change, trial, keys, original_inputs, root, assemblies))
+            comparison = _compare_changes(load, base, change, trial, dict(zip(original_inputs, keys, strict=True)),
+                                          original_inputs, assemblies)
             item.update(
                 outside=sorted(set().union(*(m["outside"] for _, m in predictions))),
                 confirmation="pending",
@@ -339,32 +348,27 @@ def search(run, source, out, *, model=None):
         except (ValueError, FloatingPointError, KeyError) as exc:
             item.update(status="unassessed", reason=str(exc))
             continue
-        for row, (physical, effective) in zip(base, keys, strict=True):
-            inputs_seen.setdefault((row["id"], effective), []).append((item, physical))
+        comparisons[label] = comparison
         item["cases"] = [s.id for s in samples]
         for r, s, (f, meta) in zip(cases, samples, predictions, strict=True):
             # A removed role can make a criterion unavailable. Keep the other evidence.
             masks = extra_masks & s.raw.keys()
             entries.append(save_fields(folder, len(entries), f, meta, s, p.spec, r, masks))
             requests.append(r)
-    # A repeated draw of the same design must share any ambiguity found later.
-    for (load, _), group in inputs_seen.items():
-        first, initial = group[0]
-        other = next((c for c, physical in group if physical != initial), None)
-        if other is None:
-            continue
-        for candidate, physical in group:
-            peer = other if physical == initial else first
-            candidate.update(identifiable=False, same_input_as=peer["id"])
-            candidate.setdefault("indistinguishable_loads", set()).add(load)
-            candidate["status"] = design_status(candidate, plan)
+    evidence = input_decisions(comparisons, frames)
     for item in items:
-        if "indistinguishable_loads" in item:
-            item["indistinguishable_loads"] = sorted(item["indistinguishable_loads"])
+        if item["id"] in evidence:
+            item.update(evidence[item["id"]])
+            item["status"] = design_status(item, plan, p.source)
     changes_from_base(items, original_loads)
     index = dict(stage="design", **p.source, features=p.signature["features"], spec=p.spec,
                  cases=entries, split_digest=json_digest(p.info.get("identity")))
+    if physics == []:
+        index["physics_skipped"] = True
     result = design_summary(items, index["stage"], index)
+    if any(len(r.get("times", [])) > 1 for r in base):
+        index["frame_inputs"] = comparisons
+        result["frame_inputs_digest"] = json_digest(comparisons)
     save(folder / "plan.json", plan)
     result["plan_digest"] = index["plan_digest"] = file_digest(folder / "plan.json")
     export = {"cases": requests}

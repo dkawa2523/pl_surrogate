@@ -15,7 +15,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 import numpy as np
 import torch
 
-from .geometry import assembly_fields, assembly_inputs, geometry_unit, surface_frame, used_materials
+from .geometry import assembly_fields, assembly_inputs, distance_controls, geometry_unit, surface_frame, used_materials
 from .grid import bracket
 from .signals import declared_signals, known_waveforms, signal_data, signal_unit, waveform_inputs
 from .units import valid_unit
@@ -160,6 +160,8 @@ def check_mask_unit(spec, name, realized=None):
 
 
 def physics_terms(spec, terms):
+    if not isinstance(terms, (list, tuple)):
+        raise ValueError("physics must be an array of terms, use [] to skip checks")
     result = [{"measure": spec.get("measure", "cartesian"), **term} for term in terms]
     for term in result:
         if "mask" in term:
@@ -225,7 +227,7 @@ def _grid_axes(spec):
                 centers - (faces[1:] + faces[:-1]) / 2
             ).abs().max() > tol:
                 raise ValueError(f"{key} requires uniform cells sampled at their centers")
-    if spec.get("measure", "cartesian") not in {"cartesian", "axisymmetric"}:
+    if spec.get("measure", "cartesian") not in ("cartesian", "axisymmetric"):
         raise ValueError("measure must be cartesian or axisymmetric")
     if spec.get("measure") == "axisymmetric":
         if len(axes) != 2 or grid.get("x_edges", axes["x"])[0] < 0:
@@ -276,6 +278,15 @@ def point_layout(rule, *, device="cpu"):
     return layout
 
 
+def map_channels(group, drives):
+    """Driven distributions share the grid where their terminal weights are generated."""
+    generated = group.get("geometry", [])
+    keys = group.get("maps", []) + generated
+    if generated:
+        keys.extend("drive_" + port for port in drives)
+    return keys
+
+
 def map_layouts(spec):
     """Resolve only maps with a declared source mesh. Their order is fixed at fit time."""
     layouts = {}
@@ -284,22 +295,22 @@ def map_layouts(spec):
         raise ValueError("map_grids must name source layouts")
     require_names(groups, "map grids")
     parts_grid = False
+    drives = spec.get("drives", {})
+    units = spec.get("units", {})
     for name, group in groups.items():
-        check_keys(group, {"grid", "maps", "geometry", "points", "weights"}, f"map_grids.{name}")
+        check_keys(group, {"grid", "maps", "geometry", "points", "weights", "measure"}, f"map_grids.{name}")
         maps, generated = group.get("maps", []), group.get("geometry", [])
         if not all(isinstance(seq, list) and all(isinstance(k, str) for k in seq)
                    for seq in (maps, generated)):
             raise ValueError(f"{name}: specify map or geometry names")
-        keys = maps + generated
         if generated:
             if parts_grid or "points" in group or any(not k.startswith("geom_") for k in generated):
                 raise ValueError("use one nodal grid for generated geom_ channels")
             parts_grid = True
-            for port in spec.get("drives", {}):
+            for port in drives:
                 if "geom_port_" + port not in generated:
                     raise ValueError(f"{name}: include geom_port_{port} for the requested drive")
-                keys.append("drive_" + port)
-        units = spec.get("units", {})
+        keys = map_channels(group, drives)
         if (not keys or len(set(keys)) != len(keys) or set(keys) & layouts.keys()
                 or not set(maps) <= units.keys() or (set(keys) - set(maps)) & units.keys()):
             raise ValueError(f"{name}: specify distinct declared maps and generated channels")
@@ -308,6 +319,8 @@ def map_layouts(spec):
         if "points" in group:
             if "grid" in group:
                 raise ValueError(f"{name}: choose points or grid")
+            if "measure" in group:
+                raise ValueError(f"{name}: use weights for points, measure requires a nodal grid")
             axes = point_layout(group)
         else:
             grid = group.get("grid")
@@ -433,12 +446,19 @@ def file_identities(path):
 def case_rows(config, root, *, inputs_only=False):
     """Check all references before opening a map that may be another row's label."""
     check_keys(
-        config, SPEC | {"cases", "models", "holdout", "seed", "selection"},
+        config, SPEC | {"cases", "models", "holdout", "seed", "selection", "train_only"},
         "features" if inputs_only else "training",
     )
+    train_only = config.get("train_only", False)
+    if type(train_only) is not bool:
+        raise ValueError("train_only must be boolean")
+    if train_only and "selection" in config:
+        raise ValueError("train_only does not select candidates, omit selection")
     owners = {}
     cases = []
     for r in rows(config, training=True):
+        if train_only and r.get("split") != "train":
+            raise ValueError("train_only requires only cases with split=train")
         for key in ("maps", "truth"):
             if not isinstance(r.get(key), str):
                 continue
@@ -497,7 +517,7 @@ def partitions(config, root):
             if assignment.setdefault((name, value), part) != part:
                 raise ValueError(f"{name} {value}: split leakage")
         result[part].append(r)
-    if not result["train"] or not result["val"]:
+    if not result["train"] or (not result["val"] and not config.get("train_only")):
         raise ValueError("need independent train and val cases")
     if result["test"]:
         _check_unloaded_inputs(config, root, result["test"])
@@ -583,6 +603,8 @@ class Sample:
     map_axes: dict = field(default_factory=dict)
     trajectory: str | None = None
     input_history: str = "unverified"
+    # Only a shortened predictor view needs a link to its full equation support.
+    physics_sample: Sample | None = field(default=None, repr=False)
 
     def at_outputs(self):
         """Drop the internal origin frame before reporting or comparing requested frames."""
@@ -792,6 +814,32 @@ def resolved_inputs(spec, row):
     return row
 
 
+def _driven(weight, command):
+    return torch.from_numpy(weight) * command.reshape(-1, *(1,) * weight.ndim)
+
+
+def geometry_controls(spec, sample, row, known):
+    """Comparison only. Preserve the original sample for prediction and pairing."""
+    if not sample.signature.get("parts"):
+        return
+    selected = set(sample.names) - set(sample.signature["maps"]) - set(sample.signature["conditions"])
+    drives = {p: ch for p, ch in spec.get("drives", {}).items() if "drive_" + p in selected}
+    columns = {k for k in selected if k.startswith("geom_") and k.isidentifier()}
+    columns.update("geom_port_" + p for p in drives)
+    if not columns:
+        return
+    axes = sample.map_axes.get(next(iter(columns)), sample.axes)
+    surface = spec["surface"] if sample.signature.get("world_parts") else None
+    source = [a.numpy() for a in axes.values()]
+    for local, fields in distance_controls(row["geometry"], source, surface, columns, known):
+        values = {k: torch.from_numpy(v).expand_as(sample.raw[k]) for k, v in fields.items() if k in selected}
+        for port, ch in drives.items():
+            command = sample.raw[ch + ".value"][(slice(None),) + (0,) * len(sample.axes)]
+            values["drive_" + port] = _driven(fields["geom_port_" + port], command)
+        if any(not torch.equal(sample.raw[k], v) for k, v in values.items()):
+            yield local, replace(sample, raw={**sample.raw, **values})
+
+
 def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout=None, history=None,
               extra_inputs=None):
     """Materialize available inputs. Pass prior trajectory IDs (empty for fitting)
@@ -880,9 +928,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         if selected is not None and name not in selected:
             reserve(name)
             continue
-        weight = torch.from_numpy(geometry["geom_port_" + port])
-        command = torch.from_numpy(signal_features[channel + ".value"])
-        add(name, weight * command.reshape(-1, *(1,) * weight.ndim))
+        add(name, _driven(geometry["geom_port_" + port], torch.from_numpy(signal_features[channel + ".value"])))
     if signature is not None:
         names = feature_names(signature["features"], raw)
     elif selected is not None and "features" not in spec:
@@ -925,22 +971,33 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         # establish whether the full trajectory was used during fitting.
         if omitted or sensors or (signature is not None and sig.get("parts") != signature.get("parts")):
             history = ()
-        trajectory, input_history = trajectory_id(spec, row, maps, axes, layouts, t, known=history)
+        trajectory, input_history, repeated = trajectory_inputs(spec, row, maps, axes, layouts, t, known=history)
+        if signature is None:
+            # Fit on identical views for both spellings, after validating the original
+            # arrays. Even roundoff in their moments can rotate a tied eigenspace.
+            for name in repeated:
+                # Detach the frame's storage from the otherwise retained full movie.
+                raw[name] = raw[name][0].clone().expand_as(raw[name])
     return Sample(row["id"], axes, t, raw, names, sig, fingerprint,
                   domains, realized, origin, query, requested, layouts, trajectory, input_history)
 
 
-def trajectory_id(spec, row, maps, axes, layouts, t, *, known=()):
-    """Match a resolved input to the fitted trajectories, ignoring output-only queries."""
-    # Query times only define inputs for a movie supplied at the calculation clock.
+def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known=()):
+    """Identify the physical input, its fitted history and implicitly repeated maps."""
+    # Only an actually varying map inherits the calculation clock. A separate
+    # observation clock is part of the source, even if its values are constant.
     clocks = dict(row.get("map_times", {}))
-    single = {}
+    single, repeated = {}, {}
     for name in maps.keys() - clocks.keys():
-        if np.ndim(maps[name]) == len(_shape(layouts.get(name, axes), t)):
-            if len(t) == 1:
-                single[name] = maps[name][0]
-            else:
-                clocks[name] = t.tolist()
+        a = np.asarray(maps[name])
+        if a.ndim != len(_shape(layouts.get(name, axes), t)):
+            continue
+        if len(a) == len(t) == 1:
+            single[name] = a[0]
+        elif len(a) == len(t) and all(np.array_equal(frame, a[0]) for frame in a[1:]):
+            repeated[name] = a[0]
+        else:
+            clocks[name] = t.tolist()
     grid = row.get("grid")
     row = {k: v for k, v in row.items() if k in CASE - {"times", "grid", "maps"} and v != {}}
     # The default mesh is already part of physical_id. A local map moves with
@@ -950,19 +1007,27 @@ def trajectory_id(spec, row, maps, axes, layouts, t, *, known=()):
     if clocks:
         row["map_times"] = clocks
     materialized = {**maps, **single} if single else maps
-    identity = "v2:" + _input_digest(spec, row, materialized)
+    digest = _input_digest(spec, row, materialized | repeated if repeated else materialized)
+    identity = "v3:" + digest
     if not known:
-        return identity, "unverified"
-    if next(iter(known)).startswith("v2:"):
-        return identity, "known" if identity in known else "new"
+        return identity, "unverified", repeated
+    version = next(iter(known))
+    if version.startswith("v3:"):
+        return identity, "known" if identity in known else "new", repeated
+    # Compare designs using one identity, but query saved histories as fitted.
+    if repeated:
+        row["map_times"] = clocks | dict.fromkeys(repeated, t.tolist())
+    if version.startswith("v2:"):
+        previous = _input_digest(spec, row, materialized) if repeated else digest
+        return identity, "known" if "v2:" + previous in known else "new", repeated
     # Older fits included unused materials and sometimes a singleton time axis.
     geometry = row.get("geometry", {})
     if "parts" in geometry:
         row["geometry"] = {k: v for k, v in geometry.items() if v != {}}
     if (_input_digest(spec, row, materialized, legacy=True, normalize_zero=True) in known
             or single and _input_digest(spec, row, maps, legacy=True, normalize_zero=True) in known):
-        return identity, "known"
-    return identity, "unverified" if geometry.get("materials") else "new"
+        return identity, "known", repeated
+    return identity, "unverified" if geometry.get("materials") else "new", repeated
 
 
 def physical_id(spec, row, maps, *, canonical=False, ordered_links=False):

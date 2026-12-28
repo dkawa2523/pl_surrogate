@@ -171,6 +171,21 @@ class SpatialFields(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "clock resolution"):
             p.predict(late, physics=[dict(name="q", expr='input("u.mean_0.000000001s")', unit="W")])
 
+    def test_axisymmetric_input_has_its_own_measure(self):
+        # Radial control volumes at r=0, .5, 1 have weights 1:8:7.
+        source = dict(grid=dict(x=[0, .5, 1], y=[0, 1]), maps=["Q"], measure="axisymmetric")
+        cases = [dict(id=str(a), split=part, maps=dict(Q=[[0, a/2, a]]*2), truth=dict(T=[300, 300+a]))
+                 for a, part in [(1, "train"), (2, "train"), (1.5, "val")]]
+        job = dict(grid=dict(x=[0, 1]), map_grids=dict(body=source), units={"Q": "W"}, targets={"T": "K"},
+                   models=dict(net=dict(kind="coordinate", width=4, epochs=1, input_rank=1)), cases=cases)
+        fit(self.write("train", job), self.root / "run")
+        p = Predictor(self.root / "run")
+        self.assertAlmostEqual(p.stats["in_mean"].item(), 1.5 * (8 * .5 + 7) / 16)
+        self.assertEqual(p.predict(dict(id="q", maps=cases[-1]["maps"]))["measure"], "cartesian")
+        source["grid"]["x"][0] = -.1
+        with self.assertRaisesRegex(ValueError, "radius"):
+            audit(self.write("negative", job))
+
     def test_late_labels_match_only_requested_frames_but_check_initial_maps(self):
         def case(p):
             return dict(id=str(p), origin_time=0, times=[1, 2],
@@ -184,6 +199,12 @@ class SpatialFields(unittest.TestCase):
         run, folder = self.root / "run", self.root / "forecast"
         fit(self.write("train", task), run)
         probe = case(2)
+        movie = case(2)
+        movie["maps"]["T0"] = [[300, 300]] * 3
+        p = Predictor(run)
+        self.assertEqual(p.predict(movie)["input_history"], "known")
+        movie["maps"]["T0"][1] = [301, 300]
+        self.assertEqual(p.predict(movie)["input_history"], "new")
         run_prediction(run, self.write("probe", dict(cases=[probe])), folder)
         ref = dict(probe, truth=task["cases"][-1]["truth"])
         matched = score(folder, self.write("ref", dict(cases=[ref])), self.root / "score")

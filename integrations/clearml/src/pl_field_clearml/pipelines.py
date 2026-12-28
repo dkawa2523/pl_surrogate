@@ -124,12 +124,16 @@ def pipeline(
     first, second = flow.split("-")
     if set(spec) != {first, second}:
         raise ValueError(f"Workflow needs {first} and {second}")
-    skipped = False
+    skipped = None
 
     def selected(controller, node, params):
-        # Lack of an eligible model is a valid result. Do not request holdout labels.
+        # Only a validation winner permits requesting holdout labels.
         nonlocal skipped
-        skipped = not assets.fit_outputs(params["Inputs/fit_task_id"])["selected"]
+        info = assets.fit_outputs(params["Inputs/fit_task_id"])
+        if info.get("train_only"):
+            skipped = "train_only"
+        elif not info["selected"]:
+            skipped = "no eligible model"
         return not skipped
 
     for action in (first, second):
@@ -182,5 +186,5 @@ def pipeline(
         if not controller.is_successful(fail_on_step_fail=not skipped):
             raise RuntimeError(f"pipeline failed: {controller_id}")
         if skipped:
-            return {"controller_id": controller_id, "evaluate": "no eligible model"}
+            return {"controller_id": controller_id, "evaluate": skipped}
     return {"controller_id": controller_id}

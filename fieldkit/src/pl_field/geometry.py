@@ -500,7 +500,89 @@ def assembly_fields(spec, geom, axes, layouts, query, previous, selected, *, leg
     return declared, geometry, bool(surface)
 
 
-def geometry_fields(geometry, x, y=None, z=None, *, channels, surface, required, unit_names=None):
+def _slabs(axes, surface):
+    """Bound temporary distances by a slab, including when comparing two meshes."""
+    shape = tuple(len(a) for a in reversed(axes))
+    step = max(1, 2**18 // (shape[1] * shape[2])) if len(shape) == 3 else shape[0]
+    for i in range(0, shape[0], step):
+        slab = slice(i, i + step)
+        coords = [*axes[:-1], axes[-1][slab]]
+        if surface is not None:
+            origin, basis = surface
+            points = np.moveaxis(origin + np.stack(np.meshgrid(*coords), axis=-1) @ basis, -1, 0)
+        elif len(axes) == 2:
+            points = np.stack(np.meshgrid(*coords), axis=-1)
+        else:
+            points = np.meshgrid(*coords[::-1], indexing="ij", sparse=True)[::-1]
+        yield slab, points
+
+
+def _distance_controls(bodies, axes, surface, distance, known):
+    """Compare sampled distances in metres. Never round a weight or a drive."""
+    scale = max(max(abs(a[0]), abs(a[-1]), np.ptp(a)) for a in axes)
+    if surface is not None:
+        scale = max(scale, np.abs(surface[0]).max())
+    eps = 8 * np.finfo(float).eps
+    # A corner filters possible matches cheaply. All nodes must agree.
+    _, corner = next(_slabs([a[:1] for a in axes], surface))
+    names = sorted(bodies)
+    # Index individual bodies, not names. A renamed part or an unused neighbour
+    # must not change which distances the selected channels can distinguish.
+    placement = tuple((bodies[k].radius, bodies[k].points.tobytes()) for k in names)
+    controls = {}
+    for name, token in zip(names, placement):
+        body = bodies[name]
+        d = distance(body.sdf(corner)).item()
+        # Relative bins for distant parts, absolute near the mesh. A bin is
+        # never itself evidence that the two sampled distances coincide.
+        key = int(np.floor(np.arcsinh(d / scale) / (32 * eps)))
+        for bucket in (key, key - 1, key + 1):
+            for identity, (other, offset, layouts) in known.get(bucket, {}).items():
+                tol = eps * max(scale, abs(d), abs(offset))
+                if token == identity or abs(d - offset) > tol:
+                    continue
+                if all(np.all(np.abs(distance(body.sdf(p)) - distance(other.sdf(p))) <= tol)
+                       for _, p in _slabs(axes, surface)):
+                    # Compare against each matching layout, including mirrored
+                    # parts within this one. Near-equality is not transitive.
+                    for layout in layouts:
+                        if token in layout and layout.index(identity) >= layout.index(token):
+                            continue
+                        controls.setdefault(layout, {}).setdefault(name, other)
+        known.setdefault(key, {}).setdefault(token, (body, d, set()))[2].add(placement)
+    # The same substitution may occur in many layouts with other parts moved.
+    seen = set()
+    for layout in sorted(controls, key=lambda x: x != placement):
+        aliases = controls[layout]
+        key = tuple((k, id(v)) for k, v in aliases.items())
+        if key not in seen:
+            seen.add(key)
+            yield layout == placement, aliases
+
+
+def distance_controls(geometry, axes, surface, channels, known):
+    """Resample only spatial controls, using the original coefficients and layout."""
+    signed = any(k == "geom_sdf" or k.startswith("geom_sdf_") for k in channels)
+    boundary = any(k.startswith(("geom_bc_", "geom_boundary_")) for k in channels)
+    exterior = any(k in {"geom_link", "geom_contact", "geom_drive", "geom_exposure"}
+                   or k.startswith(("geom_link_", "geom_port_", "geom_near_")) for k in channels)
+    if not (signed or boundary or exterior):
+        return
+
+    def distance(sdf):
+        if signed or (boundary and exterior):
+            return sdf
+        return np.abs(sdf) if boundary else np.maximum(sdf, 0)
+
+    geometry = assembly_inputs(geometry)
+    bodies = _assemble(geometry["parts"], 3 if surface else len(axes))
+    frame = surface_frame(surface) if surface else None
+    for local, aliases in _distance_controls(bodies, axes, frame, distance, known):
+        yield local, geometry_fields(geometry, *axes, channels=channels, surface=surface, required=channels,
+                                     aliases=aliases)[1]
+
+
+def geometry_fields(geometry, x, y=None, z=None, *, channels, surface, required, unit_names=None, aliases=None):
     """Validate every declared name, but allocate grids only for requested fields."""
     if not geometry:
         if channels:
@@ -511,10 +593,11 @@ def geometry_fields(geometry, x, y=None, z=None, *, channels, surface, required,
     axes = [_coords(a, k) for a, k in zip((x, y, z), "xyz") if a is not None]
     if any(a.ndim != 1 or not a.size or np.any(np.diff(a) <= 0) for a in axes):
         raise ValueError("geometry axes must be non-empty, strictly increasing vectors in m")
+    frame = None
     if surface is not None:
         if len(axes) != 2:
             raise ValueError("surface needs two local axes")
-        origin, basis = surface_frame(surface)
+        frame = surface_frame(surface)
     dim = 3 if surface is not None else len(axes)
     parts = geometry["parts"]
     bodies = _assemble(parts, dim)
@@ -538,26 +621,13 @@ def geometry_fields(geometry, x, y=None, z=None, *, channels, surface, required,
         return names, fields
 
     length = max(np.ptp(a) for a in axes) or scale
-    # Bound temporary distances and link weights by a slab. Never create
-    # three dense coordinate volumes or a volume for a plane query.
-    # About 2 MiB per float64 temporary, keeping at least one complete plane.
-    step = max(1, 2**18 // (shape[1] * shape[2])) if len(shape) == 3 else shape[0]
-    for i in range(0, shape[0], step):
-        slab = slice(i, i + step)
-        coords = [*axes[:-1], axes[-1][slab]]
-        if dim == 2:
-            points = np.stack(np.meshgrid(*coords), axis=-1)
-        elif surface is not None:
-            plane = origin + np.stack(np.meshgrid(*coords), axis=-1) @ basis
-            points = np.moveaxis(plane, -1, 0)
-        else:
-            points = np.meshgrid(*coords[::-1], indexing="ij", sparse=True)[::-1]
+    for slab, points in _slabs(axes, frame):
         _sample({k: v[slab] for k, v in fields.items()}, points, length, tol, bodies,
-                geometry, props, roles, coefficients)
+                geometry, props, roles, coefficients, aliases)
     return names, fields
 
 
-def _sample(fields, points, length, tol, bodies, geometry, props, roles, coefficients):
+def _sample(fields, points, length, tol, bodies, geometry, props, roles, coefficients, aliases):
     parts = geometry["parts"]
     materials = geometry.get("materials", {})
     ports = geometry.get("terminals", {})
@@ -582,6 +652,9 @@ def _sample(fields, points, length, tol, bodies, geometry, props, roles, coeffic
         part = parts[name]
         sdf = bodies[name].sdf(points)
         inside = sdf <= tol
+        if aliases and name in aliases:
+            # Keep membership, material assignments and all explicit coefficients exact.
+            sdf = aliases[name].sdf(points)
         if "geom_solid" in fields:
             fields["geom_solid"][inside] = 1.0
         if "role" in part:

@@ -12,7 +12,8 @@ X = np.linspace(-.5, .5, 5).tolist()
 Y = [-.25, 0., .25]
 LOADS = {"nominal": 2., "cooled": 2.5}
 HEIGHTS = {"train": [.30, .45, .60, .75], "val": [.525], "test": [.375, .675]}
-POWERS = {"train": [3, 9, 15, 21], "val": [12], "test": [6, 18]}
+# Reverse the two one-second pulses within each split at fixed total energy.
+POWERS = {"train": [3, 9, 15, 21], "val": [8, 16], "test": [6, 18]}
 LIMIT, TARGET = 307., 302.
 PROBLEM = dict(grid=dict(x=X, y=Y), surface=dict(origin=[0, 0, 0], basis=[[1, 0, 0], [0, 1, 0]]),
                geometry_units={"eta": "1"}, units={"h": "W/(m² K)"}, targets={"T": "K"},
@@ -87,13 +88,16 @@ def generate(folder, unknown):
                              truth=reference(row)))
 
     limits = dict(min=0, max=24, max_energy=24, initial=0, min_hold=1)
-    # The reduced model has the same materials and commands but cannot see terminal assignment.
-    common = ["h", "geom_sdf", "geom_near_eta", "rf.memory_1s", "bias.memory_1s"]
+    common = ["h", "geom_sdf", "geom_near_eta"]
+    memory = ["rf.memory_1s", "bias.memory_1s"]
+    window = ["rf.mean_1s", "bias.mean_1s"]
+    ports = ["geom_port_P", "geom_port_Q"]
     net = dict(kind="mlp", width=48, epochs=100, every=10, batch_size=16, lr=.003)
     task = dict(**PROBLEM,
-                signal_options=dict(channels=dict(rf=limits, bias=limits), relaxations=[1]),
-                models=dict(reduced=dict(net, features=common),
-                            wired=dict(net, features=common + ["geom_port_P", "geom_port_Q"])),
+                signal_options=dict(channels=dict(rf=limits, bias=limits), relaxations=[1], windows=[1]),
+                models=dict(reduced=dict(net, features=common + memory),
+                            wired=dict(net, features=common + memory + ports),
+                            window=dict(net, features=common + window + ports)),
                 seed=51, holdout=hold, cases=rows)
     write(folder / "train.json", task)
 

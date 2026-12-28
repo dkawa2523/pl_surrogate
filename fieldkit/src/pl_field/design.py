@@ -8,10 +8,10 @@ from pathlib import Path
 from .criteria import assess, ranking, validate_criteria
 from .data import (
     arrays, case_layout, check_keys, file_digest, input_times, load, output_dir,
-    partitions, resolved_inputs, save, spec_from, split_identity, trajectory_id, vector,
+    partitions, resolved_inputs, save, spec_from, split_identity, trajectory_inputs, vector,
 )
 from .metrics import errors, reference_metrics
-from .observables import with_quadrature
+from .observables import observation_frames, with_quadrature
 from .results import model_source, paired_case, reference_rows, stored_case
 from .table import read_task
 
@@ -28,7 +28,7 @@ def design_summary(items, stage, source):
     }
 
 
-# Input comparisons survive changes of criteria and independent remeasurement.
+# Keep the published decision for confirmations and archives without frame comparisons.
 _INPUT_EVIDENCE = (
     "outside", "physical_input_changed", "model_input_changed", "identifiable",
     "indistinguishable_loads", "same_input_as", "same_input_as_base", "inactive",
@@ -36,19 +36,84 @@ _INPUT_EVIDENCE = (
 )
 
 
-def design_status(item, plan):
+def decision_frames(sample, plan):
+    frames = set()
+    for kind in ("objectives", "constraints"):
+        for rule in plan.get(kind, ()):
+            try:
+                frames.update(observation_frames(sample, rule))
+            except ValueError:
+                # assess records unavailable observations and prevents ranking.
+                continue
+    return frames
+
+
+def input_decisions(comparisons, frames):
+    """Apply the same per-load visibility rule on first scoring and on saved fields."""
+    results, groups = {}, {}
+    order = {load: sorted(indices) for load, indices in frames.items()}
+    for label, data in comparisons.items():
+        hidden = set()
+
+        def visible(changes):
+            if not changes:
+                return None  # No physical change.
+            blind = {load for load, trials in changes.items() if any(map(frames[load].isdisjoint, trials))}
+            hidden.update(blind)
+            return len(blind) < len(changes)
+
+        changed = visible(data["base"])
+        result = dict(physical_input_changed=changed is not None, model_input_changed=bool(changed),
+                      inactive=[k for k, v in data["controls"].items() if visible(v) is False],
+                      identifiable=True, indistinguishable_loads=hidden)
+        if changed is False:
+            result["same_input_as_base"] = True
+        if "individual_unavailable" in data:
+            result["individual_unavailable"] = data["individual_unavailable"]
+            if "joint_unavailable" in data:
+                result["joint_unavailable"] = data["joint_unavailable"]
+            result["joint_input_changed"] = visible(data.get("joint"))
+            result["identifiable"] = result["joint_input_changed"] is True
+        results[label] = result
+        for load, inputs in data["inputs"].items():
+            for kind in ("frames", "nearby"):
+                for keys in inputs.get(kind, ()):
+                    key = tuple(keys[i] for i in order[load])
+                    group = groups.setdefault((load, key), {"frames": [], "nearby": []})
+                    group[kind].append((label, inputs["physical"]))
+    # Two variants close to a third placement need not be close to each other.
+    for (load, _), group in groups.items():
+        native, nearby = group["frames"], group["nearby"]
+        if not native:
+            continue
+        for candidates, peers in ((native, native + nearby), (nearby, native)):
+            first, initial = peers[0]
+            other = next((c for c, physical in peers if physical != initial), None)
+            for label, physical in candidates:
+                peer = other if physical == initial else first
+                if peer is not None:
+                    results[label]["same_input_as"] = peer
+                    results[label]["indistinguishable_loads"].add(load)
+    for result in results.values():
+        if hidden := result.pop("indistinguishable_loads"):
+            result.update(identifiable=False, indistinguishable_loads=sorted(hidden))
+    return results
+
+
+def design_status(item, plan, source):
     if item["feasibility"] == "feasible":
         if not item["identifiable"]:
             return "indistinguishable"
         if item["outside"] and not plan.get("allow_outside"):
             return "outside"
+        if source.get("train_only"):
+            return "unvalidated"
     return item["feasibility"]
 
 
 def assess_prediction(item, plan, spec, loads):
     item.update(assess(plan, spec, loads))
     item["feasibility"] = item["status"]
-    item["status"] = design_status(item, plan)
 
 
 def changes_from_base(items, baseline=None, predictions=None):
@@ -93,13 +158,17 @@ def saved_design(folder, index, request, record):
     if index["stage"] != "design":
         raise ValueError("new criteria require saved search results")
     summary = load(folder / "summary.json")
-    for key, value in model_source(index).items():
-        if key in summary and summary[key] != value:
+    source = model_source(index)
+    # Losing the training mode would enable recommendations on reassessment.
+    for key in (source.keys() & summary.keys()) | {"train_only", "physics_skipped"}:
+        if summary.get(key) != source.get(key):
             raise ValueError(f"design summary and index disagree on {key}")
     digest = index.get("plan_digest")
     if digest != summary.get("plan_digest") or (digest and file_digest(folder / "plan.json") != digest):
         raise ValueError("design plan, summary and index disagree; pass new criteria separately")
     original = load(folder / "plan.json")
+    if source.get("physics_skipped", False) != (original.get("physics") == []):
+        raise ValueError("design plan and index disagree on skipped physics checks")
     entries = {e["id"]: e for e in index["cases"]}
     expected = set()
     for candidate in summary["candidates"]:
@@ -110,7 +179,7 @@ def saved_design(folder, index, request, record):
         if not loads or len(ids) != len(loads) or set(ids) != loads or expected & loads:
             raise ValueError(f"{candidate['id']}: inconsistent design loads")
         if ("criteria" not in request and "feasibility" in candidate
-                and candidate["status"] != design_status(candidate, original)):
+                and candidate["status"] != design_status(candidate, original, source)):
             raise ValueError(f"{candidate['id']}: inconsistent saved design status")
         expected.update(loads)
     if expected != entries.keys() or len(entries) != len(index["cases"]):
@@ -130,16 +199,30 @@ def saved_design(folder, index, request, record):
     validate_criteria(spec, criteria)
     criteria = design_criteria(spec, criteria)
     plan = {**criteria, "allow_outside": original.get("allow_outside", False)}
+    comparisons = index.get("frame_inputs")
+    if "frame_inputs_digest" in summary or comparisons is not None:
+        if comparisons is None or json_digest(comparisons) != summary.get("frame_inputs_digest"):
+            raise ValueError("saved frame inputs differ from design summary")
+    decisions = None
     items = []
     for old in summary["candidates"]:
         if "cases" not in old:
             items.append(old)
             continue
-        item = {k: old[k] for k in ("id", "cases", "changes", "confirmation", *_INPUT_EVIDENCE) if k in old}
-        if "identifiable" not in item:
+        if "identifiable" not in old:
             raise ValueError("reassessment requires 0.2 design metadata")
+        item = {k: old[k] for k in ("id", "cases", "changes", "confirmation", "outside") if k in old}
         loads = [stored_case(folder, entries[k], spec) for k in item["cases"]]
+        if comparisons is None:
+            item.update({k: old[k] for k in _INPUT_EVIDENCE if k in old})
+        else:
+            if decisions is None:
+                # Design changes cannot alter the clock of a load.
+                frames = {s.id.split("/", 1)[1]: decision_frames(s, plan) for s, _ in loads}
+                decisions = input_decisions(comparisons, frames)
+            item.update(decisions[item["id"]])
         assess_prediction(item, plan, spec, loads)
+        item["status"] = design_status(item, plan, source)
         record(criteria, item, loads)
         del loads
         items.append(item)
@@ -177,7 +260,7 @@ def training_usage(index, requests, source, *, root="."):
                 or bool(row.get("geometry")) != bool(first.get("geometry"))):
             return None  # Some training inputs were optional for this predictor.
         t, _, _ = input_times(spec, row, vector(row.get("times", [0.]), "times"), clock)
-        identity, _ = trajectory_id(spec, row, maps, axes, layouts, t)
+        identity, _, _ = trajectory_inputs(spec, row, maps, axes, layouts, t)
         return identity
 
     used = {key(r, training_root) for part in ("train", "val") for r in split[part]}

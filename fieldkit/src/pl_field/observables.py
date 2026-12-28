@@ -211,6 +211,31 @@ def _times(sample, rule):
     return q
 
 
+def _selected_frames(clock, rule):
+    left, right = rule.get("interval", [clock[0], clock[-1]])
+    if not clock[0] <= left <= right <= clock[-1]:
+        raise ValueError("interval outside trajectory")
+    frames = torch.where((clock >= left) & (clock <= right))[0]
+    if not len(frames):
+        raise ValueError("no samples within interval")
+    if rule.get("time") == "final":
+        return frames[-1:]
+    if rule.get("time") == "integral" and (
+            len(frames) < 2 or clock[frames[0]] != left or clock[frames[-1]] != right):
+        raise ValueError("time integral requires at least two samples and sampled endpoints")
+    return frames
+
+
+def observation_frames(sample, rule):
+    """Indices in the requested trajectory supporting this observation before reduction."""
+    clock = _times(sample, rule)
+    frames = _selected_frames(clock, rule)
+    if "times" not in rule:
+        return set(frames.tolist())
+    lo, hi, _ = bracket(sample.t[sample.requested], clock[frames])
+    return set(lo.tolist()) | set(hi.tolist())
+
+
 def check_teachers(spec):
     """Resolve the common scoring quantities before building any candidate."""
     units = dict(spec["targets"])
@@ -416,17 +441,8 @@ def _calculate(spec, s, fields, rule):
             result["weights"] = weights
         if how == "profile":
             result.update(position=position, position_unit="m")
-    left, right = rule.get("interval", [clock[0], clock[-1]])
-    if not clock[0] <= left <= right <= clock[-1]:
-        raise ValueError("interval outside trajectory")
-    frames = torch.where((clock >= left) & (clock <= right))[0]
-    if not len(frames):
-        raise ValueError("no samples within interval")
-    if mode == "final":
-        frames = frames[-1:]
+    frames = _selected_frames(clock, rule)
     times = clock[frames]
-    if mode == "integral" and (len(times) < 2 or times[0] != left or times[-1] != right):
-        raise ValueError("time integral requires at least two samples and sampled endpoints")
     values, missing = [], []
     spatial_bound = "upper" if how == "min" else "lower"
     for i in frames:

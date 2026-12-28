@@ -286,7 +286,7 @@ def declared_signals(signals, options):
     """Apply channel declarations before clipping, pairing or feature construction."""
     _check_keys(
         options,
-        {"channels", "windows", "integral", "products", "exclusive", "relaxations"},
+        {"channels", "windows", "integral", "products", "product_integrals", "exclusive", "relaxations"},
         "signals options",
     )
     if not isinstance(signals, dict):
@@ -397,9 +397,9 @@ def known_waveforms(spec, row):
 def signal_data(signals, times, options, *, omitted=(), selected=None):
     if omitted:
         # Only absent observations may be omitted. Never relax command constraints.
-        options = {**options,
-                   "channels": {k: v for k, v in options.get("channels", {}).items() if k not in omitted},
-                   "products": [p for p in options.get("products", []) if omitted.isdisjoint(p)]}
+        options = dict(options, channels={k: v for k, v in options.get("channels", {}).items() if k not in omitted})
+        for key in ("products", "product_integrals"):
+            options[key] = [p for p in options.get(key, []) if omitted.isdisjoint(p)]
     traces = _traces(signals, options)
     return _features(traces, times, options, selected), _knots(traces)
 
@@ -436,20 +436,93 @@ def _relaxation(tr, t, tau):
     )
 
 
+def _product_area(dt, x, y):
+    """One interval per row. Each response starts at y0 with drive u + slope*t."""
+    lags = sorted({tau for tau in (x[-1], y[-1]) if tau})
+    if not lags:
+        # The product of affine ramps is quadratic, including for step commands.
+        dx, dy = x[1] * dt, y[1] * dt
+        return dt * ((x[0] + dx / 2) * (y[0] + dy / 2) + dx * dy / 12)
+
+    # A settled channel is a constant factor. Quadrature noise here can make
+    # reordering identical pulses look like a design change.
+    area = dt * (x[2] * y[2])
+    changing = dt > 0
+    for (u, slope, y0, _), other in ((x, y), (y, x)):
+        fixed = (slope == 0) & (u == y0)
+        if fixed.any():
+            area[fixed] = u[fixed] * _advance(dt, *other)[1][fixed]
+            changing &= ~fixed
+    if not changing.any():
+        return area
+
+    # Resolve each transient even when tau << dt. After 40 tau its remaining
+    # fraction is below double precision relative to its original amplitude.
+    nodes, weights = np.polynomial.legendre.leggauss(32)
+    result = np.zeros_like(dt)
+    lo = np.zeros_like(dt)
+    for tau in [*lags, np.inf]:
+        hi = np.minimum(dt, 40 * tau)
+        if np.any(hi > lo):
+            half = (hi - lo) / 2
+            for node, weight in zip(nodes, weights):
+                h = lo + half * (1 + node)
+                result += half * weight * (_advance(h, *x)[0] * _advance(h, *y)[0])
+        lo = hi
+    area[changing] = result[changing]
+    return area
+
+
+def _product_integral(a, b, t):
+    """Integrate from the first common event interval, independent of the query grid."""
+    start = max(a.time[0], b.time[0])
+    if t.max() <= start:
+        return np.zeros_like(t)
+    knots = np.union1d(a.time, b.time)
+    knots = knots[(knots >= start) & (knots <= t.max())]
+    end = np.maximum(t, start)
+    last = np.searchsorted(knots, end, side="right") - 1
+    # Complete intervals and each query's own tail, never split at other queries.
+    left = np.r_[knots[:-1], knots[last]]
+    dt = _elapsed(np.r_[knots[1:], end], left)
+
+    def segment(tr):
+        y, i, _ = tr.sample(left)
+        slope = tr.slope[i]
+        u = tr.drive[i] + slope * _elapsed(left, tr.time[i])
+        return u, slope, y, tr.cfg.get("tau", 0)
+
+    area = _product_area(dt, segment(a), segment(b))
+    whole = len(knots) - 1
+    prefix = np.r_[0., area[:whole].cumsum()]
+    # Compensate each addition, including the query tail (TwoSum). Small
+    # signed pulses can otherwise disappear between opposite large amounts.
+    prev = np.r_[prefix[:-1], prefix[last]]
+    total = np.r_[prefix[1:], prefix[last] + area[whole:]]
+    delta = total - prev
+    error = (prev - (total - delta)) + (area - delta)
+    return total[whole:] + (np.r_[0., error[:whole].cumsum()][last] + error[whole:])
+
+
 def signal_unit(channel, feature, waves):
     """Resolve the unit from the same channel used to form this feature."""
-    if channel in waves:
+    if channel and channel.count("*") == 1:
+        a, b = (waves.get(k, {}).get("unit") for k in channel.split("*"))
+        if a is None or b is None:
+            return None
+        unit = b if a == "1" else a if b == "1" else f"({a})*({b})"
+        if not feature:
+            return unit
+    elif channel in waves:
         unit = waves[channel].get("unit")
         if feature == "age":
             return "s"
         if feature == "value" or feature.startswith(("mean_", "memory_")):
             return unit
-        if feature == "integral" and unit is not None:
-            return {"W": "J", "1": "s"}.get(unit, f"({unit})*s")
-    if channel and not feature and channel.count("*") == 1:
-        a, b = (waves.get(k, {}).get("unit") for k in channel.split("*"))
-        if a is not None and b is not None:
-            return b if a == "1" else a if b == "1" else f"({a})*({b})"
+    else:
+        return None
+    if feature == "integral" and unit is not None:
+        return {"W": "J", "1": "s"}.get(unit, f"({unit})*s")
     return None
 
 
@@ -506,6 +579,10 @@ def _features(traces, times, options, selected=None):
     for a, b in _pairs(options, "products", traces):
         if selected is None or f"{a}*{b}" in selected:
             features[f"{a}*{b}"] = features[a + ".value"] * features[b + ".value"]
+    for a, b in _pairs(options, "product_integrals", traces):
+        key = f"{a}*{b}.integral"
+        if selected is None or key in selected:
+            features[key] = _product_integral(traces[a], traces[b], t)
     if not all(np.isfinite(v).all() for v in features.values()):
         raise ValueError("non-finite signal features")
     return features

@@ -2,6 +2,7 @@
 
 import ast
 import math
+from functools import partial
 
 import torch
 
@@ -149,7 +150,7 @@ def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise
         # A continuous ramp can end at the edge of a stencil. A step at
         # the same instant already supplies its right-hand value.
         if realized:
-            frames = active.flatten(1).any(1)
+            frames = active.reshape(len(t), -1).any(1)
             first = (torch.arange(len(t), device=t.device) - 1).clamp(0, max(0, len(t) - 3))
             left, right = t[first], t[first + min(2, len(t) - 1)]
             for knot, jump in _command_breaks(realized):
@@ -239,18 +240,19 @@ def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise
         k = k.new_ones(active.shape).masked_scatter(need, k)
         return balance(active, u, k, radial, contact)[active]
 
-    def apply(name, args, active, spatial_diff, read):
+    def apply(name, args, active, spatial_diff, read, frames):
         if name in ("poisson", "conduction", "continuity") and term.get("measure") == "axisymmetric":
             raise ValueError(f"choose {name}_rz or explicitly set measure=cartesian")
         if name in ("conduction", "conduction_rz", "face_flux"):
-            return heat(name, args, active, read)
+            return heat(name, args, active, partial(read, frames=frames))
         if name == "normal":
             if boundary is None or boundary[0] not in space or len(args) != len(space):
                 raise ValueError("normal requires a spatial boundary and one flux component per axis")
             key, side = boundary
             if key in spatial_diff or (active is not None and active.sum() != active.select(axes[key][0], side).sum()):
                 raise ValueError("normal is defined only on the boundary")
-            parts = [read(arg, active if k == key else None, spatial_diff) for k, arg in zip(space, args)]
+            parts = [read(arg, active, spatial_diff, frames=frames) if k == key else read(arg, None, spatial_diff)
+                     for k, arg in zip(space, args)]
             if active is not None:
                 return parts[list(space).index(key)] * (-1 if side == 0 else 1)
             return
@@ -273,7 +275,10 @@ def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise
             need = active if active is None or stencil is None else stencil(active)
             # Poisson checks the resulting coefficient, allowing constant
             # expressions whose individual operands vary across a frame.
-            part = read(arg, need, spatial_diff + differentiated.get(stencil, ()))
+            # The preflight walk only needs frame membership. Spatial
+            # neighbours cannot introduce an earlier time.
+            required = time(frames) if frames is not None and stencil is time else frames
+            part = read(arg, need, spatial_diff + differentiated.get(stencil, ()), frames=required)
             # Fill unused locations only after evaluating on the required
             # samples. In particular, never evaluate a masked singularity.
             if active is not None:

@@ -26,11 +26,11 @@ from .data import (
     truth_fields,
     write_npz,
 )
-from .inference import assessment_masks, evaluate_case, evaluation_inputs
+from .inference import assessment_masks, evaluate_case, evaluation_inputs, model_sample
 from .losses import observation_loss, loss_scales, target_fields, teacher_loss, teacher_weights, validate_teacher_loss
 from .metrics import assessment_labels, compare_case, comparison_metrics, reference_observations
 from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_coordinates,
-                     model_sample, network_fields, output_units, prepare_frames, prepare_options,
+                     network_fields, output_units, prepare_frames, prepare_options,
                      restoration_options, scalar_inputs)
 from .observables import check_observed_labels, check_observations, check_teachers, with_quadrature
 from .optimization import accumulate, gradient_epochs, prepare_updates
@@ -47,14 +47,17 @@ class _Experiment:
     data: dict
     scoring: dict
     physical: dict
-    comparison: dict
+    comparison: dict | None
     plans: dict
     incomplete: list
 
     def split_summary(self):
+        counts = {k: len(v) for k, v in self.split.items()}
+        if self.config.get("train_only"):
+            return {"counts": counts, "train_only": True}
         known = {s.trajectory for s, _ in self.data["train"] if s.trajectory is not None}
         return {
-            "counts": {k: len(v) for k, v in self.split.items()},
+            "counts": counts,
             "repeated_validation_inputs": [s.id for s, _ in self.data["val"] if s.trajectory in known],
         }
 
@@ -93,6 +96,7 @@ def _prepare_experiment(path):
         raise ValueError("models is empty")
     spec = spec_from(config)
     split = partitions(config, root)
+    train_only = config.get("train_only", False)
     selection = config.get("selection", {})
     quantities = check_teachers(spec)
     masks = _check_selection(selection, spec, quantities)
@@ -143,16 +147,16 @@ def _prepare_experiment(path):
                          torch.cat((v.new_full((1, *v.shape[1:]), torch.nan), v)) for k, v in truth.items()}
             examples.append((s, truth))
         data[part] = examples
-    if covered != quantities.keys():
+    if not train_only and covered != quantities.keys():
         raise ValueError("validation must cover all selection targets")
     plans = {}
     for name, opt in config["models"].items():
         try:
-            plans[name] = _candidate(opt, data, spec)
+            plans[name] = _candidate(opt, data, spec, train_only=train_only)
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"model {name!r}: {exc}") from exc
     physical, observed = target_statistics(data["train"], spec)
-    scales = _comparison_scales(spec, quantities, observed, selection.get("scales", {}))
+    scales = None if train_only else _comparison_scales(spec, quantities, observed, selection.get("scales", {}))
     return _Experiment(config, spec, split, data, scoring, physical, scales, plans, incomplete)
 
 
@@ -232,7 +236,7 @@ def _training_terms(options, method, spec, sample):
     return active
 
 
-def _candidate(opt, data, spec):
+def _candidate(opt, data, spec, *, train_only):
     if not isinstance(opt, dict):
         raise TypeError("model options must be an object")
     local = dict(spec, targets=output_units(spec, opt))
@@ -262,7 +266,11 @@ def _candidate(opt, data, spec):
                 raise ValueError(f"{s.id}: internal field conflicts with input")
     validate_teacher_loss(opt, local["targets"])
     options = dict(opt, features=names)
-    method = prepare_options(options, data, local)
+    form = input_form(options)
+    validation = ((model_sample(s, form, spec["physics"], spec), y) for s, y in data["val"])
+    method = prepare_options(options, data, local, validation=validation)
+    if train_only and method != "field":
+        raise ValueError("train_only requires a candidate that trains on fields")
     if method != "direct":
         prepare_updates(options)
     terms = _training_terms(options, method, local, sample)
@@ -283,11 +291,17 @@ def _materialize(plan, data, spec, physical):
     for k, entry in sorted(options.get("internal_targets", {}).items()):
         moments[k] = (0., entry["scale"])
     form = input_form(options)
+    local = dict(spec, targets=output_units(spec, options)) if options.get("internal_targets") else spec
     for i, (s, truth) in enumerate(view["train"]):
-        frames = model_sample(s, form, terms)
+        frames = model_sample(s, form, terms, local)
         if frames is not s:
-            view["train"][i] = frames, {k: v if k in spec.get("teachers", ()) else v[s.requested]
-                                        for k, v in truth.items()}
+            truth = {k: v if k in spec.get("teachers", ()) else v[s.requested] for k, v in truth.items()}
+        if method == "field":
+            # Audit and fitting use the same supervision. Keep partially observed tensors.
+            truth = {k: v for k, v in truth.items() if torch.isfinite(v).any()}
+            if not truth and not terms:
+                raise ValueError(f"{s.id}: no observations or differentiable physics terms")
+        view["train"][i] = frames, truth
     stats = statistics(view["train"], moments, options=options, spec=spec)
     view["train"] = transform_training(view["train"], options, moments, stats, spec)
     return options, view, stats, method, terms
@@ -327,8 +341,8 @@ def audit(config_path):
            if k in experiment.spec},
         "shape_" + "".join(reversed(sample.axes)): list(sample.shape[1:]),
         "test_truth_used": False,
-        "unmet": experiment.incomplete,
-        "selection_scales": experiment.comparison,
+        **({"unmet": experiment.incomplete, "selection_scales": experiment.comparison}
+           if experiment.comparison is not None else {}),
         "models": reports,
     }
 
@@ -339,15 +353,25 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales):
     deriv = needs_coordinates(model.input_form, terms)
     args, coords = model_inputs(model, s, stats, derivatives=deriv)
     native, pred = network_fields(model, args, stats)
-    total = teacher_weights(spec, s, options)
-    labels = target_fields(s, truth, targets)
-    fields = native.movedim(1, 0).flatten(1)
-    supervised = teacher_loss(
-        fields[None], labels[None], total, scales, options, getattr(model, "inventory", ())
-    )
-    observations = [k for k in spec.get("teachers", {}) if k in truth and torch.isfinite(truth[k]).any()]
+    # Only grid supervision uses a subset. Probes and equations still see all fields.
+    indices = [i for i, k in enumerate(targets) if k in truth]
+    count = len(indices)
+    supervised = native.new_zeros(())
+    if count:
+        fields = native.movedim(1, 0)
+        inventory = getattr(model, "inventory", ())
+        grid_spec = spec
+        if count < len(targets):
+            grid_spec = dict(spec, targets={k: unit for k, unit in targets.items() if k in truth})
+            fields, scales = fields[indices], scales[indices]
+            inventory = [indices.index(i) for i in inventory]
+        labels = target_fields(s, truth, grid_spec["targets"])
+        weights = teacher_weights(grid_spec, s, options)
+        supervised = teacher_loss(
+            fields.flatten(1)[None], labels[None], weights, scales, options, inventory
+        )
+    observations = [k for k in spec.get("teachers", {}) if k in truth]
     if observations:
-        count = torch.isfinite(labels).any(dim=1).sum()
         observed = sum(observation_loss(spec, s, pred, truth[k], k, stats, options) for k in observations)
         supervised = (count * supervised + observed) / (count + len(observations))
     # Spatial autograd can bypass the output tensor in the backward graph.
@@ -359,6 +383,8 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales):
             factors[k] = torch.ones_like(pred[k], requires_grad=True)
             pred[k] = pred[k] * factors[k]
     penalty, _ = evaluate_sample(terms, pred, s, spec, coordinates=coords, training=True)
+    if not truth and not penalty.requires_grad:
+        raise ValueError(f"{s.id}: no observations or differentiable physics terms")
     if unobserved and penalty.requires_grad:
         checks = [(k, pred[k]) for k in unobserved] + list(factors.items())
         gradients = torch.autograd.grad(
@@ -367,8 +393,6 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales):
         for (k, _), g in zip(checks, gradients):
             if g is not None and torch.isfinite(g).all() and g.any():
                 unobserved.discard(k)
-    if not observations and not penalty.requires_grad and not torch.isfinite(labels).any():
-        raise ValueError(f"{s.id}: no observations or differentiable physics terms")
     return supervised + penalty
 
 
@@ -383,8 +407,6 @@ def _static_batches(model, training, stats, spec, options, scales):
     for s, truth in training:
         args, _ = frame_inputs(model, s, stats)
         labels = target_fields(s, truth, spec["targets"])
-        if not torch.isfinite(labels).any():
-            raise ValueError(f"{s.id}: no observations or differentiable physics terms")
         frames.append((*[z.to(param.dtype) for z in args], labels))
 
     def loss(indices):
@@ -445,8 +467,7 @@ def _rank(validation):
 def _fit_fields(model, training, stats, spec, terms):
     options = model.options
     spec = dict(spec, targets=model.output_units)
-    observed = {spec.get("teachers", {}).get(k, {}).get("field", k)
-                for _, y in training for k, v in y.items() if torch.isfinite(v).any()}
+    observed = {spec.get("teachers", {}).get(k, {}).get("field", k) for _, y in training for k in y}
     unobserved = model.output_units.keys() - observed
     # A surface sampled after physical decoding needs its physical scale and full forward path.
     trace = hasattr(model, "volume_axes")
@@ -496,29 +517,41 @@ def _fit_model(candidate, experiment, shape, folder):
     spec = experiment.spec
     model = build(options, shape, spec=spec, signature=data["train"][0][0].signature,
                   training=data["train"], stats=stats)
-    history, best = [], None
-    for progress in _checkpoints(model, method, data["train"], stats, spec, terms):
-        validation, cases = _validation(model, data["val"], stats, experiment)
-        history.append(dict(progress, score=validation["score"], eligible=not validation["unmet"]))
-        if best is None or _rank(validation) < _rank(best):
-            best = dict(kind=options["kind"], features=options["features"], training=method, **validation)
-            if "volume_grid" in options:
-                best["volume_grid"] = options["volume_grid"]
-            if "epoch" in progress:
-                best["epoch"] = progress["epoch"]
-            weights = {k: v.to("cpu", copy=True) for k, v in model.state_dict().items()}
-            selected_cases = cases
+    checkpoints = _checkpoints(model, method, data["train"], stats, spec, terms)
+    result = dict(kind=options["kind"], features=options["features"], training=method)
+    if "volume_grid" in options:
+        result["volume_grid"] = options["volume_grid"]
+    if experiment.config.get("train_only"):
+        # No comparison or intermediate snapshots. The last update defines the asset.
+        history = list(checkpoints)
+        result["epoch"] = history[-1]["epoch"]
+        weights = {k: v.detach().cpu() for k, v in model.state_dict().items()}
+        if any(not torch.isfinite(v).all() for v in weights.values()):
+            raise FloatingPointError("nonfinite final weights")
+        detail = "training.json"
+        record = dict(options=options, history=history)
+    else:
+        history, best = [], None
+        for progress in checkpoints:
+            validation, cases = _validation(model, data["val"], stats, experiment)
+            history.append(dict(progress, score=validation["score"], eligible=not validation["unmet"]))
+            if best is None or _rank(validation) < _rank(best):
+                best = validation
+                if "epoch" in progress:
+                    result["epoch"] = progress["epoch"]
+                weights = {k: v.to("cpu", copy=True) for k, v in model.state_dict().items()}
+                selected_cases = cases
+        result.update(best)
+        detail = "validation.json"
+        record = dict(options=options, history=history, cases=selected_cases)
     folder.mkdir()
     write_npz(folder / "weights.npz", weights)
-    save(
-        folder / "validation.json",
-        {"options": options, "history": history, "cases": selected_cases},
-    )
-    return best
+    save(folder / detail, record)
+    return result
 
 
 def fit(config_path, out):
-    """Publish one complete comparison, including every candidate and its fitted state."""
+    """Publish all fitted candidates and the evidence used to select them, if any."""
     destination = Path(out)
     if destination.exists():
         raise FileExistsError(destination)
@@ -555,17 +588,15 @@ def _fit_experiment(config_path, experiment, folder):
             "stats": {k: v.tolist() for k, v in stats.items()},
         }
         del candidate, data, stats
-    reference = min(results, key=lambda k: _rank(results[k]))
-    selected = None if results[reference]["unmet"] else reference
-    summary = {
-        "stage": "validation",
-        "selected": selected,
-        "reference": reference,
-        "selection": selection,
-        "models": results,
-        "features": results[reference]["features"],
-        **experiment.split_summary(),
-    }
+    if cfg.get("train_only"):
+        decision = dict(train_only=True, selected=None, reference=None)
+        summary = dict(stage="training")
+    else:
+        reference = min(results, key=lambda k: _rank(results[k]))
+        selected = None if results[reference]["unmet"] else reference
+        decision = dict(selected=selected, reference=reference, selection=selection)
+        summary = dict(stage="validation", features=results[reference]["features"])
+    summary.update(decision, models=results, **experiment.split_summary())
     state = {
         "spec": spec,
         "target_order": list(spec["targets"]),
@@ -579,9 +610,7 @@ def _fit_experiment(config_path, experiment, folder):
         "inputs": inputs,
         "models": params,
         "seed": cfg.get("seed", 0),
-        "selected": selected,
-        "reference": reference,
-        "selection": selection,
+        **decision,
         "splits": {k: [r["id"] for r in v] for k, v in split.items()},
     }
     save(folder / "summary.json", summary)

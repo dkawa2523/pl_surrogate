@@ -2,22 +2,26 @@
 
 import torch
 
-from .grid import space_weights
+from .grid import space_weights, widths
 from .transforms import standardized_channel
 
 
-def _modes(gram, rank, floor=0.0, *, resolve_ties=False):
+def _modes(gram, rank, floor=0.0, *, resolve_ties=False, frame_peaks=None, frame_count=None):
     values, u = torch.linalg.eigh(gram)
-    keep = values > max(floor, values[-1] * torch.finfo(values.dtype).eps * len(values))
+    tolerance = torch.finfo(values.dtype).eps * (frame_count or len(values))
+    keep = values > max(floor, values[-1] * tolerance)
     if not keep.any():
         raise ValueError("no resolvable variation between training fields for projection")
     scale = values[keep][-rank:].flip(0).sqrt()
     u = u[:, keep][:, -rank:].flip(1)
     magnitude = u.abs()
+    if frame_peaks is not None:
+        # Orient each mode by the largest original frame, even after merging rows.
+        magnitude *= frame_peaks[:, None]
     if resolve_ties:
         # Changing source density can break an exact tie by roundoff.
         # Keep the original orientation for existing unweighted fits.
-        magnitude = (magnitude >= magnitude.amax(0) * (1 - len(u) * torch.finfo(u.dtype).eps * 8)).byte()
+        magnitude = (magnitude >= magnitude.amax(0) * (1 - tolerance * 8)).byte()
     u = u * u[magnitude.argmax(0), torch.arange(len(scale))].sign()
     return u, scale
 
@@ -67,7 +71,20 @@ def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_map
     if measure is not None and method == "variance" and not scaled_maps:
         # The fitted coefficients are ordinary dot products at inference.
         # Fit with equal case mass and equal total mass per input channel.
-        space, frames = measure
+        space, counts = measure
+        masses, peaks = [], []
+        for (sample, _), n in zip(training, counts, strict=True):
+            w = widths(sample.t)
+            w /= w.sum()
+            if n < len(w):
+                # One static row carries the entire case's mass. Its former
+                # largest eigenvector entry was smaller by sqrt(max weight).
+                peaks.append(w.max().sqrt().reshape(1))
+                w = w.new_ones(1)
+            else:
+                peaks.append(torch.ones_like(w))
+            masses.append(w)
+        frames = torch.cat(masses) / len(training)
         origin = x[0].clone()
         x -= origin
         offset = frames @ x
@@ -78,7 +95,8 @@ def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_map
         dtype = torch.float32 if options.get("precision") == "float32" else x.dtype
         if rms <= torch.finfo(dtype).eps**.5:
             raise ValueError("input map variation lost on the source grid")
-        u, singular = _modes(gram, rank, resolve_ties=True)
+        u, singular = _modes(gram, rank, resolve_ties=True, frame_peaks=torch.cat(peaks),
+                             frame_count=sum(len(s.t) for s, _ in training))
         basis = ((u / singular).T @ x) * space / rms
         options["input_rank"] = len(basis)
         return origin + offset, basis, None

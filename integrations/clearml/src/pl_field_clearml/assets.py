@@ -302,6 +302,7 @@ def upload_model(task, run):
             "model_id": model.id,
             "package_digest": digest,
             "selected": info["selected"],
+            **({"train_only": True} if info.get("train_only") else {}),
         }
 
 

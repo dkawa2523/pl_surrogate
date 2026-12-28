@@ -2,6 +2,7 @@
 
 import torch
 
+from .data import map_channels
 from .grid import space_weights, space_widths, tensor_weights, time_widths, widths
 from .observables import teacher_measure
 
@@ -143,15 +144,22 @@ def input_measure(sample, spec, key):
         if "points" in source:
             weight = source.get("weights")
             return (weight if weight is not None else sample.t.new_ones(len(source["points"])),)
-        return space_widths({}, *source.values())
+        group = next(g for g in spec["map_grids"].values() if key in map_channels(g, spec.get("drives", {})))
+        return space_widths(group, *source.values())
     return space_widths(spec, *sample.axes.values())
 
 
-def _input_weights(sample, spec, key, shape):
-    # Omitted axes represent an invariant quantity and contribute unit mass.
-    factors = (*input_measure(sample, spec, key), widths(sample.t))
-    return tensor_weights(*(w if n > 1 else w.new_ones(1)
-                            for n, w in zip(reversed(shape), factors, strict=True)))
+def _input_rows(training, views, spec, key, options):
+    # Source grids are fixed across cases. A local input follows each case's grid.
+    first = training[0][0]
+    fixed = input_measure(first, spec, key) if key in first.map_axes else None
+    for v, (sample, _) in zip(views, training):
+        space = fixed or input_measure(sample, spec, key)
+        # Omitted axes represent an invariant quantity and contribute unit mass.
+        factors = (*space, widths(sample.t))
+        weight = tensor_weights(*(w if n > 1 else w.new_ones(1)
+                                  for n, w in zip(reversed(v.shape), factors, strict=True)))
+        yield _feature(v, key, options), weight
 
 
 def statistics(training, physical, *, options, spec):
@@ -183,8 +191,7 @@ def statistics(training, physical, *, options, spec):
             if not std > 0:
                 raise ValueError(f"omit invariant map {k} from the selected features")
         else:
-            rows = ((_feature(v, k, options), _input_weights(s, spec, k, v.shape))
-                    for v, (s, _) in zip(views, training))
+            rows = _input_rows(training, views, spec, k, options)
             mean, std, peak = _moments(rows, log=k in options.get("log_features", ()))
             std = _transform_scale(std, peak)
         columns.append(torch.stack([mean, std, lo, hi]))

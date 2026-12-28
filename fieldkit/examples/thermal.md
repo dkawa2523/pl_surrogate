@@ -86,6 +86,7 @@ $$
 
 ~~~bash
 python examples/heaters.py work/lamps --unknown both
+pl-field audit work/lamps/train.json
 pl-field fit work/lamps/train.json -o work/lamps/run
 pl-field evaluate work/lamps/run work/lamps/train.json -o work/lamps/held
 pl-field predict work/lamps/run work/lamps/request.json -o work/lamps/pred
@@ -93,6 +94,11 @@ pl-field search work/lamps/run work/lamps/search.json -o work/lamps/design
 python examples/heaters.py work/lamps --confirm work/lamps/design --screen
 pl-field confirm work/lamps/design work/lamps/screen.json -o work/lamps/screened
 ~~~
+
+**特徴の選び方**　`audit` で候補の入力列、`run/summary.json` の `models.<候補名>.metrics.T.rmse` で検証誤差 [K]、`selected` で選ばれた候補を確認します。この例の選定基準は温度場の誤差です。波形を変えたときの温度差や、上限付近の案の採否は別途確認します。同じ教師とMLPの設定を使って次の2組を比較します。
+
+- `reduced` と `wired` は冷却、距離、物性の距離重み、時定数1秒の緩和履歴を使います。`wired` はさらに端子P、Qの空間重みを使います。`reduced` では結線だけを変えた案を区別できず、物理的に適合しても順位から外れる場合があります。
+- `wired` と `window` は端子情報を揃え、後者は緩和履歴を直近1秒の平均に替えます。`both` では同じ構造・冷却のまま `rf` の投入順を 8 W → 16 W と 16 W → 8 W に入れ替えた8組で検証します。どちらも `rf` は24 Jで、2秒時点の瞬時値は0 Wです。直近1秒の平均はそれぞれ16 Wと8 Wです。この例では窓幅が指令の切替間隔と一致します。別の波形では応答時間と切替間隔に合わせて比較してください。
 
 **どの案を確認するか**　`design/summary.json` で変更内容、各負荷の最高温度・時刻・位置と上限余裕を比較します。`--screen` は独立計算の前に、予測で適合した案から目的値の上位2案、違反した案から目的値の最良案と残りで上限に最も近い案を選びます。上位の比較を優先するため、適合側で上限に最も近い案が入るとは限りません。識別可能で範囲内の案に絞り、全負荷の物理入力が重複した試行をまとめて最大4案の両負荷を計算します。乱数抽出時の全件集計は試行数を分母にするため、異なる案の数とは区別してください。`screened/summary.json` の `independent_comparison.best` は届いた参照内の最良です。この段階で残りの案の採否は分かりません。
 
@@ -105,9 +111,22 @@ pl-field search work/lamps/run work/lamps/search.json --model reduced -o work/la
 ~~~
 
 - `both` の有効案は高さ2種×材質2種×結線2種×指令順2種の16案です。意図的な干渉案は計算依頼から除外します。`rf` は 6 W → 18 W と 18 W → 6 W で共に24 J、`bias` は10 Wを2秒です。最後の0 Wは停止指令です。出力時刻間に駆動が切り替わる問題ではピークを見逃さないよう追加時刻も確認します。
-- `reduced` は冷却、距離、物性の距離重み、駆動履歴を使います。`wired` は加えて端子P、Qの空間重みを使います。結線だけを変えて、距離や物性が同じでも実効入力に差が残るかを比較できます。前者は結線が区別できず、物理的に適合しても順位から外れる場合があります。
+- 同じ案を特定候補でも比較するには、上の `search` の `--model reduced` と出力先の `reduced` を、どちらも `wired` または `window` に替えます。保留や独立確認の結果で候補を選び直した場合、性能の確認には別の未知条件を用意します。
 - `--unknown structure`、`--unknown wave`、`--unknown both` を**別々の出力先**で実行できます。高さを構造族、最初の1秒の電力を波形族にします。指定した族は訓練・検証・保留間で共用しません。未経験の材質そのものや任意形状への性能は未確認です。
 - `verified/summary.json` の `loads` から、基準案に対する各負荷の最終面平均とピークの参照差、予測差、差の誤差を読みます。数値誤差より小さい参照差は符号評価から除きます。全案での `independent_comparison.physical_comparison` と、順位に使える案に限った比較を区別します。
+
+**高さ・結線の違いが面上で見えにくい場合**　別の作業先で同じ例を生成し、学習前に `train.json` の直下へ次の `map_grids` を追加できます。構造の入力だけを部品の高さを含む18点に移し、予測と教師は元の面上に保ちます。両方で同じ候補（例 `wired`）を使い、検証用の投入順を入れ替えた対で、面平均とピークの変化を比べます。入力点数を揃えて位置だけの効果を見るには、対照の z を `[0,0.05,0.10]` にします。
+
+```json
+{
+  "map_grids": {
+    "volume": {
+      "grid": {"x": [-0.5,0,0.5], "y": [0,0.25], "z": [0.2,0.5,0.8]},
+      "geometry": ["geom_sdf","geom_near_eta","geom_port_P","geom_port_Q"]
+    }
+  }
+}
+```
 
 **参照計算の仮定**　部品中心を平行面に向けた点放射源とします。横方向距離を r、高さを z とすると、各部品の面上の熱流束は `η P z² / (π (r²+z²)²)` [W/m²] です。初期300 K、面熱容量2 J/(m² K)で、各点の `2 dT/dt = Σq − h(T−300)` を区間ごとに厳密に進めます。面内の熱拡散と遮蔽は含みません。温度は各区間で単調に変化します。面平均は指定節点での台形則です。参照は物理入力と発行時の指令を使い、距離特徴や学習済み予測に依存しません。
 
