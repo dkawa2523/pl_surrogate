@@ -414,6 +414,20 @@ def _equation_inputs(sample):
     return {key: sample.raw[key] for key in sample.raw if key not in sample.map_axes}
 
 
+def has_support(term, sample, spec):
+    """Check applicability on the original equation clock, without computing a residual."""
+    sample = sample.physics_sample or sample
+    try:
+        mask = binary_mask(_equation_inputs(sample), term["mask"], spec, sample.realized) if "mask" in term else None
+        frames, _, _ = _support(
+            term, mask, sample.axes, sample.t, spec["grid"], check_only=False, frames_only=True,
+            timed=sample.signature["timed"], origin=sample.origin_time, interface=_interface(term, sample.axes),
+        )
+        return frames is not None
+    except ValueError as exc:
+        raise ValueError(f"{sample.id}: {term['name']}: {exc}") from exc
+
+
 def validate_physics(spec, sample, *, check_origin=False):
     """Check declarations and, if requested, trace the frames needed from predicted fields."""
     if not spec["physics"]:

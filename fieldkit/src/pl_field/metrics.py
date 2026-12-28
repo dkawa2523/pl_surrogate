@@ -10,11 +10,16 @@ from .grid import space_weights, tensor_weights, time_widths, widths
 from .observables import check_teachers, field_names, observe, teacher_values
 
 
-def assessment_labels(spec, sample, values, masks, *, canonical=False):
-    """Keep scoring-only labels out of model inputs. Missing masks never mean full domain."""
+def supervised_labels(spec, sample, values, masks, *, canonical=False):
+    """Keep declared assessment masks out of the labels when cases rotate between splits."""
     extra = {v["truth"] for v in masks.values() if isinstance(v, dict)}
     labels = {k: v for k, v in values.items() if k not in extra} if extra else values
-    truth = truth_fields(sample, spec, labels, canonical=canonical)
+    return truth_fields(sample, spec, labels, canonical=canonical)
+
+
+def assessment_labels(spec, sample, values, masks, *, canonical=False):
+    """Missing masks never mean full domain."""
+    truth = supervised_labels(spec, sample, values, masks, canonical=canonical)
     regions = {}
     for k, source in masks.items():
         if isinstance(source, dict):
@@ -90,11 +95,11 @@ def summarize_observations(reports):
     return result
 
 
-def comparison_metrics(cases, quantities=None):
+def comparison_metrics(cases, quantities=None, *, groups=None):
     """Use the same domains and denominators for validation and held-out cases."""
-    result = {"metrics": summarize((v["errors"] for v in cases), quantities)}
+    result = {"metrics": summarize((v["errors"] for v in cases), quantities, groups=groups)}
     if any("selection_errors" in v for v in cases):
-        result["selection_metrics"] = summarize((v["selection_errors"] for v in cases), quantities)
+        result["selection_metrics"] = summarize((v["selection_errors"] for v in cases), quantities, groups=groups)
     if any("observation_errors" in v for v in cases):
         result["observation_errors"] = summarize_observations(v["observation_errors"] for v in cases)
     return result
@@ -177,7 +182,14 @@ def errors(spec, sample, fields, truth, *, regions=None):
     return report
 
 
-def summarize(reports, quantities=None):
+def _mean(values, groups):
+    if groups is None:
+        return sum(values) / len(values)
+    counts = Counter(groups)
+    return sum(v / counts[g] for v, g in zip(values, groups, strict=True)) / len(counts)
+
+
+def summarize(reports, quantities=None, *, groups=None):
     """Keep absent quantities distinct from supplied but entirely missing data."""
     reports = list(reports)
     result = {}
@@ -188,6 +200,12 @@ def summarize(reports, quantities=None):
     for k, vs in grouped.items():
         requested = [v for v in vs if v["expected"]]
         valid = [v for v in vs if v["count"]]
+        if groups is None:
+            requested_groups = valid_groups = None
+        else:
+            present = [g for g, r in zip(groups, reports, strict=True) if k in r]
+            requested_groups = [g for g, v in zip(present, vs) if v["expected"]]
+            valid_groups = [g for g, v in zip(present, vs) if v["count"]]
         result[k] = dict(
             unit=vs[0]["unit"] if vs else quantities[k],
             total_cases=len(reports),
@@ -197,9 +215,9 @@ def summarize(reports, quantities=None):
             cases=len(valid),
             count=sum(v["count"] for v in valid),
             expected=sum(v["expected"] for v in requested),
-            coverage=sum(v["coverage"] for v in requested) / len(requested) if requested else None,
-            rmse=math.sqrt(sum(v["rmse"] ** 2 for v in valid) / len(valid)) if valid else None,
-            mae=sum(v["mae"] for v in valid) / len(valid) if valid else None,
+            coverage=_mean([v["coverage"] for v in requested], requested_groups) if requested else None,
+            rmse=math.sqrt(_mean([v["rmse"] ** 2 for v in valid], valid_groups)) if valid else None,
+            mae=_mean([v["mae"] for v in valid], valid_groups) if valid else None,
             max_abs=max((v["max_abs"] for v in valid), default=None),
         )
     return result

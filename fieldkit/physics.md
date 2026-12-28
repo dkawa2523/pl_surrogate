@@ -83,7 +83,7 @@ pl-field score work/trial_pred work/plate/reference.json -o work/trial_score
 | `measure` | `cartesian` は直交格子、`axisymmetric` は x が半径、y が軸方向の回転体。`samples` は全点を等重みとする。軸上の線に回転面積はないため対称条件の点検では `samples` を指定 |
 | `relation` | `eq` は式 $r=0$、`le` は $r\le 0$、`ge` は $r\ge 0$。不等式では違反部分だけを残す。例えば電子密度の非負性には `expr="ne"`、`relation="ge"` を使う |
 | `scale`、`loss` | 正の基準量（既定 1）で残差を割り、`mse`（既定）、`mae`、`huber` のいずれかを適用。`delta` は Huber の無次元の折点（既定 1） |
-| `weight` | 既定 0 は評価専用。正なら尺度調整済み損失に掛け、教師・他の物理損失に加算する。重みを変えても残差の報告単位は変わらない |
+| `weight` | 既定 0 は評価専用。正なら尺度調整済み損失に掛けて加算し、少なくとも1件の訓練ケースで適用点が必要。`optional` の式を適用できるケースだけで平均するには [`loss_average`](models.md#loss-space) を `term` にする。残差の報告単位は変わらない |
 | `tolerance` | 実単位の非負の許容差。超過率を報告する。損失の形には影響しない |
 
 ## 式と微分方法を選ぶ

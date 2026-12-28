@@ -17,21 +17,49 @@ def validate_loss(loss, delta=1.0):
 
 def validate_teacher_loss(options, targets):
     validate_loss(options.get("loss", "mse"))
+    if "loss_space" in options and options["loss_space"] not in ("physical", "transformed"):
+        raise ValueError("loss_space must be physical or transformed")
+    if options.get("loss_average", "case") not in ("case", "term"):
+        raise ValueError("loss_average must be case or term")
     if options.get("loss_measure", "physical") not in ("physical", "points"):
         raise ValueError("loss_measure must be physical or points")
     for key in ("loss_scales", "gradient_length"):
         check_scales(options.get(key, {}), targets, key)
 
 
-def loss_scales(stats, spec, options):
-    """Use the same label units for response projection and field supervision."""
-    # A trace is taken after physical decoding, so its labels keep their units.
-    scales = stats["scale"] if "volume_grid" in options else stats.get("fit_scale", stats["scale"])
+def loss_scales(stats, spec, options, *, projection=False):
+    """Keep response projection in the original basis units when the loss changes."""
+    space = None if projection else options.get("loss_space")
+    physical = space == "physical" or (space is None and "volume_grid" in options)
+    scales = stats["scale"] if physical else stats.get("fit_scale", stats["scale"])
     scales = scales.clone()
     for i, key in enumerate(spec["targets"]):
+        if projection and (key in options.get("log_targets", ()) or key in options.get("asinh_targets", ())):
+            continue  # A physical loss override is not a scale for transformed basis labels.
         if key in options.get("loss_scales", {}):
             scales[i] = options["loss_scales"][key]
     return scales[:, None]
+
+
+def check_teacher_support(training, teachers, options):
+    """Only finite training labels can activate teacher settings. Time pairs are not spatial slopes."""
+    keys = {k for _, truth in training for k in truth}
+    explicit = options.keys() & {"loss", "loss_measure", "loss_space"}
+    if not keys and explicit:
+        raise ValueError(f"{sorted(explicit)} requires training labels; set physics losses on their equations")
+    fields = {teachers[k]["field"] if k in teachers else k for k in keys}
+    for name in options.get("loss_scales", {}):
+        if name not in fields:
+            raise ValueError(f"loss_scales.{name} needs a training label for {name}")
+    for name in options.get("gradient_length", {}):
+        for _, truth in training:
+            if name not in truth:
+                continue
+            valid = torch.isfinite(truth[name])
+            if any(valid.unfold(d, 2, 1).all(-1).any() for d in range(1, valid.ndim)):
+                break
+        else:
+            raise ValueError(f"gradient_length.{name} needs spatially adjacent training labels for {name}")
 
 
 def point_loss(residual, loss, *, delta=1.0):
@@ -69,8 +97,8 @@ def teacher_weights(spec, sample, options, device="cpu"):
     return tensor_weights(area, dt).to(device), slopes
 
 
-def teacher_loss(pred, truth, quadrature, scales, options, inventory=()):
-    """Mean over observed targets per case, then over cases."""
+def teacher_loss(pred, truth, quadrature, scales, options, inventory=(), factors=None):
+    """Reduce valid errors by case or with the training-wide factors for each teacher."""
     weights, slopes = quadrature
     valid = torch.isfinite(truth)
     w = weights.flatten() * valid
@@ -99,6 +127,8 @@ def teacher_loss(pred, truth, quadrature, scales, options, inventory=()):
             mass = w.flatten(2).sum(-1)
             cost = point_loss(r.diff(dim=dim) * factor, loss)
             errors = errors + (w * cost).flatten(2).sum(-1) / mass.masked_fill(mass == 0, 1)
+    if factors is not None:
+        return (errors * factors).sum(dim=1).mean()
     return (errors.sum(dim=1) / observed.sum(dim=1).clamp_min(1)).mean()
 
 
@@ -110,14 +140,21 @@ def target_fields(sample, truth, targets):
 
 
 def observation_loss(spec, sample, fields, truth, name, stats, options):
-    """Compare the physical field and reference on the same spatial and temporal support."""
+    """Observe the physical field first, then compare in the chosen label space."""
     pred, measure, _, times = teacher_values(spec, sample, fields, name)
     valid = torch.isfinite(truth)
     if not torch.isfinite(pred[valid]).all():
         raise ValueError(f"{sample.id}: incomplete prediction for {name}")
     field = spec["teachers"][name]["field"]
-    scale = options.get("loss_scales", {}).get(field, stats["scale"][list(spec["targets"]).index(field)])
-    residual = (pred[valid] - truth[valid]) / scale
+    i = list(spec["targets"]).index(field)
+    value = pred[valid]
+    scale = stats["scale"][i]
+    if options.get("loss_space") == "transformed":
+        from .transforms import transform_target
+
+        value = transform_target(value, field, scale, options)
+        scale = stats["fit_scale"][i]
+    residual = (value - truth[valid]) / options.get("loss_scales", {}).get(field, scale)
     cost = point_loss(residual, options.get("loss", "mse"))
     if options.get("loss_measure") == "points":
         measure = torch.ones_like(measure)

@@ -23,6 +23,7 @@ def _parser():
         "features": "export raw inputs from a case or training definition without reading teacher files",
         "audit": "check training/validation inputs without opening test labels",
         "fit": "train candidates and select by validation unless train_only is true in the task JSON",
+        "cv": "compare settings or assess a selection procedure on explicit development folds",
         "predict": "predict new cases",
         "evaluate": "evaluate the validation winner on held-out cases in the original training JSON",
         "measure": "measure profiles, integrals and residuals on saved or external fields",
@@ -47,6 +48,8 @@ def _parser():
             q.add_argument("--at", type=float, help="position along the normal axis [m]")
         else:
             q.add_argument("source", type=Path, help="JSON input")
+        if action == "cv":
+            q.add_argument("plan", type=Path, help="JSON with mode, folds and optional average")
         if action == "brief":
             q.add_argument("--question", required=True)
         if action != "audit":
@@ -77,6 +80,10 @@ def main():
             result = {"cases": len(report["cases"]), "index": str(a.out / "index.json")}
         elif a.action == "fit":
             result = pl_field.fit(a.source, a.out)
+        elif a.action == "cv":
+            summary = pl_field.cross_validate(a.source, a.plan, a.out)
+            result = {k: summary[k] for k in ("mode", "average", "results", "recommended") if k in summary}
+            result["summary"] = str(a.out / "summary.json")
         elif a.action in {"predict", "evaluate"}:
             report = pl_field.run_prediction(
                 a.run, a.source, a.out, model=a.model, test=a.action == "evaluate"

@@ -49,7 +49,9 @@ def validate_transforms(options, targets, validation):
         if transformed.intersection(names):
             raise ValueError("choose one transform per target")
         transformed.update(names)
-    if transformed.intersection(options.get("loss_scales", {})):
+    if "loss_space" in options and not transformed:
+        raise ValueError("loss_space requires log_targets or asinh_targets")
+    if options.get("loss_space") != "physical" and transformed.intersection(options.get("loss_scales", {})):
         raise ValueError("transformed targets use fitted scales, omit their loss_scales")
     return transformed
 
@@ -87,8 +89,17 @@ def _grid_measure(sample, spec):
     return tensor_weights(space_weights(spec, *sample.axes.values()), time_widths(sample))
 
 
-def _target_rows(training, spec, key, *, log=False, asinh_scale=None, convert=False):
-    """Collect only observed labels. Non-grid observations stay in physical units for the loss."""
+def transform_target(value, key, scale, options):
+    """Map an observed value, after any spatial and temporal interpolation."""
+    if key in options.get("log_targets", ()):
+        return value.log()
+    if key in options.get("asinh_targets", ()):
+        return torch.asinh(value / scale)
+    return value
+
+
+def _target_rows(training, spec, key, *, options=None, scale=None, convert=False):
+    """Collect label statistics and retain transformed values only where needed."""
     teachers = spec.get("teachers", {})
     labels = _labels(key, teachers)
     for sample, truth in training:
@@ -97,12 +108,12 @@ def _target_rows(training, spec, key, *, log=False, asinh_scale=None, convert=Fa
             if label not in truth:
                 continue
             v = truth[label]
-            if log or asinh_scale is not None:
-                if log and (v <= 0).any():
+            if options is not None:
+                if key in options.get("log_targets", ()) and (v <= 0).any():
                     raise ValueError(f"{sample.id}: log target {key} must be positive")
-                v = v.log() if log else torch.asinh(v / asinh_scale)
-                if convert and label == key:
-                    truth[key] = v
+                v = transform_target(v, key, scale, options)
+                if convert and (label == key or options.get("loss_space") == "transformed"):
+                    truth[label] = v
             valid = torch.isfinite(v)
             if not valid.any():
                 continue
@@ -232,26 +243,29 @@ def standardized(sample, stats, options, *, vector=False):
     ], dim=1)
 
 
-def transform_training(pairs, options, targets, stats, spec):
-    """Fit the decoder scale. A physical observation of the decoded field keeps its labels."""
+def transform_training(pairs, options, targets, stats, spec, *, fit_basis):
+    """Fit the decoder once. Separate supervision from labels used to construct a basis."""
     if not (options.get("log_targets") or options.get("asinh_targets")):
-        return pairs
+        return pairs, pairs
     scale = stats["scale"].clone()
-    physical = "volume_grid" in options
-    converted = pairs if physical else [(s, dict(y)) for s, y in pairs]
+    # A volume decoder samples a physical trace. Its original basis labels stay physical.
+    trace = "volume_grid" in options
+    space = options.get("loss_space")
+    transformed = space == "transformed" or (space is None and not trace)
+    convert = transformed or (fit_basis and not trace)
+    converted = [(s, dict(y)) for s, y in pairs] if convert else pairs
     for i, key in enumerate(targets):
         log = key in options.get("log_targets", ())
         if not log and key not in options.get("asinh_targets", ()):
             continue
-        rows = _target_rows(converted, spec, key, log=log,
-                            asinh_scale=None if log else scale[i], convert=not physical)
+        rows = _target_rows(converted, spec, key, options=options, scale=scale[i], convert=convert)
         fitted = _moments(rows, log=log)
         if fitted is None:
             raise ValueError(f"{key}: a target transform needs observed training values")
         mean, std, peak = fitted
         stats["offset"][i], scale[i] = mean, _transform_scale(std, peak)
     stats["fit_scale"] = scale
-    return converted
+    return (converted if transformed else pairs), (pairs if trace else converted)
 
 
 def fit_reference(options, spec, shape, training, stats):
@@ -341,6 +355,20 @@ def physical_fields(restored, targets, stats, options):
         if not torch.isfinite(result[key]).all():
             raise FloatingPointError(f"{key}: nonfinite inverse transform")
     return result
+
+
+def grid_predictions(native, targets, stats, options, fields=None):
+    """Match the loss labels to native outputs, or to a physically sampled trace."""
+    space = options.get("loss_space")
+    if "volume_grid" in options:
+        if space == "transformed":
+            return torch.stack([transform_target(fields[k], k, stats["scale"][i], options)
+                                for i, k in enumerate(targets)], dim=1)
+    elif space == "physical":
+        if fields is None:  # Static batches skip the usual evaluation of physical fields.
+            fields = physical_fields(native, targets, stats, options)
+        return torch.stack([fields[k] for k in targets], dim=1)
+    return native
 
 
 def support_mask(sample, spec):

@@ -17,6 +17,9 @@ def __getattr__(name):
     if name in ("audit", "fit"):
         from . import training
         return getattr(training, name)
+    if name == "cross_validate":
+        from .validation import cross_validate
+        return cross_validate
     if name in ("Predictor", "features", "run_prediction"):
         from . import inference
         return getattr(inference, name)
@@ -32,6 +35,7 @@ __all__ = [
     "write_npz",
     "check_training_override",
     "audit",
+    "cross_validate",
     "measure",
     "observe_tensor",
     "fit",

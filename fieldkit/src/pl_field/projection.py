@@ -191,7 +191,7 @@ def response_modes(x, training, options, spec, stats, controls, weighted):
     area = space_weights(spec, *sample.axes.values()) if weighted else x.new_ones(sample.shape[1:])
     gram = x.new_zeros(u.size(1), u.size(1))
     energy = 0.0
-    scales = loss_scales(stats, spec, options)
+    scales = loss_scales(stats, spec, options, projection=True)
     for i, name in enumerate(spec["targets"]):
         values = torch.cat([y[name] for _, y in training])
         active = torch.isfinite(values).all(0)

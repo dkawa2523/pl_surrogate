@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 
-from pl_field import Predictor, audit, confirm, fit, measure, run_prediction, score, search, training_usage
+from pl_field import Predictor, audit, confirm, cross_validate, fit, measure, run_prediction, score, search, training_usage
 
 
 class PublicWorkflow(unittest.TestCase):
@@ -27,6 +27,28 @@ class PublicWorkflow(unittest.TestCase):
         p = self.root / name
         p.write_text(json.dumps(value), encoding="utf8")
         return p
+
+    def test_cv_keeps_test_sealed_and_does_not_score_a_partial_procedure(self):
+        # Both training fields are constant 1 K. Group mean squared errors are 1, 5 and 25.
+        rows = [dict(id=str(i), split="train", group=g, conditions={"p": i}, truth={"T": [t, t]})
+                for i, (g, t) in enumerate(zip("abCDDE", [1, 1, 2, 2, 4, 6]))]
+        rows.append(dict(id="held", split="test", conditions={"p": 6}, truth="unopened.npz"))
+        task = dict(self.job, grid={"x": [0, 1]}, units={"p": "W"}, cases=rows, models={"r": dict(kind="rbf")})
+        folds = [dict(val=["5"], outer=["2", "3", "4"]), dict(val=["2", "3", "4"], outer=["5"])]
+        plan = dict(mode="compare", average="group", folds=folds)
+        result = cross_validate(self.write("data", task), self.write("plan", plan), self.root / "cv")
+        self.assertEqual(result["recommended"], "r")
+        self.assertAlmostEqual(result["results"]["r"]["score"], np.sqrt(31 / 3))
+        first = json.loads((self.root / "cv/fold-1.json").read_text())
+        self.assertAlmostEqual(first["outer"]["r"]["metrics"]["T"]["rmse"], np.sqrt(3))
+        task["selection"] = {"max_rmse": {"T": 2}}
+        plan["mode"] = "procedure"
+        result = cross_validate(self.write("data", task), self.write("plan", plan), self.root / "procedure")
+        procedure = result["results"]["procedure"]
+        self.assertNotIn("recommended", result)
+        self.assertIsNone(procedure["score"])
+        self.assertEqual(procedure["assessed_cases"], 1)
+        self.assertNotIn("rmse T", procedure["unmet"])
 
     def test_model_labels_cannot_collide_with_output_paths(self):
         for names in (("model.json",), ("Summary.json",), ("Trial", "trial")):

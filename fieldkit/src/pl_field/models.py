@@ -41,7 +41,7 @@ PROJECTABLE = {"mlp", "coordinate", "unet", "pod", *FOURIER}
 UPDATE_OPTIONS = {
     "epochs", "lr", "loss", "loss_measure", "every", "loss_scales", "gradient_length",
     "physics_weights", "physics_methods", "batch_size", "microbatch", "optimizer", "weight_decay",
-    "schedule", "device",
+    "schedule", "device", "loss_space", "loss_average",
 }
 
 
@@ -94,6 +94,12 @@ def restoration_options(options):
     if "internal_targets" in saved:
         saved["internal_targets"] = {k: {"unit": v["unit"]} for k, v in saved["internal_targets"].items()}
     return saved
+
+
+def needs_basis_labels(options):
+    """Model construction can require transformed labels independently of the loss."""
+    return (options["kind"] == "pod" or bool(options.get("center_field"))
+            or options.get("input_basis") in ("response", "interaction"))
 
 
 def output_units(spec, options, *, fitting=True):

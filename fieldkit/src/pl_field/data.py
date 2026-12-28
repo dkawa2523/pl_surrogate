@@ -500,16 +500,18 @@ def task_cases(config, root, *, inputs_only=False):
     return cases
 
 
-def partitions(config, root):
+def partitions(config, root, *, development=False):
     groups = ["group", *config.get("holdout", [])]
     if not set(groups) <= {"group", "structure_family", "wave_family"}:
         raise ValueError("holdout must list structure_family and/or wave_family")
     assignment = {}
     result = {"train": [], "val": [], "test": []}
     for r in case_rows(config, root):
-        part = r["split"]
+        part = r.get("split")
         if part not in result:
             raise ValueError("split must be train/val/test")
+        if development and part == "val":
+            part = "train"  # CV reassigns all development rows, never the reserved test set.
         for name in groups:
             value = r.get(name, r["id"] if name == "group" else None)
             if not isinstance(value, str) or not value.strip():
@@ -517,7 +519,7 @@ def partitions(config, root):
             if assignment.setdefault((name, value), part) != part:
                 raise ValueError(f"{name} {value}: split leakage")
         result[part].append(r)
-    if not result["train"] or (not result["val"] and not config.get("train_only")):
+    if not result["train"] or (not development and not result["val"] and not config.get("train_only")):
         raise ValueError("need independent train and val cases")
     if result["test"]:
         _check_unloaded_inputs(config, root, result["test"])

@@ -65,6 +65,7 @@ print(p["physics"]["electrode"]["rms"])
 | 物理の部分制約と検査 | [訓練用の正解場を使わずに電位を学ぶ](physics.md#boundary)・[検証参照もないときの保存・予測](physics.md#train-only)・[電荷、粒子収支、評価式と損失](physics.md)・[二材料の接触、壁面消費、部分教師による電熱連成](physics.md#balances) |
 | 組立・波形の生成から独立な照合まで | [2部品・2電源の熱回路](examples/thermal.md) ／ [3D配置・材質・結線・波形の比較](examples/thermal.md#heaters) |
 | 特徴や物理損失を候補ごとに比較 | [モデル選択と採用条件](models.md) |
+| 教師の与え方や件数が異なる場合の学習、未知構造での選定 | [損失の計算空間と平均](models.md#loss-space)・[交差検証の設定と結果](models.md#cv) |
 | 予測・外部場の断面、勾配、流束、別条件での再採点 | [観測量を定義する](observations.md) |
 | データ・モデルをチームで引き継ぐ | [任意の ClearML 連携](../integrations/clearml/README.md) |
 | 選定結果の解釈・再計算の相談 | [任意のエージェント連携](advisory.md) |
@@ -283,6 +284,8 @@ pl-field score line-pred work/line/reference.json -o line-score
 モデルの候補名は出力フォルダ名になります。大文字小文字だけの違いと、`model.json`、`summary.json` との衝突は `audit` と `fit` が出力前に拒否します。
 
 `models` のキーは利用者が選ぶ実行名です。同じ `kind` で幅や学習率を変えた比較もできます。単独実行なら1件だけを宣言します。
+
+決めた分割で学習・選定して予測器を保存するには `fit` を使います。分割を変えて候補や選定手続を調べるには [`pl-field cv train.json plan.json -o comparison`](models.md#cv) を使います。元の `test` は最終確認に残し、CV からは予測器を公開しません。
 
 [比較用の設定と各方式の制約](models.md)に実行可能な例があります。運転表には `vector`、小格子には `mlp`、場の低次元化には `pod`、形状や物性の局所応答には `unet`、条件による調整には `film_unet` を試せます。等間隔格子で広域の応答を扱う `fno`・`uno`、点ごとの空間自動微分に対応する `coordinate`、[履歴を更新する `gru` と近傍へ履歴を伝える `conv_rnn`](models.md#history) も選べます。
 

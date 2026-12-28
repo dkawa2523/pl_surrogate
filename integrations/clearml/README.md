@@ -99,7 +99,7 @@ pl-field-clearml run score work/trial-score.json
 |---|---|---|
 | `features` | 入力専用 JSON または開発版の学習 JSON。保留教師は不要 | `features` で全行の生入力を確認。教師と分割は出力しない |
 | `audit` | 開発版の学習 JSON | `audit` で件数・特徴・範囲・形状を確認 |
-| `fit` | 開発版の学習 JSON。任意の `training_config` は後述 | `validation`（訓練のみなら `training`）と Model。`outputs` に ID、設定元、選定、照合値。差替え時は `effective_input` に実際の設定 |
+| `fit` | 開発版の学習 JSON。任意の `training_config` は後述 | `validation`（訓練のみなら `training`）と Model。`outputs` に ID、設定元、選定、照合値。差替え時は `effective_input` に実際の設定。選定時だけ `validation/selected_score` に採用時点の値を表示。履歴 `validation/score` は条件未達の時点も含む |
 | `evaluate` | `fit_task_id` と対応した `test_dataset_id` のみ | `test_results` で確定設定・選定済み候補の保留誤差を読む |
 | `predict` | 教師なし要求の入力版と `model_id` または `fit_task_id` の一方。選定済みの候補がないときは `label` が必須 | `predictions` の場、単位、適用範囲 |
 | `score` | 参照の入力版と推論の `result_task_id` | `paired` で誤差と未対応を分け、`score/independent` で独立参照の成績を確認 |
@@ -159,7 +159,7 @@ pl-field-clearml run confirm work/check.json
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。`pl-field==0.2.28`、`pl-field-clearml==0.2.19`、`clearml==2.4.2`、使用する CPU 版または CUDA 版 Torch 等を確認します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。作成した wheel と同じ版の `pl-field` と `pl-field-clearml`、`clearml`、使用する CPU 版または CUDA 版 Torch 等を確認します。採用スコアの表示には `pl-field-clearml` 0.2.20 以降を使用します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
 release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)

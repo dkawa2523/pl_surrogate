@@ -72,7 +72,7 @@ def prepare_branch(options, data, spec):
     if "input_rank" in options and not maps:
         raise ValueError("input_rank requires an input map")
     if (options.get("loss", "mse") != "mse" or options.get("loss_scales")
-            or options.get("gradient_length") or "loss_measure" in options):
+            or options.get("gradient_length") or options.keys() & {"loss_measure", "loss_space", "loss_average"}):
         raise ValueError("the reduced branch fits normalized POD coefficients by MSE")
 
 

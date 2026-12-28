@@ -33,6 +33,33 @@ class LineTeacher(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 
+    def test_term_mean_and_log_loss_after_interpolation(self):
+        # The second probe repeats only the first training profile.
+        self.job["teachers"]["repeat"] = self.scan
+        for row in self.job["cases"]:
+            if row["id"] != "1":
+                row["truth"]["repeat"] = row["truth"]["scan"]
+        self.job["models"] = {k: dict(kind="mlp", width=4, log_targets=["T"], loss_space=k,
+                                     loss_average="term", epochs=1, lr=1e-30)
+                              for k in ("physical", "transformed")}
+        run = self.root / "run"
+        fit(self.write("terms", self.job), run)
+        labels = np.array([r["truth"]["scan"] for r in self.job["cases"][:2]])
+        w = np.array([.125, .5, .375])
+        logs = np.log(labels)
+        std = np.sqrt(((logs - (logs @ w).mean()) ** 2 @ w).mean())
+        for space in self.job["models"]:
+            model = Predictor(run, space)
+            errors = []
+            for case, truth in zip(self.job["cases"][:2], labels):
+                field = model.predict(dict(id="new", conditions=case["conditions"]))["fields"]["T"]
+                a, b, c = field[0].mean(axis=0)
+                scan = np.array([a, (a + b) / 2, c])
+                diff = (scan - truth) / 5 if space == "physical" else np.log(scan / truth) / std
+                errors.append(diff ** 2 @ w)
+            history = json.loads((run / space / "validation.json").read_text())["history"]
+            self.assertAlmostEqual(history[0]["loss"], .75 * errors[0] + .25 * errors[1])
+
     def test_original_units_and_positions_survive_selection_and_replay(self):
         train = self.write("train", self.job)
         run = self.root / "run"

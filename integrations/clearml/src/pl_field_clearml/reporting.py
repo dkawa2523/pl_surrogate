@@ -75,6 +75,10 @@ def report(logger, action, summary, work):
             columns.append("final epoch")
         else:
             logger.report_text(f"Validation selection: {summary['selected']}")
+            if summary["selected"] is not None:
+                # A lower point on the curve may have failed a required constraint.
+                winner = summary["models"][summary["selected"]]
+                logger.report_single_value("validation/selected_score", winner["score"])
             masks = summary.get("selection", {}).get("masks", {})
             series["score"] = "validation/score"
             columns.extend([

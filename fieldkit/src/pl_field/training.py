@@ -1,6 +1,7 @@
 """Fit and compare models with a validation-only selection boundary."""
 
 import math
+from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,20 +24,20 @@ from .data import (
     save,
     spec_from,
     split_identity,
-    truth_fields,
     write_npz,
 )
 from .inference import assessment_masks, evaluate_case, evaluation_inputs, model_sample
-from .losses import observation_loss, loss_scales, target_fields, teacher_loss, teacher_weights, validate_teacher_loss
-from .metrics import assessment_labels, compare_case, comparison_metrics, reference_observations
-from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_coordinates,
-                     network_fields, output_units, prepare_frames, prepare_options,
+from .losses import (check_teacher_support, loss_scales, observation_loss, target_fields, teacher_loss,
+                     teacher_weights, validate_teacher_loss)
+from .metrics import assessment_labels, compare_case, comparison_metrics, reference_observations, supervised_labels
+from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
+                     needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
                      restoration_options, scalar_inputs)
 from .observables import check_observed_labels, check_observations, check_teachers, with_quadrature
 from .optimization import accumulate, gradient_epochs, prepare_updates
-from .physics import evaluate_sample, physics_inputs, validate_physics
+from .physics import evaluate_sample, has_support, physics_inputs, validate_physics
 from .table import read_task
-from .transforms import fit_fields, input_names, statistics, target_statistics, transform_training
+from .transforms import fit_fields, grid_predictions, input_names, statistics, target_statistics, transform_training
 
 
 @dataclass
@@ -81,9 +82,7 @@ def _validation_support(sample, truth, regions, limits):
     return observed, incomplete
 
 
-def _prepare_experiment(path):
-    config = read_task(path)
-    root = Path(path).parent
+def _prepare_experiment(config, root):
     if not isinstance(config.get("models"), dict):
         raise TypeError("models must map labels to model options")
     if type(config.get("seed", 0)) is not int:
@@ -140,7 +139,7 @@ def _prepare_experiment(path):
                 incomplete.extend(missing)
                 scoring[s.id] = active, reference_observations(spec, output, truth, rules)
             else:
-                truth = truth_fields(output, spec, values)
+                truth = supervised_labels(spec, output, values, masks)
                 check_observed_labels(spec, output, truth, required=False)
             if part == "train" and output is not s:
                 truth = {k: v if k in spec.get("teachers", {}) else
@@ -292,6 +291,7 @@ def _materialize(plan, data, spec, physical):
         moments[k] = (0., entry["scale"])
     form = input_form(options)
     local = dict(spec, targets=output_units(spec, options)) if options.get("internal_targets") else spec
+    support = Counter()
     for i, (s, truth) in enumerate(view["train"]):
         frames = model_sample(s, form, terms, local)
         if frames is not s:
@@ -299,11 +299,24 @@ def _materialize(plan, data, spec, physical):
         if method == "field":
             # Audit and fitting use the same supervision. Keep partially observed tensors.
             truth = {k: v for k, v in truth.items() if torch.isfinite(v).any()}
-            if not truth and not terms:
+            applicable = [t["name"] for t in terms if has_support(t, s, local)]
+            support.update(applicable)
+            if not truth and not applicable:
                 raise ValueError(f"{s.id}: no observations or differentiable physics terms")
         view["train"][i] = frames, truth
+    if method == "field":
+        check_teacher_support(view["train"], spec.get("teachers", {}), options)
+    for term in terms:
+        if not support[term["name"]]:
+            raise ValueError(f"{term['name']}: weighted physics term has no applicable training cases")
+    if terms and options.get("loss_average") == "term":
+        # Only training sees the adjusted weights. Validation and saved equations retain their scale.
+        terms = [dict(t, weight=t["weight"] * (len(view["train"]) / support[t["name"]]))
+                 if support[t["name"]] < len(view["train"]) else t for t in terms]
     stats = statistics(view["train"], moments, options=options, spec=spec)
-    view["train"] = transform_training(view["train"], options, moments, stats, spec)
+    view["train"], view["basis"] = transform_training(
+        view["train"], options, moments, stats, spec, fit_basis=needs_basis_labels(options)
+    )
     return options, view, stats, method, terms
 
 
@@ -316,7 +329,7 @@ def _prepared(experiment):
 
 
 def audit(config_path):
-    experiment = _prepare_experiment(config_path)
+    experiment = _prepare_experiment(read_task(config_path), Path(config_path).parent)
     reports = {}
     for name, (options, view, stats, method, _) in _prepared(experiment):
         sample = view["train"][0][0]
@@ -347,7 +360,7 @@ def audit(config_path):
     }
 
 
-def _loss(model, example, stats, spec, options, terms, unobserved, scales):
+def _loss(model, example, stats, spec, options, terms, unobserved, scales, factors):
     s, truth = example
     targets = spec["targets"]
     deriv = needs_coordinates(model.input_form, terms)
@@ -358,7 +371,7 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales):
     count = len(indices)
     supervised = native.new_zeros(())
     if count:
-        fields = native.movedim(1, 0)
+        fields = grid_predictions(native, targets, stats, options, pred).movedim(1, 0)
         inventory = getattr(model, "inventory", ())
         grid_spec = spec
         if count < len(targets):
@@ -367,26 +380,30 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales):
             inventory = [indices.index(i) for i in inventory]
         labels = target_fields(s, truth, grid_spec["targets"])
         weights = teacher_weights(grid_spec, s, options)
+        grid_factors = scales.new_tensor([factors[k] for k in grid_spec["targets"]]) if factors else None
         supervised = teacher_loss(
-            fields.flatten(1)[None], labels[None], weights, scales, options, inventory
+            fields.flatten(1)[None], labels[None], weights, scales, options, inventory, grid_factors
         )
     observations = [k for k in spec.get("teachers", {}) if k in truth]
     if observations:
-        observed = sum(observation_loss(spec, s, pred, truth[k], k, stats, options) for k in observations)
-        supervised = (count * supervised + observed) / (count + len(observations))
+        observed = [observation_loss(spec, s, pred, truth[k], k, stats, options) for k in observations]
+        if factors:
+            supervised = supervised + sum(factors[k] * v for k, v in zip(observations, observed))
+        else:
+            supervised = (count * supervised + sum(observed)) / (count + len(observed))
     # Spatial autograd can bypass the output tensor in the backward graph.
     # Unit factors leave the field and its derivatives unchanged and expose
     # sensitivity to each unobserved channel through that path as well.
-    factors = {}
+    sensitivity = {}
     if deriv:
         for k in unobserved:
-            factors[k] = torch.ones_like(pred[k], requires_grad=True)
-            pred[k] = pred[k] * factors[k]
+            sensitivity[k] = torch.ones_like(pred[k], requires_grad=True)
+            pred[k] = pred[k] * sensitivity[k]
     penalty, _ = evaluate_sample(terms, pred, s, spec, coordinates=coords, training=True)
     if not truth and not penalty.requires_grad:
         raise ValueError(f"{s.id}: no observations or differentiable physics terms")
     if unobserved and penalty.requires_grad:
-        checks = [(k, pred[k]) for k in unobserved] + list(factors.items())
+        checks = [(k, pred[k]) for k in unobserved] + list(sensitivity.items())
         gradients = torch.autograd.grad(
             penalty, [tensor for _, tensor in checks], retain_graph=True, allow_unused=True
         )
@@ -396,12 +413,13 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales):
     return supervised + penalty
 
 
-def _static_batches(model, training, stats, spec, options, scales):
+def _static_batches(model, training, stats, spec, options, scales, factors):
     """Precompute independent frame inputs on the host. Only the current batch needs VRAM."""
     param = next(model.parameters())
     first = training[0][0]
     w = teacher_weights(spec, first, options, param.device)
     scales = scales.to(param.device)
+    grid_factors = scales.new_tensor([factors[k] for k in spec["targets"]]) if factors else None
     affine = {key: stats[key].to(param.device) for key in ("offset", "scale", "fit_scale") if key in stats}
     frames = []
     for s, truth in training:
@@ -412,9 +430,9 @@ def _static_batches(model, training, stats, spec, options, scales):
     def loss(indices):
         *args, labels = zip(*(frames[i] for i in indices))
         z = forward_frames(model, prepare_frames(model, [torch.cat(x) for x in args]))
-        pred = fit_fields(z, affine).flatten(2)
+        pred = grid_predictions(fit_fields(z, affine), spec["targets"], affine, options).flatten(2)
         truth = torch.stack(labels).to(param.device)
-        return teacher_loss(pred, truth, w, scales, options, getattr(model, "inventory", ()))
+        return teacher_loss(pred, truth, w, scales, options, getattr(model, "inventory", ()), grid_factors)
 
     return loss
 
@@ -436,7 +454,7 @@ def _validation(model, data, stats, experiment):
     return _selection(per_case, experiment.comparison, selection, experiment.incomplete), per_case
 
 
-def _selection(per_case, comparison, selection, incomplete):
+def _selection(per_case, comparison, selection, incomplete, *, groups=None, expected_cases=None):
     """Apply eligibility limits independently of the field score used to rank candidates."""
     unmet = incomplete.copy()
     for case, entry in per_case.items():
@@ -449,7 +467,10 @@ def _selection(per_case, comparison, selection, incomplete):
                 unmet.append(f"{case}: incomplete observation {name}")
             elif obs["max_abs"] > selection["observations"][name]["max_abs"]:
                 unmet.append(f"{case}: observation {name}")
-    result = comparison_metrics(per_case.values())
+    if expected_cases is not None and len(per_case) != expected_cases:
+        # Missing folds cannot establish a pooled RMSE or score. Individual violations still stand.
+        return dict(unmet=unmet, score=None)
+    result = comparison_metrics(per_case.values(), groups=groups)
     chosen = result.get("selection_metrics", result["metrics"])
     for k, limit in selection.get("max_rmse", {}).items():
         if chosen[k]["rmse"] > limit:
@@ -467,23 +488,29 @@ def _rank(validation):
 def _fit_fields(model, training, stats, spec, terms):
     options = model.options
     spec = dict(spec, targets=model.output_units)
-    observed = {spec.get("teachers", {}).get(k, {}).get("field", k) for _, y in training for k in y}
+    counts = Counter(k for _, truth in training for k in truth)
+    observed = {spec.get("teachers", {}).get(k, {}).get("field", k) for k in counts}
     unobserved = model.output_units.keys() - observed
     # A surface sampled after physical decoding needs its physical scale and full forward path.
     trace = hasattr(model, "volume_axes")
     scales = loss_scales(stats, spec, options)
     n = len(training)
+    # A subsequent batch mean contributes 1/n per case over an epoch. Keep each
+    # teacher's total contribution at 1/number of teachers, even with missing labels.
+    factors = None
+    if options.get("loss_average") == "term":
+        factors = {k: n / (len(counts) * count) for k, count in counts.items()}
     # A trajectory, a derivative stencil and a recurrent state never cross cases.
     if (("batch_size" in options or "microbatch" in options)
             and not trace and not spec.get("teachers") and not terms and not unobserved
             and not training[0][0].signature["timed"] and all(s.query_grid is None for s, _ in training)):
-        loss_for = _static_batches(model, training, stats, spec, options, scales)
+        loss_for = _static_batches(model, training, stats, spec, options, scales, factors)
         micro = options.get("microbatch", n)
     else:
         micro = 1
 
         def loss_for(indices):
-            return _loss(model, training[indices[0]], stats, spec, options, terms, unobserved, scales)
+            return _loss(model, training[indices[0]], stats, spec, options, terms, unobserved, scales, factors)
 
     def backward(indices, current):
         return accumulate(loss_for, indices, micro, n, current)
@@ -516,7 +543,7 @@ def _fit_model(candidate, experiment, shape, folder):
     options, data, stats, method, terms = candidate
     spec = experiment.spec
     model = build(options, shape, spec=spec, signature=data["train"][0][0].signature,
-                  training=data["train"], stats=stats)
+                  training=data.pop("basis"), stats=stats)
     checkpoints = _checkpoints(model, method, data["train"], stats, spec, terms)
     result = dict(kind=options["kind"], features=options["features"], training=method)
     if "volume_grid" in options:
@@ -555,7 +582,7 @@ def fit(config_path, out):
     destination = Path(out)
     if destination.exists():
         raise FileExistsError(destination)
-    experiment = _prepare_experiment(config_path)
+    experiment = _prepare_experiment(read_task(config_path), Path(config_path).parent)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as work:
         folder = Path(work) / "fit"

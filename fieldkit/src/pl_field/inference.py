@@ -238,6 +238,15 @@ def prediction_spec(spec, request):
     return {**spec, "save_inputs": list(dict.fromkeys(saved_inputs(spec) + extra))}
 
 
+def assess_prediction(spec, sample, fields, row, root, rules, regions):
+    """Score a restored prediction at the requested support, after inference."""
+    truth, active = assessment_labels(spec, sample, arrays(row["truth"], root, evaluation=True), regions)
+    check_observed_labels(spec, sample, truth, required=True)
+    entry = compare_case(spec, sample, fields, truth, rules, regions=active)
+    entry["reference_digest"] = array_digest(truth)
+    return entry, truth, active
+
+
 def run_prediction(run, source, out, *, model=None, test=False):
     p = Predictor(run, model)
     obj = read_task(source)
@@ -274,10 +283,8 @@ def run_prediction(run, source, out, *, model=None, test=False):
         fields, meta = p.forward(s, terms)
         s = s.at_outputs()
         if test:
-            truth, active = assessment_labels(p.spec, s, arrays(r["truth"], root, evaluation=True), regions)
-            check_observed_labels(p.spec, s, truth, required=True)
-            meta["reference_digest"] = array_digest(truth)
-            meta.update(compare_case(p.spec, s, fields, truth, rules, regions=active))
+            entry, _, _ = assess_prediction(p.spec, s, fields, r, root, rules, regions)
+            meta.update(entry)
         index.append(save_fields(folder, i, fields, meta, s, p.spec, r, masks & s.raw.keys()))
     result = dict(
         stage="test" if test else "prediction",
