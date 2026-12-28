@@ -111,6 +111,10 @@ pl-field-clearml run score work/trial-score.json
 
 `audit` では訓練と重複する検証 ID と必須教師の不足を確認できます。`evaluate/selection`・`score/selection` はモデル選定と同じ採点域、`evaluate/new` は新規入力だけの全域の結果です。`Indistinguishable changes` は変更を区別できなかった負荷を示します。面の位置が未照合の参照は独立集計に含めません。
 
+本体 0.2.32 以降で [群を等重みにする選定](../../fieldkit/models.md#group-average)を使う場合、登録前に検証・保留の各行へ `group` を付けます。連携 0.2.21 以降は `audit`・`fit`・`evaluate` で本体が返した群数を表示します。後着参照の `score` はケース単位です。
+
+本体 0.2.33 以降では、検証が全件訓練入力の再掲なら自動選定を保留します。連携 0.2.22 以降は本体の `selection_withheld` を表示します。保留評価の工程はスキップされ、候補を指定した予測と後着参照での照合は引き続き使えます。
+
 `confirm/predicted` は予測側の採否・無効件数、`confirm/confirmation` は独立確認済み、一部確認、由来未確認、未着の案数です。基準案と変更案を独立確認し、双方の変化量が得られたときは、`Changes from baseline` 表に負荷別の予測差と参照差、両者の差を物理単位で示します。誤採択は `false_accepts` を予測適合案数 `predicted_feasible` と、見逃しは `missed` を参照適合案数 `reference_feasible` と対にして読みます。両方の判定が得られた範囲の件数です。分母が 0 の場合に率は求められません。選択的に確認した結果から探索全体の率は推定できません。旧結果にない内訳や分母は表示しません。
 
 `measure` で `result_key` を `external` にすると、`result_task_id` を省略し、入力版ルートの `fields.json` とそこから参照する配列を観測します。`source_rel` はこの場合も観測定義を指します。
@@ -119,7 +123,7 @@ pl-field-clearml run score work/trial-score.json
 
 [二材料の熱伝導と壁面消費](../../fieldkit/physics.md#balances)でも同じ操作を使います。`train.json` を `training-data` で分離し、予測要求、参照、再計測定義はそれぞれ専用の入力版にします。`measure` で `measure.json` と予測 Task を指定すると、モデルなしで保存場を検算できます。検証候補ごとの `fit` と `evaluate`、`predict`、`measure` の `Physics residuals` は本体から返された項だけを表示します。`signed_integral` の単位は残差単位と測度の積です。適用点のない任意項は `not_applicable`、未取得の数値は空欄です。学習履歴にない値は補いません。
 
-`TrainingJSON` で変更できる項目は `models`、`seed`、`selection`、`physics`、`physical_scales`、`features`、`reciprocals`、`save_inputs` です。検証基準を変えた比較は区別してください。単位・格子・測度・定義域・分割・教師・出力チャンネル順（`targets` のキー順）を変える場合はデータ版を分けます。`evaluate` は親の選定とモデル、実効設定の対応を確かめてから保留版を取得します。取得後に開発版と教師の結合を照合します。
+`TrainingJSON` で変更できる項目は `models`、`seed`、`selection`、`physics`、`physical_scales`、`features`、[`differences`・`reciprocals`](../../fieldkit/models.md#conditions)、`save_inputs` です。検証基準を変えた比較は区別してください。単位・格子・測度・定義域・分割・教師・出力チャンネル順（`targets` のキー順）を変える場合はデータ版を分けます。`evaluate` は親の選定とモデル、実効設定の対応を確かめてから保留版を取得します。取得後に開発版と教師の結合を照合します。
 
 同じケースで手法を変える場合は `pl-field-clearml export-dataset "$DEV" -o work/dev` の `train.json` をコピーし、`models`、`physics` などを編集します。`cases` は参照と順序を含めて保持します。CSV なら同じ相対名のままです。`fit` の `Inputs.training_config` に `TrainingJSON` を指定し、`run fit` または `submit fit` に `--training-json 編集済み.json` を追加します。設定ファイル全体が Task に記録され、実際に使ったファイルは `effective_input` として保留評価にも再利用されます。設定画面へ開示できる場合だけ使います。既定の `dataset` モードは登録原本を読みます。
 

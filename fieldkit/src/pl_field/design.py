@@ -16,8 +16,26 @@ from .results import model_source, paired_case, reference_rows, stored_case
 from .table import read_task
 
 
+def _summary_matches(summary, index):
+    return "summary_digest" not in index or json_digest(summary) == index["summary_digest"]
+
+
+def can_rank_designs(summary, *, index=None):
+    """Check selection for automatic prediction ranking, optionally pairing a saved search index."""
+    model = summary.get("model")
+    if not (summary.get("stage") == "design" and not summary.get("train_only")
+            and isinstance(model, str) and model and summary.get("selected") == model):
+        return False
+    if index is None:
+        return True
+    keys = ("stage", "model", "selected", "train_only", "model_digest", "weight_id", "plan_digest")
+    return all(summary.get(k) == index.get(k) for k in keys) and _summary_matches(summary, index)
+
+
 def design_summary(items, stage, source):
-    best, front = ranking(items)
+    # Selection applies to the whole prediction run, including screening for near misses.
+    # A reference ranking depends on the measured fields, never on the chosen predictor.
+    best, front = ranking(items) if stage == "reference" or can_rank_designs(source) else (None, [])
     return {
         "stage": stage,
         **model_source(source),
@@ -184,7 +202,7 @@ def saved_design(folder, index, request, record):
         expected.update(loads)
     if expected != entries.keys() or len(entries) != len(index["cases"]):
         raise ValueError("design loads do not match the saved field index")
-    if "summary_digest" in index and json_digest(summary) != index["summary_digest"]:
+    if not _summary_matches(summary, index):
         raise ValueError("saved design summary differs from index")
     if "criteria" not in request:
         # A partial confirmation needs only the predictions paired to later labels.

@@ -8,7 +8,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .cell import CellCNN, prepare_cell, validate_cell
-from .data import check_keys, check_scales, map_layouts, point_layout, require_names, vector
+from .data import check_keys, check_scales, point_layout, require_names, vector
 from .grid import bracket, interpolate, section_grid, tensor_weights
 from .pod import build_branch, field_basis, prepare_pod, validate_pod
 from .projection import map_modes, project_maps
@@ -17,25 +17,24 @@ from .transforms import (fit_fields, fit_reference, input_measure, input_names, 
                          standardized, standardized_channel, validate_transforms)
 from .units import valid_unit
 
-# Keep the input form for saved predictors even when a description is retired.
+# Names sharing input preparation and grid constraints use the same family.
+# Preserve this choice for saved predictors even if the description is retired.
 _ARCHITECTURES = {
     "mlp": ("dense", "Dense frame regression on a fixed grid. Small grids and table inputs. 1D/2D/3D."),
     "vector": ("vector", "Scalar conditions and drive features directly to a fixed field. 1D/2D/3D."),
-    "rbf": ("fixed", "Gaussian kernel ridge regression on fixed steady supports, optionally in a POD basis. 1D/2D/3D."),
-    "pod": ("dense", "Training-only POD and coefficient regression. Optional physical quadrature. 1D/2D/3D."),
-    "unet": ("grid", "Two-resolution convolution and skip connection. Local spatial inputs. 1D/2D/3D."),
-    "cell_cnn": ("grid", "Multiscale cell-centred CNN with optional positive integral and shape outputs. 2D only."),
-    "film_unet": ("grid", "Residual U-Net conditioned by spatially constant feature channels. 1D/2D/3D."),
-    "fno": ("grid", "Fourier neural operator with pointwise path. Grid residuals (PINO). 1D/2D/3D."),
-    "uno": ("grid", "U-shaped operator with fine and coarse Fourier layers and a skip connection. 1D/2D/3D."),
+    "rbf": ("rbf", "Gaussian kernel ridge regression on fixed steady supports, optionally in a POD basis. 1D/2D/3D."),
+    "pod": ("pod", "Training-only POD and coefficient regression. Optional physical quadrature. 1D/2D/3D."),
+    "unet": ("local", "Two-resolution convolution and skip connection. Local spatial inputs. 1D/2D/3D."),
+    "cell_cnn": ("cell", "Multiscale cell-centred CNN with optional positive integral and shape outputs. 2D only."),
+    "film_unet": ("conditioned", "Residual U-Net conditioned by spatially constant feature channels. 1D/2D/3D."),
+    "fno": ("fourier", "Fourier neural operator with pointwise path. Grid residuals (PINO). 1D/2D/3D."),
+    "uno": ("fourier", "U-shaped operator with fine and coarse Fourier layers and a skip connection. 1D/2D/3D."),
     "coordinate": ("points", "Global input encoding + smooth pointwise decoder. PINN spatial derivatives. 1D/2D/3D."),
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
 
 MODELS = {kind: text for kind, (_, text) in _ARCHITECTURES.items() if text}
-FOURIER = {"fno", "uno"}
-PROJECTABLE = {"mlp", "coordinate", "unet", "pod", *FOURIER}
 
 # Keep fit settings in training or validation reports. Older model.json files also contain them.
 UPDATE_OPTIONS = {
@@ -45,13 +44,30 @@ UPDATE_OPTIONS = {
 }
 
 
-def _option_names(options):
-    """Return the accepted training keys and the keys needed to reconstruct the predictor."""
+def _family(options):
     kind = options["kind"]
-    form = input_form(options)
+    if kind not in _ARCHITECTURES:
+        raise ValueError(f"unknown predictor {kind!r}")
+    return _ARCHITECTURES[kind][0]
+
+
+def input_form(options, method="field"):
+    family = _family(options)
+    if family == "pod":
+        return "fixed" if method == "coefficients" else "dense"
+    if family == "rbf":
+        return "fixed"
+    if family in {"local", "conditioned", "cell", "fourier"}:
+        return "grid"
+    return family
+
+
+def _option_names(options, method="field"):
+    """Return the accepted training keys and the keys needed to reconstruct the predictor."""
+    family = _family(options)
     common = {"kind", "features", "log_features", "log_targets"}
     fitted = set()
-    if kind == "rbf":
+    if family == "rbf":
         common.update({"rank", "length_scale"})
         fitted.update({"matrix_shape", "spatial"})
         if options.get("spatial"):
@@ -59,22 +75,22 @@ def _option_names(options):
         return common | {"weighted", "ridge", "physics_weights"}, common | fitted
     common.update({"width", "asinh_targets", "precision", "internal_targets"})
     training = UPDATE_OPTIONS | {"internal_physics"}
-    if form == "dense" and "projected" not in options:
+    if input_form(options, method) == "dense" and "projected" not in options:
         fitted.add("scalar_inputs")
-    if kind == "pod":
+    if family == "pod":
         common.update({"rank", "linear_axis", "feature_weights", "profile_step"})
         training.update({"weighted", "ridge", "variable_projection"})
         fitted.update({"active", "levels", "spatial"})
-    elif kind == "cell_cnn":
+    elif family == "cell":
         common.update({"positive", "inventory", "pair_scale"})
         training.add("unscaled")
-    elif kind in FOURIER:
+    elif family == "fourier":
         common.update({"modes", "padding", "center_field", "latent_grid", "even_x"})
-    elif kind == "film_unet":
+    elif family == "conditioned":
         common.add("condition")
-    elif kind == "coordinate":
+    elif family == "points":
         common.update({"compact", "volume_grid"})
-    if kind in PROJECTABLE:
+    if family in {"dense", "points", "local", "fourier", "pod"}:
         common.add("input_rank")
         if options.get("input_basis") in ("response", "variance"):
             training.add("input_basis")
@@ -82,13 +98,13 @@ def _option_names(options):
             common.add("input_basis")
         if options.get("input_basis") == "interaction":
             fitted.update({"map_rank", "interacting"})
-        if kind != "pod" and "input_rank" in options:
+        if family != "pod" and "input_rank" in options:
             fitted.add("projected")
     return common | training, common | fitted
 
 
-def restoration_options(options):
-    training, keys = _option_names(options)
+def restoration_options(options, method):
+    training, keys = _option_names(options, method)
     check_keys(options, keys | training, "saved model")
     saved = {k: v for k, v in options.items() if k in keys}
     if "internal_targets" in saved:
@@ -98,7 +114,7 @@ def restoration_options(options):
 
 def needs_basis_labels(options):
     """Model construction can require transformed labels independently of the loss."""
-    return (options["kind"] == "pod" or bool(options.get("center_field"))
+    return (_family(options) == "pod" or bool(options.get("center_field"))
             or options.get("input_basis") in ("response", "interaction"))
 
 
@@ -119,15 +135,6 @@ def output_units(spec, options, *, fitting=True):
             check_scales({k: entry.get("scale")}, internal, "internal targets")
         result[k] = entry["unit"]
     return result
-
-
-def input_form(options):
-    kind = options["kind"]
-    if kind not in _ARCHITECTURES:
-        raise ValueError(f"unknown predictor {kind!r}")
-    if kind == "pod" and "spatial" in options:
-        return "fixed"  # Coefficients on a fixed support, after prepare_pod.
-    return _ARCHITECTURES[kind][0]
 
 
 def needs_coordinates(form, terms):
@@ -159,28 +166,27 @@ def _volume_output(options, spec):
     return axes, points
 
 
-def validate(options, spec, *, built=False, validation=()):
+def validate(options, spec, layouts, *, built=False, validation=()):
     """Also used on restoration; reject unsupported domains rather than resampling."""
     kind = options["kind"]
     if not built and kind not in MODELS:
         raise ValueError(f"select model kind from {list(MODELS)}")
+    family = _family(options)
     ndim = sum(k in spec["grid"] for k in "xyz")
-    external = set(options["features"]) & map_layouts(spec).keys()
-    if external and (kind not in {"coordinate", "mlp"} or options.get("compact")):
+    external = set(options["features"]) & layouts.keys()
+    if external and (family not in {"points", "dense"} or options.get("compact")):
         raise ValueError(f"{kind}: separate map grids require coordinate or mlp without compact")
-    if "volume_grid" in options:
-        if kind != "coordinate":
-            raise ValueError("volume_grid needs a coordinate decoder")
-        _volume_output(options, spec)
     if not built:
         training, _ = _option_names(options)
         check_keys(options, training, "model")
+        if "volume_grid" in options:
+            _volume_output(options, spec)
     transformed = validate_transforms(options, spec["targets"], validation)
-    if kind == "rbf":
+    if family == "rbf":
         validate_rbf(options)
-    elif kind == "cell_cnn":
+    elif family == "cell":
         validate_cell(options, spec, transformed)
-    elif kind in FOURIER:
+    elif family == "fourier":
         axes = "xyz"[:ndim][::-1]
         size = options.get("latent_grid")
         if "latent_grid" in options and not (
@@ -213,21 +219,19 @@ def validate(options, spec, *, built=False, validation=()):
                 spacing = torch.tensor(spec["grid"][key], dtype=torch.float64).diff()
                 if not torch.allclose(spacing, spacing[0].expand_as(spacing), atol=0):
                     raise ValueError(f"{kind.upper()} requires a uniform grid")
-    elif kind == "pod":
+    elif family == "pod":
         validate_pod(options, spec)
-    if kind == "coordinate":
-        if type(options.get("compact", False)) is not bool:
-            raise ValueError("compact must be boolean")
-    if kind in PROJECTABLE:
-        bases = ("variance", "response", "interaction")
-        if "input_basis" in options and (
-            "input_rank" not in options or options["input_basis"] not in bases
-        ):
-            raise ValueError(f"input_basis requires input_rank and must be one of {bases}")
-        if options.get("compact") and "input_rank" in options:
-            raise ValueError("compact input cannot project maps")
-    if kind == "film_unet" or isinstance(options.get("center_field"), list):
-        names = options.get("condition") if kind == "film_unet" else options["center_field"]
+    if type(options.get("compact", False)) is not bool:
+        raise ValueError("compact must be boolean")
+    bases = ("variance", "response", "interaction")
+    if "input_basis" in options and (
+        "input_rank" not in options or options["input_basis"] not in bases
+    ):
+        raise ValueError(f"input_basis requires input_rank and must be one of {bases}")
+    if options.get("compact") and "input_rank" in options:
+        raise ValueError("compact input cannot project maps")
+    if family == "conditioned" or isinstance(options.get("center_field"), list):
+        names = options.get("condition") if family == "conditioned" else options["center_field"]
         if (
             not isinstance(names, list)
             or not names
@@ -248,9 +252,9 @@ def _scalar_names(signature):
     return set(signature["conditions"]).union(signature.get("signal_features", ()))
 
 
-def scalar_inputs(options, signature, ndim, layouts):
+def scalar_inputs(options, form, signature, ndim, layouts):
     """Resolve frame columns from fitted source types, never from one map's values."""
-    if input_form(options) not in {"dense", "points"}:
+    if form not in {"dense", "points"}:
         return None
     names = options["features"]
     if "projected" in options:
@@ -263,21 +267,31 @@ def scalar_inputs(options, signature, ndim, layouts):
     external = set(names) & layouts.keys()
     # Old archives without scalar_inputs must keep their fitted encoder widths.
     if ("signal_features" in signature and options.get("compact", True)
-            and (options["kind"] == "coordinate" or ndim != 2 or external)):
+            and (form == "points" or ndim != 2 or external)):
         scalar = _scalar_names(signature)
         return [k for k in names if k in scalar]
     return signature["conditions"] if external else None
 
 
 def check_query(options, sample, scalars):
-    # Changing output resolution is safe when no encoder column is tied to
-    # the requested grid. A fixed input grid may still be present.
-    independent = scalars is not None and set(options["features"]) <= set(scalars) | sample.map_axes.keys()
-    if sample.query_grid is not None and ("volume_grid" in options or not (
-        options["kind"] == "unet" and "input_rank" not in options or
-        options["kind"] == "coordinate" and independent
-    )):
-        raise ValueError(f"{sample.id}: use unprojected unet or grid-independent coordinate inputs for a case grid")
+    if sample.query_grid is None:
+        return
+    family = _family(options)
+    if family == "local" and "input_rank" not in options:
+        return
+    # A fixed encoder grid is fine if it is independent of the requested grid.
+    if family == "points" and "volume_grid" not in options and scalars is not None:
+        if set(options["features"]) <= set(scalars) | sample.map_axes.keys():
+            return
+    raise ValueError(f"{sample.id}: use unprojected unet or grid-independent coordinate inputs for a case grid")
+
+
+def _condition_names(options, form):
+    """The same columns must be spatially constant during fitting and prediction."""
+    if form == "vector" or options.get("compact"):
+        return options["features"]
+    trend = options.get("center_field")
+    return trend if isinstance(trend, list) else options.get("condition", ())
 
 
 def _check_constant(sample, names):
@@ -291,8 +305,8 @@ def prepare_options(options, data, spec, *, validation):
     """Resolve how to fit a candidate independently of its input layout."""
     sample = data["train"][0][0]
     features = options["features"]
-    validate(options, spec, validation=validation)
-    kind = options["kind"]
+    validate(options, spec, sample.map_axes, validation=validation)
+    family = _family(options)
     method = "field"
     if options.get("input_basis", "variance") != "variance":
         if sample.signature["timed"] or any(y.keys() != spec["targets"].keys() for _, y in data["train"]):
@@ -303,45 +317,43 @@ def prepare_options(options, data, spec, *, validation):
         options["interacting"] = [j for j, k in enumerate(features) if k in sample.signature["conditions"]]
         if not options["interacting"] or "linear_axis" in options or options.get("feature_weights"):
             raise ValueError("interaction requires scalar conditions and no linear_axis or feature_weights")
-    if kind != "pod" and "input_rank" in options:
+    if family == "pod":
+        method = prepare_pod(options, data, spec)
+    elif family == "rbf":
+        prepare_rbf(options, data, spec)
+        method = "direct"
+    elif family == "cell":
+        prepare_cell(options, data, spec)
+    form = input_form(options, method)
+    if "input_rank" in options and form != "fixed":
         # Dense encoders replace spatial inputs. Grid encoders also keep a
         # local path, so invariant maps need not enter their global code.
         scalar = _scalar_names(sample.signature)
         names = [k for k in features if k not in scalar]
-        if input_form(options) == "grid":
+        if form == "grid":
             names = [k for k in names if any(
                 not torch.equal(s.raw[k], sample.raw[k][:1].expand_as(s.raw[k])) for s, _ in data["train"]
             )]
         options["projected"] = names
         if not options["projected"]:
             raise ValueError("input_rank requires a varying input map")
-    elif kind == "pod":
-        method = prepare_pod(options, data, spec)
-    elif kind == "rbf":
-        prepare_rbf(options, data, spec)
-        method = "direct"
-    elif kind == "cell_cnn":
-        prepare_cell(options, data, spec)
     trend = options.get("center_field")
     if trend:
         for key in spec["targets"]:
             if not any(key in y and torch.isfinite(y[key]).any() for _, y in data["train"]):
                 raise ValueError(f"{key}: center_field needs grid observations")
-    if kind in {"vector", "film_unet"} or options.get("compact") or isinstance(trend, list):
-        for part in data.values():
-            for s, _ in part:
-                _check_constant(s, trend if isinstance(trend, list) else options.get("condition", features))
-    form = input_form(options)  # POD may have resolved to a fixed support during preparation.
     if form == "history" and (
         not sample.signature["timed"] or not any(len(s.t) > 1 for s, _ in data["train"])
     ):
-        raise ValueError(f"{kind} requires at least one multi-frame training trajectory")
+        raise ValueError(f"{options['kind']} requires at least one multi-frame training trajectory")
     if form == "dense" and "projected" not in options:
         scalar = _scalar_names(sample.signature)
         options["scalar_inputs"] = [k for k in features if k in scalar]
-    scalars = scalar_inputs(options, sample.signature, len(sample.axes), sample.map_axes)
+    scalars = scalar_inputs(options, form, sample.signature, len(sample.axes), sample.map_axes)
+    constant = _condition_names(options, form)
     for pairs in data.values():
         for s, _ in pairs:
+            _check_constant(s, constant)
             check_query(options, s, scalars)
     return method
 
@@ -607,19 +619,22 @@ def _map_projection(options, spec, training, stats, indices, pixels):
     return map_modes(maps, training, options, spec, stats, pixels, weighted=weighted, measure=measure)
 
 
-def build(options, shape, *, spec, signature, training=None, stats=None):
+def build(options, shape, *, spec, signature, layouts, training=None, stats=None, method=None):
     """Restoration uses saved construction options and weights without training fields."""
     spec = dict(spec, targets=output_units(spec, options, fitting=training is not None))
+    family = _family(options)
     if training is None:  # Fitting already checked user options in prepare_options.
-        options = restoration_options(options)
-        validate(options, spec, built=True)
+        # Only saved POD decoders need the fitted support to distinguish their input.
+        if family == "pod" and "spatial" in options:
+            method = "coefficients"
+        options = restoration_options(options, method)
+        validate(options, spec, layouts, built=True)
     c, k, *spatial = shape
     ndim = len(spatial)
     width = options.get("width", 24)
     kind = options["kind"]
-    form = input_form(options)
-    layouts = map_layouts(spec)
-    scalar_names = scalar_inputs(options, signature, ndim, layouts)
+    form = input_form(options, method)
+    scalar_names = scalar_inputs(options, form, signature, ndim, layouts)
     inputs = c if form == "vector" else c * math.prod(spatial)
     order = range(c)
     if "projected" in options:
@@ -639,11 +654,11 @@ def build(options, shape, *, spec, signature, training=None, stats=None):
     center = options.get("center_field")
     if center:
         reference = fit_reference(options, spec, shape[1:], training, stats)
-    if kind == "pod" and form == "fixed":
+    if kind == "pod" and method == "coefficients":
         model = build_branch(options, shape, spec, training, stats)
     elif kind in {"mlp", "vector", "pod"}:
         rank = options.get("rank", 0)
-        fitting_basis = kind == "pod" and training is not None
+        fitting_basis = family == "pod" and training is not None
         if fitting_basis:
             field_center, basis = field_basis(training, spec, stats, options.get("weighted", False), rank)
             rank = options["rank"] = len(basis)
@@ -666,7 +681,7 @@ def build(options, shape, *, spec, signature, training=None, stats=None):
         model = GridGRU(c + ndim, k, width, ndim)
     elif kind == "conv_rnn":
         model = ConvRNN(c + ndim, k, width, ndim)
-    elif kind in FOURIER:
+    elif family == "fourier":
         conv = _CONV[ndim - 1]
         pad = options.get("padding", 0)
         modes = options.get("modes", 6)
@@ -689,7 +704,7 @@ def build(options, shape, *, spec, signature, training=None, stats=None):
         else:
             raise ValueError(f"unsupported Fourier model {kind!r}")
     else:
-        raise ValueError(kind)
+        raise ValueError(f"missing predictor construction for {kind!r}")
     if "projected" in options:
         model.map_indices = indices
         if scalar_names is not None:
@@ -707,16 +722,13 @@ def build(options, shape, *, spec, signature, training=None, stats=None):
     model.options = options
     if "latent_grid" in options:
         model.output_size = tuple(spatial)
-    model.condition_names = (
-        options["features"] if form == "vector" or options.get("compact") else options.get("condition", ())
-    )
+    model.condition_names = _condition_names(options, form)
     model = model.float() if options.get("precision") == "float32" else model.double()
     if center:
         for key, value in reference.items():
             model.register_buffer(key, value)
         if isinstance(center, list):
             model.controls = [options["features"].index(key) for key in center]
-            model.condition_names = center
     return model
 
 
@@ -824,7 +836,7 @@ def _fourier_output(model, z):
 
 
 def forward_frames(model, args):
-    if model.options["kind"] in FOURIER:
+    if _family(model.options) == "fourier":
         z = _fourier_output(model, args[0])
     else:
         z = model(*args)

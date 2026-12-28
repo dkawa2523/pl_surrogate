@@ -149,7 +149,7 @@ pl-field measure work/pred work/demo/measure.json -o work/check
 
 **電熱連成**　`joule` は長さ 1 m の一様な棒の左端を接地し、右端に電圧を与え、両端を 300 K に保ちます。電気伝導率 2 S/m と熱伝導率 2 W/(m K) は一定です。候補 `coupled` は電位の勾配から発熱密度 `sigma*dx(V)**2` を求めて熱伝導式に使います。訓練 1、2、3、4 V の全件に方程式と境界条件を適用し、2、4 V にだけ温度教師を追加します。検証 1.5 V と保留 3.5 V には電位と温度の両方を用意します。
 
-新規 2.5 V の解析解では中央の最高温度が 300.78125 K、単位断面積当たりの発熱が 12.5 W/m² です。`work/paired/summary.json` で各場の誤差を、`work/check/summary.json` で `heating` の `signed_integral` と両端 `out_left`、`out_right` の `signed_integral` の和を確認します。予測した発熱と流出が釣り合っていても、両方が解析値からずれることがあります。
+新規 2.5 V の解析解では中央の最高温度が 300.78125 K、単位断面積当たりの発熱が 12.5 W/m² です。予測した発熱と流出が釣り合っていても、両方が解析値からずれることがあります。`work/paired/summary.json` で各場の誤差も確認します。
 
 **層間の熱移動**　節点格子で `conduction(T,k)` は内部の $-\nabla\cdot(k\nabla T)$、回転体は `conduction_rz(T,k)` と `measure=axisymmetric` を使います。熱源 $Q$ があれば `conduction(T,k)-Q` とします。正の熱伝導率と隣接点の中点にある面を使い、同じ流束が両側の収支に逆符号で入ります。
 
@@ -162,19 +162,38 @@ pl-field measure work/pred work/demo/measure.json -o work/check
 
 新規条件は気相消滅なし、$k_w=0.22$ m/s、初期濃度 2 mol/m³、体積 3 m³、壁面積 1.5 m² です。時刻 1 s までの減少量は $6(1-\exp(-0.11))$ mol。`outflow.signed_integral` は面積と時間を含むので、もう一度掛けません。解析解にも時間差分と台形積分の誤差が残ります。いずれも合成例です。
 
-**壁の例で収支を検算する**　上の `wall` の `measure` 後、在庫変化＋正味の外向き輸送−気相生成を mol で求めます。境界条件が閉鎖でも、左端を通った実際の予測流束 `closed` を含めます。この例では y、z 方向の流束は常にゼロです。`source` は消滅なら負です。
+**固定領域の収支を確かめる**　上の `measure` 後、`fieldkit` から [例の balance](examples/balances.py) を使います。`change` は終端在庫−初期在庫、`outward` は正味の外向き輸送、`source` は体積生成（消滅は負）、`error` は `change + outward - source` です。定常では在庫変化を 0 とし、単位時間あたりの量で計算します。
 
 ```python
 import json
 from pathlib import Path
+from examples.balances import balance
 
-p = json.loads(Path("work/check/summary.json").read_bytes())["physics"]["new"]
-q = {name: item["signed_integral"] for name, item in p.items()}
-balance = q["stock_end"] - q["stock_start"] + q["closed"] + q["outflow"] - q["source"]
-print("全体の収支差 [mol]", balance, "局所の最大絶対残差 [mol/(m³ s)]", p["gas"]["max_abs"])
+report = json.loads(Path("work/check/summary.json").read_bytes())
 ```
 
-この時刻列で解析場を同じように積分すると、初期在庫6 mol、終端在庫約5.375005 mol、流出約0.625039 mol、収支差は約 $4.41\times10^{-5}$ mol です。予測値との比較では標本間隔による誤差も考慮します。`gas.signed_integral` は点ごとの微分残差の積分で、境界から求めた収支とは一般に一致しません。逆に収支だけでは局所の違反が相殺されます。両方を確認してください。
+`wall` の場合
+
+```python
+print("収支 [mol]", balance(report, "new", source="source",
+                           outward=["closed", "outflow"], stock=["stock_start", "stock_end"]))
+print("局所の最大絶対残差 [mol/(m³ s)]", report["physics"]["new"]["gas"]["max_abs"])
+```
+
+`joule` の場合
+
+```python
+print("収支 [W/m²]", balance(report, "new", source="heating", outward=["out_left", "out_right"]))
+print("局所の最大絶対残差 [W/m³]", report["physics"]["new"]["thermal"]["max_abs"])
+```
+
+`wall` では閉鎖を指定した左端を通る実際の流束 `closed` も含めます。y、z 方向の流束は常にゼロです。解析場を同じ時刻列で積分すると、初期在庫6 mol、終端在庫約5.375005 mol、流出約0.625039 mol、収支差は約 $4.41\times10^{-5}$ mol です。`gas.signed_integral` は点ごとの微分残差の積分で、境界から求めた収支とは一般に一致しません。逆に収支だけでは局所の違反が相殺されます。両方を確認してください。
+
+自分の保存場や外部場でも `measure` に体積生成、各外面の実流束、過渡なら初終の在庫密度を指定し、対応する項名を渡せます。
+
+- 各項は全域または面全体を使い、`relation=eq` で生の量を積分します。生成がなければ生成項を `"expr":"0"` とします。外向きの実流束を使い、ゼロと保証できない面をすべて一度ずつ含めます。すべてゼロなら `outward=[]` とします。
+- 初終の在庫密度には同じ式、単位、係数定義を使います。温度などで係数の値が変わるときも、両時点で同じ物性表や入力を参照します。各項の `unit` と `measure_unit` の積が同じ尺度になるように数値と表示単位をそろえてください。
+- 例の関数は式の次元、面の網羅性、別名での同じ流束の二重計上を推定しません。軸対称の外周側面は円周を含み、半径0の軸の面積はゼロです。切断面をもつマスクや移動境界は対象外です。
 
 途中の過不足が終端で相殺される場合は、上の `measure.json` で在庫2項の `region` を `all` に変え、例えば `"time":[0.2,0.2]` と `"time":[0.5,0.5]` にします。`closed`、`outflow`、`source` はすべて `"time":[0.2,0.5]` にそろえ、別の出力先で同じ計算をします。`time` は既存の標本を絞るため、両端の標本があり、面流束の `measure_unit` が `m2*s`、体積源が `m3*s` であることを確かめます。初期条件と収支だけでは内部の濃度と流束を一意に決められません。教師を減らす際は輸送則や内部の観測を補ってください。
 

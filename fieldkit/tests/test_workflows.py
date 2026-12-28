@@ -149,17 +149,18 @@ class PublicWorkflow(unittest.TestCase):
         def row(d):
             parts = {k: dict(shape="box", size=[.04, .04], center=[x, .1])
                      for k, x in (("left", 0), ("right", d))}
-            return dict(id=str(d), geometry=dict(parts=parts, links=[dict(a="left", b="right")]),
+            return dict(id=str(d), geometry=dict(parts=parts, links=[dict(a="left", b="right", weight=1)]),
                         times=[0], signals={"rf": dict(time=[0, 1], value=[1, 0], unit="W")})
 
-        self.job.update(models={"m": dict(kind="mlp", epochs=1, features=["geom_sdf"])},
+        self.job.update(geometry_units={"link": "1"}, models={"m": dict(kind="mlp", epochs=1, features=["geom_sdf"])},
                         cases=[dict(row(d), split=k, truth={"T": np.full((3, 3), 300+d).tolist()})
                                for d, k in ((.1, "train"), (.2, "train"), (.15, "val"))])
         src = self.write("train.json", self.job)
         fit(src, self.root / "run")
         loads = [dict(row(d), id="new"+str(i)) for i, d in enumerate((.1, .15, .18))]
         for case in loads:
-            case["geometry"]["links"][0].update(a="right", b="left")
+            case["geometry"].update(bounds=[-.1, 0, .3, .2], min_gap=.01)
+            case["geometry"]["links"][0].update(a="right", b="left", min_gap=.02, max_gap=.2)
         plan = dict(cases=loads, objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
         search(self.root / "run", self.write("plan.json", plan), self.root / "design")
         index = json.loads((self.root / "design/index.json").read_bytes())
@@ -362,11 +363,13 @@ class PublicWorkflow(unittest.TestCase):
                             cases=[dict(row, id=str(i), split=part, truth={"T": (300 + q).tolist()})
                                    for i, part in enumerate(("train", "val"))])
             run = self.root / f"run{dim}"
-            fit(self.write("job.json", self.job), run)
+            summary = fit(self.write("job.json", self.job), run)
+            self.assertIsNone(summary["selected"])  # Validation repeats the training map.
             plan = dict(cases=[row, dict(row, id="again")],
                         objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
             folder = self.root / f"inline{dim}"
-            inline = search(run, self.write("inline.json", plan), folder)
+            inline = search(run, self.write("inline.json", plan), folder, model="m")
+            self.assertIsNone(inline["best"])
             if dim == 1:
                 a, b = json.loads((folder / "requests.json").read_bytes())["cases"]
                 self.assertEqual(a["maps"], b["maps"])
@@ -375,13 +378,13 @@ class PublicWorkflow(unittest.TestCase):
             for r in plan["cases"]:
                 r["maps"] = "q.npz"
             np.savez(self.root / "q.npz", Q=q)
-            stored = search(run, self.write("file.json", plan), self.root / f"file{dim}")
+            stored = search(run, self.write("file.json", plan), self.root / f"file{dim}", model="m")
             self.assertEqual(stored["candidates"], inline["candidates"])
             index = json.loads((self.root / f"file{dim}/index.json").read_bytes())
             signed = np.where(q == 0, -0., q)
             repeat = dict(row, maps={"Q": signed.tolist()})
             self.assertEqual(training_usage(index, [repeat], self.root / "job.json"), {"probe": True})
-            self.assertEqual(Predictor(run).predict(repeat)["input_history"], "known")
+            self.assertEqual(Predictor(run, "m").predict(repeat)["input_history"], "known")
             if dim == 3:
                 stated = dict(repeat, map_times={"Q": row["times"]})
                 later = dict(repeat, id="shifted", times=[.2, 1.])

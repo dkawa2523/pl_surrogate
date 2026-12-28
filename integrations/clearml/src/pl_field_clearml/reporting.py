@@ -21,6 +21,10 @@ def _physics(logger, group, cases):
 
 def report(logger, action, summary, work):
     train_only = summary.get("train_only", False)
+    if groups := summary.get("groups"):
+        logger.report_text(f"Equal group weighting ({len(set(groups.values()))} groups)")
+    if reason := summary.get("selection_withheld"):
+        logger.report_text(f"Selection withheld: {reason}")
     surface = summary.get("spec", summary).get("surface")
     if surface:
         logger.report_text(f"Surface (u, v) in world coordinates: origin [m] {surface['origin']}, "

@@ -172,6 +172,23 @@ def waveform_inputs(waves):
     return result
 
 
+def history_waveforms(waves, options):
+    """Keep the span and true transitions of resolved step commands for history only."""
+    channels = options.get("channels", {})
+    changes = {}
+    for name, record in waves.items():
+        if record["kind"] != "command" or channels.get(name, {}).get("interpolation", "step") != "step":
+            continue
+        values = record["value"]
+        if len(values) < 3:
+            continue
+        transitions = values[1:-1] != values[:-2]
+        if not transitions.all():
+            keep = np.r_[True, transitions, True]
+            changes[name] = dict(record, time=record["time"][keep], value=values[keep])
+    return waves | changes if changes else waves
+
+
 def _trace(record, cfg):
     kind = record["kind"]
     observed = kind == "observed"

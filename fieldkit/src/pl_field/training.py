@@ -26,10 +26,11 @@ from .data import (
     split_identity,
     write_npz,
 )
-from .inference import assessment_masks, evaluate_case, evaluation_inputs, model_sample
+from .inference import assessment_masks, evaluation_inputs, model_sample, validate_case
 from .losses import (check_teacher_support, loss_scales, observation_loss, target_fields, teacher_loss,
                      teacher_weights, validate_teacher_loss)
-from .metrics import assessment_labels, compare_case, comparison_metrics, reference_observations, supervised_labels
+from .metrics import (assessment_labels, averaging_groups, comparison_metrics,
+                      reference_observations, supervised_labels)
 from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
                      needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
                      restoration_options, scalar_inputs)
@@ -51,15 +52,23 @@ class _Experiment:
     comparison: dict | None
     plans: dict
     incomplete: list
+    groups: dict | None
+    repeated: list[str]
+
+    @property
+    def all_repeated(self):
+        return bool(self.repeated) and len(self.repeated) == len(self.data["val"])
 
     def split_summary(self):
         counts = {k: len(v) for k, v in self.split.items()}
         if self.config.get("train_only"):
             return {"counts": counts, "train_only": True}
-        known = {s.trajectory for s, _ in self.data["train"] if s.trajectory is not None}
         return {
             "counts": counts,
-            "repeated_validation_inputs": [s.id for s, _ in self.data["val"] if s.trajectory in known],
+            **({"groups": self.groups, "average": "group"} if self.groups else {}),
+            "repeated_validation_inputs": self.repeated,
+            **({"selection_withheld": "all validation inputs repeat training inputs"}
+               if self.all_repeated else {}),
         }
 
 
@@ -82,7 +91,7 @@ def _validation_support(sample, truth, regions, limits):
     return observed, incomplete
 
 
-def _prepare_experiment(config, root):
+def _prepare_experiment(config, root, *, groups=None):
     if not isinstance(config.get("models"), dict):
         raise TypeError("models must map labels to model options")
     if type(config.get("seed", 0)) is not int:
@@ -99,9 +108,17 @@ def _prepare_experiment(config, root):
     selection = config.get("selection", {})
     quantities = check_teachers(spec)
     masks = _check_selection(selection, spec, quantities)
+    average = selection.get("average", "case")
+    if groups is None and average != "case":
+        # CV resolves every fold in advance. In an ordinary fit the split identity
+        # binds test groups too, so check them before opening any labels.
+        groups = averaging_groups(split["val"], average)
+        averaging_groups(split["test"], average)
     rules = selection.get("observations", {})
     if rules:
-        selection["observations"] = rules = {k: with_quadrature(spec, r) for k, r in rules.items()}
+        rules = {k: with_quadrature(spec, r) for k, r in rules.items()}
+        selection = dict(selection, observations=rules)
+        config = dict(config, selection=selection)
     # A single pass supplies the union needed by all candidates and validation.
     # An implicit feature list still means every configured channel.
     required = evaluation_inputs(spec, assessment_masks(rules, masks))
@@ -156,7 +173,9 @@ def _prepare_experiment(config, root):
             raise ValueError(f"model {name!r}: {exc}") from exc
     physical, observed = target_statistics(data["train"], spec)
     scales = None if train_only else _comparison_scales(spec, quantities, observed, selection.get("scales", {}))
-    return _Experiment(config, spec, split, data, scoring, physical, scales, plans, incomplete)
+    known = {s.trajectory for s, _ in data["train"]} if data["val"] else set()
+    repeated = [s.id for s, _ in data["val"] if s.trajectory in known]
+    return _Experiment(config, spec, split, data, scoring, physical, scales, plans, incomplete, groups, repeated)
 
 
 def _comparison_scales(spec, quantities, observed, specified):
@@ -181,7 +200,7 @@ def _comparison_scales(spec, quantities, observed, specified):
 
 
 def _check_selection(selection, spec, quantities):
-    check_keys(selection, {"scales", "masks", "max_rmse", "max_residual", "observations"}, "selection")
+    check_keys(selection, {"scales", "masks", "max_rmse", "max_residual", "observations", "average"}, "selection")
     check_observations(spec, selection.get("observations", {}), selection=True)
     targets = spec["targets"]
     masks = selection.get("masks", {})
@@ -208,7 +227,7 @@ def _check_selection(selection, spec, quantities):
 def _training_terms(options, method, spec, sample):
     """Keep the common evaluation operator fixed across all candidates."""
     shared = spec["physics"]
-    form = input_form(options)
+    form = input_form(options, method)
     needs_coordinates(form, shared)
     if "physics_weights" in options:
         weights = options["physics_weights"]
@@ -289,7 +308,7 @@ def _materialize(plan, data, spec, physical):
     moments = dict(physical)
     for k, entry in sorted(options.get("internal_targets", {}).items()):
         moments[k] = (0., entry["scale"])
-    form = input_form(options)
+    form = input_form(options, method)
     local = dict(spec, targets=output_units(spec, options)) if options.get("internal_targets") else spec
     support = Counter()
     for i, (s, truth) in enumerate(view["train"]):
@@ -333,11 +352,12 @@ def audit(config_path):
     reports = {}
     for name, (options, view, stats, method, _) in _prepared(experiment):
         sample = view["train"][0][0]
-        scalars = scalar_inputs(options, sample.signature, len(sample.axes), sample.map_axes)
+        form = input_form(options, method)
+        scalars = scalar_inputs(options, form, sample.signature, len(sample.axes), sample.map_axes)
         reports[name] = {
             "kind": options["kind"],
             "signature": sample.signature,
-            "input_form": input_form(options),
+            "input_form": form,
             **({"scalar_inputs": scalars} if scalars is not None else {}),
             "training": method,
             **({"volume_grid": options["volume_grid"]} if "volume_grid" in options else {}),
@@ -438,20 +458,15 @@ def _static_batches(model, training, stats, spec, options, scales, factors):
 
 
 def _validation(model, data, stats, experiment):
-    spec = experiment.spec
     selection = experiment.config.get("selection", {})
     model.eval()
     per_case = {}
     for s, truth in data:
-        fields, report = evaluate_case(model, s, spec, stats, spec["physics"])
-        clock = s.forecast_metadata()
-        s = s.at_outputs()
         active, refs = experiment.scoring[s.id]
-        entry = compare_case(spec, s, fields, truth, selection.get("observations"), references=refs, regions=active)
-        entry["physics"] = report
-        entry.update(clock)
-        per_case[s.id] = entry
-    return _selection(per_case, experiment.comparison, selection, experiment.incomplete), per_case
+        per_case[s.id] = validate_case(model, s, experiment.spec, stats, truth, selection.get("observations"),
+                                      regions=active, references=refs)
+    return _selection(per_case, experiment.comparison, selection, experiment.incomplete,
+                      groups=experiment.groups), per_case
 
 
 def _selection(per_case, comparison, selection, incomplete, *, groups=None, expected_cases=None):
@@ -470,7 +485,7 @@ def _selection(per_case, comparison, selection, incomplete, *, groups=None, expe
     if expected_cases is not None and len(per_case) != expected_cases:
         # Missing folds cannot establish a pooled RMSE or score. Individual violations still stand.
         return dict(unmet=unmet, score=None)
-    result = comparison_metrics(per_case.values(), groups=groups)
+    result = comparison_metrics(per_case, groups=groups)
     chosen = result.get("selection_metrics", result["metrics"])
     for k, limit in selection.get("max_rmse", {}).items():
         if chosen[k]["rmse"] > limit:
@@ -542,8 +557,9 @@ def _checkpoints(model, method, training, stats, spec, terms):
 def _fit_model(candidate, experiment, shape, folder):
     options, data, stats, method, terms = candidate
     spec = experiment.spec
-    model = build(options, shape, spec=spec, signature=data["train"][0][0].signature,
-                  training=data.pop("basis"), stats=stats)
+    sample = data["train"][0][0]
+    model = build(options, shape, spec=spec, signature=sample.signature, layouts=sample.map_axes,
+                  training=data.pop("basis"), stats=stats, method=method)
     checkpoints = _checkpoints(model, method, data["train"], stats, spec, terms)
     result = dict(kind=options["kind"], features=options["features"], training=method)
     if "volume_grid" in options:
@@ -598,7 +614,7 @@ def _fit_experiment(config_path, experiment, folder):
     selection = cfg.get("selection", {})
     results, params, inputs = {}, {}, {}
     for name, candidate in _prepared(experiment):
-        options, data, stats, _, _ = candidate
+        options, data, stats, method, _ = candidate
         torch.manual_seed(cfg.get("seed", 0))
         sample = data["train"][0][0]
         shape = [len(stats["in_mean"]), len(stats["scale"]), *sample.shape[1:]]
@@ -608,22 +624,25 @@ def _fit_experiment(config_path, experiment, folder):
             raise FloatingPointError(f"{name}: {exc}") from exc
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
             raise ValueError(f"model {name!r}: {exc}") from exc
-        params[name] = restoration_options(options)
+        params[name] = restoration_options(options, method)
         inputs[name] = {
             "shape": shape,
             "signature": sample.signature,
             "stats": {k: v.tolist() for k, v in stats.items()},
         }
         del candidate, data, stats
+    summary = experiment.split_summary()
     if cfg.get("train_only"):
         decision = dict(train_only=True, selected=None, reference=None)
-        summary = dict(stage="training")
+        summary.update(stage="training")
     else:
+        # A repeated measurement can still distinguish checkpoints that meet
+        # the limits. Only the final choice for unseen inputs needs new evidence.
         reference = min(results, key=lambda k: _rank(results[k]))
-        selected = None if results[reference]["unmet"] else reference
+        selected = None if results[reference]["unmet"] or experiment.all_repeated else reference
         decision = dict(selected=selected, reference=reference, selection=selection)
-        summary = dict(stage="validation", features=results[reference]["features"])
-    summary.update(decision, models=results, **experiment.split_summary())
+        summary.update(stage="validation", features=results[reference]["features"])
+    summary.update(decision, models=results)
     state = {
         "spec": spec,
         "target_order": list(spec["targets"]),

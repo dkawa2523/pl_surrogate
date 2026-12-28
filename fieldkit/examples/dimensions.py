@@ -48,8 +48,11 @@ def make(directory, dimension, transient=False):
     later = dict(targets=job["targets"], cases=[dict(probe, truth={"T": reference.tolist()})],
                  provenance={"probe": dict(source="dimensions.py analytic field",
                                            used_for_training_or_tuning=False, derived_from_prediction=False)})
+    observations = {"mean": dict(field="T", spatial="mean", unit="K")}
+    if transient:
+        observations["final_peak"] = dict(field="T", spatial="max", time="final", unit="K")
     for name, data in (("train", job), ("request", dict(cases=[probe])), ("reference", later),
-                       ("measure", {"observations": {"mean": dict(field="T", spatial="mean", unit="K")}})):
+                       ("measure", {"observations": observations})):
         (folder / f"{name}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 

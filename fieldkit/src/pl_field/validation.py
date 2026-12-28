@@ -1,12 +1,11 @@
 """Compare fixed training recipes or evaluate the selection procedure on development cases."""
 
-from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .data import check_keys, load, partitions, save, spec_from
-from .inference import Predictor, assess_prediction, assessment_masks, evaluation_inputs
-from .metrics import comparison_metrics
+from .inference import Predictor, assessment_masks, assessment_reference, evaluation_inputs, validate_case
+from .metrics import averaging_groups, comparison_metrics, reference_observations
 from .observables import check_teachers
 from .table import read_task
 from .training import _fit_experiment, _prepare_experiment, _selection, _validation_support
@@ -24,14 +23,13 @@ def _folds(config, plan, root):
     check_keys(plan, {"mode", "folds", "average"}, "cv")
     if plan.get("mode") not in ("compare", "procedure"):
         raise ValueError("cv mode must be compare or procedure")
-    if plan.get("average", "case") not in ("case", "group"):
-        raise ValueError("average must be case or group")
     if not isinstance(plan.get("folds"), list) or len(plan["folds"]) < 2:
         raise ValueError("cv requires at least two folds")
     if config.get("train_only"):
         raise ValueError("cv requires supervised validation, omit train_only")
     original = partitions(config, root, development=True)
     development = {r["id"]: r for r in original["train"]}
+    inner_average = config.get("selection", {}).get("average", "case")
     seen, folds = set(), []
     for i, fold in enumerate(plan["folds"], 1):
         check_keys(fold, {"val", "outer", "exclude"}, f"fold {i}")
@@ -49,45 +47,60 @@ def _folds(config, plan, root):
                     raise ValueError(f"fold {i}: {role} case {key} requires truth")
                 assigned[key] = "test" if role == "outer" else role
         seen.update(fold["outer"])
-        partitions(_task(config, assigned), root)
-        folds.append(assigned)
-    groups = None
-    if plan.get("average") == "group":
-        if any("group" not in development[k] for k in seen):
-            raise ValueError("group averaging requires group on every outer case")
-        groups = {k: row["group"] for k, row in development.items() if k in seen}
+        split = partitions(_task(config, assigned), root)
+        folds.append((assigned, averaging_groups(split["val"], inner_average)))
+    groups = averaging_groups((r for k, r in development.items() if k in seen), plan.get("average", inner_average))
     return folds, groups, [r["id"] for r in original["test"]], [k for k in development if k not in seen]
 
 
-def _assess(run, label, root, rows, quantities):
-    """Open outer references only after the candidate and snapshot are fixed."""
-    predictor = Predictor(run, label)
+def _outer_cases(predictor, features, root, rows, quantities):
+    """Materialize the shared physical inputs and scoring support after inner selection."""
     selection = predictor.info["selection"]
     regions = selection.get("masks", {})
     rules = selection.get("observations", {})
-    extras = evaluation_inputs(predictor.spec, assessment_masks(rules, regions), save=False)
-    cases, incomplete = {}, []
+    extras = features | evaluation_inputs(predictor.spec, assessment_masks(rules, regions), save=False)
     for row in rows:
         s = predictor.sample(row, root, share=True, extra_inputs=extras)
         if s.input_history != "new":
             raise ValueError(f"{s.id}: outer input is {s.input_history}, expected a new trajectory")
-        fields, meta = predictor.forward(s)
-        s = s.at_outputs()
-        entry, truth, active = assess_prediction(predictor.spec, s, fields, row, root, rules, regions)
-        observed, missing = _validation_support(s, truth, active, selection.get("max_rmse", {}))
+        output = s.at_outputs()
+        truth, active, digest = assessment_reference(predictor.spec, output, row, root, regions)
+        observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
         if observed != quantities.keys():
             raise ValueError(f"{s.id}: outer comparison needs observations for {sorted(quantities.keys()-observed)}")
-        incomplete.extend(missing)
-        cases[s.id] = dict(entry, physics=meta["physics"])
-    return cases, incomplete
+        refs = reference_observations(predictor.spec, output, truth, rules)
+        yield s, truth, active, refs, digest, missing
+
+
+def _assess(run, labels, features, root, rows, quantities):
+    """Reuse one outer fold for comparison. Stream rows when only one predictor is needed."""
+    for i, (name, label) in enumerate(labels.items()):
+        predictor = Predictor(run, label)
+        if i == 0:
+            data = _outer_cases(predictor, features, root, rows, quantities)
+            if len(labels) > 1:
+                data = list(data)
+        rules = predictor.info["selection"].get("observations", {})
+        cases, incomplete = {}, []
+        for s, truth, active, refs, digest, missing in data:
+            view = predictor._view(s) if i else s
+            entry = validate_case(predictor.model, view, predictor.spec, predictor.stats, truth, rules,
+                                  regions=active, references=refs)
+            entry["reference_digest"] = digest
+            cases[s.id] = entry
+            incomplete.extend(missing)
+        del predictor
+        yield name, cases, incomplete
 
 
 def _run(source, plan, folder):
     config, root = read_task(source), Path(source).parent
+    selection = config.get("selection", {})
+    if not isinstance(selection, dict):
+        raise ValueError("selection: expected object")
     folds, groups, reserved, unassessed = _folds(config, plan, root)
     quantities = check_teachers(spec_from(config))
-    selection = config.get("selection", {})
-    scales = selection.get("scales", {}) if isinstance(selection, dict) else {}
+    scales = selection.get("scales", {})
     if not scales and len(quantities) == 1:
         scales = dict.fromkeys(quantities, 1.)
     if not isinstance(scales, dict) or scales.keys() != quantities.keys():
@@ -95,14 +108,11 @@ def _run(source, plan, folder):
     compare = plan["mode"] == "compare"
     pooled, unmet = {}, {}
     summaries = []
-    for number, assignment in enumerate(folds, 1):
+    for number, (assignment, inner_groups) in enumerate(folds, 1):
         # Fitted options, statistics, RNG initialization and selection belong to this fold only.
-        task = _task(config, assignment)
-        task.update(models=deepcopy(config.get("models")), selection=deepcopy(selection))
-        experiment = _prepare_experiment(task, root)
-        repeated = experiment.split_summary()["repeated_validation_inputs"]
-        if repeated:
-            raise ValueError(f"fold {number}: repeated validation inputs {repeated}")
+        experiment = _prepare_experiment(_task(config, assignment), root, groups=inner_groups)
+        if experiment.repeated:
+            raise ValueError(f"fold {number}: repeated validation inputs {experiment.repeated}")
         split = experiment.split
         with TemporaryDirectory(dir=folder) as tmp:
             run = Path(tmp)
@@ -111,7 +121,7 @@ def _run(source, plan, folder):
             record = dict(train=[r["id"] for r in split["train"]], val=[r["id"] for r in split["val"]],
                           outer=[r["id"] for r in split["test"]], exclude=plan["folds"][number-1].get("exclude", []),
                           selected=fit["selected"], file=f"fold-{number}.json")
-            details = {}
+            details, labels, features = {}, {}, set()
             for name in (fit["models"] if compare else ["procedure"]):
                 unmet.setdefault(name, [])
                 pooled.setdefault(name, {})
@@ -119,20 +129,20 @@ def _run(source, plan, folder):
                 if label is None or fit["models"][label]["unmet"]:
                     unmet[name].append(f"fold {number}: no eligible checkpoint")
                     continue
-                cases, missing = _assess(run, label, root, split["test"], quantities)
+                labels[name] = label
+                features.update(fit["models"][label]["features"])
+            for name, cases, missing in _assess(run, labels, features, root, split["test"], quantities):
                 unmet[name].extend(missing)
                 pooled[name].update(cases)
-                order = [groups[k] for k in cases] if groups else None
-                details[name] = dict(model=label, cases=cases, **comparison_metrics(cases.values(), groups=order))
+                details[name] = dict(model=labels[name], cases=cases, **comparison_metrics(cases, groups=groups))
             save(folder / record["file"], dict(inner=fit, outer=details))
             summaries.append(record)
     results = {}
     expected = sum(len(f["outer"]) for f in summaries)
     for name, cases in pooled.items():
-        order = [groups[k] for k in cases] if groups is not None else None
-        result = _selection(cases, scales, selection, unmet[name], groups=order, expected_cases=expected)
+        result = _selection(cases, scales, selection, unmet[name], groups=groups, expected_cases=expected)
         results[name] = dict(result, assessed_cases=len(cases))
-    summary = dict(stage="cross_validation", mode=plan["mode"], average=plan.get("average", "case"),
+    summary = dict(stage="cross_validation", mode=plan["mode"], average="group" if groups else "case",
                    selection=selection, selection_scales=scales, seed=config.get("seed", 0),
                    candidates=config["models"], holdout=config.get("holdout", []), reserved=reserved,
                    unassessed=unassessed, folds=summaries, results=results)

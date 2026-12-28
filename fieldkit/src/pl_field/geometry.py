@@ -211,6 +211,19 @@ def assembly_inputs(geometry):
     return dict(geometry, parts=parts, links=links, min_gap=gap)
 
 
+def history_assembly(geometry):
+    """Reset clearance checks on the resolved assembly for input history only."""
+    assembly = dict(geometry, min_gap=0, links=[])
+    assembly.pop("bounds", None)
+    for link in geometry["links"]:
+        # A pair can exist solely to constrain distance. Named couplings, even zero, describe a relation.
+        if link["contact"] or link["weight"] or link["couplings"]:
+            pair = dict(link, min_gap=0)
+            pair.pop("max_gap", None)
+            assembly["links"].append(pair)
+    return geometry if assembly == geometry else assembly
+
+
 def used_materials(geometry):
     """Keep all properties of materials used by a part or the surrounding medium."""
     names = {part.get("material") for part in geometry["parts"].values()}

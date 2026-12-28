@@ -78,45 +78,45 @@ def compare_case(spec, sample, fields, truth, rules, *, references=None, regions
     return report
 
 
-def _by_name(reports):
-    by_name = defaultdict(list)
-    for report in reports:
-        for name, entry in report.items():
-            by_name[name].append(entry)
-    return by_name.items()
+def _by_name(cases, field):
+    by_name = defaultdict(dict)
+    for case, report in cases.items():
+        for name, entry in report[field].items():
+            by_name[name][case] = entry
+    return by_name
 
 
-def summarize_observations(reports):
+def summarize_observations(cases):
     result = {}
-    for name, entries in _by_name(reports):
-        values = [e["max_abs"] for e in entries if e["max_abs"] is not None]
-        result[name] = dict(unit=entries[0]["unit"], max_abs=max(values, default=None),
+    for name, entries in _by_name(cases, "observation_errors").items():
+        values = [e["max_abs"] for e in entries.values() if e["max_abs"] is not None]
+        result[name] = dict(unit=next(iter(entries.values()))["unit"], max_abs=max(values, default=None),
                             incomplete=len(entries) - len(values))
     return result
 
 
 def comparison_metrics(cases, quantities=None, *, groups=None):
     """Use the same domains and denominators for validation and held-out cases."""
-    result = {"metrics": summarize((v["errors"] for v in cases), quantities, groups=groups)}
-    if any("selection_errors" in v for v in cases):
-        result["selection_metrics"] = summarize((v["selection_errors"] for v in cases), quantities, groups=groups)
-    if any("observation_errors" in v for v in cases):
-        result["observation_errors"] = summarize_observations(v["observation_errors"] for v in cases)
+    result = {"metrics": summarize(cases, quantities, groups=groups)}
+    if any("selection_errors" in v for v in cases.values()):
+        result["selection_metrics"] = summarize(cases, quantities, groups=groups, field="selection_errors")
+    if any("observation_errors" in v for v in cases.values()):
+        result["observation_errors"] = summarize_observations(cases)
     return result
 
 
 def reference_metrics(spec, reports, provenance):
     """Use the same case reports for all matched and independently confirmed references."""
-    independent = [k for k in reports if provenance[k]["status"] == "independent"]
+    independent = {k: r for k, r in reports.items() if provenance[k]["status"] == "independent"}
     quantities = check_teachers(spec)
-    result = comparison_metrics(reports.values(), quantities)
-    verified = comparison_metrics([reports[k] for k in independent], quantities)
+    result = comparison_metrics(reports, quantities)
+    verified = comparison_metrics(independent, quantities)
     result.update({"independent_" + k: verified.get(k, {}) for k in result})
     result.update(matched_cases=len(reports), independent_cases=len(independent),
                   units_checked=all(p["units_checked"] for p in provenance.values()),
                   independent_input_history=dict(Counter(provenance[k]["input_history"] for k in independent)),
-                  new_input_metrics=summarize((reports[k]["errors"] for k in independent
-                                               if provenance[k]["input_history"] == "new"), quantities))
+                  new_input_metrics=summarize({k: r for k, r in independent.items()
+                                               if provenance[k]["input_history"] == "new"}, quantities))
     return result
 
 
@@ -182,42 +182,49 @@ def errors(spec, sample, fields, truth, *, regions=None):
     return report
 
 
-def _mean(values, groups):
-    if groups is None:
-        return sum(values) / len(values)
-    counts = Counter(groups)
-    return sum(v / counts[g] for v, g in zip(values, groups, strict=True)) / len(counts)
-
-
-def summarize(reports, quantities=None, *, groups=None):
-    """Keep absent quantities distinct from supplied but entirely missing data."""
-    reports = list(reports)
+def averaging_groups(rows, average):
+    """Splitting by group need not imply equal group weights."""
+    if average == "case":
+        return None
+    if average != "group":
+        raise ValueError("average must be case or group")
     result = {}
-    grouped = dict(_by_name(reports))
-    if reports and quantities:
+    for row in rows:
+        if "group" not in row:
+            raise ValueError(f"{row['id']}: group averaging requires group on every assessed case")
+        result[row["id"]] = row["group"]
+    return result
+
+
+def _mean(entries, groups, value):
+    if groups is None:
+        return sum(value(v) for v in entries.values()) / len(entries)
+    counts = Counter(groups[k] for k in entries)
+    return sum(value(v) / counts[groups[k]] for k, v in entries.items()) / len(counts)
+
+
+def summarize(cases, quantities=None, *, groups=None, field="errors"):
+    """Keep absent quantities distinct from supplied but entirely missing data."""
+    result = {}
+    grouped = _by_name(cases, field)
+    if cases and quantities:
         for key in quantities:
-            grouped.setdefault(key, [])
+            grouped.setdefault(key, {})
     for k, vs in grouped.items():
-        requested = [v for v in vs if v["expected"]]
-        valid = [v for v in vs if v["count"]]
-        if groups is None:
-            requested_groups = valid_groups = None
-        else:
-            present = [g for g, r in zip(groups, reports, strict=True) if k in r]
-            requested_groups = [g for g, v in zip(present, vs) if v["expected"]]
-            valid_groups = [g for g, v in zip(present, vs) if v["count"]]
+        requested = {i: v for i, v in vs.items() if v["expected"]}
+        valid = {i: v for i, v in vs.items() if v["count"]}
         result[k] = dict(
-            unit=vs[0]["unit"] if vs else quantities[k],
-            total_cases=len(reports),
-            omitted_cases=len(reports) - len(vs),
+            unit=next(iter(vs.values()))["unit"] if vs else quantities[k],
+            total_cases=len(cases),
+            omitted_cases=len(cases) - len(vs),
             requested_cases=len(requested),
             missing_cases=len(requested) - len(valid),
             cases=len(valid),
-            count=sum(v["count"] for v in valid),
-            expected=sum(v["expected"] for v in requested),
-            coverage=_mean([v["coverage"] for v in requested], requested_groups) if requested else None,
-            rmse=math.sqrt(_mean([v["rmse"] ** 2 for v in valid], valid_groups)) if valid else None,
-            mae=_mean([v["mae"] for v in valid], valid_groups) if valid else None,
-            max_abs=max((v["max_abs"] for v in valid), default=None),
+            count=sum(v["count"] for v in valid.values()),
+            expected=sum(v["expected"] for v in requested.values()),
+            coverage=_mean(requested, groups, lambda v: v["coverage"]) if requested else None,
+            rmse=math.sqrt(_mean(valid, groups, lambda v: v["rmse"] ** 2)) if valid else None,
+            mae=_mean(valid, groups, lambda v: v["mae"]) if valid else None,
+            max_abs=max((v["max_abs"] for v in valid.values()), default=None),
         )
     return result

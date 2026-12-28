@@ -2,7 +2,7 @@
 
 from .advisory import advise, briefing
 from .data import task_cases, write_npz
-from .design import confirm, training_usage
+from .design import can_rank_designs, confirm, training_usage
 from .geometry import encode_geometry
 from .measurement import measure, plot, score
 from .observables import observe_tensor
@@ -43,6 +43,7 @@ __all__ = [
     "features",
     "plot",
     "search",
+    "can_rank_designs",
     "confirm",
     "training_usage",
     "advise",

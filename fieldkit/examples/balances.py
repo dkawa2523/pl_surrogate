@@ -1,10 +1,55 @@
-"""Generate a small problem for fit, prediction and independent field measurement."""
+"""Generate example problems and compare integrated transport with inventory changes."""
 
 import argparse
 import json
+from math import fsum
 from pathlib import Path
 
 import numpy as np
+
+
+def balance(report, case, *, source, outward, stock=()):
+    """Sum raw terms from measure on one fixed domain, in the caller's consistent units."""
+    terms = {term["name"]: term for term in report["request"]["physics"]}
+    values = report["physics"][case]
+    if len(set(outward)) != len(outward):
+        raise ValueError("count each outward flux only once")
+    times = report.get("times", {}).get(case, [])
+    interval = [times[0], times[-1]] if times else None
+    window = terms[source].get("time", interval)
+    if times:
+        if len(stock) != 2 or window[0] >= window[1] or any(t not in times for t in window):
+            raise ValueError("use start and end inventories at two sampled times")
+        start, end = (terms[name] for name in stock)
+        if any(start.get(k) != end.get(k) for k in ("expr", "unit", "coefficients")):
+            raise ValueError("use the same inventory density at both times")
+    elif stock or window is not None:
+        raise ValueError("a steady balance only uses rates")
+
+    def integral(name, span, regions):
+        term, item = terms[name], values[name]
+        region = term.get("region", "all")
+        if region not in regions or "mask" in term or term.get("measure", report["measure"]) != report["measure"]:
+            raise ValueError(f"{name}: use the same full domain or a full exterior face")
+        if item["status"] != "evaluated" or item["relation"] != "eq":
+            raise ValueError(f"{name}: need a signed integral of the raw quantity")
+        if region in ("initial", "final"):
+            actual = [times[0 if region == "initial" else -1]] * 2
+        else:
+            actual = term.get("time", interval)
+        if actual != span:
+            raise ValueError(f"{name}: expected time support {span}")
+        return item["signed_integral"]
+
+    faces = ("left", "right", "bottom", "top", "front", "back")
+    flow = fsum(integral(name, window, faces) for name in outward)
+    production = integral(source, window, ("all",))
+    change = 0.
+    if times:
+        start = integral(stock[0], [window[0]] * 2, ("initial", "all"))
+        end = integral(stock[1], [window[1]] * 2, ("final", "all"))
+        change = end - start
+    return dict(change=change, outward=flow, source=production, error=fsum([change, flow, -production]))
 
 
 def layers():

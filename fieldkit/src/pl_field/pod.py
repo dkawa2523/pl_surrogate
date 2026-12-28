@@ -8,7 +8,6 @@ from torch.nn import functional as F
 
 from .data import check_keys
 from .grid import space_weights, widths
-from .profile import ProfileStep, paired_levels
 from .projection import map_modes, project_maps, snapshot_modes
 from .transforms import (fit_fields, fixed_support, normalize_fields, physical_fields,
                          standardized_channel, support_mask, support_weights)
@@ -65,6 +64,8 @@ def prepare_branch(options, data, spec):
     if axis and len(options["features"]) == 1:
         raise ValueError("linear_axis needs other inputs to condition the response")
     if "profile_step" in options:
+        from .profile import paired_levels
+
         paired_levels(options, data["train"])
         coord = torch.tensor(spec["grid"][options["profile_step"]["axis"]], dtype=torch.float64)
         if not torch.allclose(coord.diff(), coord.diff()[0].expand_as(coord.diff()), atol=0):
@@ -195,7 +196,11 @@ class PODBranch(nn.Module):
         # make inverse log predictions enormous on the very first update.
         nn.init.zeros_(self.readout.weight)
         nn.init.zeros_(self.readout.bias)
-        self.step = ProfileStep(options, spec["targets"]) if "profile_step" in options else None
+        self.step = None
+        if "profile_step" in options:
+            from .profile import ProfileStep
+
+            self.step = ProfileStep(options, spec["targets"])
 
     def encode(self, s, stats):
         if not torch.equal(support_mask(s, self.spec), self.support.cpu()):

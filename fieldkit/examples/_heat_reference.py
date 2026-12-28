@@ -2,13 +2,14 @@
 
 import json
 
-from pl_field import training_usage
+from pl_field import can_rank_designs, training_usage
 
 
 def shortlist(summary, index):
     """Check the leading pair and probe promising or borderline rejected designs."""
-    if index.get("train_only"):
-        raise ValueError("automatic screening requires validation, omit --screen to check all designs")
+    if not can_rank_designs(summary, index=index):
+        raise ValueError("automatic screening requires the validation winner and matching search files. "
+                         "Check the search directory or omit --screen to check all designs")
     inputs = {r["id"]: r["input_id"] for r in index["cases"]}
     distinct = {}
     for c in summary["candidates"]:

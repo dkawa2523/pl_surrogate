@@ -2,6 +2,7 @@
 
 from collections import Counter
 from copy import deepcopy
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
@@ -9,11 +10,11 @@ import numpy as np
 import torch
 
 from .data import (
-    CASE, array_digest, arrays, case_data, case_layout, case_rows, check_keys, file_digest, label_paths,
+    CASE, array_digest, arrays, case_data, case_layout, case_rows, check_keys, feature_names, file_digest, label_paths,
     loads, output_dir, partitions, physics_terms, require_names, rows, save, saved_inputs,
     spec_from, split_identity, write_npz,
 )
-from .metrics import assessment_labels, compare_case, comparison_metrics, summarize
+from .metrics import assessment_labels, averaging_groups, compare_case, comparison_metrics, summarize
 from .models import build, check_query, model_inputs, needs_coordinates, predict_fields
 from .observables import check_observed_labels, check_teachers, observation_masks, observe_fields, with_quadrature
 from .physics import evaluate_sample, physics_inputs, validate_physics
@@ -81,6 +82,16 @@ def evaluate_case(model, sample, spec, stats, terms, *, comparison=None):
     return {k: v[sample.requested].detach() for k, v in pred.items()}, report
 
 
+def validate_case(model, sample, spec, stats, truth, rules, *, regions, references):
+    """Score a checkpoint or a restored candidate on the same physical support."""
+    fields, physics = evaluate_case(model, sample, spec, stats, spec["physics"])
+    result = compare_case(spec, sample.at_outputs(), fields, truth, rules,
+                          references=references, regions=regions)
+    result["physics"] = physics
+    result.update(sample.forecast_metadata())
+    return result
+
+
 def _layout_metadata(sample, spec):
     """Describe the actual cases and canonical arrays alongside the default grid."""
     layout = {}
@@ -113,7 +124,7 @@ class Predictor:
         self.label = model or info["selected"]
         if self.label is None:
             raise ValueError(
-                "no candidate met validation criteria, inspect summary.json or specify a model for exploratory predictions"
+                "no validation winner, inspect summary.json or specify a model for exploratory predictions"
             )
         if self.label not in info["models"]:
             raise ValueError(f"choose one of {list(info['models'])}")
@@ -126,7 +137,9 @@ class Predictor:
             raise ValueError("saved feature order differs from the model input signature")
         # Temporary CPU layer initialization must not consume the caller's RNG.
         with torch.random.fork_rng(devices=[]):
-            self.model = build(self.options, layout["shape"], spec=self.spec, signature=self.signature)
+            _, layouts, _ = self._layout
+            self.model = build(self.options, layout["shape"], spec=self.spec,
+                               signature=self.signature, layouts=layouts)
         weights = self.folder / self.label / "weights.npz"
         self.weight_id = file_digest(weights)
         self.source = dict(
@@ -150,6 +163,13 @@ class Predictor:
                            layout=self._layout if share else None,
                            history=self._known if history else (),
                            extra_inputs=extra_inputs)
+        return self._view(sample)
+
+    def _view(self, sample):
+        """Candidates from one fit share physical inputs, but choose their own columns and grid support."""
+        if sample.names != self.signature["features"]:
+            names = feature_names(self.signature["features"], sample.raw)
+            sample = replace(sample, names=names, signature=dict(sample.signature, features=names))
         check_query(self.model.options, sample, self.model.scalar_inputs)
         return sample
 
@@ -238,13 +258,11 @@ def prediction_spec(spec, request):
     return {**spec, "save_inputs": list(dict.fromkeys(saved_inputs(spec) + extra))}
 
 
-def assess_prediction(spec, sample, fields, row, root, rules, regions):
-    """Score a restored prediction at the requested support, after inference."""
+def assessment_reference(spec, sample, row, root, regions):
+    """Load the physical labels and scoring regions independently of candidate predictions."""
     truth, active = assessment_labels(spec, sample, arrays(row["truth"], root, evaluation=True), regions)
     check_observed_labels(spec, sample, truth, required=True)
-    entry = compare_case(spec, sample, fields, truth, rules, regions=active)
-    entry["reference_digest"] = array_digest(truth)
-    return entry, truth, active
+    return truth, active, array_digest(truth)
 
 
 def run_prediction(run, source, out, *, model=None, test=False):
@@ -265,6 +283,7 @@ def run_prediction(run, source, out, *, model=None, test=False):
         cases = split["test"]
         if not cases:
             raise ValueError("no held-out cases")
+        groups = averaging_groups(cases, selection.get("average", "case"))
         terms = None
         rules = {k: with_quadrature(p.spec, rule, legacy=True)
                  for k, rule in selection.get("observations", {}).items()}
@@ -283,8 +302,8 @@ def run_prediction(run, source, out, *, model=None, test=False):
         fields, meta = p.forward(s, terms)
         s = s.at_outputs()
         if test:
-            entry, _, _ = assess_prediction(p.spec, s, fields, r, root, rules, regions)
-            meta.update(entry)
+            truth, active, digest = assessment_reference(p.spec, s, r, root, regions)
+            meta.update(compare_case(p.spec, s, fields, truth, rules, regions=active), reference_digest=digest)
         index.append(save_fields(folder, i, fields, meta, s, p.spec, r, masks & s.raw.keys()))
     result = dict(
         stage="test" if test else "prediction",
@@ -301,10 +320,14 @@ def run_prediction(run, source, out, *, model=None, test=False):
         result["selection_masks"] = regions
     if test:
         quantities = check_teachers(p.spec)
-        result.update(comparison_metrics(index, quantities))
+        result["average"] = selection.get("average", "case")
+        if groups:
+            result["groups"] = groups
+        reports = {m["id"]: m for m in index}
+        result.update(comparison_metrics(reports, quantities, groups=groups))
         result["input_history"] = dict(Counter(m["input_history"] for m in index))
-        result["new_input_metrics"] = summarize((m["errors"] for m in index if m["input_history"] == "new"),
-                                                quantities)
+        new = {k: m for k, m in reports.items() if m["input_history"] == "new"}
+        result["new_input_metrics"] = summarize(new, quantities, groups=groups)
         if rules:
             result["observations"] = rules
     save(folder / "index.json", result)

@@ -28,7 +28,8 @@ def _parser():
         "evaluate": "evaluate the validation winner on held-out cases in the original training JSON",
         "measure": "measure profiles, integrals and residuals on saved or external fields",
         "score": "compare saved predictions against paired reference cases",
-        "search": "screen designs across all loads, optionally setting physics to [] to skip residual checks",
+        "search": "compare designs across loads, rank only with the validation winner. "
+                  "Set physics to [] to skip residual checks",
         "confirm": "reassess designs and distinguish independent evidence from other matches",
         "plot": "render a physical frame to PNG",
         "brief": "prepare a local question and selected evidence for optional advice",
@@ -83,6 +84,7 @@ def main():
         elif a.action == "cv":
             summary = pl_field.cross_validate(a.source, a.plan, a.out)
             result = {k: summary[k] for k in ("mode", "average", "results", "recommended") if k in summary}
+            result["selection_average"] = summary["selection"].get("average", "case")
             result["summary"] = str(a.out / "summary.json")
         elif a.action in {"predict", "evaluate"}:
             report = pl_field.run_prediction(
@@ -95,7 +97,7 @@ def main():
                 "metrics": report.get("metrics"),
                 "index": str(a.out / "index.json"),
             }
-            for key in ("observation_errors", "selection_masks", "selection_metrics", "input_history",
+            for key in ("average", "observation_errors", "selection_masks", "selection_metrics", "input_history",
                         "new_input_metrics"):
                 if key in report:
                     result[key] = report[key]

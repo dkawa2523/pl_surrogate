@@ -3,6 +3,8 @@
 from copy import deepcopy
 from math import isfinite
 
+from .design import can_rank_designs
+
 
 def _label(value):
     if not isinstance(value, str) or not value.strip():
@@ -56,7 +58,7 @@ def _validation(summary):
             metrics[_label(target)] = {
                 "unit": _unit(values["unit"]),
                 **{k: _number(values[k]) for k in ("rmse", "mae", "max_abs")},
-                **{k: _number(values[k]) for k in ("coverage", "count", "expected")
+                **{k: _number(values[k]) for k in ("coverage", "count", "expected", "omitted_cases", "missing_cases")
                    if values.get(k) is not None},
             }
         models[_label(name)] = {
@@ -88,13 +90,20 @@ def _validation(summary):
         _label(k): {"truth": _label(v["truth"])} if isinstance(v, dict) else _label(v)
         for k, v in summary.get("selection", {}).get("masks", {}).items()
     }
+    average = summary.get("selection", {}).get("average", "case")
+    if average not in ("case", "group"):
+        raise ValueError("invalid validation average")
     if selected is None:
+        withheld = summary.get("selection_withheld")
         return {
             "selected": None,
+            "average": average,
             "models": models,
             "selection_masks": masks,
-            "interpretation": "検証基準を満たす候補なし。",
-            "next": "基準を満たさない物理量と領域を検討し、保留データを選定に使わない。",
+            "interpretation": ("検証入力が全件訓練と同じため、自動選定を保留。" if withheld else
+                               "検証基準を満たす候補なし。"),
+            "next": ("訓練にない運転を検証に用意し、保留データを選定に使わない。" if withheld else
+                     "基準を満たさない物理量と領域を検討し、保留データを選定に使わない。"),
         }
     # A low aggregate score can hide larger errors in one physical field.
     chosen = models[selected]["metrics"]
@@ -120,6 +129,7 @@ def _validation(summary):
                 )
     return {
         "selected": selected,
+        "average": average,
         "selection_masks": masks,
         "counts": {k: _number(summary["counts"][k]) for k in ("train", "val")},
         "features": [_label(k) for k in summary["features"]],
@@ -153,8 +163,9 @@ def _design(summary):
             if type(summary[key]) is not bool:
                 raise ValueError(f"expected a boolean for {key}")
             source[key] = summary[key]
-    best = _label(summary["best"]) if summary.get("best") is not None else None
-    front = [_label(k) for k in summary["front"]]
+    ranked = can_rank_designs(summary)
+    best = _label(summary["best"]) if ranked and summary.get("best") is not None else None
+    front = [_label(k) for k in summary["front"]] if ranked else []
     focus = set(front[:5]) | {best}
     for row in summary["candidates"]:
         status = _label(row["status"])
@@ -207,6 +218,8 @@ def _design(summary):
     notes = ""
     if source.get("train_only"):
         notes += "使用モデルの検証と選定は未実施。予測順位は付けず、制約適否は feasibility を参照。"
+    elif not ranked:
+        notes += "選定モデルによる探索を確認できないため、予測順位は使用しない。"
     if source.get("physics_skipped"):
         notes += "探索時の物理残差の検算は省略。"
     if any("joint_input_changed" in item for item in examples.values()):
@@ -227,7 +240,7 @@ def _design(summary):
                           "方向と尺度は探索時の plan.json、再採点時は request.criteria で照合。" + notes,
         "next": (
             "基準案・候補・境界近傍を同一条件で独立に再計算し、外挿と制約違反を確認する。"
-            if front or best or counts.get("unvalidated")
+            if front or best or not ranked
             else "採用できない理由を入力の識別、外挿、計算不能、制約違反に分け、必要な再計算を絞る。"
         ),
     }

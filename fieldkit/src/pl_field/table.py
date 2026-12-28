@@ -14,7 +14,7 @@ def check_training_override(source, replacement):
     must retain its path, so neither the table nor teacher files need opening here.
     """
     editable = {"models", "seed", "selection", "physics", "physical_scales",
-                "features", "reciprocals", "save_inputs"}
+                "features", "differences", "reciprocals", "save_inputs"}
     original, proposed = load(source), load(replacement)
     for key in (original.keys() | proposed.keys()) - editable:
         # Target insertion order binds output channels, even with identical units.

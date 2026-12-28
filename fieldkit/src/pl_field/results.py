@@ -42,7 +42,7 @@ def _prediction_tag(entry, spec):
     current = entry.get("pairing") == _PAIRING
     if current:
         prefix += b"2 "
-        layout_keys += ("geometry_units", "drives", "reciprocals", "signal_options")
+        layout_keys += ("geometry_units", "drives", "differences", "reciprocals", "signal_options")
         case_keys += ("realized", "array_order", "physics_times")
     layout = {k: spec[k] for k in layout_keys if k in spec}
     case = {k: entry[k] for k in case_keys if k in entry}

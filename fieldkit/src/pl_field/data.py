@@ -8,6 +8,7 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from decimal import Context, Decimal
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -15,9 +16,11 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 import numpy as np
 import torch
 
-from .geometry import assembly_fields, assembly_inputs, distance_controls, geometry_unit, surface_frame, used_materials
+from .geometry import (
+    assembly_fields, assembly_inputs, distance_controls, geometry_unit, history_assembly, surface_frame, used_materials,
+)
 from .grid import bracket
-from .signals import declared_signals, known_waveforms, signal_data, signal_unit, waveform_inputs
+from .signals import declared_signals, history_waveforms, known_waveforms, signal_data, signal_unit, waveform_inputs
 from .units import valid_unit
 
 SPEC = {
@@ -29,6 +32,7 @@ SPEC = {
     "inputs",
     "units",
     "features",
+    "differences",
     "reciprocals",
     "signal_options",
     "forecast_start",
@@ -173,6 +177,8 @@ def input_unit(spec, key, realized):
     """Resolve units from the supplied input, including saved waveforms."""
     if key in spec.get("units", {}):
         return spec["units"][key]
+    if key in spec.get("differences", {}):
+        return spec["units"][spec["differences"][key][0]]
     if key in spec.get("reciprocals", {}):
         factors = [spec.get("units", {}).get(k) for k in spec["reciprocals"][key]]
         if None in factors:
@@ -370,10 +376,29 @@ def _input_units(config):
     return units
 
 
+def _check_differences(differences, units):
+    if not isinstance(differences, dict):
+        raise ValueError("differences must map feature names to pairs of scalar conditions")
+    require_names(differences, "differences")
+    for name, pair in differences.items():
+        if not name.isidentifier():
+            raise ValueError(f"{name}: use a simple identifier for a difference")
+        if name in units:
+            raise ValueError(f"duplicate or reserved feature {name}")
+        if (not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1]
+                or not all(isinstance(k, str) and k in units for k in pair)):
+            raise ValueError(f"{name}: specify two distinct original conditions")
+        left, right = pair
+        if units[left] is None or units[left] != units[right]:
+            raise ValueError(f"{name}: declare the same unit for {left} and {right}")
+
+
 def spec_from(config, *, inputs_only=False):
     spec = {k: v for k, v in config.items() if k in SPEC and k != "inputs"}
     if "units" in config or "inputs" in config:
         spec["units"] = _input_units(config)
+    if "differences" in spec:
+        _check_differences(spec["differences"], spec.get("units", {}))
     if "geometry_units" in spec:
         if not isinstance(spec["geometry_units"], dict):
             raise ValueError("geometry_units must specify units by name")
@@ -779,13 +804,25 @@ def _scalar_conditions(spec, row, omitted):
     cond = row.get("conditions", {})
     values = dict(cond)
     for k, v in cond.items():
-        if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise ValueError(f"condition {k} must be a scalar")
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError(f"condition {k} must be a finite scalar")
 
     inverse = spec.get("reciprocals", {})
     if not isinstance(inverse, dict):
         raise ValueError("reciprocals must map feature names to condition names")
     require_names(inverse, "reciprocals")
+    for name, (left, right) in spec.get("differences", {}).items():
+        if name in inverse:
+            raise ValueError(f"duplicate or reserved feature {name}")
+        if left in omitted or right in omitted:
+            omitted.add(name)
+            continue
+        if left not in cond or right not in cond:
+            raise ValueError(f"{name}: {left} and {right} must be scalar conditions")
+        # Subtract decimal setpoints before conversion to float so equal steps
+        # such as 0.3 - 0.2 and 0.2 - 0.1 remain equal during design comparison.
+        a, b = Decimal(str(cond[left])), Decimal(str(cond[right]))
+        values[name] = float(Context(prec=34).subtract(a, b))
     for name, factors in inverse.items():
         if not isinstance(factors, list) or not factors or not all(
             isinstance(k, str) and (k in cond or k in omitted) for k in factors
@@ -973,7 +1010,9 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         # establish whether the full trajectory was used during fitting.
         if omitted or sensors or (signature is not None and sig.get("parts") != signature.get("parts")):
             history = ()
-        trajectory, input_history, repeated = trajectory_inputs(spec, row, maps, axes, layouts, t, known=history)
+        trajectory, input_history, repeated = trajectory_inputs(
+            spec, row, maps, axes, layouts, t, known=history if signature is not None else None
+        )
         if signature is None:
             # Fit on identical views for both spellings, after validating the original
             # arrays. Even roundoff in their moments can rotate a tied eigenspace.
@@ -984,8 +1023,12 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
                   domains, realized, origin, query, requested, layouts, trajectory, input_history)
 
 
-def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known=()):
-    """Identify the physical input, its fitted history and implicitly repeated maps."""
+def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known=None):
+    """Build a training history key, or compare a prediction against a fitted history.
+
+    With a predictor (even without known IDs), return the original trajectory
+    for design comparisons. Only history ignores inspection limits and redundant commands.
+    """
     # Only an actually varying map inherits the calculation clock. A separate
     # observation clock is part of the source, even if its values are constant.
     clocks = dict(row.get("map_times", {}))
@@ -1009,17 +1052,36 @@ def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known=()):
     if clocks:
         row["map_times"] = clocks
     materialized = {**maps, **single} if single else maps
-    digest = _input_digest(spec, row, materialized | repeated if repeated else materialized)
+    current = materialized | repeated if repeated else materialized
+    # A fit has one input schema. Reuse its history rules when restoring it.
+    if known is None:
+        version = "v4" if "signals" in row else "v3"
+        if "parts" in row.get("geometry", {}):
+            version = "v5"
+    else:
+        version = next(iter(known)).partition(":")[0] if known else ""
+    history = row
+    if version == "v5":
+        assembly = history_assembly(row["geometry"])
+        if assembly is not row["geometry"]:
+            history = dict(row, geometry=assembly)
+    if version in ("v4", "v5") and "signals" in row:
+        waves = history_waveforms(row["signals"], spec.get("signal_options", {}))
+        if waves is not row["signals"]:
+            history = dict(history, signals=waves)
+    digest = _input_digest(spec, history, current)
+    if known is None:
+        return f"{version}:{digest}", "unverified", repeated
+    if version in ("v3", "v4", "v5"):
+        physical = digest if history is row else _input_digest(spec, row, current)
+        return "v3:" + physical, "known" if f"{version}:{digest}" in known else "new", repeated
     identity = "v3:" + digest
     if not known:
         return identity, "unverified", repeated
-    version = next(iter(known))
-    if version.startswith("v3:"):
-        return identity, "known" if identity in known else "new", repeated
     # Compare designs using one identity, but query saved histories as fitted.
     if repeated:
         row["map_times"] = clocks | dict.fromkeys(repeated, t.tolist())
-    if version.startswith("v2:"):
+    if version == "v2":
         previous = _input_digest(spec, row, materialized) if repeated else digest
         return identity, "known" if "v2:" + previous in known else "new", repeated
     # Older fits included unused materials and sometimes a singleton time axis.

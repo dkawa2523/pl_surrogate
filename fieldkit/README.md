@@ -60,11 +60,11 @@ print(p["physics"]["electrode"]["rms"])
 | 用途 | 出発点 |
 |---|---|
 | 運転表とシミュレーション結果の読込 | [CSV・NPZの最小例](table.md) |
-| 部品配置・物性・接続を選ぶ | [組立の指定・対応形状・距離の単位](geometry.md) |
+| 部品配置・物性・接続を選ぶ | [組立の指定・対応形状・距離の単位](geometry.md)・[薄層、結線と部品分割に応じた特徴の選択](geometry.md#意味を保った特徴の選択) |
 | 複数電源、指令・実測、同期とノイズ、短期・長期特徴 | [時刻、窓、一次応答、装置制限](signals.md)・[2波形の積算](signals.md#product-integral) |
 | 物理の部分制約と検査 | [訓練用の正解場を使わずに電位を学ぶ](physics.md#boundary)・[検証参照もないときの保存・予測](physics.md#train-only)・[電荷、粒子収支、評価式と損失](physics.md)・[二材料の接触、壁面消費、部分教師による電熱連成](physics.md#balances) |
 | 組立・波形の生成から独立な照合まで | [2部品・2電源の熱回路](examples/thermal.md) ／ [3D配置・材質・結線・波形の比較](examples/thermal.md#heaters) |
-| 特徴や物理損失を候補ごとに比較 | [モデル選択と採用条件](models.md) |
+| 特徴や物理損失を候補ごとに比較 | [操作する条件とモデルに渡す量](models.md#conditions)・[モデル選択と採用条件](models.md) |
 | 教師の与え方や件数が異なる場合の学習、未知構造での選定 | [損失の計算空間と平均](models.md#loss-space)・[交差検証の設定と結果](models.md#cv) |
 | 予測・外部場の断面、勾配、流束、別条件での再採点 | [観測量を定義する](observations.md) |
 | データ・モデルをチームで引き継ぐ | [任意の ClearML 連携](../integrations/clearml/README.md) |
@@ -272,9 +272,9 @@ pl-field score line-pred work/line/reference.json -o line-score
 - `score` と `confirm` で `matched_cases` と `metrics` は照合全件、`independent_cases` と `independent_metrics` は独立参照だけの集計です。`score` に観測を指定すると `observation_errors` と `independent_observation_errors` も出力します。未着の ID は `unmatched` に残ります。
 - 保留評価と後着参照の `metrics` は、量ごとに未提出の `omitted_cases`、提出したが対象域が全欠測の `missing_cases`、比較できた `cases` を示します。`coverage` はその量が提出されて対象域があるケースの平均です。ほかの量への保証はありません。実際に評価した教師の `reference_digest` は `evaluate` の `index.json` の各ケース、`score`・`confirm` の `summary.json` の `provenance` に残ります。名前・形状・定義域を反映した値の識別に使い、参照元の独立性は別途確認します。
 - 実空間上の面を照合するには、参照 JSON の最上位に元の測定から得た `surface` を指定します。原点・基底が違えば停止し、合致すれば `surface_checked=true`。省略時は予測と同じ面と仮定して採点し、`surface_checked=false` と表示します。独立の申告があっても `surface_unverified` とし、独立集計・独立順位には含めません。探索の `requests.json` にある面を外部計算や測定の位置と照合してください。`measure` の外部 `fields.json` にも同じ形式を使えます。
-- `audit` と学習結果の `repeated_validation_inputs` は訓練と同じ入力の検証 ID です。反復測定は残し、未知設計の検証には `group` や `holdout` で対象の群を分けます。`evaluate` の `input_history` は既知・新規・照合不能の件数、`new_input_metrics` は新規だけの全域誤差です。
-- 新規の学習・予測では部品の既定値と使用中の材料（背景を含む）、予測時点で利用できる観測を解決してから照合します。未使用材料の変更や端子の既定ゲイン 1 の明記だけでは新たな入力になりません。旧履歴から同値性を確定できないときは `unverified` です。
-- 各ケースの `input_history` は、訓練または検証で同じ物理入力を使った `known`、一致しなかった `new`、履歴のない旧資産や入力省略で照合できない `unverified` を示します。新しく測った独立参照は既知条件でも検算に使えます。`independent_input_history` が独立参照の内訳、`new_input_metrics` がそのうち `new` だけの誤差です。別格子入力で出力格子だけを変えても同じ入力です。出力格子上のマップは節点を動かすと別の入力です。波形の別表現や入力マップの再標本化は見分けられないため、未知の設計群への精度は元の分割と軌道を確認して判断してください。
+- `audit` と `fit` の `repeated_validation_inputs` は訓練と同じ入力の検証 ID です。0.2.33 以降の新規学習で全件が該当すると、`selection_withheld` に理由を示し、`selected` は `null` になります。新しい検証入力が混ざる場合、反復分も検証誤差に含めます。未知の運転で使うときは発生元の `group` や `holdout` で分け、実際に動かす条件を検証してください。
+- 新規の学習・予測では部品の既定値と使用中の材料（背景を含む）、予測時点で利用できる観測を解決してから照合します。未使用材料の変更や端子の既定ゲイン 1 の明記だけでは新たな入力になりません。0.2.34 以降の学習では、[組立検査専用の配置範囲・間隔](geometry.md#assembly-history)だけを変更しても同じ入力です。旧履歴から同値性を確定できないときは `unverified` です。
+- 各ケースの `input_history` は、訓練または検証で同じ物理入力を使った `known`、一致しなかった `new`、履歴のない旧資産や入力省略で照合できない `unverified` を示します。新しく測った独立参照は既知条件でも検算に使えます。`independent_input_history` が独立参照の内訳、`new_input_metrics` がそのうち `new` だけの誤差です。別格子入力で出力格子だけを変えても同じ入力です。出力格子上のマップは節点を動かすと別の入力です。0.2.33 以降の新規学習では、[段階指令の値が変わらない中間点](signals.md#command-history)の有無を同一視します。一般の波形の等価性や入力マップの再標本化までは判別しません。
 - 0.2.25 からの新規学習では、独自の `map_times` がなく全計算時刻に全点が一致する分布は、静的な一枚と同じ入力です。一点でも変化すれば計算時刻も照合します。`map_times` があれば値が一定でも入力時刻を区別します。旧モデルの `input_history` は当時の基準を維持し、`training_usage` は指定した元タスクから新基準で再照合します。`score` と `confirm` に渡す参照は引き続き予測時の配列の形と時刻に合わせます。
 - 同じケースの面とそこから取った線を学習や保留評価で二重計上することはできません。後から面と線の参照を照合する `score` では各量を別々に集計します。線で測った誤差が面全体にも当てはまるとは限りません。
 - `confirm` の独立確認に基づく順位・誤採択・取り逃しは `independent_comparison` で確認します。最上位の `best` は出所未確認の参照を含む再採点です。探索の保存後に候補の採否と物理適否が矛盾していると、元の採否を使う確認は停止します。条件の変更には `criteria` を指定してください。全負荷を独立確認した案は `confirmation=complete`、全負荷の採点ができても独立性が不足する案は `unverified`、一部未着・欠測は `partial`、全負荷未着は `none` です。独立参照のある負荷で違反が確定すれば、他の負荷が未着でも `independent_feasibility=infeasible` です。
@@ -286,6 +286,8 @@ pl-field score line-pred work/line/reference.json -o line-score
 `models` のキーは利用者が選ぶ実行名です。同じ `kind` で幅や学習率を変えた比較もできます。単独実行なら1件だけを宣言します。
 
 決めた分割で学習・選定して予測器を保存するには `fit` を使います。分割を変えて候補や選定手続を調べるには [`pl-field cv train.json plan.json -o comparison`](models.md#cv) を使います。元の `test` は最終確認に残し、CV からは予測器を公開しません。
+
+装置ごとの運転数が違う場合、1運転を同じ重みで評価する既定の方法と、[装置を等重みで評価する方法](models.md#group-average)を選べます。後者は各ケースに装置を識別する `group` を付け、学習設定に `"selection":{"average":"group"}` を指定します。訓練の損失や物理制約の最大違反は変わりません。
 
 [比較用の設定と各方式の制約](models.md)に実行可能な例があります。運転表には `vector`、小格子には `mlp`、場の低次元化には `pod`、形状や物性の局所応答には `unet`、条件による調整には `film_unet` を試せます。等間隔格子で広域の応答を扱う `fno`・`uno`、点ごとの空間自動微分に対応する `coordinate`、[履歴を更新する `gru` と近傍へ履歴を伝える `conv_rnn`](models.md#history) も選べます。
 
@@ -299,13 +301,13 @@ NN の `width` は隠れ幅（既定24）、`epochs` は全訓練ケースを何
 
 `evaluate` と、その後の `score` では、`metrics` が全域、`selection_metrics` が選定と同じ範囲の値です。`predict` の保存場も同じ定義で再採点できます。実測時だけ分かるマスクは [参照側の指定](models.md) を使い、教師に同名の配列を添えます。マスクや有効な参照がないときは当該ケースの `selection_unavailable` を確認します。選定域の誤差を全域で代用しません。
 
-モデル固有の `features`、`physics_weights`、`loss_scales` と、共通の選定条件 `selection` を分けて設定できます。場全体の誤差に加えてピークや断面輸送量の誤差も選定に使う場合は、[`selection.observations`](models.md#observation-errors) で検証時の許容値を指定します。指定した許容値を満たす候補がなければ `selected` は null です。既定の推論・探索と保留評価は停止します。調査のための予測・探索では `--model` で候補を選べます。`evaluate` は選定した1候補に限ります。出力 `index.json` の `features` が実際に使った入力列で、時刻は時系列の場合に別に付加されます。
+モデル固有の `features`、`physics_weights`、`loss_scales` と共通の `selection` を分けて設定できます。[候補の選び方](models.md#selection)を確認してください。`selected` が `null` の場合は既定の推論・探索と保留評価が停止します。調査時は `predict`・`search` に `--model 候補名` を指定し、後着参照を `score`・`confirm` で照合できます。予測による自動順位は付きません。出力 `index.json` の `features` が実際に使った入力列で、時系列には時刻も付加されます。
 
 `audit` で候補別の `signature.features`、射影対象 `projected`、入力形式 `input_form`、学習方式 `training` を確認できます。学習・検証では条件とマップ、時系列の定義を揃えます。予測では候補が使わない条件・マップ・観測信号を省けます。特徴の生成、駆動、物理式、マスク、観測、`save_inputs` に必要なものは渡してください。指令信号は省略できません。後の照合には予測時に実際に渡した入力を使います。
 
 **学習記録と復元**　`audit` は設定と入力を確認します。基底や射影を求めるのに十分な変動があるかは適合時に決まります。`fit` は全候補の学習と保存が終わると出力先を作成します。適合に失敗した場合は指摘された候補の設定を直し、同じ未使用の出力先で再実行できます。`summary.json` の候補ごとの `training` は場の勾配学習（field）、係数回帰（coefficients）、直接解（direct）を区別します。直接解は適合後に一度検証し、反復数 `epoch` と更新回数 `updates` を記録しません。旧履歴も参照できます。候補の設定・学習損失とケース別の検証記録は `候補名/validation.json`、復元用の構成・訓練統計は `model.json`、重みや基底は `候補名/weights.npz` に保存します。復元に教師ファイルや学習時の最適化設定は不要です。学習損失は方式間で比較せず、同じ教師位置での原単位の誤差と共通の尺度で比較します。
 
-**予測と選定を照合する**　単件の返却値、予測・探索の索引、その結果の採点・観測・設計確認には、実行名 `model`、検証での選定名 `selected`、規格化を含む `model.json` の SHA-256 `model_digest`、重みの `weight_id` が残ります。実行名と選定名が違う場合や未選定の場合は、探索で `best` が出ても調査用です。旧結果の欠けた項目は不明です。ダイジェストはファイル単位で、他候補の変更や整形でも変わります。全候補を移すときは `fit` の戻り値か `model.json` を読んだ辞書を `pl_field.fit_files(info)` に渡すと、予測に必要な相対パスの一覧を得られます。検証記録の一覧は `validation=True` で取得します。再採点や確認では同じ探索の `index.json`、`summary.json`、計画と配列を一緒に保管してください。
+**予測と選定を照合する**　単件の返却値、予測・探索の索引、その結果の採点・観測・設計確認には、実行名 `model`、検証での選定名 `selected`、規格化を含む `model.json` の SHA-256 `model_digest`、重みの `weight_id` が残ります。実行名と選定名が違う場合や未選定の場合は調査用です。旧結果の欠けた項目は不明です。ダイジェストはファイル単位で、他候補の変更や整形でも変わります。全候補を移すときは `fit` の戻り値か `model.json` を読んだ辞書を `pl_field.fit_files(info)` に渡すと、予測に必要な相対パスの一覧を得られます。検証記録の一覧は `validation=True` で取得します。再採点や確認では同じ探索の `index.json`、`summary.json`、計画と配列を一緒に保管してください。
 
 `outside` はモデルに使う各列の原単位の訓練範囲と比較します。丸めの許容幅は端点の絶対値の 1e-10 倍で、ゼロ端点ではゼロです。旧モデルの再推論でもこの判定を使い、保存結果の再観測では元の判定を維持します。訓練中に一定だった列を動かしたときの応答や、範囲内の未知の組合せの精度は保証できません。
 
@@ -325,7 +327,9 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 
 既定では保存した物理式を検算します。探索設定の最上位に `"physics":[]` を指定すると検算を省けます。検算だけに使う条件やマップは省略可能ですが、予測・設計制約・領域・入力保存に必要なものは残します。探索で式を差し替える場合は保存場を `measure` で検算します。予測・探索の `physics_skipped=true` は元の実行での明示的な省略を示し、違反ゼロを意味しません。
 
-訓練のみのモデルでは、`feasibility` と余裕は確認できます。通常なら順位に入る案は `status="unvalidated"` となり、`best` は null、`front` は空です。保存場の再採点でも同じです。独立した参照に基づく比較は引き続き `confirm` で行えます。
+**予測で案を自動選択できる条件**　検証で選んだモデルで探索します。`--model` で別候補を指定した場合や、全候補未達・選定不明の場合も、個々の `feasibility`、得点、余裕、変更量を手動で比較できます。`counts.feasible` が正でも自動順位は `best: null`、`front: []` です。訓練のみでは従来どおり、通常なら順位に入る案は `status="unvalidated"` になります。`confirm` はモデル選定と独立に参照から順位を計算します。
+
+自分で再計算する案を自動抽出する場合は、`pl_field.can_rank_designs(summary)` で探索全体の選定条件を確かめます。引数は `search` の戻り値か探索の `summary.json` を読んだ辞書です。保存した索引も使うときは `pl_field.can_rank_designs(summary, index=index)` として `index.json` の辞書を渡し、選定情報と記録済みの照合値が一致することを確かめます。`True` でも個々の案の制約、外挿、識別可否は別に確認します。0.2.31 からこの条件を新規探索と `measure`・`confirm` の基準変更時に適用します。基準を変えずに旧探索を `confirm` した場合の `predicted_best` は当時の記録です。
 
 [熱回路の例](examples/thermal.md)で `search.json` を生成できます。`cases` は設計を共用する負荷群。`variables` に明記した値だけを全負荷で同じように変えます。機構担当は許可する部品・配置・接触・結線を、電気担当は電源の範囲と時刻刻みを指定してください。使用できる元入力のパスを `.` で区切り、配列添字は0始まりです。
 
@@ -392,7 +396,7 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 | 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`exploration.py` は候補生成と予測の呼出し、`design.py` は保存案の再採点・独立確認を担当 |
 | 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |
 
-**同じ区分への追加**　U-Net と FNO は同じ格子入力・出力を使用します。例えば残差畳み込みを追加する場合は `models.py` の固有計算、`_ARCHITECTURES` の入力形式と説明、`build`、固有引数があれば `_option_names` と `validate` を変更します。共通の入出力なら学習・探索に名前分岐を足しません。非既定の幅で保存復元し、物性マップだけの一括予測と比較を通します。座標勾配や訓練専用の基底を必要とする方式は固有処理も伴います。
+**同じ区分への追加**　例として残差畳み込みを追加する場合、`models.py` の `_ARCHITECTURES` で入力準備・格子条件を共有できる区分を選び、説明と `build` の固有計算を追加します。固有引数があれば `_option_names` と `validate` で扱います。格子入力でも U-Net と Fourier 演算では必要条件が違います。[モデルの追加方法](models.md)を参照し、非既定の幅での復元と物性マップの一括予測を確かめます。学習・探索でモデル名を再判定しません。
 
 **用途が異なる機能の追加**　外部正解を後日受け取る `confirm` は、モデル登録を増やさず実装しました。設計の入力 ID と照合し、負荷が欠けた候補は未確認とします。予測と参照計算の両方で `criteria.assess` を使い、モデルを復元せずに候補を再採点できます。新たな目的を加えるときも、必要な入力と結果の違いから共有範囲を決めます。
 

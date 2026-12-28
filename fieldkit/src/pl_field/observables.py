@@ -211,7 +211,9 @@ def _times(sample, rule):
     return q
 
 
-def _selected_frames(clock, rule):
+def _time_support(sample, rule):
+    """Resolve the observation clock and its source frames relative to the requested trajectory."""
+    clock = _times(sample, rule)
     left, right = rule.get("interval", [clock[0], clock[-1]])
     if not clock[0] <= left <= right <= clock[-1]:
         raise ValueError("interval outside trajectory")
@@ -219,21 +221,23 @@ def _selected_frames(clock, rule):
     if not len(frames):
         raise ValueError("no samples within interval")
     if rule.get("time") == "final":
-        return frames[-1:]
+        frames = frames[-1:]
     if rule.get("time") == "integral" and (
             len(frames) < 2 or clock[frames[0]] != left or clock[frames[-1]] != right):
         raise ValueError("time integral requires at least two samples and sampled endpoints")
-    return frames
+    times = clock[frames]
+    if "times" not in rule:
+        return times, frames, None
+    lo, hi, fraction = bracket(sample.t[sample.requested], times)
+    # Several observations may share a source frame. Sample each one only once.
+    support, pairs = torch.unique(torch.stack((lo, hi)), return_inverse=True)
+    return times, support, (pairs[0], pairs[1], fraction)
 
 
 def observation_frames(sample, rule):
     """Indices in the requested trajectory supporting this observation before reduction."""
-    clock = _times(sample, rule)
-    frames = _selected_frames(clock, rule)
-    if "times" not in rule:
-        return set(frames.tolist())
-    lo, hi, _ = bracket(sample.t[sample.requested], clock[frames])
-    return set(lo.tolist()) | set(hi.tolist())
+    _, support, _ = _time_support(sample, rule)
+    return set(support.tolist())
 
 
 def check_teachers(spec):
@@ -329,12 +333,13 @@ def _slice(z, selected, sample, section, spec, how):
     return part * section.get("normal", 1), mask & (w > 0), w, along
 
 
-def _spatial(spec, s, fields, rule, names):
+def _spatial(spec, s, fields, rule, names, frames):
     """Differentiate in the source space or along the sampled section, never both."""
+    fields = {k: fields[k][frames] for k in names}
     valid = torch.ones_like(fields[names[0]], dtype=torch.bool)
     for k in names:
         if k in s.domains:
-            valid &= s.domains[k]
+            valid &= s.domains[k][frames]
     z = fields[names[0]]
     if len(names) > 1:
         # Avoid NaN * 0 in the backward pass, including missing product factors.
@@ -355,7 +360,7 @@ def _spatial(spec, s, fields, rule, names):
         z = -z
     if rule.get("mask") in s.map_axes:
         raise ValueError("observation masks must use the observed field grid")
-    mask = binary_mask(s.raw, rule["mask"], spec, s.realized) if "mask" in rule else None
+    mask = binary_mask(s.raw, rule["mask"], spec, s.realized)[frames] if "mask" in rule else None
     section = rule.get("section")
     if "points" in rule or section:
         # Only the explicit selection narrows the requested section. A required
@@ -383,11 +388,13 @@ def _spatial(spec, s, fields, rule, names):
 
 def _sampled(spec, sample, fields, rule, names):
     """Interpolate before reduction. Computational initial frames are not measurements."""
-    z, valid, area, pos = _spatial(spec, sample, fields, rule, names)
-    t = _times(sample, rule)
-    z, valid = z[sample.requested], valid[sample.requested]
-    if "times" in rule:
-        i, j, fraction = bracket(sample.t[sample.requested], t)
+    t, support, interpolation = _time_support(sample, rule)
+    frames = sample.requested
+    if len(support) < len(sample.t[frames]):
+        frames = support + (frames.start or 0)
+    z, valid, area, pos = _spatial(spec, sample, fields, rule, names, frames)
+    if interpolation is not None:
+        i, j, fraction = interpolation
         if not torch.equal(valid[i], valid[j]):
             raise ValueError("cannot interpolate across a change in observation support")
         frac = fraction.reshape(-1, *(1,) * area.ndim).to(z)
@@ -427,7 +434,7 @@ def _calculate(spec, s, fields, rule):
             raise ValueError(f"missing field {name}")
     mode = rule.get("time", "all")
     how = rule["spatial"]
-    z, valid, weights, position, clock = _sampled(spec, s, fields, rule, names)
+    z, valid, weights, position, times = _sampled(spec, s, fields, rule, names)
     section = rule.get("section")
     embedded = "points" in rule or section and "axis" not in section and section.get("quadrature") != "continuous"
     measured = "points" not in rule and (embedded or how not in _SAMPLE_REDUCTIONS)
@@ -441,12 +448,10 @@ def _calculate(spec, s, fields, rule):
             result["weights"] = weights
         if how == "profile":
             result.update(position=position, position_unit="m")
-    frames = _selected_frames(clock, rule)
-    times = clock[frames]
     values, missing = [], []
     spatial_bound = "upper" if how == "min" else "lower"
-    for i in frames:
-        loc = {"time": clock[i]}
+    for i, time in enumerate(times):
+        loc = {"time": time}
         use = valid[i]
         ok = use & torch.isfinite(z[i])
         loc.update(count=ok.sum(), expected=use.sum())
