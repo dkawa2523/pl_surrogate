@@ -30,6 +30,7 @@ _ARCHITECTURES = {
     "uno": ("grid", "U-shaped operator with fine and coarse Fourier layers and a skip connection. 1D/2D/3D."),
     "coordinate": ("points", "Global input encoding + smooth pointwise decoder. PINN spatial derivatives. 1D/2D/3D."),
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
+    "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
 
 MODELS = {kind: text for kind, (_, text) in _ARCHITECTURES.items() if text}
@@ -324,11 +325,12 @@ def prepare_options(options, data, spec, *, validation):
         for part in data.values():
             for s, _ in part:
                 _check_constant(s, trend if isinstance(trend, list) else options.get("condition", features))
-    elif kind == "gru" and (
+    form = input_form(options)  # POD may have resolved to a fixed support during preparation.
+    if form == "history" and (
         not sample.signature["timed"] or not any(len(s.t) > 1 for s, _ in data["train"])
     ):
-        raise ValueError("gru requires at least one multi-frame training trajectory")
-    if input_form(options) == "dense" and "projected" not in options:
+        raise ValueError(f"{kind} requires at least one multi-frame training trajectory")
+    if form == "dense" and "projected" not in options:
         scalar = _scalar_names(sample.signature)
         options["scalar_inputs"] = [k for k in features if k in scalar]
     scalars = scalar_inputs(options, sample.signature, len(sample.axes), sample.map_axes)
@@ -491,6 +493,27 @@ class GridGRU(nn.Module):
         return self.decode(states.reshape(x.shape).movedim(-1, 1))
 
 
+class ConvRNN(nn.Module):
+    """Causal grid state. Each update carries past inputs one cell farther per axis."""
+
+    def __init__(self, c, k, width, ndim):
+        super().__init__()
+        conv = _CONV[ndim - 1]
+        self.drive = conv(c + 1, width, 1)
+        self.recurrent = conv(width, width, 3, padding=1, bias=False)
+        self.decode = conv(width, k, 3, padding=1)
+
+    def forward(self, z, tau):
+        dt = tau.diff(prepend=tau[:1]).view(-1, 1, *([1] * (z.ndim - 2)))
+        drive = self.drive(torch.cat((z, dt.expand_as(z[:, :1])), 1))
+        state = torch.zeros_like(drive[:1])
+        outputs = []
+        for frame in drive.split(1):
+            state = F.gelu(frame + self.recurrent(state))
+            outputs.append(self.decode(state))
+        return torch.cat(outputs)
+
+
 class UNO(nn.Module):
     """Two-resolution neural operator with a fine-scale skip path."""
 
@@ -635,6 +658,8 @@ def build(options, shape, *, spec, signature, training=None, stats=None):
         model = FiLMUNet(c + ndim, k, width, controls, ndim)
     elif kind == "gru":
         model = GridGRU(c + ndim, k, width, ndim)
+    elif kind == "conv_rnn":
+        model = ConvRNN(c + ndim, k, width, ndim)
     elif kind in FOURIER:
         conv = _CONV[ndim - 1]
         pad = options.get("padding", 0)
@@ -689,6 +714,12 @@ def build(options, shape, *, spec, signature, training=None, stats=None):
     return model
 
 
+def _position(axis, values=None):
+    if values is None:
+        values = axis
+    return 2 * (values - axis[0]) / (axis[-1] - axis[0]) - 1
+
+
 def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
     """Unbatched host data. Only independent frames may be stacked across cases."""
     _check_constant(sample, model.condition_names)
@@ -699,6 +730,18 @@ def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
         z = standardized(sample, stats, model.options, vector=form == "vector")
     if form in {"vector", "dense"}:
         return (z,), None
+    if form in {"grid", "history"}:
+        # Spatial axes are shared by all frames. Broadcast directly into the
+        # final channels, without materializing a space-time grid per axis.
+        positions = [_position(x) for x in sample.axes.values()]
+        grid = torch.meshgrid(*reversed(positions), indexing="ij")
+        z = torch.cat([z, *(x.expand_as(z[:, :1]) for x in reversed(grid))], dim=1)
+        if form == "history":
+            # The normalized clock is already a spatially constant input.
+            tau = z[:, input_names(sample).index("t")].flatten(1)[:, 0]
+            return (z, tau), None
+        return (_operator_grid(z, model.options),), None
+
     axes = getattr(model, "volume_axes", sample.axes)
     # Differentiate on the equation clock, even if only the requested
     # coordinates are passed through the pointwise decoder.
@@ -720,18 +763,13 @@ def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
         coords = {k: v.clone().requires_grad_() for k, v in {**xyz, "t": t}.items()}
         xyz = coords if support is None else {k: v[support.requested] for k, v in coords.items()}
         t = xyz["t"]
-    position = [2 * (xyz[k] - axis[0]) / (axis[-1] - axis[0]) - 1
-                for k, axis in axes.items()]
-    if form in {"history", "points"}:
+    position = [_position(axis, xyz[k]) for k, axis in axes.items()]
+    if sample.signature["timed"]:
+        i = input_names(sample).index("t")
+        tau = (t - stats["in_mean"][i]) / stats["in_std"][i]
+    else:
         tau = t * 0
-        if sample.signature["timed"]:
-            i = input_names(sample).index("t")
-            tau = (t - stats["in_mean"][i]) / stats["in_std"][i]
-        if form == "points":
-            return (z, torch.stack([*position, tau], dim=-1)), coords
-    z = torch.cat([z, torch.stack(position, dim=1)], dim=1)
-    z = _operator_grid(z, model.options)
-    return ((z, tau.flatten(1)[:, 0]) if form == "history" else (z,)), coords
+    return (z, torch.stack([*position, tau], dim=-1)), coords
 
 
 def _project_maps(model, x):
