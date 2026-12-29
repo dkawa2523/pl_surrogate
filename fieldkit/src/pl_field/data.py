@@ -20,7 +20,8 @@ from .geometry import (
     assembly_fields, assembly_inputs, distance_controls, geometry_unit, history_assembly, surface_frame, used_materials,
 )
 from .grid import bracket
-from .signals import declared_signals, history_waveforms, known_waveforms, signal_data, signal_unit, waveform_inputs
+from .signals import (declared_signals, history_waveforms, known_waveforms, observation_events,
+                      signal_data, signal_unit, waveform_inputs)
 from .units import valid_unit
 
 SPEC = {
@@ -613,6 +614,101 @@ def _permutation(axes, grid):
     return None if order == expected else tuple(order.index(k) for k in expected)
 
 
+class _FieldViews(Mapping):
+    """A mapping of independent arrays. A slice need not pin every parent array."""
+
+    def __init__(self, entries, buffer):
+        self.entries = entries
+        self.buffer = buffer
+
+    def __len__(self):
+        return len(self.entries)
+
+    def __iter__(self):
+        return iter(self.entries)
+
+    def __contains__(self, name):
+        return name in self.entries
+
+    def __getitem__(self, name):
+        entry = self.entries[name]
+        return entry() if callable(entry) else entry
+
+    def __setitem__(self, name, value):
+        self.entries[name] = self.buffer.pack(value)
+
+
+def field_view(fields, frames=None, *, preserve=(), keys=None):
+    """Subset labels or a calculation clock without materializing file-backed fields."""
+    names = fields.keys() if keys is None else keys
+    if isinstance(fields, _FieldViews):
+        entries = {k: fields.entries[k] if frames is None or k in preserve
+                   else lambda key=k: fields[key][frames] for k in names}
+        return _FieldViews(entries, fields.buffer)
+    return {k: fields[k] if frames is None or k in preserve else fields[k][frames] for k in names}
+
+
+class CaseBuffer:
+    """Keep a small working set in RAM, then map private snapshots on demand.
+
+    Only validated CPU arrays enter this buffer. Never reopen a source file
+    during a fit or spill an expanded copy of a constant spatial/time axis.
+    """
+
+    def __init__(self):
+        self.remaining = 128 << 20
+        self.file = None
+
+    def pack(self, value):
+        if value is None or self.remaining is None:
+            return value
+        shape = value.shape
+        compact = value[tuple(slice(None) if s else slice(1) for s in value.stride())]
+        size = compact.numel() * value.element_size()
+        if size <= self.remaining:
+            self.remaining -= size
+            return value
+        # Keep transposed dense inputs in their original order of storage.
+        order = sorted(range(compact.ndim), key=compact.stride, reverse=True)
+        restore = tuple(order.index(i) for i in range(len(order)))
+        array = compact.permute(order).contiguous().numpy()
+        dims, dtype = array.shape, array.dtype
+        try:
+            if self.file is None:
+                from tempfile import TemporaryFile
+                from weakref import finalize
+                self.file = TemporaryFile(buffering=0)
+                finalize(self, self.file.close)
+            # Mapping a previous entry can reposition the shared file descriptor.
+            offset = self.file.seek(0, os.SEEK_END)
+            view = memoryview(array).cast("B")
+            while view:
+                written = self.file.write(view)
+                if not written:
+                    raise OSError("incomplete temporary array")
+                view = view[written:]
+        except OSError:
+            # Scratch space is optional. Already mapped entries remain valid.
+            self.remaining = None
+            return value
+
+        def read():
+            a = np.memmap(self.file, mode="c", offset=offset, shape=dims, dtype=dtype)
+            return torch.from_numpy(a).permute(restore).expand(shape)
+
+        return read
+
+    def keep(self, fields):
+        entries = {k: self.pack(v) for k, v in fields.items()}
+        return _FieldViews(entries, self) if self.file is not None else entries
+
+    def overlay(self, fields):
+        """Only transformed labels need new storage for a candidate."""
+        if isinstance(fields, _FieldViews):
+            return _FieldViews(fields.entries.copy(), self)
+        return dict(fields)
+
+
 @dataclass
 class Sample:
     id: str
@@ -622,7 +718,7 @@ class Sample:
     names: list[str]
     signature: dict
     fingerprint: str
-    domains: dict[str, torch.Tensor]
+    domains: Mapping[str, torch.Tensor]
     realized: dict | None = None
     origin_time: float | None = None
     query_grid: dict | None = None
@@ -638,8 +734,8 @@ class Sample:
         if self.requested.start is None:
             return self
         return replace(self, t=self.t[self.requested], requested=slice(None),
-                       raw={k: v[self.requested] for k, v in self.raw.items()},
-                       domains={k: v[self.requested] for k, v in self.domains.items()})
+                       raw=field_view(self.raw, self.requested),
+                       domains=field_view(self.domains, self.requested))
 
     def forecast_metadata(self):
         if self.origin_time is None:
@@ -662,10 +758,14 @@ class Sample:
         return _shape(self.axes, self.t)
 
 
-def _shape(axes, t):
+def map_shape(axes):
     if "points" in axes:
-        return len(t), len(axes["points"])
-    return (len(t), *(len(axes[k]) for k in reversed(axes)))
+        return (len(axes["points"]),)
+    return tuple(len(axes[k]) for k in reversed(axes))
+
+
+def _shape(axes, t):
+    return (len(t), *map_shape(axes))
 
 
 class _FieldMaps(Mapping):
@@ -721,20 +821,21 @@ def field_sample(spec, row, maps, *, timed, fingerprint="", device=None, externa
                   realized=row.get("realized"), origin_time=row.get("origin_time"), query_grid=query, map_axes=layouts)
 
 
-def feature_names(names, raw):
+def feature_names(names, available):
     if (not isinstance(names, list) or not names or not all(isinstance(k, str) for k in names)
-            or len(names) != len(set(names)) or set(names) - raw.keys()):
-        raise ValueError(f"select nonempty unique features from {sorted(raw)}, got {names}")
+            or len(names) != len(set(names)) or not set(names).issubset(available)):
+        raise ValueError(f"select nonempty unique features from {sorted(available)}, got {names}")
     return names
 
 
-def map_values(spec, row, name, value, axes, t, layouts):
-    """Read values in physical order and align continuous known inputs to real seconds."""
+def map_values(spec, row, name, value, axes, t, layouts, *, check_only=False):
+    """Validate source data and time coverage before sampling the requested maps."""
     order = None if name in layouts else _permutation(axes, spec["grid"])
     axes = layouts.get(name, axes)
     clocks = row.get("map_times", {})
     if name not in clocks:
-        return _array(value, _shape(axes, t), name, spatial=True, permutation=order)
+        a = _array(value, _shape(axes, t), name, spatial=True, permutation=order)
+        return None if check_only else a
     if "times" not in row:
         raise ValueError(f"{name}: time-varying input requires explicit query times")
     clock = vector(clocks[name], name + " times", 2)
@@ -748,6 +849,8 @@ def map_values(spec, row, name, value, axes, t, layouts):
     except ValueError as exc:
         raise ValueError(f"{name}: map_times must cover the calculation interval "
                          f"[{float(t[0])}, {float(t[-1])}] s, check forecast_start") from exc
+    if check_only:
+        return None
     return torch.lerp(a[i], a[j], f.reshape(-1, *(1,) * (a.ndim - 1)))
 
 
@@ -880,10 +983,8 @@ def geometry_controls(spec, sample, row, known):
 
 
 def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout=None, history=None,
-              extra_inputs=None):
-    """Materialize available inputs. Pass prior trajectory IDs (empty for fitting)
-    to resolve input history, or None when only the paired prediction ID is needed.
-    """
+              extra_inputs=None, record=None):
+    """Materialize one case, optionally comparing prior inputs or recording the fit."""
     axes, layouts, previous = layout if layout is not None else case_layout(spec)
     axes, t, query = _field_axes(spec, row, axes)
     t, requested, start = input_times(spec, row, t, signature)
@@ -910,19 +1011,13 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
             raise ValueError(f"duplicate or reserved feature {name}")
         available.add(name)
 
-    def add(name, v, *, mapped=False):
+    def add(name, v):
         reserve(name)
-        if mapped:
-            raw[name] = map_values(spec, row, name, v, axes, t, layouts)
-        else:
-            raw[name] = _array(v, _shape(layouts[name], t) if name in layouts else shape, name)
+        raw[name] = _array(v, _shape(layouts[name], t) if name in layouts else shape, name)
 
     scalars = _scalar_conditions(spec, row, omitted)
     for k, v in scalars.items():
         add(k, v)
-    check_keys(row.get("map_times", {}), maps, "map_times")
-    for k, v in maps.items():
-        add(k, v, mapped=True)
     # None denotes full inspection or a candidate using all available features.
     selected = None
     if extra_inputs is not None:
@@ -931,16 +1026,29 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
             selected.update(signature["features"])
     drives = spec.get("drives", {})
     geom = row.get("geometry", {})
-    sdf = None
+    sdf = sdf_map = None
     if "sdf" in geom:
         check_keys(geom, {"sdf"}, "supplied geometry")
         sdf = geom["sdf"]
         check_keys(sdf, {"map", "inside", "boundary"}, "geometry.sdf")
-        key = sdf.get("map")
-        if (not isinstance(key, str) or key not in maps or units[key] != "m"
+        sdf_map = sdf.get("map")
+    check_keys(row.get("map_times", {}), maps, "map_times")
+    for k, v in maps.items():
+        reserve(k)
+        # Predictions preserve every supplied map for archives and design comparisons.
+        unused = signature is None and selected is not None and k not in selected and k != sdf_map
+        if isinstance(row.get("maps"), str):
+            # This case owns the NPZ arrays. Keep the original maps for input
+            # identity, but share their storage when already native float64.
+            v = torch.from_numpy(np.asarray(v, dtype=np.float64))
+        value = map_values(spec, row, k, v, axes, t, layouts, check_only=unused)
+        if value is not None:
+            raw[k] = value
+    if sdf is not None:
+        if (not isinstance(sdf_map, str) or sdf_map not in maps or units[sdf_map] != "m"
                 or sdf.get("inside") != "negative" or not isinstance(sdf.get("boundary"), str)
-                or not sdf["boundary"].strip() or key in row.get("map_times", {})
-                or (len(t) > 1 and raw[key].stride(0) != 0)):
+                or not sdf["boundary"].strip() or sdf_map in row.get("map_times", {})
+                or (len(t) > 1 and raw[sdf_map].stride(0) != 0)):
             raise ValueError("supply a static SDF map in m, inside negative, with a named boundary")
         geom = {}
     declared, geometry, world_parts = assembly_fields(
@@ -956,8 +1064,8 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
             reserve(k)
     # Always realize and constrain the supplied commands. A prediction that only
     # needs named channels need not integrate the other candidates' histories.
-    signal_features, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}),
-                                           omitted=sensors, selected=selected)
+    signal_features, skipped, realized = signal_data(waves, t.numpy(), spec.get("signal_options", {}),
+                                                    omitted=sensors, selected=selected)
     for k, v in signal_features.items():
         add(k, v.reshape(-1, *(1,) * len(axes)))
     for port, channel in drives.items():
@@ -974,7 +1082,11 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         # A candidate may request a missing channel. Let it report which one.
         names = sorted(raw)
     else:
-        names = feature_names(spec.get("features", sorted(raw)), raw)
+        # A candidate can override the whole default list. Validate its names
+        # against declarations; only candidates that use it need those arrays.
+        names = feature_names(spec.get("features", sorted(raw)), available | skipped)
+        for k in skipped.intersection(names):
+            reserve(k)
     if signature is None:
         saved_inputs(spec, raw)
     sig = {
@@ -1002,32 +1114,53 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         if signature.get("elapsed"):
             sig["elapsed"] = True
     domains = domain_masks(raw, spec, spec.get("masks", {}), realized)
-    # A train/validation sample needs only its trajectory, not an exact output pairing.
-    fingerprint = "" if history is not None and signature is None else _input_digest(spec, row, maps)
+    # Fitting records the history once per split, without pairing a prediction.
+    fingerprint = "" if record is not None else _input_digest(spec, row, maps)
     trajectory, input_history = None, "unverified"
-    if history is not None:
+    if history is not None or record is not None:
         # Even partial inputs can be compared within a design, but they cannot
         # establish whether the full trajectory was used during fitting.
         if omitted or sensors or (signature is not None and sig.get("parts") != signature.get("parts")):
             history = ()
         trajectory, input_history, repeated = trajectory_inputs(
-            spec, row, maps, axes, layouts, t, known=history if signature is not None else None
+            spec, row, maps, axes, layouts, t, known=history or (), record=record
         )
         if signature is None:
             # Fit on identical views for both spellings, after validating the original
             # arrays. Even roundoff in their moments can rotate a tied eigenspace.
-            for name in repeated:
+            for name in repeated.keys() & raw.keys():
                 # Detach the frame's storage from the otherwise retained full movie.
                 raw[name] = raw[name][0].clone().expand_as(raw[name])
     return Sample(row["id"], axes, t, raw, names, sig, fingerprint,
                   domains, realized, origin, query, requested, layouts, trajectory, input_history)
 
 
-def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known=None):
+def _visible_match(spec, row, maps, through, known, record):
+    """Match only the query's last prefix. Common starts do not imply equal trajectories."""
+    fixed, events = observation_events(row["signals"], spec.get("signal_options", {}), through)
+    base = _input_digest(spec, dict(row, signals=fixed), maps)
+    digest = sha256(base.encode())
+    for arrival, samples in events:
+        if record is not None:
+            # A prefix lasts until the next arrival (exclusive). For a shared
+            # prefix any matching run suffices. None denotes no further update.
+            key = "v7:seen:" + digest.hexdigest()
+            previous = record.get(key, arrival)
+            if previous is not None:
+                record[key] = max(previous, arrival)
+        digest.update(json.dumps(samples, separators=(",", ":")).encode())
+    key = "v7:seen:" + digest.hexdigest()
+    if record is not None:
+        record[key] = None
+    return key in known and (known[key] is None or through < known[key])
+
+
+def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None):
     """Build a training history key, or compare a prediction against a fitted history.
 
     With a predictor (even without known IDs), return the original trajectory
-    for design comparisons. Only history ignores inspection limits and redundant commands.
+    for design comparisons. History alone ignores inspection limits, redundant
+    step commands and observations unavailable throughout the calculation.
     """
     # Only an actually varying map inherits the calculation clock. A separate
     # observation clock is part of the source, even if its values are constant.
@@ -1053,28 +1186,42 @@ def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known=None):
         row["map_times"] = clocks
     materialized = {**maps, **single} if single else maps
     current = materialized | repeated if repeated else materialized
-    # A fit has one input schema. Reuse its history rules when restoring it.
-    if known is None:
-        version = "v4" if "signals" in row else "v3"
-        if "parts" in row.get("geometry", {}):
-            version = "v5"
+    # One history convention per fit. Previously saved IDs keep their original rules.
+    signals = row.get("signals", {})
+    if record is not None:
+        rolling = "origin_time" not in row and any(w["kind"] == "observed" for w in signals.values())
+        version = "v7" if rolling else "v6"
     else:
-        version = next(iter(known)).partition(":")[0] if known else ""
+        version = next(iter(known), "").partition(":")[0]
     history = row
-    if version == "v5":
+    if version in ("v5", "v6", "v7") and "parts" in row.get("geometry", {}):
         assembly = history_assembly(row["geometry"])
         if assembly is not row["geometry"]:
             history = dict(row, geometry=assembly)
-    if version in ("v4", "v5") and "signals" in row:
-        waves = history_waveforms(row["signals"], spec.get("signal_options", {}))
-        if waves is not row["signals"]:
+    available = signals
+    if signals and version in ("v4", "v5", "v6", "v7"):
+        # Forecasts have already been clipped at the origin in resolved_inputs.
+        through = float(t[-1]) if version == "v6" and "origin_time" not in row else None
+        waves, available = history_waveforms(signals, spec.get("signal_options", {}), through=through)
+        if waves is not signals:
             history = dict(history, signals=waves)
     digest = _input_digest(spec, history, current)
-    if known is None:
-        return f"{version}:{digest}", "unverified", repeated
-    if version in ("v3", "v4", "v5"):
+    if version in ("v3", "v4", "v5", "v6", "v7"):
+        key = f"{version}:{digest}"
+        matched = key in known
+        if record is not None:
+            record[key] = None
+        if version == "v7" and (record is not None or not matched):
+            matched = _visible_match(spec, history, current, float(t[-1]), known, record) or matched
+        elif version == "v6" and signals and available is not history["signals"]:
+            # Old assets stored the recording and the visible endpoint in a single set.
+            visible = _input_digest(spec, dict(history, signals=available), current)
+            matched = matched or f"v6:{visible}" in known
+        status = ("known" if matched else "new") if known else "unverified"
+        if record is not None:
+            return None, status, repeated
         physical = digest if history is row else _input_digest(spec, row, current)
-        return "v3:" + physical, "known" if f"{version}:{digest}" in known else "new", repeated
+        return "v3:" + physical, status, repeated
     identity = "v3:" + digest
     if not known:
         return identity, "unverified", repeated

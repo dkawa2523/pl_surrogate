@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 import torch
 
 from .data import binary_mask, selection_mask, truth_fields
-from .grid import space_weights, tensor_weights, time_widths, widths
+from .grid import absolute_peak, masked_values, space_weights, tensor_weights, time_widths, widths
 from .observables import check_teachers, field_names, observe, teacher_values
 
 
@@ -95,28 +95,34 @@ def summarize_observations(cases):
     return result
 
 
-def comparison_metrics(cases, quantities=None, *, groups=None):
-    """Use the same domains and denominators for validation and held-out cases."""
+def comparison_metrics(cases, quantities=None, *, groups=None, selection_ids=None):
+    """Keep the full report. Apply selection support before computing group weights."""
     result = {"metrics": summarize(cases, quantities, groups=groups)}
-    if any("selection_errors" in v for v in cases.values()):
-        result["selection_metrics"] = summarize(cases, quantities, groups=groups, field="selection_errors")
+    masked = any("selection_errors" in v for v in cases.values())
+    if masked or selection_ids is not None:
+        selected = cases if selection_ids is None else {k: cases[k] for k in selection_ids}
+        result["selection_metrics"] = summarize(selected, quantities, groups=groups,
+                                                field="selection_errors" if masked else "errors")
     if any("observation_errors" in v for v in cases.values()):
         result["observation_errors"] = summarize_observations(cases)
     return result
 
 
-def reference_metrics(spec, reports, provenance):
+def reference_metrics(spec, reports, provenance, *, groups=None):
     """Use the same case reports for all matched and independently confirmed references."""
     independent = {k: r for k, r in reports.items() if provenance[k]["status"] == "independent"}
     quantities = check_teachers(spec)
-    result = comparison_metrics(reports, quantities)
-    verified = comparison_metrics(independent, quantities)
+    result = comparison_metrics(reports, quantities, groups=groups)
+    verified = comparison_metrics(independent, quantities, groups=groups)
     result.update({"independent_" + k: verified.get(k, {}) for k in result})
-    result.update(matched_cases=len(reports), independent_cases=len(independent),
+    result.update(average="group" if groups else "case",
+                  matched_cases=len(reports), independent_cases=len(independent),
                   units_checked=all(p["units_checked"] for p in provenance.values()),
                   independent_input_history=dict(Counter(provenance[k]["input_history"] for k in independent)),
                   new_input_metrics=summarize({k: r for k, r in independent.items()
-                                               if provenance[k]["input_history"] == "new"}, quantities))
+                                               if provenance[k]["input_history"] == "new"}, quantities, groups=groups))
+    if groups:
+        result["groups"] = groups
     return result
 
 
@@ -144,26 +150,27 @@ def errors(spec, sample, fields, truth, *, regions=None):
             unit, times = spec["targets"][name], sample.t
         if pred.shape != ref.shape:
             raise ValueError(f"{sample.id}: {name} requires reference shape {tuple(pred.shape)}")
-        total = weights[domain] if domain is not None else weights
-        w = weights[valid]
+        total = masked_values(weights, domain) if domain is not None else weights
+        w = masked_values(weights, valid)
         mass = w.sum()
         report[name] = dict(unit=unit, count=w.numel(), expected=total.numel(),
                             coverage=float(mass / total.sum()) if total.numel() else None)
         if not w.numel():
             continue
         delta = pred - ref
-        diff = delta[valid]
+        diff = masked_values(delta, valid)
         if not torch.isfinite(diff).all():
             raise ValueError(f"{name}: nonfinite error")
         w = w / mass
-        idx = torch.nonzero(valid)[diff.abs().argmax()]
+        peak, idx = absolute_peak(diff, valid)
         frames = []
         for i, time in enumerate(times):
             m = valid[i]
             if m.any():
-                mse = (area[m] * delta[i, m].square()).sum() / area[m].sum()
+                frame_weights = masked_values(area, m)
+                mse = (frame_weights * masked_values(delta[i], m).square()).sum() / frame_weights.sum()
                 frames.append(
-                    {"time": float(time), "rmse": math.sqrt(mse.item()), "count": int(m.sum())}
+                    {"time": float(time), "rmse": math.sqrt(mse.item()), "count": frame_weights.numel()}
                 )
         if position is None:
             spatial = [axis[j] for axis, j in zip(reversed(sample.axes.values()), idx[1:], strict=True)]
@@ -175,7 +182,7 @@ def errors(spec, sample, fields, truth, *, regions=None):
             rmse=math.sqrt((diff.square() * w).sum().item()),
             mae=(diff.abs() * w).sum().item(),
             bias=(diff * w).sum().item(),
-            max_abs=diff.abs().max().item(),
+            max_abs=peak,
             **{location: [float(v) for v in worst]},
             frames=frames,
         )
@@ -190,7 +197,7 @@ def averaging_groups(rows, average):
         raise ValueError("average must be case or group")
     result = {}
     for row in rows:
-        if "group" not in row:
+        if not isinstance(row.get("group"), str) or not row["group"].strip():
             raise ValueError(f"{row['id']}: group averaging requires group on every assessed case")
         result[row["id"]] = row["group"]
     return result

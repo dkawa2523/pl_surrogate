@@ -44,6 +44,8 @@ pl-field predict work/model work/plate/request.json -o work/local-result
 
 ```bash
 # 選定後、保留評価の担当者が実行
+# 直書きの教師は登録時に NPZ に分けるため、元の JSON では教師のパスが一致しない。
+# 学習タスクと保留版の ID を使えば、登録した分割のまま評価できる。
 echo "{\"Inputs\":{\"fit_task_id\":\"$FIT\",\"test_dataset_id\":\"$HELD\"}}" > work/test.json
 pl-field-clearml run evaluate work/test.json
 
@@ -114,6 +116,8 @@ pl-field-clearml run score work/trial-score.json
 本体 0.2.32 以降で [群を等重みにする選定](../../fieldkit/models.md#group-average)を使う場合、登録前に検証・保留の各行へ `group` を付けます。連携 0.2.21 以降は `audit`・`fit`・`evaluate` で本体が返した群数を表示します。後着参照の `score` はケース単位です。
 
 本体 0.2.33 以降では、検証が全件訓練入力の再掲なら自動選定を保留します。連携 0.2.22 以降は本体の `selection_withheld` を表示します。保留評価の工程はスキップされ、候補を指定した予測と後着参照での照合は引き続き使えます。
+
+本体 0.2.39 と連携 0.2.23 以降では、訓練にない入力だけで選定した混在検証に `selection_inputs: new` の説明が付きます。選定の RMSE と全件の誤差は別々に確認できます。観測と物理残差の個別上限は既知入力にも適用されます。
 
 `confirm/predicted` は予測側の採否・無効件数、`confirm/confirmation` は独立確認済み、一部確認、由来未確認、未着の案数です。基準案と変更案を独立確認し、双方の変化量が得られたときは、`Changes from baseline` 表に負荷別の予測差と参照差、両者の差を物理単位で示します。誤採択は `false_accepts` を予測適合案数 `predicted_feasible` と、見逃しは `missed` を参照適合案数 `reference_feasible` と対にして読みます。両方の判定が得られた範囲の件数です。分母が 0 の場合に率は求められません。選択的に確認した結果から探索全体の率は推定できません。旧結果にない内訳や分母は表示しません。
 

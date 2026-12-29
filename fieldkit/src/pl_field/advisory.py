@@ -93,6 +93,10 @@ def _validation(summary):
     average = summary.get("selection", {}).get("average", "case")
     if average not in ("case", "group"):
         raise ValueError("invalid validation average")
+    scope = ""
+    if summary.get("selection_inputs") == "new":
+        scope = ("selection_rmse、score、RMSE 上限は訓練にない検証入力の採点域のみ。"
+                 "metrics と個別の欠測・観測・物理残差の確認は検証全件。")
     if selected is None:
         withheld = summary.get("selection_withheld")
         return {
@@ -101,7 +105,7 @@ def _validation(summary):
             "models": models,
             "selection_masks": masks,
             "interpretation": ("訓練にない入力で検証できていない量があるため、自動選定を保留。" if withheld else
-                               "検証基準を満たす候補なし。"),
+                               "検証基準を満たす候補なし。") + scope,
             "next": ("各選定量に訓練にない入力の参照を用意し、保留データを選定に使わない。" if withheld else
                      "基準を満たさない物理量と領域を検討し、保留データを選定に使わない。"),
         }
@@ -135,7 +139,8 @@ def _validation(summary):
         "features": [_label(k) for k in summary["features"]],
         "models": models,
         "tradeoffs": tradeoffs,
-        "interpretation": "metrics と tradeoffs は各教師の有効な検証域。線上の教師なら線上の精度。score は selection_rmse があればその領域の値を使い、量別 RMSE を選定尺度で割った平均。",
+        "interpretation": ("metrics と tradeoffs は各教師の有効な検証域。線上の教師なら線上の精度。"
+                           "score は selection_rmse があればその領域の値を使い、量別 RMSE を選定尺度で割った平均。") + scope,
         "next": (
             "選定モデルが個別指標で劣る量を特定し、その量に必要な許容差と比較する。"
             if tradeoffs

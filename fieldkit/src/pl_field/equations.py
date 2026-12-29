@@ -139,11 +139,17 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
 
     # Each operand declares how to expand the requested samples. Pointwise
     # operands never inherit their neighbours' spatial or temporal stencils.
-    def spatial(*dims, one_sided=True):
+    differentiated = {}
+
+    def spatial(*keys, one_sided=True):
+        directions = tuple(axes[k][0] for k in keys)
+
         def required(active):
             if auto:
                 return active
-            return _neighbors(active, dims, one_sided=one_sided)
+            return _neighbors(active, directions, one_sided=one_sided)
+
+        differentiated[required] = keys
         return required
 
     def time(active):
@@ -165,26 +171,23 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
         return _neighbors(active, (0,))
 
     def permittivity(active):
-        if auto:
-            # Check spatial constancy over every frame used by the equation.
-            return active.any(dims, keepdim=True).expand_as(active)
-        return all_axes(active)
+        # Check spatial constancy over every frame used by autograd.
+        return active.any(dims, keepdim=True).expand_as(active)
 
-    all_axes = spatial(*dims)
-    partials = tuple(spatial(dim) for dim in dims)
-    differentiated = {all_axes: tuple(space), **{s: (k,) for k, s in zip(space, partials)}}
+    all_axes = spatial(*space)
+    partials = tuple(spatial(key) for key in space)
     functions = {
         "dt": ((time,), lambda a, v: derivative(a, v, "t")),
         "laplace": ((all_axes,), laplace),
-        "poisson": ((all_axes, permittivity, None), poisson),
+        "poisson": ((all_axes, permittivity if auto else all_axes, None), poisson),
         "continuity": ((time, *partials, None), continuity),
     }
     for key, stencil in zip(space, partials):
         functions[f"d{key}"] = ((stencil,), lambda a, v, k=key: derivative(a, v, k))
         functions[f"d{key}{key}"] = ((stencil,), lambda a, v, k=key: derivative(a, v, k, 2))
     if len(space) == 2:
-        radial = spatial(*dims, one_sided=False)
-        fluxes = tuple(spatial(dim, one_sided=False) for dim in dims)
+        radial = spatial(*space, one_sided=False)
+        fluxes = tuple(spatial(key, one_sided=False) for key in space)
         functions.update({
             "poisson_rz": ((radial, radial, None), lambda a, v, eps, rho: poisson(a, v, eps, rho, True)),
             "div_rz": (fluxes, cylindrical),
@@ -245,10 +248,11 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
         k = k.new_ones(active.shape).masked_scatter(need, k)
         return balance(active, u, k, radial, contact)[active]
 
-    def apply(name, args, active, spatial_diff, read, frames):
+    def apply(name, args, active, spatial_diff, read, frames, on_face):
         if name in ("poisson", "conduction", "continuity") and geometry == "axisymmetric":
             raise ValueError(f"choose {name}_rz or explicitly set measure=cartesian")
         if name in ("conduction", "conduction_rz", "face_flux"):
+            # The flux reads both nodal operands, never their face coordinates.
             return heat(name, args, active, partial(read, frames=frames))
         if name == "normal":
             if boundary is None or boundary[0] not in space or len(args) != len(space):
@@ -283,7 +287,10 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
             # The preflight walk only needs frame membership. Spatial
             # neighbours cannot introduce an earlier time.
             required = time(frames) if frames is not None and stencil is time else frames
-            part = read(arg, need, spatial_diff + differentiated.get(stencil, ()), frames=required)
+            # Time and tangent stencils stay on the face. A normal stencil needs nodes.
+            directions = differentiated.get(stencil, ())
+            part = read(arg, need, spatial_diff + directions, frames=required,
+                        on_face=on_face and interface[0] not in directions)
             # Fill unused locations only after evaluating on the required
             # samples. In particular, never evaluate a masked singularity.
             if active is not None:

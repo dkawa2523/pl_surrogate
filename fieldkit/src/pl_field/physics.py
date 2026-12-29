@@ -8,9 +8,9 @@ from functools import lru_cache
 
 import torch
 
-from .data import _grid_axes, binary_mask, check_keys, input_unit
+from .data import _grid_axes, _permutation, binary_mask, check_keys, input_unit
 from .equations import on_grid, operators
-from .grid import interface_pair, space_widths, tensor_weights
+from .grid import absolute_peak, interface_pair, masked_values, space_widths, tensor_weights
 from .losses import point_loss, validate_loss
 from .units import measure_unit, valid_unit
 
@@ -194,7 +194,7 @@ def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface,
         if key == "x" and measure == "axisymmetric":
             area = 2 * math.pi * (area * interface[2] if region == "interface" else axes["x"])
         spatial[list(axes).index(key)] = area
-    w = tensor_weights(*spatial, wt)[keep]
+    w = masked_values(tensor_weights(*spatial, wt), keep)
     return keep, w, measure_unit(dimension, over_time=not single_time)
 
 
@@ -222,7 +222,8 @@ def physics_inputs(terms):
             resistance = term.get("interface", {}).get("resistance")
             if isinstance(resistance, str):
                 names.add(resistance)
-            for value in term.get("coefficients", {}).values():
+            for name, value in term.get("coefficients", {}).items():
+                names.add(name)  # A declared coefficient cannot shadow a supplied channel.
                 names.update(value[k] for k in ("input", "argument") if k in value)
         except (KeyError, TypeError, AttributeError, SyntaxError) as exc:
             raise ValueError("invalid physics expression or coefficient declaration") from exc
@@ -284,7 +285,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
             on_grid(value, key, field_shape if field else shape)
             if field and field_domain is not None and (domain := field_domain(key)) is not None:
                 on_grid(domain, key, shape)
-                if active is not None and not domain[active].all():
+                if active is not None and not masked_values(domain, active).all():
                     raise ValueError(f"nonfinite operand: required samples outside the domain of {key}")
             if active is None:
                 return None
@@ -305,11 +306,11 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                                 or any(g is None for g in torch.autograd.grad(
                                     value.sum(), varying, retain_graph=True, allow_unused=True))):
                     raise ValueError(f"{key}: spatially varying operand disconnected from coordinates, use grid")
-            return value[selected]
+            return masked_values(value, selected)
 
         if isinstance(node, ast.Constant):
             constant = _number(node.value, "constant")
-            value = torch.full_like(values[0][active], constant) if active is not None else None
+            value = t.new_full((int(active.count_nonzero()),), constant) if active is not None else None
         elif isinstance(node, ast.Name) and node.id in coefficients:
             spec = coefficients[node.id]
             if active is None:
@@ -317,7 +318,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                     sample(name, fields[name], field=True)
                 return None
             if "value" in spec:
-                value = torch.full_like(values[0][active], spec["value"])
+                value = t.new_full((int(active.count_nonzero()),), spec["value"])
             elif "input" in spec:
                 name = spec["input"]
                 value = sample(name, inputs[name], field=False)
@@ -373,7 +374,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
             elif name == "abs" and len(node.args) == 1:
                 value = pointwise(torch.abs, node.args[0])
             else:
-                value = apply(name, node.args, active, spatial_diff, read, frames)
+                value = apply(name, node.args, active, spatial_diff, read, frames, on_face)
         else:
             raise ValueError("unsupported expression syntax")
         if active is not None and not torch.isfinite(value).all():
@@ -488,6 +489,10 @@ def evaluate_physics(terms, fields, inputs, x=None, y=None, t=None, *, axes=None
         # File and tensor inputs share the same rules for placement and cell faces.
         if not isinstance(grid, dict):
             raise ValueError("grid: expected object")
+        if _permutation(axes, grid) is not None:
+            order = "".join(reversed(axes))
+            raise ValueError(f"evaluate_physics requires grid.order='{order}'. "
+                             f"Arrange fields, inputs and coordinate tensors as [t,{','.join(order)}]")
         grid = {k: v.tolist() if isinstance(v, torch.Tensor) else v for k, v in {**axes, **grid}.items()}
         layout = _grid_axes({"grid": grid})
         if layout.keys() != axes.keys() or any(not torch.equal(layout[k].to(a), a) for k, a in axes.items()):
@@ -595,7 +600,7 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             if training:
                 continue
             value = r.detach().double()
-            pos = keep.nonzero()[value.abs().argmax()].tolist()
+            peak, pos = absolute_peak(value, keep)
             info = {
                 "unit": unit,
                 "status": "evaluated",
@@ -606,7 +611,7 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
                 "scale": scale,
                 "rms": float((value.square() * p).sum().sqrt()),
                 "mae": float((value.abs() * p).sum()),
-                "max_abs": float(value.abs().max()),
+                "max_abs": peak,
                 "worst_index_t" + "".join(reversed(axes)): pos,
                 "signed_integral": float((value * w).sum()),
                 "measure_total": float(mass),

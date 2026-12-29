@@ -8,13 +8,13 @@ from torch import nn
 from torch.nn import functional as F
 
 from .cell import CellCNN, prepare_cell, validate_cell
-from .data import check_keys, check_scales, point_layout, require_names, vector
-from .grid import bracket, interpolate, section_grid, tensor_weights
+from .data import check_keys, check_scales, map_channels, map_shape, point_layout, require_names, vector
+from .grid import brackets, check_extent, interpolate_nodes, interpolation_nodes, section_grid, space_widths, tensor_weights
 from .pod import build_branch, field_basis, prepare_pod, validate_pod
-from .projection import map_modes, project_maps
+from .projection import map_modes, project_maps, projection_block, variance_modes
 from .rbf import RBF, prepare_rbf, validate_rbf
 from .transforms import (fit_fields, fit_reference, input_measure, input_names, physical_fields,
-                         standardized, standardized_channel, validate_transforms)
+                         standardize, standardized_channel, validate_transforms)
 from .units import valid_unit
 
 # Names sharing input preparation and grid constraints use the same family.
@@ -22,14 +22,20 @@ from .units import valid_unit
 _ARCHITECTURES = {
     "mlp": ("dense", "Dense frame regression on a fixed grid. Small grids and table inputs. 1D/2D/3D."),
     "vector": ("vector", "Scalar conditions and drive features directly to a fixed field. 1D/2D/3D."),
-    "rbf": ("rbf", "Gaussian kernel ridge regression on fixed steady supports, optionally in a POD basis. 1D/2D/3D."),
+    "rbf": ("rbf", "Steady Gaussian kernel regression on fixed grids or sensors, optional affine input and POD. 1D/2D/3D."),
     "pod": ("pod", "Training-only POD and coefficient regression. Optional physical quadrature. 1D/2D/3D."),
     "unet": ("local", "Two-resolution convolution and skip connection. Local spatial inputs. 1D/2D/3D."),
     "cell_cnn": ("cell", "Multiscale cell-centred CNN with optional positive integral and shape outputs. 2D only."),
     "film_unet": ("conditioned", "Residual U-Net conditioned by spatially constant feature channels. 1D/2D/3D."),
+    "cell_fno": ("fourier", "Local interactions on fine cells and a volume-weighted coarse Fourier path. 1D/2D/3D."),
+    "local_fno": ("fourier", "Fourier layers with directional local integrals on uniform cells. 1D/2D/3D."),
     "fno": ("fourier", "Fourier neural operator with pointwise path. Grid residuals (PINO). 1D/2D/3D."),
     "uno": ("fourier", "U-shaped operator with fine and coarse Fourier layers and a skip connection. 1D/2D/3D."),
     "coordinate": ("points", "Global input encoding + smooth pointwise decoder. PINN spatial derivatives. 1D/2D/3D."),
+    "deeponet": ("points", "Branch coefficients and a smooth coordinate basis for independent points. 1D/2D/3D."),
+    "mionet": ("points", "Product of independent branch coefficients and a shared coordinate basis. 1D/2D/3D."),
+    "multi_deeponet": ("points", "Separate feature encoders with pairwise interactions and independent queries. 1D/2D/3D."),
+    "cnn_deeponet": ("points", "Convolution on one fixed input grid, independent point queries. 1D/2D/3D."),
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
@@ -68,10 +74,10 @@ def _option_names(options, method="field"):
     common = {"kind", "features", "log_features", "log_targets"}
     fitted = set()
     if family == "rbf":
-        common.update({"rank", "length_scale"})
+        common.update({"rank", "length_scale", "affine_input"})
         fitted.update({"matrix_shape", "spatial"})
         if options.get("spatial"):
-            fitted.add("weighted")  # Map distances are evaluated at prediction too.
+            fitted.update({"weighted", "center_maps"})  # Map distances are evaluated at prediction too.
         return common | {"weighted", "ridge", "physics_weights"}, common | fitted
     common.update({"width", "asinh_targets", "precision", "internal_targets"})
     training = UPDATE_OPTIONS | {"internal_physics"}
@@ -85,11 +91,17 @@ def _option_names(options, method="field"):
         common.update({"positive", "inventory", "pair_scale"})
         training.add("unscaled")
     elif family == "fourier":
-        common.update({"modes", "padding", "center_field", "latent_grid", "even_x"})
+        common.update({"modes", "center_field", "latent_grid"})
+        if options["kind"] == "cell_fno":
+            return common | training, common
+        common.update({"padding", "even_x"})
     elif family == "conditioned":
         common.add("condition")
     elif family == "points":
-        common.update({"compact", "volume_grid"})
+        common.add("volume_grid")
+        if options["kind"] in {"cnn_deeponet", "multi_deeponet", "mionet"}:
+            return common | training, common
+        common.add("compact")
     if family in {"dense", "points", "local", "fourier", "pod"}:
         common.add("input_rank")
         if options.get("input_basis") in ("response", "variance"):
@@ -161,12 +173,10 @@ def _volume_output(options, spec):
     local = [vector(spec["grid"][k], k, 2) for k in "xy"]
     plane = spec["surface"]
     points, _, _ = section_grid(plane["origin"], plane["basis"], local, axes)
-    for axis, q in zip(axes.values(), points.unbind(-1)):
-        bracket(axis, q)
-    return axes, points
+    return axes, brackets(axes, points)
 
 
-def validate(options, spec, layouts, *, built=False, validation=()):
+def validate(options, spec, layouts, signature, *, built=False, validation=()):
     """Also used on restoration; reject unsupported domains rather than resampling."""
     kind = options["kind"]
     if not built and kind not in MODELS:
@@ -174,8 +184,19 @@ def validate(options, spec, layouts, *, built=False, validation=()):
     family = _family(options)
     ndim = sum(k in spec["grid"] for k in "xyz")
     external = set(options["features"]) & layouts.keys()
-    if external and (family not in {"points", "dense"} or options.get("compact")):
-        raise ValueError(f"{kind}: separate map grids require coordinate or mlp without compact")
+    if external and (family not in {"points", "dense", "rbf"} or options.get("compact")):
+        raise ValueError(f"{kind}: separate map grids require rbf or a point decoder or mlp without compact")
+    if kind in {"multi_deeponet", "mionet"} and len(options["features"]) < 2:
+        raise ValueError(f"{kind} requires at least two input features")
+    if kind == "cnn_deeponet":
+        maps = set(options["features"]) - _scalar_names(signature)
+        if not maps:
+            raise ValueError("cnn_deeponet requires at least one spatial map")
+        if external and not any(
+            "grid" in group and maps.issubset(map_channels(group, spec.get("drives", {})))
+            for group in spec["map_grids"].values()
+        ):
+            raise ValueError("cnn_deeponet requires all spatial features on one input grid, not point lists")
     if not built:
         training, _ = _option_names(options)
         check_keys(options, training, "model")
@@ -195,10 +216,14 @@ def validate(options, spec, layouts, *, built=False, validation=()):
             )
         ):
             raise ValueError(f"latent_grid needs sizes in {axes} order within the original grid")
+        if kind == "cell_fno":
+            shape = [len(spec["grid"][a]) for a in axes]
+            if not size or size == shape or any(n % m for n, m in zip(shape, size)):
+                raise ValueError("cell_fno needs latent_grid to divide each axis and reduce at least one")
         if type(options.get("even_x", False)) is not bool:
             raise ValueError("even_x must be boolean")
-        if (size or options.get("even_x")) and "x_edges" not in spec["grid"]:
-            raise ValueError("latent_grid and even_x require uniform cell centers and explicit faces")
+        if (size or options.get("even_x") or kind == "local_fno") and "x_edges" not in spec["grid"]:
+            raise ValueError("local_fno, latent_grid and even_x require uniform cell centers and explicit faces")
         if not isinstance(options.get("center_field", False), (bool, list)):
             raise ValueError("center_field must be boolean or a list of scalar features")
         modes = options.get("modes", 6)
@@ -305,7 +330,7 @@ def prepare_options(options, data, spec, *, validation):
     """Resolve how to fit a candidate independently of its input layout."""
     sample = data["train"][0][0]
     features = options["features"]
-    validate(options, spec, sample.map_axes, validation=validation)
+    validate(options, spec, sample.map_axes, sample.signature, validation=validation)
     family = _family(options)
     method = "field"
     if options.get("input_basis", "variance") != "variance":
@@ -379,6 +404,27 @@ class FullGrid(nn.Module):
         return result.reshape(-1, *self.shape)
 
 
+def _recompute(fn, *args):
+    """Replay deterministic blocks in backward, retaining gradients through all inputs."""
+    if not torch.is_grad_enabled():
+        return fn(*args)
+    from torch.utils.checkpoint import checkpoint
+    return checkpoint(fn, *args, use_reentrant=False, preserve_rng_state=False)
+
+
+def _point_fields(decode, code, points):
+    """Encode each frame once. Only independent queries can be split this way."""
+    queries = points.flatten(1, -2)
+    # Aim for 16 MiB per hidden activation, keeping the complete physical field
+    # for observation, losses and stencils across block boundaries.
+    block = max(1, (16 << 20) // (len(code) * code.size(-1) * code.element_size()))
+    if queries.size(1) <= block:
+        fields = decode(code, queries)
+    else:
+        fields = torch.cat([_recompute(decode, code, q) for q in queries.split(block, dim=1)], dim=-1)
+    return fields.unflatten(-1, points.shape[1:-1])
+
+
 class Coordinate(nn.Module):
     def __init__(self, inputs, k, ndim, width):
         super().__init__()
@@ -391,17 +437,107 @@ class Coordinate(nn.Module):
             nn.Linear(width, k),
         )
 
-    def forward(self, z, points):
-        condition = self.encode(z).reshape(len(z), *(1,) * (points.ndim - 2), -1).expand(*points.shape[:-1], -1)
+    def _decode(self, code, points):
+        condition = code[:, None, :].expand(-1, points.size(1), -1)
         return self.decode(torch.cat([condition, points], dim=-1)).movedim(-1, 1)
+
+    def forward(self, z, points):
+        return _point_fields(self._decode, self.encode(z), points)
+
+
+class ConvEncoder(nn.Module):
+    """Encode neighbouring map values before mixing them with conditions and clocks."""
+
+    def __init__(self, scalars, maps, shape, width):
+        super().__init__()
+        self.scalars = scalars
+        self.shape = (maps, *shape)
+        conv = _CONV[len(shape) - 1]
+        pool = (nn.AdaptiveAvgPool1d, nn.AdaptiveAvgPool2d, nn.AdaptiveAvgPool3d)[len(shape) - 1]
+        channels = max(1, width // 3)
+        coarse = tuple((n + 3) // 4 for n in shape)
+        self.local = nn.Sequential(
+            conv(maps, channels, 3, padding=1), nn.SiLU(),
+            conv(channels, channels, 3, padding=1), nn.SiLU(),
+            pool(coarse), nn.Flatten(),
+        )
+        self.size = scalars + channels * math.prod(coarse)
+
+    def forward(self, z):
+        maps = z[:, self.scalars:].unflatten(1, self.shape)
+        return torch.cat((z[:, :self.scalars], self.local(maps)), dim=1)
+
+
+class BranchFusion(nn.Module):
+    """Independent feature codes and their summed pair products, in one pass."""
+
+    def __init__(self, sizes, width):
+        super().__init__()
+        self.sizes = sizes
+        self.branches = nn.ModuleList(nn.Linear(n, width) for n in sizes)
+        self.size = width * (len(sizes) + 1)
+
+    def forward(self, z):
+        codes = []
+        total = pairs = 0.
+        for branch, column in zip(self.branches, z.split(self.sizes, dim=1)):
+            code = F.silu(branch(column))
+            pairs = pairs + total * code
+            total = total + code
+            codes.append(code)
+        return torch.cat([*codes, pairs / math.sqrt(math.comb(len(codes), 2))], dim=1)
+
+
+def _dense_branch(encoder, inputs, k, width, *, factors=1):
+    hidden = nn.Linear(inputs, width)
+    out = nn.Linear(width, k * width)
+    if factors > 2:
+        # Preserve the two-input product. For longer products, start closer
+        # to one and scale the variance of each factor inversely with count.
+        ratio = 2 / factors
+        with torch.no_grad():
+            out.weight.mul_(math.sqrt(ratio))
+            out.bias.mul_(math.sqrt(ratio)).add_(1 - ratio)
+    return nn.Sequential(encoder, hidden, nn.Tanh(), out, nn.Unflatten(1, (k, width)))
+
+
+class ProductBranch(nn.Module):
+    """Low-rank MIONet. Each feature has its own factors for each output."""
+
+    def __init__(self, sizes, k, width):
+        super().__init__()
+        self.sizes = sizes
+        self.branches = nn.ModuleList(
+            _dense_branch(nn.Flatten(), n, k, width, factors=len(sizes)) for n in sizes
+        )
+
+    def forward(self, z):
+        factors = [f(x) for f, x in zip(self.branches, z.split(self.sizes, dim=1))]
+        return torch.stack(factors).prod(dim=0)
+
+
+class DeepONet(nn.Module):
+    """One set of coefficients per frame and field, with a shared pointwise basis."""
+
+    def __init__(self, branch, k, ndim, width):
+        super().__init__()
+        self.branch = branch
+        self.trunk = nn.Sequential(nn.Linear(ndim + 1, width), nn.Tanh(), nn.Linear(width, width), nn.Tanh())
+        self.bias = nn.Parameter(torch.zeros(k))
+
+    def _decode(self, code, points):
+        return torch.bmm(code, self.trunk(points).transpose(1, 2)) + self.bias[:, None]
+
+    def forward(self, z, points):
+        return _point_fields(self._decode, self.branch(z), points)
 
 
 _CONV = (nn.Conv1d, nn.Conv2d, nn.Conv3d)
 
 
-def _pool(z):
+def _pool(z, step=2):
     pool = (F.avg_pool1d, F.avg_pool2d, F.avg_pool3d)[z.ndim - 3]
-    return pool(z, 2, ceil_mode=True)
+    return pool(z, step, ceil_mode=True)
 
 
 def _resize(z, size, *, antialias=False):
@@ -417,6 +553,16 @@ def _resize(z, size, *, antialias=False):
         return z
     mode = ("linear", "bilinear", "trilinear")[len(size) - 1]
     return F.interpolate(z, size=size, mode=mode, align_corners=False, antialias=antialias)
+
+
+def _grid_channels(z):
+    # About 16 MiB per full-resolution working array, keeping each channel intact.
+    return max(1, (16 << 20) // (math.prod(z.shape[2:]) * z.element_size()))
+
+
+def _fine_grid(encode, z, width):
+    # Hold the skip connection, but not all the activations that produced it.
+    return _recompute(encode, z) if width > _grid_channels(z) else encode(z)
 
 
 class UNet(nn.Module):
@@ -438,14 +584,65 @@ class UNet(nn.Module):
         self.out = nn.Sequential(block(width * 2), conv(width, k, 1))
 
     def forward(self, z):
-        fine = self.local(z)
+        fine = _fine_grid(self.local, z, self.local[0].out_channels)
         low = self.coarse(_pool(fine))
         up = _resize(low, fine.shape[2:])
         return self.out(torch.cat([fine, up], dim=1))
 
 
+def _local_basis(grid, shape):
+    """Linear radial hats at the center and in the signed axial directions."""
+    # Work in array order on the operator grid, before padding or reflection.
+    faces = [grid[a + "_edges"] for a in reversed("xyz"[:len(shape)])]
+    steps = [(float(e[-1]) - float(e[0])) / n for e, n in zip(faces, shape)]
+    # Truncate the physical ball at three offsets per axis on thin cells.
+    # This bounds work even if the cell aspect ratio is very large.
+    axes = []
+    for step in steps:
+        h = (step / max(steps)) / 1.2  # First radial peak in units of the widest cell.
+        reach = 3 if 3 * h < 2 else 2
+        axes.append(torch.arange(-reach, reach + 1, dtype=torch.float64) * h)
+    delta = torch.stack(torch.meshgrid(*axes, indexing="ij"))
+    r = delta.norm(dim=0)
+    center = (1 - r).relu()
+    shell = torch.minimum(r, (2 - r).relu())
+    directions = torch.cat((delta, -delta)).relu()
+    length = delta.abs().sum(0)
+    directions /= length.masked_fill(length == 0, 1)
+    basis = torch.cat((center[None], shell * directions))
+    # The constant Cartesian cell volume cancels in each normalized integral.
+    return basis / basis.sum(tuple(range(1, basis.ndim)), keepdim=True)
+
+
+class LocalIntegral(nn.Module):
+    """Combine the basis first, then apply a zero-extended convolution."""
+
+    def __init__(self, width, basis):
+        super().__init__()
+        self.register_buffer("basis", basis, persistent=False)
+        self.weight = nn.Parameter(torch.empty(width, width, len(basis)))
+        nn.init.kaiming_uniform_(self.weight, a=math.sqrt(5))
+        self.conv = (F.conv1d, F.conv2d, F.conv3d)[basis.ndim - 2]
+
+    def forward(self, z):
+        kernel = (self.weight @ self.basis.flatten(1)).unflatten(-1, self.basis.shape[1:])
+        if z.device.type == "cpu" and z.dtype == torch.float64:
+            # CPU double convolution can expand every patch. Limit that
+            # workspace by slicing the first axis with its full halo.
+            plane = len(z) * math.prod(z.shape[3:]) * kernel[0].numel() * z.element_size()
+            block = max(1, (64 << 20) // plane)
+            if block < z.size(2):
+                halo, *pad = [n // 2 for n in kernel.shape[2:]]
+                padded = F.pad(z, (0, 0) * len(pad) + (halo, halo))
+                return torch.cat([
+                    self.conv(padded[:, :, i:i + block + 2 * halo], kernel, padding=(0, *pad))
+                    for i in range(0, z.size(2), block)
+                ], dim=2)
+        return self.conv(z, kernel, padding="same")
+
+
 class FourierLayer(nn.Module):
-    def __init__(self, width, modes, shape):
+    def __init__(self, width, modes, shape, basis=None):
         super().__init__()
         # rfftn stores only nonnegative x frequencies. On each other axis
         # retain [0, m) and [-m, 0) in disjoint blocks, even at Nyquist.
@@ -455,13 +652,36 @@ class FourierLayer(nn.Module):
         self.regions = [(Ellipsis, *axes, slice(0, mx)) for axes in blocks]
         self.weights = nn.Parameter(torch.randn(len(self.regions), width, width, *signed, mx, 2) / width)
         self.skip = _CONV[len(shape) - 1](width, width, 1)
+        self.local = LocalIntegral(width, basis) if basis is not None else None
 
     def forward(self, z):
-        spectrum = torch.fft.rfftn(z, dim=tuple(range(2, z.ndim)))
+        # Other axes never mix x frequencies. Transform only the retained
+        # band there, then let irfft restore the omitted zeros and odd length.
+        dims = tuple(range(2, z.ndim - 1))
+        n, modes = z.size(-1), self.weights.size(-2)
+        # Only the transforms outside the learned channel mixing are independent.
+        # Copy the retained band so each full spectrum can be freed immediately.
+        block = _grid_channels(z) if 4 * modes < n else z.size(1)
+        # Preserve alignment of FFT inputs even when the grid has an odd number of points.
+        block += block % 2
+        if block < z.size(1):
+            spectrum = torch.cat([torch.fft.rfft(v)[..., :modes].contiguous() for v in z.split(block, 1)], 1)
+        else:
+            spectrum = torch.fft.rfft(z)[..., :modes]
+        if dims:
+            spectrum = torch.fft.fftn(spectrum, dim=dims)
         out = torch.zeros_like(spectrum)
         for region, weight in zip(self.regions, torch.view_as_complex(self.weights)):
             out[region] = torch.einsum("bi...,io...->bo...", spectrum[region], weight)
-        return F.gelu(self.skip(z) + torch.fft.irfftn(out, s=z.shape[2:]))
+        if dims:
+            out = torch.fft.ifftn(out, dim=dims)
+        if block < z.size(1):
+            field = torch.cat([torch.fft.irfft(v, n=n) for v in out.split(block, 1)], 1)
+        else:
+            field = torch.fft.irfft(out, n=n)
+        if self.local is not None:
+            field = field + self.local(z)
+        return F.gelu(field.add_(self.skip(z)))
 
 
 class FiLMUNet(nn.Module):
@@ -485,12 +705,38 @@ class FiLMUNet(nn.Module):
     def forward(self, z):
         factors = self.modulate(z.flatten(2)[:, self.indices, 0])
         a, b, c, d = factors.reshape(*factors.shape, *(1,) * (z.ndim - 2)).chunk(4, dim=1)
-        x = self.project(z[:, self.spatial])
-        fine = x + F.gelu((1 + a) * self.local(x) + b)
+
+        def encode(v):
+            x = self.project(v[:, self.spatial])
+            return x + F.gelu((1 + a) * self.local(x) + b)
+
+        fine = _fine_grid(encode, z, self.project.out_channels)
         low = _pool(fine)
         low = low + F.gelu((1 + c) * self.coarse(low) + d)
         up = _resize(low, fine.shape[2:])
         return self.out(torch.cat((fine, up), dim=1))
+
+
+def _grid_block(z, width, shape):
+    # Leave room for convolution workspaces and gates. Always use complete grids.
+    return max(1, (4 << 20) // (math.prod(shape) * width * z.element_size()))
+
+
+def _history(step, z, tau, width):
+    """Keep each boundary state connected to its prefix, including the time increment."""
+    dt = tau.diff(prepend=tau[:1])
+    block = _grid_block(z, width, z.shape[2:])
+    if len(z) <= block:
+        return step(z, dt, None)[0]
+    if torch.is_grad_enabled():
+        # Balance saved boundary states with the length replayed at once.
+        block = max(block, math.isqrt(len(z)))
+    state = None
+    outputs = []
+    for frames, elapsed in zip(z.split(block), dt.split(block)):
+        values, state = _recompute(step, frames, elapsed, state)
+        outputs.append(values)
+    return torch.cat(outputs)
 
 
 class GridGRU(nn.Module):
@@ -504,11 +750,14 @@ class GridGRU(nn.Module):
         self.decode = conv(width, k, 3, padding=1)
 
     def forward(self, z, tau):
+        return _history(self._step, z, tau, self.gru.hidden_size)
+
+    def _step(self, z, dt, state):
         x = F.gelu(self.encode(z)).movedim(1, -1)
         seq = x.flatten(1, -2)
-        dt = tau.diff(prepend=tau[:1])[:, None, None].expand(-1, seq.size(1), 1)
-        states, _ = self.gru(torch.cat((seq, dt), dim=2))
-        return self.decode(states.reshape(x.shape).movedim(-1, 1))
+        dt = dt[:, None, None].expand(-1, seq.size(1), 1)
+        states, state = self.gru(torch.cat((seq, dt), dim=2), state)
+        return self.decode(states.reshape(x.shape).movedim(-1, 1)), state
 
 
 class ConvRNN(nn.Module):
@@ -522,14 +771,47 @@ class ConvRNN(nn.Module):
         self.decode = conv(width, k, 3, padding=1)
 
     def forward(self, z, tau):
-        dt = tau.diff(prepend=tau[:1]).view(-1, 1, *([1] * (z.ndim - 2)))
+        return _history(self._step, z, tau, self.recurrent.out_channels)
+
+    def _step(self, z, dt, state):
+        dt = dt.view(-1, 1, *([1] * (z.ndim - 2)))
         drive = self.drive(torch.cat((z, dt.expand_as(z[:, :1])), 1))
-        state = torch.zeros_like(drive[:1])
+        if state is None:
+            state = torch.zeros_like(drive[:1])
         outputs = []
         for frame in drive.split(1):
             state = F.gelu(frame + self.recurrent(state))
             outputs.append(self.decode(state))
-        return torch.cat(outputs)
+        return torch.cat(outputs), state
+
+
+class CellFNO(nn.Module):
+    """Mix fields on their original cells before averaging for the Fourier path."""
+
+    def __init__(self, c, k, width, shape, size, layer, spec):
+        super().__init__()
+        conv = _CONV[len(size) - 1]
+        self.step = tuple(n // m for n, m in zip(shape, size))
+        axes = (torch.tensor(spec["grid"][a], dtype=torch.float64) for a in "xyz"[:len(size)])
+        factors = []
+        for weights, step in zip(space_widths(spec, *axes), reversed(self.step)):
+            # avg_pool includes the division by the number of fine cells.
+            blocks = weights.reshape(-1, step)
+            factors.append((blocks / blocks.mean(1, keepdim=True)).flatten())
+        self.register_buffer("relative_volume", tensor_weights(*factors), persistent=False)
+        self.lift = conv(c, 2 * width, 1)
+        self.low = layer(size)
+        self.out = nn.Sequential(conv(2 * width, width, 3, padding=1), nn.GELU(), conv(width, k, 1))
+
+    def encode(self, z):
+        a, b = self.lift(z).chunk(2, dim=1)
+        return a * (1 + b)
+
+    def forward(self, z):
+        fine = _fine_grid(self.encode, z, self.lift.out_channels)
+        coarse = _pool(fine * self.relative_volume, self.step)
+        up = _resize(self.low(coarse), z.shape[2:])
+        return self.out(torch.cat((fine, up), dim=1))
 
 
 class UNO(nn.Module):
@@ -549,24 +831,14 @@ class UNO(nn.Module):
         )
 
     def forward(self, z):
-        fine = self.fine(self.project(z))
+        fine = _fine_grid(lambda x: self.fine(self.project(x)), z, self.project.out_channels)
         low = _resize(fine, self.size, antialias=True)
         up = _resize(self.low(low), z.shape[2:])
         return self.fusion(torch.cat((fine, up), dim=1))
 
 
-def _operator_grid(z, options):
-    if "latent_grid" in options:
-        return _resize(z, options["latent_grid"], antialias=True)
-    return z
-
-
 def _map_size(axes, spatial):
-    if axes is None:
-        return math.prod(spatial)
-    if "points" in axes:
-        return len(axes["points"])
-    return math.prod(map(len, axes.values()))
+    return math.prod(map_shape(axes) if axes is not None else spatial)
 
 
 def _columns(sample, stats, options, order, scalars=()):
@@ -579,44 +851,78 @@ def _columns(sample, stats, options, order, scalars=()):
 
 
 def _flat_columns(columns):
+    if len(columns) == 1:
+        return columns[0].flatten(1)
     return torch.cat([v.flatten(1) for v in columns], 1)
 
 
 def _map_projection(options, spec, training, stats, indices, pixels):
-    maps = measure = None
-    if training is not None:
-        first = training[0][0]
-        blocks = []
-        for sample, _ in training:
-            columns = _columns(sample, stats, options, indices)
-            # Collapse broadcast time before stacking, flattening or resampling.
-            # A single time-varying channel needs the full joint trajectory.
-            if len(sample.t) > 1 and all(v.stride(0) == 0 for v in columns):
-                columns = [v[:1] for v in columns]
-            if "latent_grid" in options:
-                blocks.append(_operator_grid(torch.stack(columns, 1), options).flatten(1))
-            else:
-                blocks.append(_flat_columns(columns))
-        counts = [len(block) for block in blocks]
-        maps = torch.cat(blocks)
-        del blocks
-        if "latent_grid" in options:
-            # Uniform latent cells have equal volume except along a radius.
-            nx = options["latent_grid"][-1]
-            wx = maps.new_ones(nx)
-            if spec.get("measure") == "axisymmetric":
-                edges = spec["grid"]["x_edges"]
-                faces = torch.linspace(edges[0], edges[-1], nx + 1, dtype=maps.dtype)
-                wx = faces[1:] + faces[:-1]
-            space = wx.repeat(pixels // nx)
-            space /= space.sum()
-        else:
-            weights = [tensor_weights(*input_measure(first, spec, k)).flatten()
-                       for k in options["projected"]]
-            space = torch.cat([w / w.sum() for w in weights]) / len(weights)
-        measure = space, counts
     weighted = options.get("loss_measure") != "points"
-    return map_modes(maps, training, options, spec, stats, pixels, weighted=weighted, measure=measure)
+    if training is None:
+        return map_modes(None, training, options, spec, stats, pixels, weighted=weighted)
+
+    names = options["projected"]
+    # Only collapse a trajectory if every projected map broadcasts in time.
+    counts, clocks = zip(*((1 if all(s.raw[k].stride(0) == 0 for k in names) else len(s.t), s.t)
+                           for s, _ in training))
+    if "latent_grid" in options:
+        # Uniform latent cells have equal volume except along a radius.
+        nx = options["latent_grid"][-1]
+        wx = clocks[0].new_ones(nx)
+        if spec.get("measure") == "axisymmetric":
+            edges = spec["grid"]["x_edges"]
+            faces = torch.linspace(edges[0], edges[-1], nx + 1, dtype=wx.dtype)
+            wx = faces[1:] + faces[:-1]
+        widths = [pixels // len(names)] * len(names)
+        space = wx.repeat(pixels // nx)
+        space /= space.sum()
+    else:
+        first = training[0][0]
+        weights = [tensor_weights(*input_measure(first, spec, k)).flatten() for k in names]
+        widths = list(map(len, weights))
+        space = torch.cat([w / w.sum() for w in weights]) / len(weights)
+        del weights, first
+
+    def overlap(span, lengths):
+        # Match the concatenated case and channel order used by the predictor.
+        offset = 0
+        for i, n in enumerate(lengths):
+            lo, hi = max(offset, span.start), min(offset + n, span.stop)
+            if lo < hi:
+                yield i, slice(lo - offset, hi - offset), slice(lo - span.start, hi - span.start)
+            offset += n
+            if offset >= span.stop:
+                break
+
+    def read(rows, columns):
+        out = space.new_empty(rows.stop - rows.start, columns.stop - columns.start)
+        channels = list(overlap(columns, widths))
+        for j, times, dst in overlap(rows, counts):
+            sample = training[j][0]
+            for k, region, dest in channels:
+                source = sample.raw[names[k]][times]
+                target = out[dst, dest]
+                if not source.stride(0):
+                    source = source[:1]
+                if "latent_grid" in options:
+                    # Before resampling, a single map can exceed the entire projected matrix.
+                    step = len(target) if len(source) == 1 else projection_block(source[0])
+                    for i in range(0, len(source), step):
+                        v = standardize(source[i:i + step], stats, options, indices[k], names[k], sample.id)
+                        target[i:i + step] = _resize(v[:, None], options["latent_grid"], antialias=True).flatten(1)[:, region]
+                else:
+                    # Restrict the leading spatial axis before flattening transposed maps.
+                    plane = math.prod(source.shape[2:])
+                    lo, offset = divmod(region.start, plane)
+                    hi = 1 + (region.stop - 1) // plane
+                    v = source[:, lo:hi].flatten(1)[:, offset:offset + target.size(1)]
+                    target.copy_(standardize(v, stats, options, indices[k], names[k], sample.id))
+        return out
+
+    if options.get("input_basis", "variance") == "variance":
+        return variance_modes(read, clocks, options, space, counts)
+    maps = read(slice(0, sum(counts)), slice(0, pixels))
+    return map_modes(maps, training, options, spec, stats, pixels, weighted=weighted, measure=space)
 
 
 def build(options, shape, *, spec, signature, layouts, training=None, stats=None, method=None):
@@ -628,7 +934,7 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         if family == "pod" and "spatial" in options:
             method = "coefficients"
         options = restoration_options(options, method)
-        validate(options, spec, layouts, built=True)
+        validate(options, spec, layouts, signature, built=True)
     c, k, *spatial = shape
     ndim = len(spatial)
     width = options.get("width", 24)
@@ -649,8 +955,10 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         else:
             c += options["input_rank"]
     elif scalar_names is not None:
-        inputs = c + sum(_map_size(layouts.get(k), spatial) - 1 for k in options["features"]
-                         if k not in scalar_names)
+        names = options["features"]
+        sizes = [1 if name in scalar_names else _map_size(layouts.get(name), spatial) for name in names]
+        sizes.extend([1] * (c - len(names)))  # The clock and optional elapsed time.
+        inputs = sum(sizes)
     center = options.get("center_field")
     if center:
         reference = fit_reference(options, spec, shape[1:], training, stats)
@@ -667,9 +975,31 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
             model.center = field_center
             model.basis = basis
     elif kind == "rbf":
-        model = RBF(options, shape, spec)
-    elif kind == "coordinate":
-        model = Coordinate(inputs, k, 3 if "volume_grid" in options else ndim, width)
+        model = RBF(options, shape, spec, layouts)
+    elif family == "points":
+        dimension = 3 if "volume_grid" in options else ndim
+        if kind == "coordinate":
+            model = Coordinate(inputs, k, dimension, width)
+        else:
+            if kind == "mionet":
+                branch = ProductBranch(sizes, k, width)
+            elif kind == "multi_deeponet":
+                encoder = BranchFusion(sizes, width)
+                branch = nn.Sequential(encoder, nn.Linear(encoder.size, k * width), nn.Unflatten(1, (k, width)))
+            elif kind in {"deeponet", "cnn_deeponet"}:
+                encoder = nn.Flatten()
+                if kind == "cnn_deeponet":
+                    maps = [i for i, name in enumerate(options["features"]) if name not in scalar_names]
+                    # Trailing time columns are scalars too. Keep the fitted order within each group.
+                    order = [i for i in range(c) if i not in maps] + maps
+                    axes = layouts.get(options["features"][maps[0]])
+                    source = map_shape(axes) if axes else spatial
+                    encoder = ConvEncoder(c - len(maps), len(maps), source, width)
+                    inputs = encoder.size
+                branch = _dense_branch(encoder, inputs, k, width)
+            else:
+                raise ValueError(f"unknown point decoder {kind}")
+            model = DeepONet(branch, k, dimension, width)
     elif kind == "unet":
         model = UNet(c + ndim, k, width, ndim)
     elif kind == "cell_cnn":
@@ -688,21 +1018,28 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         if isinstance(modes, int):
             modes = [modes] * ndim
         dims = list(options.get("latent_grid", spatial))
+        basis = _local_basis(spec["grid"], dims) if kind == "local_fno" else None
         if options.get("even_x"):
             dims[-1] *= 2
         size = tuple(n + 2 * pad for n in dims)
 
         def layer(resolution):
-            return FourierLayer(width, modes, resolution)
+            return FourierLayer(width, modes, resolution, basis)
 
-        if kind == "fno":
+        if kind in {"fno", "local_fno"}:
             model = nn.Sequential(
                 conv(c + ndim, width, 1), layer(size), layer(size), conv(width, k, 1),
             )
+        elif kind == "cell_fno":
+            model = CellFNO(c + ndim, k, width, spatial, size, layer, spec)
         elif kind == "uno":
             model = UNO(c + ndim, k, width, size, layer)
         else:
             raise ValueError(f"unsupported Fourier model {kind!r}")
+        if kind != "cell_fno":
+            model.fourier_shape = size
+            if "latent_grid" in options:
+                model.output_size = tuple(spatial)
     else:
         raise ValueError(f"missing predictor construction for {kind!r}")
     if "projected" in options:
@@ -718,10 +1055,9 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
     model.scalar_inputs = scalar_names
     model.frame_order = order
     if "volume_grid" in options:
-        model.volume_axes, model.surface_points = _volume_output(options, spec)
+        model.volume_axes, pairs = _volume_output(options, spec)
+        model.volume_nodes, model.surface_stencil = interpolation_nodes(model.volume_axes, pairs)
     model.options = options
-    if "latent_grid" in options:
-        model.output_size = tuple(spatial)
     model.condition_names = _condition_names(options, form)
     model = model.float() if options.get("precision") == "float32" else model.double()
     if center:
@@ -775,83 +1111,108 @@ def _grid_resolution(sample, source, grid):
     return grid[:, exact], values.flatten(1), width.flatten(1)
 
 
-def frame_inputs(model, sample, stats, *, derivatives=False, points=None, resolution=None):
+def _frame_features(model, sample, stats):
+    """Keep map columns separate from the clock until a fitted projection is applied."""
+    form = model.input_form
+    scalars = model.options["features"] if form == "vector" else model.scalar_inputs
+    columns = _columns(sample, stats, model.options, model.frame_order, scalars or ())
+    if model.scalar_inputs is not None:
+        if not hasattr(model, "map_indices"):
+            return (_flat_columns(columns),)
+        n = model.scalar_count
+        direct = _flat_columns(columns[:n]) if n else sample.t.new_empty(len(sample.t), 0)
+        maps = columns[n:]
+        if all(v.stride(0) == 0 for v in maps):
+            maps = [v[:1] for v in maps]
+        return direct, _flat_columns(maps)
+    if form in {"grid", "history"}:
+        # Stack coordinates with the features once, without copying the full space-time input.
+        positions = [_position(x) for x in sample.axes.values()]
+        columns.extend(torch.meshgrid(*reversed(positions), indexing="ij")[::-1])
+    shape = (len(sample.t), *(1,) * len(sample.axes)) if form == "vector" else sample.shape
+    return (torch.stack([v.expand(shape) for v in columns], dim=1),)
+
+
+def frame_inputs(model, sample, stats, *, resolution=None):
     """Unbatched host data. Only independent frames may be stacked across cases."""
     _check_constant(sample, model.condition_names)
     form = model.input_form
-    if model.scalar_inputs is not None:
-        z = _flat_columns(_columns(sample, stats, model.options, model.frame_order, model.scalar_inputs))
-    else:
-        z = standardized(sample, stats, model.options, vector=form == "vector")
-    if form in {"vector", "dense"}:
-        return (z,), None
-    if form in {"grid", "history"}:
-        # Spatial axes are shared by all frames. Broadcast directly into the
-        # final channels, without materializing a space-time grid per axis.
-        positions = [_position(x) for x in sample.axes.values()]
-        grid = torch.meshgrid(*reversed(positions), indexing="ij")
-        z = torch.cat([z, *(x.expand_as(z[:, :1]) for x in reversed(grid))], dim=1)
-        if form == "history":
-            # The normalized clock is already a spatially constant input.
-            tau = z[:, input_names(sample).index("t")].flatten(1)[:, 0]
-            return (z, tau), None
-        grid = _operator_grid(z, model.options)
-        if resolution is not None and grid.shape != z.shape:
-            grid = grid.to(next(model.parameters()))
-            # Extra coefficients derived from this grid carry no independent input.
-            parts = _grid_resolution(sample, z, grid)
-            if parts is not None:
-                resolution.append(parts)
-        return (grid,), None
+    features = _frame_features(model, sample, stats)
+    if form not in {"grid", "history"}:
+        return features
+    z, = features
+    if form == "history":
+        # The normalized clock is already a spatially constant input.
+        tau = z[:, input_names(sample).index("t")].flatten(1)[:, 0]
+        return z, tau
+    if not hasattr(model, "output_size"):
+        return features
+    grid = _resize(z, model.options["latent_grid"], antialias=True)
+    if resolution is not None and grid.shape != z.shape:
+        grid = grid.to(next(model.parameters()))
+        # Extra coefficients derived from this grid carry no independent input.
+        parts = _grid_resolution(sample, z, grid)
+        if parts is not None:
+            resolution.append(parts)
+    return (grid,)
 
+
+def query_inputs(model, sample, stats, *, derivatives=False, points=None):
+    """Coordinates for independent point decoders, shared on a fixed steady grid."""
+    if model.input_form != "points":
+        return (), None
     axes = getattr(model, "volume_axes", sample.axes)
     # Differentiate on the equation clock, even if only the requested
     # coordinates are passed through the pointwise decoder.
     support = sample.physics_sample if derivatives else None
-    if points is None:
-        t, *space = torch.meshgrid((support or sample).t, *reversed(axes.values()), indexing="ij")
-        xyz = dict(zip(axes, reversed(space)))
-    else:
+    if points is not None:
         q = point_layout({"points": points})["points"]
         if q.shape[1] != len(axes):
             raise ValueError("specify physical positions [N, d] in m")
-        t = sample.t[:, None].expand(-1, len(q))
-        xyz = {}
-        for (k, axis), v in zip(axes.items(), q.unbind(1)):
-            bracket(axis, v)
-            xyz[k] = v.expand_as(t)
+        for axis, v in zip(axes.values(), q.unbind(1)):
+            check_extent(axis, v)
+    else:
+        q = getattr(model, "volume_nodes", None)
+
+    # Normalize shared axes before broadcasting. For spatial autograd each
+    # query needs its own independent physical coordinates instead.
+    space = list(axes.values()) if q is None else q.unbind(1)
+    if not derivatives:
+        space = [_position(axis, v) for axis, v in zip(axes.values(), space)]
+    if q is None:
+        space = torch.meshgrid(*reversed(space), indexing="ij")[::-1]
+    t = (support or sample).t.reshape(-1, *(1,) * space[0].ndim)
     coords = None
     if derivatives:
-        coords = {k: v.clone().requires_grad_() for k, v in {**xyz, "t": t}.items()}
+        grid = torch.broadcast_tensors(*space, t)
+        coords = {k: v.clone().requires_grad_() for k, v in zip((*axes, "t"), grid)}
         xyz = coords if support is None else {k: v[support.requested] for k, v in coords.items()}
         t = xyz["t"]
-    position = [_position(axis, xyz[k]) for k, axis in axes.items()]
+        space = [_position(axis, xyz[k]) for k, axis in axes.items()]
     if sample.signature["timed"]:
         i = input_names(sample).index("t")
         tau = (t - stats["in_mean"][i]) / stats["in_std"][i]
     else:
         tau = t * 0
-    return (z, torch.stack([*position, tau], dim=-1)), coords
-
-
-def _project_maps(model, x, resolution):
-    if model.scalar_inputs is not None:
-        direct, maps = x[:, :model.scalar_count], x[:, model.scalar_count:]
-        controls = direct[:, model.controls] if model.coupling is not None else None
-        code = project_maps(model, maps, controls, resolution, direct=direct)
-        return torch.cat((direct, code), 1)
-    controls = x[:, model.options["interacting"]].flatten(2)[..., 0] if model.coupling is not None else None
-    code = project_maps(model, x[:, model.map_indices].flatten(1), controls)
-    return torch.cat((x, code.view(*code.shape, *(1,) * (x.ndim - 2)).expand(-1, -1, *x.shape[2:])), 1)
+    return (torch.stack(torch.broadcast_tensors(*space, tau), dim=-1),), coords
 
 
 def prepare_frames(model, inputs, resolution=None):
     """Apply the predictor's precision and fixed projection before comparison or execution."""
     param = next(model.parameters())
     args = tuple(x.to(param) for x in inputs)
-    if hasattr(model, "map_indices"):
-        args = (_project_maps(model, args[0], resolution), *args[1:])
-    return args
+    if not hasattr(model, "map_indices"):
+        return args
+    if model.scalar_inputs is not None:
+        direct, maps, *rest = args
+        controls = direct[:, model.controls] if model.coupling is not None else None
+        code = project_maps(model, maps, controls, resolution, direct=direct)
+        return (torch.cat((direct, code), 1), *rest)
+    x, *rest = args
+    controls = x[:, model.options["interacting"]].flatten(2)[..., 0] if model.coupling is not None else None
+    code = project_maps(model, x[:, model.map_indices].flatten(1), controls)
+    grid = code.view(*code.shape, *(1,) * (x.ndim - 2)).expand(-1, -1, *x.shape[2:])
+    return (torch.cat((x, grid), 1), *rest)
 
 
 def model_inputs(model, sample, stats, *, derivatives=False, points=None, resolution=None):
@@ -859,9 +1220,9 @@ def model_inputs(model, sample, stats, *, derivatives=False, points=None, resolu
         if resolution is not None and hasattr(model, "projection"):
             return (model.encode(sample, stats, resolution),), None
         return (model.encode(sample, stats),), None
-    inputs, coords = frame_inputs(model, sample, stats, derivatives=derivatives, points=points,
-                                  resolution=resolution)
-    return prepare_frames(model, inputs, resolution), coords
+    inputs = frame_inputs(model, sample, stats, resolution=resolution)
+    queries, coords = query_inputs(model, sample, stats, derivatives=derivatives, points=points)
+    return prepare_frames(model, (*inputs, *queries), resolution), coords
 
 
 def _fourier_output(model, z):
@@ -878,14 +1239,24 @@ def _fourier_output(model, z):
         # to the even subspace before returning the original half-domain.
         left, right = z.chunk(2, dim=-1)
         z = (left + right.flip(-1)) * .5
-    if "latent_grid" in model.options:
+    if hasattr(model, "output_size"):
         z = _resize(z, model.output_size)
     return z
 
 
 def forward_frames(model, args):
-    if _family(model.options) == "fourier":
-        z = _fourier_output(model, args[0])
+    if model.input_form == "grid":
+        frames, = args
+        shape = getattr(model, "fourier_shape", None)
+        block = _grid_block(frames, model.options.get("width", 24), shape or frames.shape[2:])
+
+        def evaluate(x):
+            return _fourier_output(model, x) if shape else model(x)
+
+        if len(frames) <= block:
+            z = evaluate(frames)
+        else:
+            z = torch.cat([_recompute(evaluate, x) for x in frames.split(block)])
     else:
         z = model(*args)
     if hasattr(model, "trend"):
@@ -899,7 +1270,7 @@ def network_fields(model, args, stats, *, volume=False):
     fields = physical_fields(native, model.output_units, stats, model.options)
     if hasattr(model, "volume_axes") and not volume:
         # A cut of log(T) is not log of the cut. Supervise the physical trace only.
-        fields = {k: interpolate(v, model.volume_axes, model.surface_points)[0] for k, v in fields.items()}
+        fields = {k: interpolate_nodes(v, model.surface_stencil) for k, v in fields.items()}
         native = torch.stack(list(fields.values()), dim=1)
     return native, fields
 

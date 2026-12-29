@@ -220,8 +220,8 @@ class ModelComparison(unittest.TestCase):
         job = dict(grid=grid, units={"p": "W"}, targets={"T": "K"}, cases=cases,
                    models={"net": dict(kind="coordinate", features=["p"], epochs=1)})
         probe = dict(id="q", conditions={"p": 1})
-        fit(self.write(job), self.run)
         state = torch.get_rng_state()
+        fit(self.write(job), self.run)
         before = Predictor(self.run).predict(probe)["fields"]["T"]
         self.assertTrue(torch.equal(state, torch.get_rng_state()))
         job["units"]["Q"] = "K/s"

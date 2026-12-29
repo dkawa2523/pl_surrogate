@@ -21,8 +21,10 @@ def _physics(logger, group, cases):
 
 def report(logger, action, summary, work):
     train_only = summary.get("train_only", False)
+    new_inputs = summary.get("selection_inputs") == "new"
     if groups := summary.get("groups"):
-        logger.report_text(f"Equal group weighting ({len(set(groups.values()))} groups)")
+        scope = " overall" if new_inputs else ""
+        logger.report_text(f"Equal group weighting ({len(set(groups.values()))} groups{scope})")
     if reason := summary.get("selection_withheld"):
         logger.report_text(f"Selection withheld: {reason}")
     surface = summary.get("spec", summary).get("surface")
@@ -37,6 +39,9 @@ def report(logger, action, summary, work):
             logger.report_text("train_only: no validation or candidate selection")
         if repeats := summary.get("repeated_validation_inputs"):
             logger.report_text(f"Validation inputs also used for training ({len(repeats)}): {repeats[:20]}")
+        if new_inputs:
+            logger.report_text("Selection RMSE, RMSE limits and score use only validation inputs unseen in training. "
+                               "Full metrics and individual coverage, observation and residual checks include repeats.")
         for label, model in summary["models"].items():
             if "volume_grid" in model:
                 logger.report_text(f"{label}: surface sampled from volume grid {model['volume_grid']}")
@@ -87,7 +92,8 @@ def report(logger, action, summary, work):
             series["score"] = "validation/score"
             columns.extend([
                 "epoch", "quantity", "unit", "RMSE (all valid)", "selection region",
-                "RMSE (selection)", "scale", "validation score", "unmet conditions",
+                "RMSE (new inputs)" if new_inputs else "RMSE (selection)",
+                "scale", "validation score", "unmet conditions",
             ])
         records = [columns]
         for label, model in summary["models"].items():

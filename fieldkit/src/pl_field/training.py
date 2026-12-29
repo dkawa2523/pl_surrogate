@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import torch
 
 from .data import (
+    CaseBuffer,
     arrays,
     case_data,
     case_layout,
@@ -16,6 +17,7 @@ from .data import (
     check_mask_unit,
     check_scales,
     feature_names,
+    field_view,
     file_digest,
     label_paths,
     partitions,
@@ -32,7 +34,7 @@ from .losses import (check_teacher_support, loss_scales, observation_loss, targe
 from .metrics import averaging_groups, comparison_metrics, supervised_labels
 from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
                      needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
-                     restoration_options, scalar_inputs)
+                     query_inputs, restoration_options, scalar_inputs)
 from .observables import check_observations, check_teachers, teacher_labels, with_quadrature
 from .optimization import accumulate, gradient_epochs, prepare_updates
 from .physics import evaluate_sample, has_support, physics_inputs, validate_physics
@@ -46,6 +48,7 @@ class _Experiment:
     spec: dict
     split: dict
     data: dict
+    history: dict[str, float | None]
     scoring: dict
     physical: dict
     comparison: dict | None
@@ -53,6 +56,7 @@ class _Experiment:
     incomplete: list
     groups: dict | None
     repeated: list[str]
+    selection_ids: list[str] | None
     withheld: str | None
 
     def split_summary(self):
@@ -63,6 +67,7 @@ class _Experiment:
             "counts": counts,
             **({"groups": self.groups, "average": "group"} if self.groups else {}),
             "repeated_validation_inputs": self.repeated,
+            **({"selection_inputs": "new"} if self.selection_ids is not None else {}),
             **({"selection_withheld": self.withheld} if self.withheld else {}),
         }
 
@@ -117,7 +122,6 @@ def _prepare_experiment(config, root, *, groups=None):
     # A single pass supplies the union needed by all candidates and validation.
     # An implicit feature list still means every configured channel.
     required = evaluation_inputs(spec, assessment_masks(rules, masks))
-    required.update(spec.get("features", ()))
     for opts in config["models"].values():
         features = opts.get("features", spec.get("features")) if isinstance(opts, dict) else None
         if not isinstance(features, list):
@@ -127,16 +131,19 @@ def _prepare_experiment(config, root, *, groups=None):
         required.update(physics_inputs(opts.get("internal_physics", ())))
     scoring = {}
     covered = set()
-    known, new_coverage = set(), set()
-    repeated = []
+    history, new_coverage = {}, set()
+    repeated, new_ids = [], []
     incomplete = []
     data = {}
+    buffer = CaseBuffer()
     layout = case_layout(spec)
     signature = None
     for part in ("train", "val"):
+        # Validation cases are compared only against training, never against each other.
+        known = history.copy() if part == "val" and split[part] else None
         examples = []
         for row in split[part]:
-            s = case_data(spec, row, root, layout=layout, history=(), extra_inputs=required)
+            s = case_data(spec, row, root, layout=layout, history=known, record=history, extra_inputs=required)
             validate_physics(spec, s)
             # Check physical inputs here. Each candidate selects its derived channels below.
             schema = {k: v for k, v in s.signature.items() if k not in ("available", "features")}
@@ -148,20 +155,22 @@ def _prepare_experiment(config, root, *, groups=None):
                 truth, active, refs, _ = assessment_reference(spec, output, row, root, masks, rules, identify=False)
                 observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
                 covered.update(observed)
-                if s.trajectory in known:
+                if s.input_history == "known":
                     repeated.append(s.id)
                 else:
+                    new_ids.append(s.id)
                     new_coverage.update(observed)
                 incomplete.extend(missing)
-                scoring[s.id] = active, refs
+                scoring[s.id] = buffer.keep(active), refs
             else:
-                known.add(s.trajectory)
                 labels = supervised_labels(spec, output, arrays(row.get("truth", {}), root), masks)
                 truth = teacher_labels(spec, output, labels, assessment=False)
             if part == "train" and output is not s:
                 truth = {k: v if k in spec.get("teachers", {}) else
                          torch.cat((v.new_full((1, *v.shape[1:]), torch.nan), v)) for k, v in truth.items()}
-            examples.append((s, truth))
+            s.raw = buffer.keep(s.raw)
+            s.domains = buffer.keep(s.domains)
+            examples.append((s, buffer.keep(truth)))
         data[part] = examples
     if not train_only and covered != quantities.keys():
         raise ValueError("validation must cover all selection targets")
@@ -177,8 +186,11 @@ def _prepare_experiment(config, root, *, groups=None):
     if missing := covered - new_coverage:
         withheld = ("no new validation input with observations for " + ", ".join(sorted(missing))
                     if new_coverage else "all validation inputs repeat training inputs")
-    return _Experiment(config, spec, split, data, scoring, physical, scales, plans, incomplete, groups,
-                       repeated, withheld)
+    # Narrow the score only in a mixed validation set with evidence for every
+    # quantity. A withheld fit still saves a diagnostic checkpoint on all cases.
+    selection_ids = new_ids if repeated and not withheld else None
+    return _Experiment(config, spec, split, data, history, scoring, physical, scales, plans, incomplete, groups,
+                       repeated, selection_ids, withheld)
 
 
 def _comparison_scales(spec, quantities, observed, specified):
@@ -273,7 +285,8 @@ def _candidate(opt, data, spec, *, train_only):
             if any(s.origin_time != sample.origin_time for s, _ in data["val"]):
                 raise ValueError("validation origin_time differs from the fixed training origin_time")
         else:
-            if "elapsed" in sample.raw or "elapsed" in local["targets"] or "elapsed" in spec.get("teachers", {}):
+            if ("elapsed" in sample.signature["available"] or "elapsed" in local["targets"]
+                    or "elapsed" in spec.get("teachers", {})):
                 raise ValueError("elapsed is reserved for variable origin_time")
             signature["elapsed"] = True
     # Projections share raw arrays with the original case. No feature is recomputed.
@@ -317,10 +330,12 @@ def _materialize(plan, data, spec, physical):
     for i, (s, truth) in enumerate(view["train"]):
         frames = model_sample(s, form, terms, local)
         if frames is not s:
-            truth = {k: v if k in spec.get("teachers", ()) else v[s.requested] for k, v in truth.items()}
+            truth = field_view(truth, s.requested, preserve=spec.get("teachers", ()))
         if method == "field":
             # Audit and fitting use the same supervision. Keep partially observed tensors.
-            truth = {k: v for k, v in truth.items() if torch.isfinite(v).any()}
+            available = [k for k, v in truth.items() if torch.isfinite(v).any()]
+            if len(available) != len(truth):
+                truth = field_view(truth, keys=available)
             applicable = [t["name"] for t in terms if has_support(t, s, local)]
             support.update(applicable)
             if not truth and not applicable:
@@ -444,15 +459,21 @@ def _static_batches(model, training, stats, spec, options, scales, factors):
     scales = scales.to(param.device)
     grid_factors = scales.new_tensor([factors[k] for k in spec["targets"]]) if factors else None
     affine = {key: stats[key].to(param.device) for key in ("offset", "scale", "fit_scale") if key in stats}
+    queries, _ = query_inputs(model, first, stats)
+    queries = [q.to(param) for q in queries]
+    buffer = CaseBuffer()
     frames = []
     for s, truth in training:
-        args, _ = frame_inputs(model, s, stats)
+        args = frame_inputs(model, s, stats)
         labels = target_fields(s, truth, spec["targets"])
-        frames.append((*[z.to(param.dtype) for z in args], labels))
+        values = (*[z.to(param.dtype) for z in args], labels)
+        frames.append(buffer.keep(dict(enumerate(values))))
 
     def loss(indices):
-        *args, labels = zip(*(frames[i] for i in indices))
-        z = forward_frames(model, prepare_frames(model, [torch.cat(x) for x in args]))
+        *args, labels = zip(*(frames[i].values() for i in indices))
+        inputs = [torch.cat(x) for x in args]
+        inputs.extend(q.expand(len(indices), *q.shape[1:]) for q in queries)
+        z = forward_frames(model, prepare_frames(model, inputs))
         pred = grid_predictions(fit_fields(z, affine), spec["targets"], affine, options).flatten(2)
         truth = torch.stack(labels).to(param.device)
         return teacher_loss(pred, truth, w, scales, options, getattr(model, "inventory", ()), grid_factors)
@@ -469,10 +490,10 @@ def _validation(model, data, stats, experiment):
         per_case[s.id] = validate_case(model, s, experiment.spec, stats, truth, selection.get("observations"),
                                       regions=active, references=refs)
     return _selection(per_case, experiment.comparison, selection, experiment.incomplete,
-                      groups=experiment.groups), per_case
+                      groups=experiment.groups, selection_ids=experiment.selection_ids), per_case
 
 
-def _selection(per_case, comparison, selection, incomplete, *, groups=None, expected_cases=None):
+def _selection(per_case, comparison, selection, incomplete, *, groups=None, expected_cases=None, selection_ids=None):
     """Apply eligibility limits independently of the field score used to rank candidates."""
     unmet = incomplete.copy()
     for case, entry in per_case.items():
@@ -488,7 +509,7 @@ def _selection(per_case, comparison, selection, incomplete, *, groups=None, expe
     if expected_cases is not None and len(per_case) != expected_cases:
         # Missing folds cannot establish a pooled RMSE or score. Individual violations still stand.
         return dict(unmet=unmet, score=None)
-    result = comparison_metrics(per_case, groups=groups)
+    result = comparison_metrics(per_case, groups=groups, selection_ids=selection_ids)
     chosen = result.get("selection_metrics", result["metrics"])
     for k, limit in selection.get("max_rmse", {}).items():
         if chosen[k]["rmse"] > limit:
@@ -615,14 +636,20 @@ def _fit_experiment(config_path, experiment, folder):
     cfg, spec, split = experiment.config, experiment.spec, experiment.split
     identity = split_identity(cfg, Path(config_path).parent)
     selection = cfg.get("selection", {})
+    seed = cfg.get("seed", 0)
     results, params, inputs = {}, {}, {}
     for name, candidate in _prepared(experiment):
         options, data, stats, method, _ = candidate
-        torch.manual_seed(cfg.get("seed", 0))
         sample = data["train"][0][0]
         shape = [len(stats["in_mean"]), len(stats["scale"]), *sample.shape[1:]]
         try:
-            results[name] = _fit_model(candidate, experiment, shape, folder / name)
+            # Seed CPU initialization and only the selected accelerator, preserving the caller's RNG.
+            devices = [torch.cuda.current_device()] if options.get("device") == "cuda" else []
+            with torch.random.fork_rng(devices=devices):
+                torch.default_generator.manual_seed(seed)
+                if devices:
+                    torch.cuda.manual_seed(seed)
+                results[name] = _fit_model(candidate, experiment, shape, folder / name)
         except FloatingPointError as exc:
             raise FloatingPointError(f"{name}: {exc}") from exc
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
@@ -639,8 +666,6 @@ def _fit_experiment(config_path, experiment, folder):
         decision = dict(train_only=True, selected=None, reference=None)
         summary.update(stage="training")
     else:
-        # A repeated measurement can still distinguish checkpoints that meet
-        # the limits. Only the final choice for unseen inputs needs new evidence.
         reference = min(results, key=lambda k: _rank(results[k]))
         selected = None if results[reference]["unmet"] or experiment.withheld else reference
         decision = dict(selected=selected, reference=reference, selection=selection)
@@ -655,10 +680,12 @@ def _fit_experiment(config_path, experiment, folder):
             for name in results
         },
         "identity": identity,
-        "trajectory_ids": sorted({s.trajectory for part in ("train", "val") for s, _ in experiment.data[part]}),
+        # A plain list suffices when none of the stored matches expire.
+        "trajectory_ids": (experiment.history if any(t is not None for t in experiment.history.values())
+                           else sorted(experiment.history)),
         "inputs": inputs,
         "models": params,
-        "seed": cfg.get("seed", 0),
+        "seed": seed,
         **decision,
         "splits": {k: [r["id"] for r in v] for k, v in split.items()},
     }

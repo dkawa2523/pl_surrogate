@@ -129,8 +129,8 @@ def stored_case(folder, entry, spec):
     return sample, stored_fields(folder, entry, spec, sample)
 
 
-def _provenance(entry, origin, surface_matched, conflict):
-    """Decide eligibility across the submitted cases before reading their arrays."""
+def _provenance(entry, origin, surface_matched):
+    """Validate one declaration before checking for conflicts across cases."""
     label = entry["id"] + ": provenance"
     flags = {"derived_from_prediction", "used_for_training_or_tuning"}
     check_keys(origin, flags | {"source"}, label)
@@ -144,8 +144,6 @@ def _provenance(entry, origin, surface_matched, conflict):
         status = "self_reference"
     elif origin.get("used_for_training_or_tuning"):
         status = "reused"
-    elif conflict:
-        status = "conflicting_reference"
     elif "source" in origin and flags <= origin.keys():
         status = "independent" if surface_matched else "surface_unverified"
     else:
@@ -206,24 +204,32 @@ def reference_rows(index, obj, root):
         raise ValueError(f"unknown id: {sorted(unknown)}")
     provenance = obj.get("provenance", {})
     check_keys(provenance, labels, "provenance")
-    # Group the whole submission first. A later alias must also disqualify the
-    # first row. Repetitions of exactly the same physical input are legitimate.
+    pairs = {}
     shared = defaultdict(list)
     for key, row in labels.items():
         if "truth" not in row:
             raise ValueError(f"{key}: missing reference truth")
+        entry = entries[key]
+        origin = _provenance(entry, provenance.get(key, {}), surface_matched)
+        pairs[key] = entry, row, origin, checked
         if isinstance(row["truth"], str):
             for identity in file_identities(root / row["truth"]):
-                shared[identity].append(key)
-    conflicts = set()
+                shared[identity].append((entry["input_id"], origin))
+
+    # A file can cover repeated inputs, but no alias can be independent if
+    # the file is known to have been reused or derived from a prediction.
     for group in shared.values():
-        if len(group) > 1 and len({entries[k]["input_id"] for k in group}) > 1:
-            conflicts.update(group)
-    pairs = {}
-    for key, row in labels.items():
-        entry = entries[key]
-        origin = _provenance(entry, provenance.get(key, {}), surface_matched, key in conflicts)
-        pairs[key] = entry, row, origin, checked
+        if len(group) < 2:
+            continue
+        if len({input_id for input_id, _ in group}) > 1:
+            affected = {"independent", "surface_unverified", "unknown"}
+        elif any(o["status"] in ("reused", "self_reference") for _, o in group):
+            affected = {"independent"}
+        else:
+            continue
+        for _, origin in group:
+            if origin["status"] in affected:
+                origin["status"] = "conflicting_reference"
     return pairs
 
 

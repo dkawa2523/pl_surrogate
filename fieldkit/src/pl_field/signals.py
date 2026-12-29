@@ -172,12 +172,42 @@ def waveform_inputs(waves):
     return result
 
 
-def history_waveforms(waves, options):
-    """Keep the span and true transitions of resolved step commands for history only."""
+def _arrivals(arrival, cfg):
+    return _event_times(arrival, cfg.get("offset", 0), cfg.get("delay", 0), 0)
+
+
+def observation_events(waves, options, through):
+    """Separate known commands and channel metadata from jointly received samples."""
+    fixed = waves.copy()
+    events = {}
+    for name in sorted(waves):
+        wave = waves[name]
+        if wave["kind"] != "observed":
+            continue
+        fixed[name] = {k: v for k, v in wave.items() if k not in ("time", "arrival", "value")}
+        cfg = options.get("channels", {}).get(name, {})
+        arrivals = _arrivals(wave["arrival"], cfg)
+        for i in np.flatnonzero(arrivals <= through):
+            sample = tuple(float(wave[k][i]) or 0. for k in ("time", "arrival", "value"))
+            events.setdefault(float(arrivals[i]), []).append((name, *sample))
+    return fixed, sorted(events.items())
+
+
+def history_waveforms(waves, options, *, through=None):
+    """Keep the original recording and, if shorter, its observable part."""
     channels = options.get("channels", {})
     changes = {}
+    received = {}
     for name, record in waves.items():
-        if record["kind"] != "command" or channels.get(name, {}).get("interpolation", "step") != "step":
+        cfg = channels.get(name, {})
+        if record["kind"] == "observed":
+            if through is not None:
+                available = _arrivals(record["arrival"], cfg) <= through
+                if not available.all():
+                    received[name] = dict(record, time=record["time"][available],
+                                          arrival=record["arrival"][available], value=record["value"][available])
+            continue
+        if cfg.get("interpolation", "step") != "step":
             continue
         values = record["value"]
         if len(values) < 3:
@@ -186,7 +216,8 @@ def history_waveforms(waves, options):
         if not transitions.all():
             keep = np.r_[True, transitions, True]
             changes[name] = dict(record, time=record["time"][keep], value=values[keep])
-    return waves | changes if changes else waves
+    commands = waves | changes if changes else waves
+    return commands, commands | received if received else commands
 
 
 def _trace(record, cfg):
@@ -379,7 +410,8 @@ def _knots(traces):
 def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str, np.ndarray]:
     """Evaluate causal inputs at the requested physical times, retaining channel names."""
     traces = _traces(waveform_inputs(declared_signals(signals, options)), options)
-    return _features(traces, times, options)
+    features, _ = _features(traces, times, options)
+    return features
 
 
 def known_waveforms(spec, row):
@@ -397,7 +429,7 @@ def known_waveforms(spec, row):
         arrival = np.asarray(record.get("arrival", t), dtype=float)
         if arrival.shape != t.shape or t.ndim != 1 or not np.isfinite(arrival).all() or np.any(arrival < t):
             raise ValueError(f"{name}: invalid observation arrival")
-        known = _event_times(arrival, cfg.get("offset", 0), cfg.get("delay", 0), 0) <= row["origin_time"]
+        known = _arrivals(arrival, cfg) <= row["origin_time"]
         if not known.any():
             raise ValueError(f"{name}: no measurement available at origin")
         clipped = dict(record)
@@ -418,7 +450,8 @@ def signal_data(signals, times, options, *, omitted=(), selected=None):
         for key in ("products", "product_integrals"):
             options[key] = [p for p in options.get(key, []) if omitted.isdisjoint(p)]
     traces = _traces(signals, options)
-    return _features(traces, times, options, selected), _knots(traces)
+    features, skipped = _features(traces, times, options, selected)
+    return features, skipped, _knots(traces)
 
 
 def _relaxation(tr, t, tau):
@@ -544,6 +577,15 @@ def signal_unit(channel, feature, waves):
 
 
 def _features(traces, times, options, selected=None):
+    # Retain declared names for input validation without computing unused histories.
+    skipped = set()
+
+    def needed(key):
+        if selected is None or key in selected:
+            return True
+        skipped.add(key)
+        return False
+
     t = _vector(times, "query times")
     windows = options.get("windows", [])
     if not isinstance(windows, list):
@@ -569,15 +611,15 @@ def _features(traces, times, options, selected=None):
                 age = tr.age(t)
                 if tr.cfg.get("age"):
                     features[name + ".age"] = age
-            if options.get("integral") and (selected is None or name + ".integral" in selected):
+            if options.get("integral") and needed(name + ".integral"):
                 features[name + ".integral"] = np.r_[0.0, tr.integrals.cumsum()][last] + tail
             for tau in relax:
                 key = f"{name}.memory_{np.format_float_positional(tau, trim='-')}s"
-                if selected is None or key in selected:
+                if needed(key):
                     features[key] = _relaxation(tr, t, tau)
             for w in windows:
                 key = f"{name}.mean_{np.format_float_positional(w, trim='-')}s"
-                if selected is not None and key not in selected:
+                if not needed(key):
                     continue
                 if w not in starts:
                     starts[w] = _event_times(t, -w, 0, 0)
@@ -594,12 +636,13 @@ def _features(traces, times, options, selected=None):
         except ValueError as exc:
             raise ValueError(f"{name}: {exc}") from exc
     for a, b in _pairs(options, "products", traces):
-        if selected is None or f"{a}*{b}" in selected:
-            features[f"{a}*{b}"] = features[a + ".value"] * features[b + ".value"]
+        key = f"{a}*{b}"
+        if needed(key):
+            features[key] = features[a + ".value"] * features[b + ".value"]
     for a, b in _pairs(options, "product_integrals", traces):
         key = f"{a}*{b}.integral"
-        if selected is None or key in selected:
+        if needed(key):
             features[key] = _product_integral(traces[a], traces[b], t)
     if not all(np.isfinite(v).all() for v in features.values()):
         raise ValueError("non-finite signal features")
-    return features
+    return features, skipped

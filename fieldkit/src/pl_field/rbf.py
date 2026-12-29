@@ -5,12 +5,17 @@ import math
 import torch
 from torch import nn
 
-from .grid import space_weights
+from .data import map_shape
+from .grid import space_weights, tensor_weights
 from .projection import snapshot_modes
-from .transforms import fixed_support, standardized_channel, support_mask, support_weights
+from .transforms import fixed_support, source_widths, standardize, standardized_channel, support_mask, support_weights
 
 
 def validate_rbf(options):
+    if "affine_input" in options:
+        key = options["affine_input"]
+        if key not in options["features"] or key in options.get("log_features", ()) or options.get("log_targets"):
+            raise ValueError("affine_input requires a selected feature and no log of that feature or the outputs")
     lengths = options.get("length_scale", 1.0)
     if not isinstance(lengths, list):
         lengths = [lengths] * len(options["features"])
@@ -23,6 +28,8 @@ def validate_rbf(options):
 
 def prepare_rbf(options, data, spec):
     support = fixed_support(options, data, spec)
+    if options["spatial"]:
+        options["center_maps"] = True
     if options.get("weighted") and not options["spatial"] and "rank" not in options:
         raise ValueError("weighted rbf requires a map or output rank")
     options["matrix_shape"] = [len(data["train"]), int(support.sum())]
@@ -34,7 +41,7 @@ def prepare_rbf(options, data, spec):
 
 
 class RBF(nn.Module):
-    def __init__(self, options, shape, spec):
+    def __init__(self, options, shape, spec, layouts):
         super().__init__()
         self.spec = spec
         self.logs = options.get("log_targets", [])
@@ -43,13 +50,25 @@ class RBF(nn.Module):
         self.ridge = options.get("ridge", 1e-6)
         n, size = options["matrix_shape"]
         self.register_buffer("support", torch.empty(shape[1:], dtype=torch.bool))
-        pixels = math.prod(shape[2:])
-        self.sizes = [pixels if k in self.spatial else 1 for k in options["features"]]
-        self.map_scale = None
-        if self.spatial and options.get("weighted"):
-            axes = (self.length.new_tensor(spec["grid"][k]) for k in "xyz" if k in spec["grid"])
-            area = space_weights(spec, *axes)
-            self.map_scale = (area / area.mean()).sqrt()
+        self.sizes = [math.prod(map_shape(layouts[k]) if k in layouts else shape[2:])
+                      if k in self.spatial else 1 for k in options["features"]]
+        self.map_scale = {}
+        if options.get("weighted"):
+            # map_layouts shares the same axes across all columns on a source.
+            scales = {}
+            for key in self.spatial:
+                source = layouts.get(key)
+                if id(source) not in scales:
+                    if source is None:
+                        axes = (self.length.new_tensor(spec["grid"][k]) for k in "xyz" if k in spec["grid"])
+                        area = space_weights(spec, *axes)
+                    else:
+                        area = tensor_weights(*source_widths(spec, key, source))
+                    scales[id(source)] = (area / area.mean()).sqrt()
+                self.map_scale[key] = scales[id(source)]
+        self.affine = options.get("affine_input")
+        width = sum(n for key, n in zip(options["features"], self.sizes) if key in self.spatial)
+        self.register_buffer("map_center", self.length.new_empty(width) if options.get("center_maps") else None)
         self.register_buffer("centers", torch.empty(n, sum(self.sizes), dtype=torch.float64))
         self.register_buffer("mean", torch.empty(size, dtype=torch.float64))
         rank = options.get("rank")
@@ -60,34 +79,52 @@ class RBF(nn.Module):
         if not torch.equal(support_mask(sample, self.spec), self.support):
             raise ValueError(f"{sample.id}: rbf requires the training target masks")
         values = []
+        start = 0
         for i, key in enumerate(sample.names):
-            x = standardized_channel(sample, stats, self.options, i, key, vector=key not in self.spatial)
-            if key in self.spatial and self.map_scale is not None:
-                x = x * self.map_scale
+            if key in self.spatial:
+                raw = sample.raw[key]
+                end = start + self.sizes[i]
+                center = self.map_center[start:end].view_as(raw) if self.map_center is not None else None
+                x = standardize(raw, stats, self.options, i, key, sample.id, center=center)
+                start = end
+            else:
+                x = standardized_channel(sample, stats, self.options, i, key, vector=True)
+            if key in self.map_scale:
+                x = x * self.map_scale[key]
             values.append(x.flatten())
         return torch.cat(values)
 
     def _kernel(self, z):
-        if not self.spatial:
+        if not self.spatial and self.affine is None:
             delta = (z[:, None] - self.centers) / self.length
             return torch.exp(-0.5 * delta.square().sum(-1))
         # Each map contributes one RMS distance, independent of the number of pixels.
         d2 = z.new_zeros(len(z), len(self.centers))
-        for a, b, length in zip(
-            z.split(self.sizes, 1), self.centers.split(self.sizes, 1), self.length.expand(len(self.sizes))
+        response = None
+        for key, a, b, length in zip(
+            self.options["features"], z.split(self.sizes, 1), self.centers.split(self.sizes, 1),
+            self.length.expand(len(self.sizes)),
         ):
+            if key == self.affine:
+                # The origin is the training mean at each site. Keep the intercept.
+                response = 1 + (a @ b.T) / (a.shape[1] * length.square())
+                continue
             # Subtract before squaring. Large common map patterns can swamp
             # the inter-case differences in a dot-product distance matrix.
             distances = torch.cdist(a, b, compute_mode="donot_use_mm_for_euclid_dist")
             d2 += distances.square() / (a.shape[1] * length.square())
-        return torch.exp(-0.5 * d2)
+        kernel = torch.exp(-0.5 * d2)
+        return kernel if response is None else kernel * response
 
     def fit(self, training, stats):
         self.support = support_mask(training[0][0], self.spec)
+        if self.map_center is not None:
+            # Store the fitted offsets alongside the other arrays, outside JSON.
+            self.map_center = stats.pop("map_center")
         for row, (sample, _) in zip(self.centers, training):
             row.copy_(self.encode(sample, stats))
         gram = self._kernel(self.centers)
-        gram.diagonal().fill_(1.0 + self.ridge)
+        gram.diagonal().add_(self.ridge)
         factor = torch.linalg.cholesky(gram)
         # Only a joint output basis needs all right-hand sides at once.
         snapshots = self.mean.new_empty(len(training), len(self.mean)) if self.basis is not None else None

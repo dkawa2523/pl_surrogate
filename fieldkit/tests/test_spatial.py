@@ -146,25 +146,27 @@ class SpatialFields(unittest.TestCase):
 
     def test_one_signal_and_a_fixed_input_line_are_independent_of_output_resolution(self):
         def row(p):
-            return dict(id=str(p), times=[.5, 1.], maps={"Q": [1, 2]},
-                        signals={"u": dict(time=[0, 1], value=[p, p], unit="W")})
+            return dict(id=str(p), times=[1e9 + .1, 1e9 + .5], maps={"Q": [1, 2]},
+                        signals={"u": dict(time=[1e9], value=[p], unit="W")})
 
+        # The default window is below clock resolution. Every model overrides it.
         job = dict(grid=dict(x=[0, .2, 1], y=[0, 1]), targets={"T": "K"}, units={"Q": "K/s"},
                    map_grids={"line": dict(maps=["Q"], grid={"x": [0, 1]})},
-                   signal_options=dict(windows=[1e-9]),
-                   models=dict(m=dict(kind="coordinate", features=["Q", "u.value"], width=4, epochs=1)),
+                   signal_options=dict(windows=[1e-9]), features=["Q", "u.mean_0.000000001s"],
+                   models={kind: dict(kind=kind, features=["Q", "u.value"], width=4, epochs=1)
+                           for kind in ("coordinate", "deeponet", "cnn_deeponet")},
                    cases=[dict(row(p), split=part, truth={"T": np.full((2, 2, 3), 300+p).tolist()})
                           for p, part in [(1, "train"), (3, "train"), (2, "val")]])
         fit(self.write("train", job), self.root / "run")
-        p = Predictor(self.root / "run")
         grid = dict(x=[0, .1, .2, 1], y=[0, .5, 1])
-        changed = p.predict(dict(row(2), grid=grid))["fields"]["T"]
         q = [[x, y] for y in grid["y"] for x in grid["x"]]
-        np.testing.assert_allclose(changed.reshape(2, -1), p.query(row(2), q)["fields"]["T"])
-        # An unused nanosecond window is unresolvable on this clock. Only
-        # checking a formula that actually needs it should request it.
+        for kind in job["models"]:
+            with self.subTest(kind=kind):
+                p = Predictor(self.root / "run", kind)
+                changed = p.predict(dict(row(2), grid=grid))["fields"]["T"]
+                np.testing.assert_allclose(changed.reshape(2, -1)[:, ::-2], p.query(row(2), q[::-2])["fields"]["T"])
+        p = Predictor(self.root / "run", "coordinate")
         late = row(2)
-        late.update(times=[1e9 + .1, 1e9 + .5], signals={"u": dict(time=[1e9], value=[2], unit="W")})
         mean = {"mean": dict(field="T", spatial="mean")}
         measured = p.predict(late, observations=mean, physics=[dict(name="t", expr="T-300", unit="K")])
         np.testing.assert_array_equal(measured["fields"]["T"], p.predict(late)["fields"]["T"])
@@ -373,6 +375,8 @@ class SpatialFields(unittest.TestCase):
         self.assertEqual(report["surface"], surface)
         with self.assertRaisesRegex(ValueError, "separate map grids"):
             audit(self.write("bad", dict(job, models={"net": dict(kind="unet")})))
+        with self.assertRaisesRegex(ValueError, "one input grid"):
+            audit(self.write("probes", dict(job, models={"net": dict(kind="cnn_deeponet", features=["Q"])})))
         surface["origin"][2] = 2
         with self.assertRaisesRegex(ValueError, "surface"):
             score(saved, self.write("offset", dict(cases=[labels], surface=surface)), self.root / "wrong")

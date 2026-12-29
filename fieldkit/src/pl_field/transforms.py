@@ -2,8 +2,8 @@
 
 import torch
 
-from .data import map_channels
-from .grid import space_weights, space_widths, tensor_weights, time_widths, widths
+from .data import CaseBuffer, map_channels
+from .grid import masked_values, space_weights, space_widths, tensor_weights, time_widths, widths
 from .observables import teacher_measure
 
 
@@ -62,7 +62,8 @@ def _moments(rows, *, log=False):
     for values, weight in rows:
         w = weight / weight.sum()
         mean = (values * w).sum()
-        variance = ((values - mean).square() * w).sum()
+        variance = (values - mean).square_().mul_(w).sum()
+        del w
         cases.append(torch.stack((mean, variance, values.abs().max())))
     if not cases:
         return None
@@ -121,8 +122,8 @@ def _target_rows(training, spec, key, *, options=None, scale=None, convert=False
                 w = _grid_measure(sample, spec)
             else:
                 w = teacher_measure(sample, teachers[label])
-            values.append(v[valid])
-            weights.append(w[valid])
+            values.append(masked_values(v, valid))
+            weights.append(masked_values(w, valid))
         if len(values) == 1:
             yield values[0], weights[0]
         elif values:
@@ -148,29 +149,40 @@ def target_statistics(training, spec):
     return transforms, observed
 
 
+def source_widths(spec, key, source):
+    """Axis weights for a fixed source, also available when restoring without cases."""
+    if "points" in source:
+        weight = source.get("weights")
+        return (weight if weight is not None else source["points"].new_ones(len(source["points"])),)
+    group = next(g for g in spec["map_grids"].values() if key in map_channels(g, spec.get("drives", {})))
+    return space_widths(group, *source.values())
+
+
 def input_measure(sample, spec, key):
-    """Physical axis weights on the source support, independent of the output grid."""
     if key in sample.map_axes:
-        source = sample.map_axes[key]
-        if "points" in source:
-            weight = source.get("weights")
-            return (weight if weight is not None else sample.t.new_ones(len(source["points"])),)
-        group = next(g for g in spec["map_grids"].values() if key in map_channels(g, spec.get("drives", {})))
-        return space_widths(group, *source.values())
+        return source_widths(spec, key, sample.map_axes[key])
     return space_widths(spec, *sample.axes.values())
 
 
-def _input_rows(training, views, spec, key, options):
+def _input_rows(training, spec, key, options):
     # Source grids are fixed across cases. A local input follows each case's grid.
     first = training[0][0]
     fixed = input_measure(first, spec, key) if key in first.map_axes else None
-    for v, (sample, _) in zip(views, training):
+    for sample, _ in training:
+        v = _compact(_channel(sample, key))
         space = fixed or input_measure(sample, spec, key)
         # Omitted axes represent an invariant quantity and contribute unit mass.
         factors = (*space, widths(sample.t))
         weight = tensor_weights(*(w if n > 1 else w.new_ones(1)
                                   for n, w in zip(reversed(v.shape), factors, strict=True)))
         yield _feature(v, key, options), weight
+
+
+def _site_moments(values):
+    """Remove each site's baseline before measuring variation across fixed-support cases."""
+    origin = values[0].clone()
+    values.sub_(origin)
+    return origin + values.mean(0), values.var(0, correction=0)
 
 
 def statistics(training, physical, *, options, spec):
@@ -181,32 +193,50 @@ def statistics(training, physical, *, options, spec):
     raw.update(spec.get("masks", {}).get(k) for k in inventory)
     first = training[0][0]
     spatial = options.get("spatial", ())
-    mass = None
-    if spatial and options.get("weighted"):
-        mass = space_weights(spec, *first.axes.values()).flatten()
-        mass = mass / mass.sum()
+    centers = []
     columns = []
     for k in input_names(first):
         # Input clocks have already been interpolated to the computation times.
-        views = [_compact(_channel(s, k)) for s, _ in training]
-        lo = torch.stack([v.amin() for v in views]).amin()
-        hi = torch.stack([v.amax() for v in views]).amax()
+        values = (_compact(_channel(s, k)) for s, _ in training)
+        bounds = [(v.amin(), v.amax()) for v in values]
+        lo = torch.stack([a for a, _ in bounds]).amin()
+        hi = torch.stack([b for _, b in bounds]).amax()
         if k in raw:
             mean, std = lo.new_zeros(()), lo.new_ones(())
         elif k in spatial:
             # A fixed pattern common to every map supplies no inter-case variance.
-            vals = torch.stack([_feature(v, k, options).expand(first.shape).flatten() for v in views])
-            variance = vals.var(0, correction=0)
+            mass = None
+            if options.get("weighted"):
+                mass = tensor_weights(*input_measure(first, spec, k)).flatten()
+                mass = mass / mass.sum()
+            shape = _channel(first, k).shape
+            vals = torch.stack([_feature(_compact(_channel(s, k)), k, options).expand(shape).flatten()
+                                for s, _ in training])
+            if options.get("center_maps"):
+                center, variance = _site_moments(vals)
+                centers.append(center)
+                mean = lo.new_zeros(())
+            else:
+                mean = vals.mean() if mass is None else vals.mean(0) @ mass
+                variance = vals.var(0, correction=0)
             std = (variance.mean() if mass is None else variance @ mass).sqrt()
-            mean = vals.mean() if mass is None else vals.mean(0) @ mass
             if not std > 0:
                 raise ValueError(f"omit invariant map {k} from the selected features")
+        elif options["kind"] == "rbf":
+            values = _feature(torch.stack([a for a, _ in bounds]), k, options)
+            peak = lo.new_ones(()) if k in options.get("log_features", ()) else values.abs().max()
+            mean, variance = _site_moments(values)
+            if k == options.get("affine_input") and not variance > 0:
+                raise ValueError("affine_input must vary across training cases")
+            std = _transform_scale(variance.sqrt(), peak)
         else:
-            rows = _input_rows(training, views, spec, k, options)
+            rows = _input_rows(training, spec, k, options)
             mean, std, peak = _moments(rows, log=k in options.get("log_features", ()))
             std = _transform_scale(std, peak)
         columns.append(torch.stack([mean, std, lo, hi]))
     result = dict(zip(["in_mean", "in_std", "low", "high"], torch.stack(columns, dim=1)))
+    if centers:
+        result["map_center"] = torch.cat(centers)
     result["offset"] = torch.tensor([0. if k in positive else mean
                                      for k, (mean, _) in physical.items()], dtype=torch.float64)
     result["scale"] = torch.tensor([scale for _, scale in physical.values()], dtype=torch.float64)
@@ -227,20 +257,18 @@ def range_flags(sample, stats, *, history=False):
     return bad
 
 
-def standardized_channel(sample, stats, options, index, key, *, vector=False, shape=None):
+def standardized_channel(sample, stats, options, index, key, *, vector=False):
     v = _channel(sample, key)
     if vector:
         v = v[(slice(None), *(slice(1) for _ in sample.axes))]
-    a = _feature(_compact(v), key, options, sample.id)
-    return ((a - stats["in_mean"][index]) / stats["in_std"][index]).expand(shape or v.shape)
+    return standardize(v, stats, options, index, key, sample.id)
 
 
-def standardized(sample, stats, options, *, vector=False):
-    shape = (len(sample.t), *(1,) * len(sample.axes)) if vector else sample.shape
-    return torch.stack([
-        standardized_channel(sample, stats, options, i, k, vector=vector, shape=shape)
-        for i, k in enumerate(input_names(sample))
-    ], dim=1)
+def standardize(v, stats, options, index, key, case, *, center=None):
+    a = _feature(_compact(v), key, options, case)
+    if center is None:
+        center = stats["in_mean"][index]
+    return ((a - center) / stats["in_std"][index]).expand(v.shape)
 
 
 def transform_training(pairs, options, targets, stats, spec, *, fit_basis):
@@ -253,7 +281,8 @@ def transform_training(pairs, options, targets, stats, spec, *, fit_basis):
     space = options.get("loss_space")
     transformed = space == "transformed" or (space is None and not trace)
     convert = transformed or (fit_basis and not trace)
-    converted = [(s, dict(y)) for s, y in pairs] if convert else pairs
+    buffer = CaseBuffer()
+    converted = [(s, buffer.overlay(y)) for s, y in pairs] if convert else pairs
     for i, key in enumerate(targets):
         log = key in options.get("log_targets", ())
         if not log and key not in options.get("asinh_targets", ()):

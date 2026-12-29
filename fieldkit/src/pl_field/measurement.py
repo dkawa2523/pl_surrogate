@@ -18,7 +18,7 @@ from .data import (
 )
 from .design import saved_design
 from .grid import edges
-from .metrics import compare_case, reference_metrics
+from .metrics import averaging_groups, compare_case, reference_metrics
 from .observables import check_observations, observe_fields, with_quadrature
 from .results import model_source, paired_case, reference_rows, stored_case
 from .table import read_task
@@ -111,7 +111,7 @@ def score(folder, source, out):
     root = Path(source).parent
     index = load(Path(folder) / "index.json")
     obj = read_task(source)
-    check_keys(obj, {"cases", "targets", "observations", "provenance", "surface"}, "reference")
+    check_keys(obj, {"cases", "targets", "observations", "provenance", "surface", "average"}, "reference")
     spec = index["spec"]
     rules = obj.get("observations", {})
     check_observations(spec, rules)
@@ -119,14 +119,16 @@ def score(folder, source, out):
     reports = {}
     masks = index.get("selection_masks", {})
     provenance = {}
-    for pair in reference_rows(index, obj, root).values():
+    pairs = reference_rows(index, obj, root)
+    groups = averaging_groups(obj["cases"], obj.get("average", "case"))
+    for pair in pairs.values():
         s, fields, truth, origin, active = paired_case(folder, spec, root, pair, masks=masks)
         provenance[s.id] = origin
         reports[s.id] = compare_case(spec, s, fields, truth, rules, regions=active)
     result = {
         "stage": "paired",
         **model_source(index),
-        **reference_metrics(spec, reports, provenance),
+        **reference_metrics(spec, reports, provenance, groups=groups),
         **({"surface_checked": "surface" in obj} if "surface" in spec else {}),
         "cases": {k: v["errors"] for k, v in reports.items()},
         "provenance": provenance,

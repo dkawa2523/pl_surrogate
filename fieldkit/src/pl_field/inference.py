@@ -127,7 +127,8 @@ class Predictor:
         content = (self.folder / "model.json").read_bytes()
         info = loads(content)
         self.info = info
-        self._known = set(info.get("trajectory_ids", ()))
+        identities = info.get("trajectory_ids", ())
+        self._known = identities if isinstance(identities, dict) else dict.fromkeys(identities)
         self.legacy_units = "target_order" not in info
         self.spec = info["spec"]
         self._layout = case_layout(self.spec)

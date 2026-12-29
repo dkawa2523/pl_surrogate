@@ -160,7 +160,7 @@ def build_branch(options, shape, spec, training, stats):
         measure = None
         if training is not None and options.get("weighted"):
             # One frame per case. Keep the fitted per-map scale and feature weights.
-            measure = (area / area.sum()).flatten().repeat(len(maps)) / len(maps), None
+            measure = (area / area.sum()).flatten().repeat(len(maps)) / len(maps)
         mean, modes, coupling = map_modes(
             z, training, options, spec, stats, pixels,
             weighted=options.get("weighted", False), scaled_maps=len(maps), measure=measure,

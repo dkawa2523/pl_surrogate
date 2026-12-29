@@ -337,7 +337,9 @@ def training_usage(index, requests, source, *, root="."):
     first = split["train"][0]
     signals = first.get("signals", {}).keys()
 
-    def key(row, folder):
+    used = {}
+
+    def match(row, folder, *, record=None):
         row = resolved_inputs(spec, row)
         waves = row.get("signals", {})
         maps = arrays(row.get("maps", {}), folder)
@@ -346,16 +348,18 @@ def training_usage(index, requests, source, *, root="."):
                 or bool(row.get("geometry")) != bool(first.get("geometry"))):
             return None  # Some training inputs were optional for this predictor.
         t, _, _ = input_times(spec, row, vector(row.get("times", [0.]), "times"), clock)
-        identity, _, _ = trajectory_inputs(spec, row, maps, axes, layouts, t)
-        return identity
+        _, state, _ = trajectory_inputs(spec, row, maps, axes, layouts, t,
+                                        known=used if record is None else (), record=record)
+        return state == "known"
 
-    used = {key(r, training_root) for part in ("train", "val") for r in split[part]}
+    for part in ("train", "val"):
+        for row in split[part]:
+            match(row, training_root, record=used)
     usage = {}
     for row in requests:
-        identity = key(row, root)
-        if identity is None:
+        reused = match(row, root)
+        if reused is None:
             continue
-        reused = identity in used
         if reused or verified:
             usage[row["id"]] = reused
     return usage

@@ -1,5 +1,7 @@
 """Nodal or cell volumes and derivatives in physical coordinates (m and s)."""
 
+from itertools import product
+
 import torch
 
 
@@ -52,6 +54,29 @@ def space_weights(spec, *axes):
     return tensor_weights(*space_widths(spec, *axes))
 
 
+def masked_values(values, mask):
+    """Preserve logical order and avoid multidimensional indices for boolean selection."""
+    flat = values.reshape(-1)
+    return flat if mask.all() else flat[mask.reshape(-1)]
+
+
+def absolute_peak(values, mask):
+    """Recover just the first absolute maximum on a nonempty, masked grid."""
+    peak, slot = values.abs().max(dim=0)
+    if values.numel() != mask.numel():
+        # Scatter a single mark, not the field or a table of valid coordinates.
+        mark = torch.zeros_like(values, dtype=torch.uint8)
+        mark[slot] = 1
+        grid = mask.new_zeros(mask.shape, dtype=torch.uint8)
+        slot = grid.masked_scatter_(mask, mark).argmax()
+    index = []
+    offset = int(slot)
+    for size in reversed(mask.shape):
+        offset, position = divmod(offset, size)
+        index.append(position)
+    return peak.item(), index[::-1]
+
+
 def time_widths(sample):
     """Only requested output times contribute to supervised quadrature."""
     times = sample.t[sample.requested]
@@ -102,10 +127,14 @@ def section_grid(origin, basis, local, axes):
     return points, w, arc
 
 
-def bracket(axis, at):
-    """On a node the support collapses to that node, including at the endpoints."""
+def check_extent(axis, at):
     if not ((at >= axis[0]) & (at <= axis[-1])).all():
         raise ValueError("section outside grid")
+
+
+def bracket(axis, at):
+    """On a node the support collapses to that node, including at the endpoints."""
+    check_extent(axis, at)
     hi = torch.searchsorted(axis, at.contiguous())
     exact = axis[hi] == at
     lo = torch.where(exact, hi, hi - 1)
@@ -113,31 +142,59 @@ def bracket(axis, at):
     return lo, hi, (at - axis[lo]) / width
 
 
+def brackets(axes, points):
+    return [bracket(axis, q) for axis, q in zip(axes.values(), points.unbind(-1))]
+
+
+def _corners(pairs):
+    return product(*(pair[:2] for pair in pairs))
+
+
+def interpolation_nodes(axes, pairs):
+    """Unique physical nodes needed by a fixed trace, and indices into that compact array."""
+    sizes = list(map(len, axes.values()))
+    flat = []
+    for corner in _corners(pairs):
+        index = corner[-1]
+        for i in range(len(sizes) - 2, -1, -1):
+            index = index * sizes[i] + corner[i]
+        flat.append(index)
+    nodes, indices = torch.unique(torch.stack(flat), return_inverse=True)
+    coordinates = torch.unravel_index(nodes, sizes[::-1])[::-1]
+    xyz = [axis[idx] for axis, idx in zip(axes.values(), coordinates)]
+    return torch.stack(xyz, -1), (indices, [f for _, _, f in pairs])
+
+
+def _blend(values, fractions, slopes=None, i=0):
+    """Same order for dense and compact nodes, including optional directional derivatives."""
+    if i == len(fractions):
+        value, mask = next(values)
+        return value, mask, None
+    a, m, da = _blend(values, fractions, slopes, i + 1)
+    b, n, db = _blend(values, fractions, slopes, i + 1)
+    f = fractions[i].to(a)
+    d = None
+    if slopes is not None:
+        d = (b - a) * slopes[i]
+        if da is not None:
+            d = d + torch.lerp(da, db, f.to(da))
+    return torch.lerp(a, b, f), m & n if m is not None else None, d
+
+
+def interpolate_nodes(value, stencil):
+    indices, fractions = stencil
+    return _blend(((value[:, index], None) for index in indices), fractions)[0]
+
+
 def interpolate(value, axes, points, selected=None):
     """Multilinear nodal samples. Only nonzero support participates in the mask."""
-    pairs = [bracket(axis, q) for axis, q in zip(axes.values(), points.unbind(-1))]
-    return _interpolate(value, pairs, selected)
+    return _interpolate(value, brackets(axes, points), selected)
 
 
 def _interpolate(value, pairs, selected, slopes=None):
-    """Interpolate with optional rates of change of each local fraction per metre."""
-    def sample(indices):
-        if len(indices) == len(pairs):
-            key = (slice(None), *reversed(indices))
-            return value[key], selected[key] if selected is not None else None, None
-        i = len(indices)
-        lo, hi, fraction = pairs[i]
-        a, m, da = sample((*indices, lo))
-        b, n, db = sample((*indices, hi))
-        f = fraction.to(a)
-        d = None
-        if slopes is not None:
-            d = (b - a) * slopes[i]
-            if da is not None:
-                d = d + torch.lerp(da, db, f.to(da))
-        return torch.lerp(a, b, f), m & n if m is not None else None, d
-
-    z, mask, derivative = sample(())
+    keys = ((slice(None), *reversed(corner)) for corner in _corners(pairs))
+    values = ((value[key], selected[key] if selected is not None else None) for key in keys)
+    z, mask, derivative = _blend(values, [f for _, _, f in pairs], slopes)
     return (z if slopes is None else derivative), mask
 
 
