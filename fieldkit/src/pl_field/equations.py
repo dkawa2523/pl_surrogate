@@ -54,8 +54,13 @@ def _command_breaks(realized):
                 previous = slope
 
 
-def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise, interface, boundary):
+def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwise, interface, boundary):
     """Bind one trajectory. Time differences always act on sampled frames."""
+    cells = "x_edges" in layout["grid"]
+    # Equal sample weights do not change the geometry of the differential operator.
+    geometry = term.get("measure")
+    if geometry in (None, "samples"):
+        geometry = layout.get("measure", "cartesian")
     auto = term.get("method") == "autograd"
     axes = {key: (-i, axis) for i, (key, axis) in enumerate(space.items(), 1)}
     axes["t"] = (0, t)
@@ -241,7 +246,7 @@ def operators(term, space, t, coordinate, *, cells, realized, cropped, pointwise
         return balance(active, u, k, radial, contact)[active]
 
     def apply(name, args, active, spatial_diff, read, frames):
-        if name in ("poisson", "conduction", "continuity") and term.get("measure") == "axisymmetric":
+        if name in ("poisson", "conduction", "continuity") and geometry == "axisymmetric":
             raise ValueError(f"choose {name}_rz or explicitly set measure=cartesian")
         if name in ("conduction", "conduction_rz", "face_flux"):
             return heat(name, args, active, partial(read, frames=frames))

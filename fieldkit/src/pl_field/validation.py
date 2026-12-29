@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 from .data import check_keys, load, partitions, save, spec_from
 from .inference import Predictor, assessment_masks, assessment_reference, evaluation_inputs, validate_case
-from .metrics import averaging_groups, comparison_metrics, reference_observations
+from .metrics import averaging_groups, comparison_metrics
 from .observables import check_teachers
 from .table import read_task
 from .training import _fit_experiment, _prepare_experiment, _selection, _validation_support
@@ -64,11 +64,10 @@ def _outer_cases(predictor, features, root, rows, quantities):
         if s.input_history != "new":
             raise ValueError(f"{s.id}: outer input is {s.input_history}, expected a new trajectory")
         output = s.at_outputs()
-        truth, active, digest = assessment_reference(predictor.spec, output, row, root, regions)
+        truth, active, refs, digest = assessment_reference(predictor.spec, output, row, root, regions, rules)
         observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
         if observed != quantities.keys():
             raise ValueError(f"{s.id}: outer comparison needs observations for {sorted(quantities.keys()-observed)}")
-        refs = reference_observations(predictor.spec, output, truth, rules)
         yield s, truth, active, refs, digest, missing
 
 

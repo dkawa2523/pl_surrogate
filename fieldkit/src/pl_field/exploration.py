@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import BytesIO
 from itertools import product
 from pathlib import Path
+from tempfile import SpooledTemporaryFile
 
 import numpy as np
 
@@ -14,7 +15,7 @@ from .data import (
 )
 from .design import (
     assess_prediction, changes_from_base, decision_frames, design_criteria, design_status,
-    design_summary, input_decisions, json_digest, load_id,
+    design_summary, input_decisions, json_digest, load_id, same_frame,
 )
 from .inference import Predictor, evaluation_inputs, prediction_spec
 from .results import save_fields
@@ -68,8 +69,14 @@ def _compare_changes(load, base, change, trial, actual, baseline, assemblies):
                 continue
             pairs = product(current["frames"], other["frames"] + other.get("nearby", []))
             pairs = [*pairs, *product(current.get("nearby", []), other["frames"])]
-            result[name] = [[i for i, (x, y) in enumerate(zip(a, b, strict=True)) if x != y]
-                            for a, b in pairs]
+            effective = [[i for i, (x, y) in enumerate(zip(a, b, strict=True)) if not same_frame(x, y)]
+                         for a, b in pairs]
+            if "source" in current:
+                source = [i for i, (x, y) in enumerate(zip(current["source"], other["source"], strict=True))
+                          if x != y]
+                result[name] = dict(source=source, effective=effective)
+            else:
+                result[name] = effective
         return result
 
     relative = differences(baseline)
@@ -236,7 +243,66 @@ def _bundle_maps(base, assemblies, root, folder, spec, layouts):
                 a["maps"][r["id"]] = copy(a["maps"][r["id"]], r)
 
 
+def _separating_columns(low, high):
+    """Retain a witness for each disjoint pair without a square pair matrix."""
+    active = np.flatnonzero(low.max(0) > high.min(0))
+    if len(active) <= 1:
+        return active.tolist()
+    columns = []
+    for i in range(1, len(low)):
+        peers = np.arange(i)
+        for k in columns:
+            peers = peers[(low[peers, k] <= high[i, k]) & (low[i, k] <= high[peers, k])]
+            if not peers.size:
+                break
+        while peers.size:
+            j, peers = peers[-1], peers[:-1]
+            gap = np.maximum(low[i] - high[j], low[j] - high[i])
+            k = gap.argmax()
+            if gap[k] > 0:
+                columns.append(k)
+                peers = peers[(low[peers, k] <= high[i, k]) & (low[i, k] <= high[peers, k])]
+    return columns
+
+
+def _store_frames(groups, store, inputs):
+    """After the control comparisons, group only potential peers for re-scoring."""
+    for name, data in inputs.items():
+        for series in data["frames"] + data.get("nearby", []):
+            for j, frame in enumerate(series):
+                if isinstance(frame, list):
+                    exact, low, high = frame
+                    groups.setdefault((name, j, exact), []).append(frame)
+                    frame[1:] = [store.tell(), len(low)]
+                    store.write(low)
+                    store.write(high)
+
+
+def _pack_frames(groups, store):
+    """Order only the endpoints needed to reproduce overlap at each load and time."""
+    for group in groups.values():
+        if len(group) == 1:
+            group[0][1:] = [[0], [0]]
+            continue
+        bounds = np.empty((len(group), 2, group[0][2]), dtype=np.float64)
+        for frame, row in zip(group, bounds):
+            store.seek(frame[1])
+            row[:] = np.frombuffer(store.read(row.nbytes)).reshape(row.shape)
+        columns = _separating_columns(bounds[:, 0], bounds[:, 1])
+        if columns:
+            kept = bounds[:, :, columns]
+            ranks = np.unique(kept, return_inverse=True)[1].reshape(kept.shape)
+        for i, frame in enumerate(group):
+            frame[1:] = ranks[i].tolist() if columns else [[0], [0]]
+
+
 def search(run, source, out, *, model=None):
+    # Large map comparisons need only one frame group in memory at a time.
+    with SpooledTemporaryFile(max_size=8 * 1024**2) as store:
+        return _search(run, source, out, model, store)
+
+
+def _search(run, source, out, model, store):
     p = Predictor(run, model)
     plan = read_task(source)
     root = Path(source).resolve().parent
@@ -276,7 +342,15 @@ def search(run, source, out, *, model=None):
     extras = evaluation_inputs(p.spec, extra_masks, physics=physics)
     original_inputs, original_loads, frames = {}, {}, {}
     labels = {}
+    groups = {}
     geometries = {r["id"]: {} for r in base}
+
+    def frame_key(value):
+        if isinstance(value, tuple):
+            exact, low, high = value
+            # Views support exact variant deduplication without copying cells to Python lists.
+            return [labels.setdefault(exact, len(labels)), memoryview(low), memoryview(high)]
+        return labels.setdefault(value, len(labels))
 
     def load(row, sample=None):
         predict = sample is not None
@@ -285,10 +359,12 @@ def search(run, source, out, *, model=None):
         (physical, effective), result = p.design_load(sample, predict=predict, physics=physics)
         # Only equality within this search matters, not the fingerprints themselves.
         key = dict(physical=labels.setdefault(physical, len(labels)),
-                   frames=[[labels.setdefault(x, len(labels)) for x in effective]])
+                   frames=[[frame_key(x) for x in effective]])
+        if len(effective) > 1:
+            key["source"] = [frame_key(x) for x in p.design_sources(row, sample)]
         for local, control in geometry_controls(p.spec, sample, row, geometries[row["id"]]):
             (_, alternate), _ = p.design_load(control, predict=False, physics=physics)
-            variant = [labels.setdefault(x, len(labels)) for x in alternate]
+            variant = [frame_key(x) for x in alternate]
             if variant not in key["frames"] and variant not in key.get("nearby", ()):
                 key.setdefault("frames" if local else "nearby", []).append(variant)
         return (key, result) if predict else key
@@ -349,12 +425,15 @@ def search(run, source, out, *, model=None):
             item.update(status="unassessed", reason=str(exc))
             continue
         comparisons[label] = comparison
+        _store_frames(groups, store, comparison["inputs"])
         item["cases"] = [s.id for s in samples]
         for r, s, (f, meta) in zip(cases, samples, predictions, strict=True):
             # A removed role can make a criterion unavailable. Keep the other evidence.
             masks = extra_masks & s.raw.keys()
             entries.append(save_fields(folder, len(entries), f, meta, s, p.spec, r, masks))
             requests.append(r)
+    timed = any(len(r.get("times", [])) > 1 for r in base)
+    _pack_frames(groups, store)
     evidence = input_decisions(comparisons, frames)
     for item in items:
         if item["id"] in evidence:
@@ -366,7 +445,7 @@ def search(run, source, out, *, model=None):
     if physics == []:
         index["physics_skipped"] = True
     result = design_summary(items, index["stage"], index)
-    if any(len(r.get("times", [])) > 1 for r in base):
+    if timed:
         index["frame_inputs"] = comparisons
         result["frame_inputs_digest"] = json_digest(comparisons)
     save(folder / "plan.json", plan)

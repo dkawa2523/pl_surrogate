@@ -202,7 +202,7 @@ class PODBranch(nn.Module):
 
             self.step = ProfileStep(options, spec["targets"])
 
-    def encode(self, s, stats):
+    def encode(self, s, stats, resolution=None):
         if not torch.equal(support_mask(s, self.spec), self.support.cpu()):
             raise ValueError(f"{s.id}: POD requires the training target masks")
         values = []
@@ -210,7 +210,8 @@ class PODBranch(nn.Module):
             values.append(_channels(s, stats, self.options, self.scalars, True).to(self.center))
         if self.maps:
             z = _channels(s, stats, self.options, self.maps, False).to(self.map_mean)
-            values.append(project_maps(self, z[None], values[0][None] if self.scalars else None)[0])
+            controls = values[0][None] if self.scalars else None
+            values.append(project_maps(self, z[None], controls, resolution, direct=controls)[0])
         return torch.cat(values)
 
     def _features(self, x):

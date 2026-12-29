@@ -184,7 +184,8 @@ class LineTeacher(unittest.TestCase):
         self.job["cases"][2]["truth"]["scan"] = [3, 3.25, 4]
         run = self.root / "run"
         fit(self.write("valid", self.job), run)
-        self.job["cases"][-1]["truth"] = {"T": [[3, 4, 5], [3, 4, 5]]}
+        # A full field can supply the scan only with both rows bordering y=0.5.
+        self.job["cases"][-1]["truth"] = {"T": [[3, 4, 5], [None, None, None]]}
         with self.assertRaisesRegex(ValueError, "missing reference"):
             run_prediction(run, self.write("missing", self.job), self.root / "held", test=True)
         self.job["models"] = {"operator": dict(kind="fno", center_field=True, modes=1)}

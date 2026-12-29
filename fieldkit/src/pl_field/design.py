@@ -3,7 +3,10 @@
 import json
 from collections import Counter
 from hashlib import sha256
+from itertools import chain
 from pathlib import Path
+
+import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
 from .data import (
@@ -55,30 +58,108 @@ _INPUT_EVIDENCE = (
 
 
 def decision_frames(sample, plan):
-    frames = set()
+    """Keep each distinct observation support as well as the overall decision window."""
+    supports = set()
     for kind in ("objectives", "constraints"):
         for rule in plan.get(kind, ()):
             try:
-                frames.update(observation_frames(sample, rule))
+                supports.add(frozenset(observation_frames(sample, rule)))
             except ValueError:
                 # assess records unavailable observations and prevents ranking.
                 continue
-    return frames
+    window = frozenset().union(*supports)
+    return window, sorted(supports - {window}, key=sorted)
+
+
+def same_frame(a, b):
+    """Ordinary frames have a single exact key. Compressed frames add intervals."""
+    if not isinstance(a, list):
+        return a == b
+    return (a[0] == b[0] and len(a[1]) == len(b[1])
+            and np.less_equal(a[1], b[2]).all() and np.less_equal(b[1], a[2]).all())
+
+
+def _input_peers(native, nearby):
+    """Match different physical inputs. Never compare two placement variants."""
+    entries = native + nearby
+    if not native or len(entries) < 2:
+        return
+    if native[0][2] is not None:
+        lows = zip(*(key[1] for _, _, key in entries), strict=True)
+        highs = zip(*(key[2] for _, _, key in entries), strict=True)
+        gaps = (max(lo) - min(hi) for lo, hi in zip(lows, highs, strict=True))
+        gap, axis = max((g, i) for i, g in enumerate(gaps))
+        if gap > 0:
+            # Overlap is not transitive. Sweep the most separated coefficient,
+            # then check all coefficients at the requested times for each pair.
+            sweep = [(key, label, physical, i < len(native))
+                     for i, (label, physical, key) in enumerate(entries)]
+            sweep.sort(key=lambda entry: entry[0][1][axis])
+            for i, (key, label, physical, direct) in enumerate(sweep):
+                for j in range(i + 1, len(sweep)):
+                    other, peer, source, original = sweep[j]
+                    if other[1][axis] > key[2][axis]:
+                        break
+                    if (direct or original) and physical != source and same_frame(key, other):
+                        yield label, peer
+                        yield peer, label
+            return
+    # Exact keys or a common intersection: one distinct witness suffices.
+    for candidates, peers in ((native, entries), (nearby, native)):
+        first, initial, _ = peers[0]
+        other = next((c for c, physical, _ in peers if physical != initial), None)
+        for label, physical, _ in candidates:
+            peer = other if physical == initial else first
+            if peer is not None:
+                yield label, peer
+
+
+def _observation_peers(comparisons, load, part, *, whole):
+    """Group one observation at a time. Old archives only have whole-window sources."""
+    order = sorted(part)
+    groups = {}
+    for label, data in comparisons.items():
+        inputs = data["inputs"].get(load)
+        if not inputs or not whole and "source" not in inputs:
+            continue
+        source = inputs["physical"] if whole else tuple(inputs["source"][i] for i in order)
+        for kind in ("frames", "nearby"):
+            for keys in inputs.get(kind, ()):
+                key = tuple(keys[i] for i in order)
+                intervals = None
+                if key and isinstance(key[0], list):
+                    key, lows, highs = zip(*key, strict=True)
+                    intervals = [key, list(chain.from_iterable(lows)), list(chain.from_iterable(highs))]
+                group = groups.setdefault(key, {"frames": [], "nearby": []})
+                group[kind].append((label, source, intervals))
+    for group in groups.values():
+        yield from _input_peers(group["frames"], group["nearby"])
 
 
 def input_decisions(comparisons, frames):
     """Apply the same per-load visibility rule on first scoring and on saved fields."""
-    results, groups = {}, {}
-    order = {load: sorted(indices) for load, indices in frames.items()}
+    results = {}
     for label, data in comparisons.items():
         hidden = set()
 
         def visible(changes):
             if not changes:
                 return None  # No physical change.
-            blind = {load for load, trials in changes.items() if any(map(frames[load].isdisjoint, trials))}
-            hidden.update(blind)
-            return len(blind) < len(changes)
+            seen = False
+            for load, change in changes.items():
+                window, supports = frames[load]
+                # Older searches and single frames have only whole-window evidence.
+                trials = change["effective"] if isinstance(change, dict) else change
+                if any(map(window.isdisjoint, trials)):
+                    hidden.add(load)
+                    continue
+                seen = True
+                if isinstance(change, dict) and any(
+                    not part.isdisjoint(change["source"]) and any(map(part.isdisjoint, trials))
+                    for part in supports
+                ):
+                    hidden.add(load)
+            return seen
 
         changed = visible(data["base"])
         result = dict(physical_input_changed=changed is not None, model_input_changed=bool(changed),
@@ -93,25 +174,12 @@ def input_decisions(comparisons, frames):
             result["joint_input_changed"] = visible(data.get("joint"))
             result["identifiable"] = result["joint_input_changed"] is True
         results[label] = result
-        for load, inputs in data["inputs"].items():
-            for kind in ("frames", "nearby"):
-                for keys in inputs.get(kind, ()):
-                    key = tuple(keys[i] for i in order[load])
-                    group = groups.setdefault((load, key), {"frames": [], "nearby": []})
-                    group[kind].append((label, inputs["physical"]))
-    # Two variants close to a third placement need not be close to each other.
-    for (load, _), group in groups.items():
-        native, nearby = group["frames"], group["nearby"]
-        if not native:
-            continue
-        for candidates, peers in ((native, native + nearby), (nearby, native)):
-            first, initial = peers[0]
-            other = next((c for c, physical in peers if physical != initial), None)
-            for label, physical in candidates:
-                peer = other if physical == initial else first
-                if peer is not None:
-                    results[label]["same_input_as"] = peer
-                    results[label]["indistinguishable_loads"].add(load)
+    for load, (window, supports) in frames.items():
+        for part in (window, *supports):
+            for label, peer in _observation_peers(comparisons, load, part, whole=part == window):
+                result = results[label]
+                result["same_input_as"] = peer
+                result["indistinguishable_loads"].add(load)
     for result in results.values():
         if hidden := result.pop("indistinguishable_loads"):
             result.update(identifiable=False, indistinguishable_loads=sorted(hidden))

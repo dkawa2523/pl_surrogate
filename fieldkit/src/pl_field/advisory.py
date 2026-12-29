@@ -100,9 +100,9 @@ def _validation(summary):
             "average": average,
             "models": models,
             "selection_masks": masks,
-            "interpretation": ("検証入力が全件訓練と同じため、自動選定を保留。" if withheld else
+            "interpretation": ("訓練にない入力で検証できていない量があるため、自動選定を保留。" if withheld else
                                "検証基準を満たす候補なし。"),
-            "next": ("訓練にない運転を検証に用意し、保留データを選定に使わない。" if withheld else
+            "next": ("各選定量に訓練にない入力の参照を用意し、保留データを選定に使わない。" if withheld else
                      "基準を満たさない物理量と領域を検討し、保留データを選定に使わない。"),
         }
     # A low aggregate score can hide larger errors in one physical field.

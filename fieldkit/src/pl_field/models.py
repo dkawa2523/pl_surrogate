@@ -738,7 +738,44 @@ def _position(axis, values=None):
     return 2 * (values - axis[0]) / (axis[-1] - axis[0]) - 1
 
 
-def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
+def _resize_radius(source, actual):
+    """Include both weight placement and reduction error, only during search."""
+    # A floating-point cell centre can move a tap across the edge of the
+    # kernel. Locate its support in integer half-cell units instead. Apply
+    # the same triangular kernel to the signed and absolute contributions.
+    ref = torch.stack((source, source.abs()))
+    steps = 0
+    for axis, m in enumerate(reversed(actual.shape[2:]), 1):
+        n = ref.size(-axis)
+        if n == m:
+            continue
+        taps = (2 * n + m - 1) // m
+        center = (2 * torch.arange(m)[:, None] + 1) * n
+        idx = (center - m - 2 * n) // (2 * m) + 1 + torch.arange(taps)
+        weight = (2 * n - (center - (2 * idx + 1) * m).abs()).clamp_min(0)
+        weight[(idx < 0) | (idx >= n)] = 0
+        weight = weight.to(ref)
+        weight /= weight.sum(-1, keepdim=True)
+        rows = ref.movedim(-axis, -1)
+        ref = (rows[..., idx.clamp(0, n - 1)] * weight).sum(-1).movedim(-1, -axis)
+        steps += taps + 1
+    # The measured difference also covers casting to the predictor dtype.
+    return (actual.to(source) - ref[0]).abs() + ref[1] * (steps * torch.finfo(source.dtype).eps)
+
+
+def _grid_resolution(sample, source, grid):
+    """Compare only the map channels replaced by a coarser input grid."""
+    scalar = _scalar_names(sample.signature)
+    maps = [i for i, name in enumerate(sample.names) if name not in scalar]
+    if not maps:
+        return None
+    exact = [i for i in range(grid.size(1)) if i not in maps]
+    values = grid[:, maps]
+    width = _resize_radius(source[:, maps], values)
+    return grid[:, exact], values.flatten(1), width.flatten(1)
+
+
+def frame_inputs(model, sample, stats, *, derivatives=False, points=None, resolution=None):
     """Unbatched host data. Only independent frames may be stacked across cases."""
     _check_constant(sample, model.condition_names)
     form = model.input_form
@@ -758,7 +795,14 @@ def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
             # The normalized clock is already a spatially constant input.
             tau = z[:, input_names(sample).index("t")].flatten(1)[:, 0]
             return (z, tau), None
-        return (_operator_grid(z, model.options),), None
+        grid = _operator_grid(z, model.options)
+        if resolution is not None and grid.shape != z.shape:
+            grid = grid.to(next(model.parameters()))
+            # Extra coefficients derived from this grid carry no independent input.
+            parts = _grid_resolution(sample, z, grid)
+            if parts is not None:
+                resolution.append(parts)
+        return (grid,), None
 
     axes = getattr(model, "volume_axes", sample.axes)
     # Differentiate on the equation clock, even if only the requested
@@ -790,30 +834,34 @@ def frame_inputs(model, sample, stats, *, derivatives=False, points=None):
     return (z, torch.stack([*position, tau], dim=-1)), coords
 
 
-def _project_maps(model, x):
+def _project_maps(model, x, resolution):
     if model.scalar_inputs is not None:
         direct, maps = x[:, :model.scalar_count], x[:, model.scalar_count:]
         controls = direct[:, model.controls] if model.coupling is not None else None
-        return torch.cat((direct, project_maps(model, maps, controls)), 1)
+        code = project_maps(model, maps, controls, resolution, direct=direct)
+        return torch.cat((direct, code), 1)
     controls = x[:, model.options["interacting"]].flatten(2)[..., 0] if model.coupling is not None else None
     code = project_maps(model, x[:, model.map_indices].flatten(1), controls)
     return torch.cat((x, code.view(*code.shape, *(1,) * (x.ndim - 2)).expand(-1, -1, *x.shape[2:])), 1)
 
 
-def prepare_frames(model, inputs):
+def prepare_frames(model, inputs, resolution=None):
     """Apply the predictor's precision and fixed projection before comparison or execution."""
     param = next(model.parameters())
     args = tuple(x.to(param) for x in inputs)
     if hasattr(model, "map_indices"):
-        args = (_project_maps(model, args[0]), *args[1:])
+        args = (_project_maps(model, args[0], resolution), *args[1:])
     return args
 
 
-def model_inputs(model, sample, stats, *, derivatives=False, points=None):
+def model_inputs(model, sample, stats, *, derivatives=False, points=None, resolution=None):
     if model.input_form == "fixed":
+        if resolution is not None and hasattr(model, "projection"):
+            return (model.encode(sample, stats, resolution),), None
         return (model.encode(sample, stats),), None
-    inputs, coords = frame_inputs(model, sample, stats, derivatives=derivatives, points=points)
-    return prepare_frames(model, inputs), coords
+    inputs, coords = frame_inputs(model, sample, stats, derivatives=derivatives, points=points,
+                                  resolution=resolution)
+    return prepare_frames(model, inputs, resolution), coords
 
 
 def _fourier_output(model, z):

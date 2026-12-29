@@ -122,7 +122,7 @@ pl-field score work/trial_pred work/plate/reference.json -o work/trial_score
 
 実現した指令の値の段差や傾きの折点を時間差分の参照点がまたぐときは停止します。差分の右端で値が跳ぶ場合も停止します。連続な線形指令が右端で終了する場合は差分を計算できます。`time` や `mask` を使い、必要な近傍が同じ区間内に収まる時刻を指定します。外部場で指令履歴がない場合の不連続は利用者が確認してください。
 
-`measure` は集計に使う測度で、方程式自体は変更しません。回転体では `poisson_rz`、`conduction_rz`、`continuity_rz` を選びます。`measure=axisymmetric` でこれらの平面式を指定すると停止します。平面として検算する項には `"measure":"cartesian"` を明示してください。旧モデルの式を変えるときも、予測要求の `physics` で検算する項の一覧を指定できます。`laplace` は常に直交座標の演算です。離散化の向き・大きさは独立な解析解と格子を細かくした結果で確認します。
+回転体には `poisson_rz`、`conduction_rz`、`continuity_rz` を選びます。場の `measure=axisymmetric` が指定されているとき、項の `measure=samples` は集計を等重みにするだけです。上記に対応する平面式を使うと停止します。平面として検算する項には `"measure":"cartesian"` を明示してください。旧モデルの保存式がこの組合せに当たる場合は、予測要求の `physics` に正しい式の一覧を渡すか、場の取得だけなら `"physics":[]` として別途検算します。保存済みの場も `measure` で再検算できます。テンソルだけを渡す `evaluate_physics` は場の幾何を推定しません。`laplace` は常に直交座標の演算です。
 
 既存演算で書ける式は設定の `expr` に記述する。演算自体を変更する場合は [equations.py](src/pl_field/equations.py) で計算式、引数ごとの参照範囲、使える微分法と定義域を一緒に確認する。差分・体積は [grid.py](src/pl_field/grid.py)、式の構文、採点域、等式・不等式、尺度と集計は [physics.py](src/pl_field/physics.py) が担当する。実装を変えたら解析場で残差と学習勾配を確かめ、定義域外の評価を拒否することも確認する。
 

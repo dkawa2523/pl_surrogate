@@ -262,21 +262,29 @@ def check_teachers(spec):
     return units
 
 
-def check_observed_labels(spec, s, truth, *, required):
-    """Training can omit an observation. Assessment requires every requested reference."""
+def teacher_labels(spec, s, truth, *, assessment):
+    """Train on what was supplied. Score each declared profile once, in physical units."""
+    labels = dict(truth) if assessment and spec.get("teachers") else truth
     for name, rule in spec.get("teachers", {}).items():
-        if required and (name not in truth or not torch.isfinite(truth[name]).any()):
+        field = rule["field"]
+        if field in truth:
+            if name in truth:
+                raise ValueError(f"{s.id}: do not count {name} and its source field twice")
+            if assessment:
+                # Several profiles may share the same full reference.
+                labels[name] = teacher_values(spec, s, truth, name)[0]
+                labels.pop(field, None)
+        if assessment and (name not in labels or not torch.isfinite(labels[name]).any()):
             raise ValueError(f"{s.id}: missing reference for {name}")
         if name not in truth:
             continue
         _times(s, rule)
-        if rule["field"] in truth:
-            raise ValueError(f"{s.id}: do not count {name} and its source field twice")
-        if rule["field"] in s.domains:
-            domain = s.domains[rule["field"]]
-            probe, *_ = teacher_values(spec, s, {rule["field"]: domain.double()}, name)
+        if field in s.domains:
+            domain = s.domains[field]
+            probe, *_ = teacher_values(spec, s, {field: domain.double()}, name)
             if not torch.isfinite(probe[torch.isfinite(truth[name])]).all():
                 raise ValueError(f"{s.id}: {name} outside physical domain")
+    return labels
 
 
 def teacher_measure(sample, rule):

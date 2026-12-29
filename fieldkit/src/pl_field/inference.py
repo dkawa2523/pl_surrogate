@@ -11,12 +11,13 @@ import torch
 
 from .data import (
     CASE, array_digest, arrays, case_data, case_layout, case_rows, check_keys, feature_names, file_digest, label_paths,
-    loads, output_dir, partitions, physics_terms, require_names, rows, save, saved_inputs,
+    loads, output_dir, partitions, physical_id, physics_terms, require_names, rows, save, saved_inputs,
     spec_from, split_identity, write_npz,
 )
-from .metrics import assessment_labels, averaging_groups, compare_case, comparison_metrics, summarize
+from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
+                      reference_observations, summarize)
 from .models import build, check_query, model_inputs, needs_coordinates, predict_fields
-from .observables import check_observed_labels, check_teachers, observation_masks, observe_fields, with_quadrature
+from .observables import check_teachers, observation_masks, observe_fields, teacher_labels, with_quadrature
 from .physics import evaluate_sample, physics_inputs, validate_physics
 from .results import match_surface, save_fields
 from .table import read_task
@@ -37,21 +38,41 @@ def assessment_masks(rules, regions):
     return observation_masks(rules, selection=True).union(v for v in regions.values() if isinstance(v, str))
 
 
-def _record_inputs(frames, args, model, sample):
-    """Fingerprint what each requested output can see, after projection and casting."""
-    arrays = [x.detach().cpu().numpy() for x in args]
+def _frame_keys(arrays, sample, form, *, prefix=b""):
+    """One identity per requested frame, including the prefix for recurrent models."""
     first = sample.requested.start or 0
-    history = model.input_form == "history"
-    digest = sha256() if history else None
+    history = form == "history"
+    digest = sha256(prefix)
     for i in range(0 if history else first, len(sample.t)):
-        if not history:
-            digest = sha256()
         for array in arrays:
-            a = array if model.input_form == "fixed" else array[i]
+            a = array if form == "fixed" else array[i]
             digest.update(f"{a.dtype}:{a.shape}|".encode())
             digest.update(np.ascontiguousarray(np.where(a == 0, 0, a)))
         if i >= first:
-            frames.append(digest.digest())
+            yield digest.digest()
+        if not history:
+            digest = sha256(prefix)
+
+
+def _record_inputs(frames, args, model, sample, resolution):
+    """Fingerprint what each requested output can see, after projection and casting."""
+    if resolution:
+        (direct, values, radius), = resolution
+        args = (direct, *args[1:]) if direct is not None else args[1:]
+        values = values.detach().double().cpu().numpy()
+        radius = radius.detach().double().cpu().numpy()
+        low, high = values - radius, values + radius
+    arrays = [x.detach().cpu().numpy() for x in args]
+    for i, key in enumerate(_frame_keys(arrays, sample, model.input_form), sample.requested.start or 0):
+        frames.append((key, low[i], high[i]) if resolution else key)
+
+
+def _prediction_inputs(model, sample, stats, comparison, derivatives=False):
+    resolution = [] if comparison is not None else None
+    args, coords = model_inputs(model, sample, stats, derivatives=derivatives, resolution=resolution)
+    if comparison is not None:
+        _record_inputs(comparison, args, model, sample, resolution)
+    return args, coords
 
 
 def model_sample(sample, form, terms, spec):
@@ -73,9 +94,7 @@ def evaluate_case(model, sample, spec, stats, terms, *, comparison=None):
     if deriv and hasattr(model, "volume_axes"):
         raise ValueError("autograd on a volume cannot serve as a surface derivative")
     with torch.set_grad_enabled(deriv):
-        args, coords = model_inputs(model, sample, stats, derivatives=deriv)
-        if comparison is not None:
-            _record_inputs(comparison, args, model, sample)
+        args, coords = _prediction_inputs(model, sample, stats, comparison, deriv)
         pred = predict_fields(model, args, stats)
         pred = {k: pred[k] for k in spec["targets"]}
         _, report = evaluate_sample(terms, pred, sample, spec, coordinates=coords)
@@ -173,6 +192,18 @@ class Predictor:
         check_query(self.model.options, sample, self.model.scalar_inputs)
         return sample
 
+    def design_sources(self, row, sample):
+        """Compare the assembly and conditions once, then known fields and drives on the model clock."""
+        static = {k: row[k] for k in ("geometry", "conditions") if k in row}
+        fixed = physical_id(self.spec, static, {}, canonical=True)
+        sig = sample.signature
+        signals = set(sig["signal_features"]).intersection(sample.names)
+        signals.update(k + ".value" for k in sig["signals"])
+        keys = sorted(signals.union(sig["maps"]))
+        arrays = [sample.raw[k].flatten(1)[:, 0] if k in signals else sample.raw[k] for k in keys]
+        prefix = (fixed + repr(keys)).encode()
+        return _frame_keys([v.numpy() for v in arrays], sample, self.model.input_form, prefix=prefix)
+
     def design_load(self, sample, *, predict, physics=None):
         """Keep physical and actual predictor inputs paired for a single load."""
         frames = []
@@ -183,8 +214,7 @@ class Predictor:
             with torch.no_grad():
                 # A comparison-only load never evaluates equations.
                 s = model_sample(sample, self.model.input_form, (), self.spec)
-                args, _ = model_inputs(self.model, s, self.stats)
-                _record_inputs(frames, args, self.model, s)
+                _prediction_inputs(self.model, s, self.stats, frames)
         return (sample.trajectory, frames), result
 
     def forward(self, s, physics=None, *, comparison=None):
@@ -258,11 +288,13 @@ def prediction_spec(spec, request):
     return {**spec, "save_inputs": list(dict.fromkeys(saved_inputs(spec) + extra))}
 
 
-def assessment_reference(spec, sample, row, root, regions):
-    """Load the physical labels and scoring regions independently of candidate predictions."""
-    truth, active = assessment_labels(spec, sample, arrays(row["truth"], root, evaluation=True), regions)
-    check_observed_labels(spec, sample, truth, required=True)
-    return truth, active, array_digest(truth)
+def assessment_reference(spec, sample, row, root, regions, rules, *, identify=True):
+    """Score the requested labels, retaining the supplied fields for observations and pairing."""
+    values = arrays(row.get("truth", {}), root, evaluation=True)
+    source, active = assessment_labels(spec, sample, values, regions)
+    labels = teacher_labels(spec, sample, source, assessment=True)
+    refs = reference_observations(spec, sample, source, rules)
+    return labels, active, refs, array_digest(source) if identify else None
 
 
 def run_prediction(run, source, out, *, model=None, test=False):
@@ -302,8 +334,9 @@ def run_prediction(run, source, out, *, model=None, test=False):
         fields, meta = p.forward(s, terms)
         s = s.at_outputs()
         if test:
-            truth, active, digest = assessment_reference(p.spec, s, r, root, regions)
-            meta.update(compare_case(p.spec, s, fields, truth, rules, regions=active), reference_digest=digest)
+            truth, active, refs, digest = assessment_reference(p.spec, s, r, root, regions, rules)
+            meta.update(compare_case(p.spec, s, fields, truth, rules, regions=active, references=refs),
+                        reference_digest=digest)
         index.append(save_fields(folder, i, fields, meta, s, p.spec, r, masks & s.raw.keys()))
     result = dict(
         stage="test" if test else "prediction",

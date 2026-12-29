@@ -26,15 +26,14 @@ from .data import (
     split_identity,
     write_npz,
 )
-from .inference import assessment_masks, evaluation_inputs, model_sample, validate_case
+from .inference import assessment_masks, assessment_reference, evaluation_inputs, model_sample, validate_case
 from .losses import (check_teacher_support, loss_scales, observation_loss, target_fields, teacher_loss,
                      teacher_weights, validate_teacher_loss)
-from .metrics import (assessment_labels, averaging_groups, comparison_metrics,
-                      reference_observations, supervised_labels)
+from .metrics import averaging_groups, comparison_metrics, supervised_labels
 from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
                      needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
                      restoration_options, scalar_inputs)
-from .observables import check_observed_labels, check_observations, check_teachers, with_quadrature
+from .observables import check_observations, check_teachers, teacher_labels, with_quadrature
 from .optimization import accumulate, gradient_epochs, prepare_updates
 from .physics import evaluate_sample, has_support, physics_inputs, validate_physics
 from .table import read_task
@@ -54,10 +53,7 @@ class _Experiment:
     incomplete: list
     groups: dict | None
     repeated: list[str]
-
-    @property
-    def all_repeated(self):
-        return bool(self.repeated) and len(self.repeated) == len(self.data["val"])
+    withheld: str | None
 
     def split_summary(self):
         counts = {k: len(v) for k, v in self.split.items()}
@@ -67,8 +63,7 @@ class _Experiment:
             "counts": counts,
             **({"groups": self.groups, "average": "group"} if self.groups else {}),
             "repeated_validation_inputs": self.repeated,
-            **({"selection_withheld": "all validation inputs repeat training inputs"}
-               if self.all_repeated else {}),
+            **({"selection_withheld": self.withheld} if self.withheld else {}),
         }
 
 
@@ -132,6 +127,8 @@ def _prepare_experiment(config, root, *, groups=None):
         required.update(physics_inputs(opts.get("internal_physics", ())))
     scoring = {}
     covered = set()
+    known, new_coverage = set(), set()
+    repeated = []
     incomplete = []
     data = {}
     layout = case_layout(spec)
@@ -146,18 +143,21 @@ def _prepare_experiment(config, root, *, groups=None):
             if signature is not None and signature != schema:
                 raise ValueError(f"{s.id}: different feature, time or channel definition. Expected {signature}")
             signature = schema
-            values = arrays(row.get("truth", {}), root, evaluation=part == "val")
             output = s.at_outputs()
             if part == "val":
-                truth, active = assessment_labels(spec, output, values, masks)
-                check_observed_labels(spec, output, truth, required=True)
+                truth, active, refs, _ = assessment_reference(spec, output, row, root, masks, rules, identify=False)
                 observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
                 covered.update(observed)
+                if s.trajectory in known:
+                    repeated.append(s.id)
+                else:
+                    new_coverage.update(observed)
                 incomplete.extend(missing)
-                scoring[s.id] = active, reference_observations(spec, output, truth, rules)
+                scoring[s.id] = active, refs
             else:
-                truth = supervised_labels(spec, output, values, masks)
-                check_observed_labels(spec, output, truth, required=False)
+                known.add(s.trajectory)
+                labels = supervised_labels(spec, output, arrays(row.get("truth", {}), root), masks)
+                truth = teacher_labels(spec, output, labels, assessment=False)
             if part == "train" and output is not s:
                 truth = {k: v if k in spec.get("teachers", {}) else
                          torch.cat((v.new_full((1, *v.shape[1:]), torch.nan), v)) for k, v in truth.items()}
@@ -173,9 +173,12 @@ def _prepare_experiment(config, root, *, groups=None):
             raise ValueError(f"model {name!r}: {exc}") from exc
     physical, observed = target_statistics(data["train"], spec)
     scales = None if train_only else _comparison_scales(spec, quantities, observed, selection.get("scales", {}))
-    known = {s.trajectory for s, _ in data["train"]} if data["val"] else set()
-    repeated = [s.id for s, _ in data["val"] if s.trajectory in known]
-    return _Experiment(config, spec, split, data, scoring, physical, scales, plans, incomplete, groups, repeated)
+    withheld = None
+    if missing := covered - new_coverage:
+        withheld = ("no new validation input with observations for " + ", ".join(sorted(missing))
+                    if new_coverage else "all validation inputs repeat training inputs")
+    return _Experiment(config, spec, split, data, scoring, physical, scales, plans, incomplete, groups,
+                       repeated, withheld)
 
 
 def _comparison_scales(spec, quantities, observed, specified):
@@ -639,7 +642,7 @@ def _fit_experiment(config_path, experiment, folder):
         # A repeated measurement can still distinguish checkpoints that meet
         # the limits. Only the final choice for unseen inputs needs new evidence.
         reference = min(results, key=lambda k: _rank(results[k]))
-        selected = None if results[reference]["unmet"] or experiment.all_repeated else reference
+        selected = None if results[reference]["unmet"] or experiment.withheld else reference
         decision = dict(selected=selected, reference=reference, selection=selection)
         summary.update(stage="validation", features=results[reference]["features"])
     summary.update(decision, models=results)

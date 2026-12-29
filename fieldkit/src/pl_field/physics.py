@@ -230,7 +230,7 @@ def physics_inputs(terms):
 
 
 def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
-              cells, field_domain, field_frames, check_only, realized, cropped, pointwise, interface):
+              layout, field_domain, field_frames, check_only, realized, cropped, pointwise, interface):
     method = term.get("method", "grid")
     if method not in ("grid", "autograd"):
         raise ValueError(f"unknown method {method}")
@@ -260,7 +260,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
         if not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in required
                    for n in ast.walk(tree)):
             raise ValueError("interface requires " + " or ".join(required))
-    apply = operators(term, axes, t, coordinate, cells=cells, realized=realized, cropped=cropped,
+    apply = operators(term, axes, t, coordinate, layout=layout, realized=realized, cropped=cropped,
                       pointwise=pointwise, interface=interface, boundary=_BOUNDARIES.get(region))
     ops = {
         ast.Add: operator.add,
@@ -560,7 +560,7 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             r = _residual(
                 term, fields, inputs, axes, t, coordinates, keep, realized=realized, interface=interface,
                 coefficients=_coefficients(term, inputs, fields, layout, realized),
-                cells="x_edges" in grid, field_domain=field_domain, field_frames=field_frames, check_only=check_only,
+                layout=layout, field_domain=field_domain, field_frames=field_frames, check_only=check_only,
                 cropped=cropped, pointwise=pointwise,
             )
             if check_only and r:

@@ -244,7 +244,36 @@ pl-field score line-pred work/line/reference.json -o line-score
 
 この例は低出力側と高出力側の2条件で、ベクトル入力、座標入力、対数温度を使う座標入力を選定します。後着の 1.5 W と保留の 2.5 W は選定に使いません。
 
-`targets.T` は予測する場、`teachers.scan` は実測位置です。単位は元の場から継承し、明記した場合は照合します。`section` は 2D 上の直線で、全時刻の `truth.scan` は [時刻数, u の点数]（定常なら [u の点数] でも可）です。場を物理量へ戻してから線に補間し、既定では線長と時間で重み付けします。対象は直交座標の節点格子で、座標は m、時刻は s です。訓練に線だけを使えるのは場の損失で学習する候補です。同一ケースで対応する面と線を二重に数えません。検証と保留評価は各ケースに指定した線の有効な参照値が必要です。欠測時は有効点数 `count`、全点数 `expected` と長さ・時間の被覆率 `coverage`（集計時は各ケースの平均）を確認してください。線の外の温度はこの例では未検証です。
+観測点が同じ3点でも、中央線だけでは上下の温度勾配の向きを見分けられない場合があります。配置を変えて比較するには、別の出力先で `teachers.scan` と計測用の `observations.scan` の `section` を外し、両方に `"points":[[0,0.3],[0.25,0.7],[1,0.3]]` を指定します。教師と後着参照の `truth.scan` も各位置の値に差し替えます。この例の解析値は `3 + power/2 + 2*x + y` K です。実測では同じ順に測った値を使います。面内の最大値で設計を選ぶ場合は、教師から外した位置でも独立に測定・計算して確かめてください。
+
+`targets.T` は予測する場、`teachers.scan` は実測位置です。単位は元の場から継承し、明記した場合は照合します。`section` は 2D 上の直線で、全時刻の `truth.scan` は [時刻数, u の点数]（定常なら [u の点数] でも可）です。場を物理量へ戻してから線に補間し、既定では線長と時間で重み付けします。対象は直交座標の節点格子で、座標は m、時刻は s です。訓練に線だけを使えるのは場の損失で学習する候補です。検証・保留では各教師の位置に有効な参照が必要です。`count`、`expected`、`coverage` は有効点数、要求点数、測度による被覆率です。
+
+**訓練は線、検証は面を使う場合**　上の例の `train` 行と `teachers.scan` を残し、`val` と `test` 行の `truth.scan` を面の参照に置き換えます。最高温度の誤差も 0.5 K 以内に収めたい場合の設定例です。
+
+```python
+import json
+from pathlib import Path
+
+src = Path("work/line/train.json")
+job = json.loads(src.read_bytes())
+for row in job["cases"]:
+    if row["split"] in ("val", "test"):
+        power = row["conditions"]["power"]
+        row["truth"] = {"T": [[3 + power/2 + 2*x + y for x in job["grid"]["x"]]
+                              for y in job["grid"]["y"]]}
+job["selection"]["observations"] = {"peak": {"field": "T", "unit": "K", "spatial": "max", "max_abs": 0.5}}
+src.with_name("plane.json").write_text(json.dumps(job), encoding="utf-8")
+```
+
+```sh
+pl-field audit work/line/plane.json
+pl-field fit work/line/plane.json -o plane-run
+pl-field evaluate plane-run work/line/plane.json -o plane-test
+```
+
+`metrics.scan` は面から抽出した線との比較です。`observation_errors.peak` は元の面から計算するため、線と面の誤差を二重に加算しません。線だけを渡すと面の最高温度の確認は未完了になり、この条件で自動選定できません。同じ行に `T` とその `scan` を併記しないでください。複数の点列・断面が同じ場を参照する場合も元の場は一つで足ります。
+
+`train` 行の `truth.T` は格子教師になります。CV で面を検証のみに使う場合、その行は毎回 `val`、`outer`、`exclude` のいずれかに割り当てます。
 
 線教師の比較尺度は `selection.scales.scan` です。既定では訓練で観測した T の測度付き標準偏差を使います。複数の誤差をまとめて選ぶとき、訓練値が一定の量には既存の `selection.scales` で許容できる誤差の大きさを与えます。例えば電位の比較尺度を 1 V とする場合、mV で表した入力では `"selection":{"scales":{"voltage":1000}}` とします。教師がない量だけ `physical_scales` を代用します。単一の評価量では従来の指定のまま選べます。[尺度の使い分け](models.md)も確認してください。
 
@@ -272,7 +301,7 @@ pl-field score line-pred work/line/reference.json -o line-score
 - `score` と `confirm` で `matched_cases` と `metrics` は照合全件、`independent_cases` と `independent_metrics` は独立参照だけの集計です。`score` に観測を指定すると `observation_errors` と `independent_observation_errors` も出力します。未着の ID は `unmatched` に残ります。
 - 保留評価と後着参照の `metrics` は、量ごとに未提出の `omitted_cases`、提出したが対象域が全欠測の `missing_cases`、比較できた `cases` を示します。`coverage` はその量が提出されて対象域があるケースの平均です。ほかの量への保証はありません。実際に評価した教師の `reference_digest` は `evaluate` の `index.json` の各ケース、`score`・`confirm` の `summary.json` の `provenance` に残ります。名前・形状・定義域を反映した値の識別に使い、参照元の独立性は別途確認します。
 - 実空間上の面を照合するには、参照 JSON の最上位に元の測定から得た `surface` を指定します。原点・基底が違えば停止し、合致すれば `surface_checked=true`。省略時は予測と同じ面と仮定して採点し、`surface_checked=false` と表示します。独立の申告があっても `surface_unverified` とし、独立集計・独立順位には含めません。探索の `requests.json` にある面を外部計算や測定の位置と照合してください。`measure` の外部 `fields.json` にも同じ形式を使えます。
-- `audit` と `fit` の `repeated_validation_inputs` は訓練と同じ入力の検証 ID です。0.2.33 以降の新規学習で全件が該当すると、`selection_withheld` に理由を示し、`selected` は `null` になります。新しい検証入力が混ざる場合、反復分も検証誤差に含めます。未知の運転で使うときは発生元の `group` や `holdout` で分け、実際に動かす条件を検証してください。
+- `audit` と `fit` の `repeated_validation_inputs` は訓練と同じ入力の検証 ID です。0.2.37 以降の新規学習では、[各選定量に訓練にない入力の有効な参照](models.md#selection)が必要です。反復分も検証誤差に含めます。未知の運転で使うときは発生元の `group` や `holdout` で分け、実際に動かす条件を検証してください。
 - 新規の学習・予測では部品の既定値と使用中の材料（背景を含む）、予測時点で利用できる観測を解決してから照合します。未使用材料の変更や端子の既定ゲイン 1 の明記だけでは新たな入力になりません。0.2.34 以降の学習では、[組立検査専用の配置範囲・間隔](geometry.md#assembly-history)だけを変更しても同じ入力です。旧履歴から同値性を確定できないときは `unverified` です。
 - 各ケースの `input_history` は、訓練または検証で同じ物理入力を使った `known`、一致しなかった `new`、履歴のない旧資産や入力省略で照合できない `unverified` を示します。新しく測った独立参照は既知条件でも検算に使えます。`independent_input_history` が独立参照の内訳、`new_input_metrics` がそのうち `new` だけの誤差です。別格子入力で出力格子だけを変えても同じ入力です。出力格子上のマップは節点を動かすと別の入力です。0.2.33 以降の新規学習では、[段階指令の値が変わらない中間点](signals.md#command-history)の有無を同一視します。一般の波形の等価性や入力マップの再標本化までは判別しません。
 - 0.2.25 からの新規学習では、独自の `map_times` がなく全計算時刻に全点が一致する分布は、静的な一枚と同じ入力です。一点でも変化すれば計算時刻も照合します。`map_times` があれば値が一定でも入力時刻を区別します。旧モデルの `input_history` は当時の基準を維持し、`training_usage` は指定した元タスクから新基準で再照合します。`score` と `confirm` に渡す参照は引き続き予測時の配列の形と時刻に合わせます。
@@ -363,9 +392,13 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 
 ### 構造・波形の違いが判断に届くかを確かめる
 
-0.2.26 以降の `search` は目的と制約で使う時刻を負荷ごとに合わせて調べます。例えば 2 秒後の温度だけを選定に使うとき、瞬時値型で 1 秒の出力を追加しても、そこでしか見えない違いは選定の根拠になりません。1 秒の上限も設ければ両時刻が対象です。途中の時刻への線形補間は寄与する両端、履歴更新型は必要な過去も含みます。各目的の感度や局所精度は別に検証してください。
+0.2.37 以降の新しい `search` は、負荷ごとに目的・制約の全体と個々の判断に使う時刻を調べます。例えば 2 秒後の温度が目的で、その時刻の入力分布の差が格子縮小で消えた場合、1 秒後の制約を追加してその時刻で違いが見えても、自動順位を保留します。元の入力に変化のない時刻にまで差を要求しません。途中の時刻への線形補間は寄与する両端、積分は対象区間、履歴更新型は必要な過去を含めて比較します。`model_input_changed` が真でも、一部の判断で差が失われれば `identifiable=false` になり得ます。各目的の感度や局所精度は別に検証してください。
 
-部品から作る距離特徴では、入力格子の全節点で距離が座標計算の丸め幅内に収まる場合も、同じ距離を使った対照で識別を確かめます。係数・端子ゲイン・指令・外部場は丸めません。例えば面の両側にある対称な熱源を区別できないときは、端子別の入力や立体の入力格子を比較します。波形の投入順を区別するには、対象の応答に合う窓平均や緩和履歴を[同じ教師で比較](examples/thermal.md#heaters)できます。
+部品から作る距離特徴では、入力格子の全節点で距離が座標計算の丸め幅内に収まる場合も、同じ距離を使った対照で識別を確かめます。例えば面の両側にある対称な熱源を区別できないときは、端子別の入力や立体の入力格子を比較します。波形の投入順を区別するには、対象の応答に合う窓平均や緩和履歴を[同じ教師で比較](examples/thermal.md#heaters)できます。
+
+分布を `input_rank` で[射影係数](models.md#response)に置き換える場合は 0.2.35 から、FNO・UNO の `latent_grid` で入力格子を縮小する場合は 0.2.36 から、変換後の丸め幅を探索で考慮します。ほかの入力が同じで、必要な時刻の全成分がこの幅で重なる案は自動順位から外れます。元の条件や分布、予測値は丸めません。`identifiable` は入力で区別できるかを示し、予測精度や制約を満たす確率は示しません。
+
+例えば細い発熱部を移動した2案が縮小後に区別できない場合は、`latent_grid` を外した候補や細かい格子を使う候補を同じ分割で学習し、検証で選びます。縮小した入力から `input_rank` で係数を増やしても失われた差は戻りません。元のモデルで手動比較する場合は、`requests.json` から該当案の全負荷を取り出して独立に計算できます。
 
 `identifiable=false` の案も予測場と `feasibility` を残します。必要な案に独立な参照を用意して `confirm` で比較できます。複数時刻の新規探索では、時刻別の入力の一致関係を `index.json` に記録します。`measure`・`confirm` で `criteria` を変更するとモデルなしで識別も再判定します。旧探索の保存結果は当時の識別判定を使います。新しい判定を使うには、元の学習済みモデルと `plan.json` で別の出力先に `search` を実行してください。元の探索の `summary.json` にある `model` を `--model` で指定すれば、学習時の `selected` と違う候補も再現できます。
 

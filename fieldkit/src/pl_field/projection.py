@@ -48,11 +48,28 @@ def _products(z, c):
     return torch.cat((z, (c[:, :, None] * z[:, None, :]).flatten(1), c[:, i] * c[:, j]), 1)
 
 
-def project_maps(model, maps, controls):
-    z = (maps - model.map_mean) @ model.projection.T
+def project_maps(model, maps, controls, resolution=None, *, direct=None):
+    centered = maps - model.map_mean
+    z = centered @ model.projection.T
+    if resolution is not None:
+        # Estimate roundoff even for nearly orthogonal inputs and fitted
+        # modes. Use the operand norms and a product plus pairwise sums
+        # as a scale, not an absolute tolerance or an error guarantee.
+        # A float32 sum of squares can overflow for finite coefficients.
+        size = torch.linalg.vector_norm(centered, dim=1, keepdim=True, dtype=torch.float64)
+        scale = size * torch.linalg.vector_norm(model.projection, dim=1, dtype=torch.float64)
+        scale *= 1 + (centered.size(1) - 1).bit_length()
     if model.coupling is not None:
-        z = torch.cat((_products(z, controls), controls, torch.ones_like(controls[:, :1])), 1)
-        z = z @ model.coupling.T
+        ones = torch.ones_like(controls[:, :1])
+        if resolution is not None:
+            c = controls.abs().to(scale)
+            # Propagate the first projection through the map products and
+            # add the absolute contributions of this second reduction.
+            terms = torch.cat((_products(scale + z.abs(), c), c, ones), 1)
+            scale = terms @ model.coupling.to(scale).abs().T
+        z = torch.cat((_products(z, controls), controls, ones), 1) @ model.coupling.T
+    if resolution is not None:
+        resolution.append((direct, z, scale * torch.finfo(z.dtype).eps))
     return z
 
 
