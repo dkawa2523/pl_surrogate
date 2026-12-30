@@ -29,7 +29,8 @@ def _compact(v):
     return v[tuple(slice(None) if stride else slice(1) for stride in v.stride())]
 
 
-def _feature(value, key, options, case=None):
+def feature_values(value, key, options, case=None):
+    """Apply the selected feature transform before affine normalization."""
     if key in options.get("log_features", ()):
         if (value <= 0).any():
             prefix = f"{case}: " if case else ""
@@ -44,7 +45,7 @@ def validate_transforms(options, targets, validation):
         raise ValueError("log_features must list selected features")
     for s, _ in validation:
         for k in logs:
-            _feature(_compact(_channel(s, k, options)), k, options, s.id)
+            feature_values(_compact(_channel(s, k, options)), k, options, s.id)
     transformed = set()
     for key in ("log_targets", "asinh_targets"):
         names = options.get(key, [])
@@ -183,7 +184,7 @@ def _input_rows(training, spec, key, options):
         factors = (*space, dt)
         weight = tensor_weights(*(w if n > 1 else w.new_ones(1)
                                   for n, w in zip(reversed(v.shape), factors, strict=True)))
-        yield _feature(v, key, options), weight
+        yield feature_values(v, key, options), weight
 
 
 def _site_moments(values):
@@ -218,7 +219,7 @@ def statistics(training, physical, *, options, spec):
                 mass = tensor_weights(*input_measure(first, spec, k)).flatten()
                 mass = mass / mass.sum()
             shape = _channel(first, k).shape
-            vals = torch.stack([_feature(_compact(_channel(s, k)), k, options).expand(shape).flatten()
+            vals = torch.stack([feature_values(_compact(_channel(s, k)), k, options).expand(shape).flatten()
                                 for s, _ in training])
             if options.get("center_maps"):
                 center, variance = _site_moments(vals)
@@ -231,7 +232,7 @@ def statistics(training, physical, *, options, spec):
             if not std > 0:
                 raise ValueError(f"omit invariant map {k} from the selected features")
         elif options["kind"] == "rbf":
-            values = _feature(torch.stack([a for a, _ in bounds]), k, options)
+            values = feature_values(torch.stack([a for a, _ in bounds]), k, options)
             peak = lo.new_ones(()) if k in options.get("log_features", ()) else values.abs().max()
             mean, variance = _site_moments(values)
             if k == options.get("affine_input") and not variance > 0:
@@ -275,7 +276,7 @@ def standardized_channel(sample, stats, options, index, key, *, vector=False):
 
 
 def standardize(v, stats, options, index, key, case, *, center=None):
-    a = _feature(_compact(v), key, options, case)
+    a = feature_values(_compact(v), key, options, case)
     if center is None:
         center = stats["in_mean"][index]
     return ((a - center) / stats["in_std"][index]).expand(v.shape)
@@ -413,9 +414,8 @@ def grid_predictions(native, targets, stats, options, fields=None):
 def support_mask(sample, spec):
     if sample.signature["timed"]:
         raise ValueError("fixed support requires steady cases")
-    masks = spec.get("masks", {})
     return torch.stack([
-        sample.raw[masks[k]][0].bool() if k in masks else torch.ones(sample.shape[1:], dtype=torch.bool)
+        sample.domains[k][0] if k in sample.domains else torch.ones(sample.shape[1:], dtype=torch.bool)
         for k in spec["targets"]
     ])
 

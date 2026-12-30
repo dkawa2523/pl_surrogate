@@ -1,8 +1,13 @@
 """GNOT on fixed grids. Use source measures for attention and retain co-located features."""
+from collections import defaultdict
+from functools import cached_property
+
+import numpy as np
 import torch
 from torch import nn
 
 from .grid import layout_points, space_weights, tensor_weights
+from .projection import coincident_rows, exact_weights
 from .transforms import source_widths
 
 
@@ -107,6 +112,41 @@ class GNOT(nn.Module):
         self.trunk = _mlp(d + len(self.local), width, width)
         self.layers = nn.ModuleList(_Block(width, count, d) for _ in range(2))
         self.readout = _mlp(width, width, k)
+
+    @cached_property
+    def _exchangeable(self):
+        groups = {}
+        # Local columns also reach the decoder directly.
+        for k in {k for _, k in self.indices if k}:
+            pos = getattr(self, f"pos{k}").cpu().numpy()
+            mass = getattr(self, f"mass{k}").cpu().numpy().ravel()
+            rows, counts = coincident_rows(*pos.T)
+            zero = np.flatnonzero(mass == 0)
+            if len(rows) or len(zero):
+                sites = np.repeat(np.arange(len(counts)), counts)
+                groups[k] = rows, sites, exact_weights(mass[rows]), zero
+        return groups
+
+    def comparison_inputs(self, sample, actual):
+        """Attention sees the total measure of each distinct value at each position."""
+        if not self._exchangeable:
+            return None
+        direct = actual.copy()
+        columns = np.split(direct, np.cumsum(self.sizes)[:-1], axis=1)
+        series = [[] for _ in actual]
+        for i, k in self.indices:
+            if k not in self._exchangeable:
+                continue
+            rows, group, weights, zero = self._exchangeable[k]
+            for frame, values in zip(series, columns[i][:, rows], strict=True):
+                mass = defaultdict(int)
+                for site, value, w in zip(group, values.tolist(), weights, strict=True):
+                    if w:
+                        mass[int(site), value or 0.] += w
+                frame.append((tuple(sorted(mass.items())),))
+            columns[i][:, rows] = 0.
+            columns[i][:, zero] = 0.
+        return direct, series
 
     def forward(self, z):
         cols = z.split(self.sizes, 1)

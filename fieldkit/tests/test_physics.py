@@ -279,14 +279,15 @@ class EquationChecks(unittest.TestCase):
 
     def test_autograd_distinguishes_missing_coordinate_links_from_constants(self):
         x = self.X.clone().requires_grad_()
+        y = self.Y.clone().requires_grad_()
         term = dict(name="slope", method="autograd", expr="dx(k*u)", unit="1", region="right")
 
         def slope(u, k, coord=x):
             return evaluate_physics([term], {"u": u}, {"k": k}, *self.axes,
-                                    coordinates={"x": coord})[1]["slope"]["rms"]
+                                    coordinates={"x": coord, "y": y})[1]["slope"]["rms"]
 
         self.assertAlmostEqual(slope(x, x), 2 * self.x[-1].item())
-        self.assertEqual(slope(self.Y, torch.ones_like(x, requires_grad=True)), 0.)
+        self.assertEqual(slope(y, torch.ones_like(x, requires_grad=True)), 0.)
         normalized = x / 2
         with self.assertRaisesRegex(ValueError, "physical"):
             slope(2 * normalized, torch.ones_like(x), normalized)

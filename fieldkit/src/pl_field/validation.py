@@ -3,7 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .data import check_keys, load, partitions, save, spec_from
+from .data import CaseBuffer, check_keys, load, partitions, save, spec_from
 from .inference import Predictor, assessment_masks, assessment_reference, evaluation_inputs, validate_case
 from .metrics import averaging_groups, comparison_metrics
 from .observables import check_teachers
@@ -53,12 +53,14 @@ def _folds(config, plan, root):
     return folds, groups, [r["id"] for r in original["test"]], [k for k in development if k not in seen]
 
 
-def _outer_cases(predictor, features, root, rows, quantities):
+def _outer_cases(predictor, features, root, rows, quantities, buffer):
     """Materialize the shared physical inputs and scoring support after inner selection."""
     selection = predictor.info["selection"]
     regions = selection.get("masks", {})
     rules = selection.get("observations", {})
-    extras = features | evaluation_inputs(predictor.spec, assessment_masks(rules, regions), save=False)
+    # Selection masks become "active" once. Observation masks still apply to each prediction.
+    required = features | evaluation_inputs(predictor.spec, assessment_masks(rules, {}), save=False)
+    extras = required | assessment_masks({}, regions)
     for row in rows:
         s = predictor.sample(row, root, share=True, extra_inputs=extras)
         if s.input_history != "new":
@@ -68,6 +70,11 @@ def _outer_cases(predictor, features, root, rows, quantities):
         observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
         if observed != quantities.keys():
             raise ValueError(f"{s.id}: outer comparison needs observations for {sorted(quantities.keys()-observed)}")
+        if buffer is not None:
+            # Only narrow the inputs after matching the complete trajectory.
+            s.raw = buffer.keep({k: v for k, v in s.raw.items() if k in required})
+            s.domains = buffer.keep(s.domains)
+            truth, active = buffer.keep(truth), buffer.keep(active)
         yield s, truth, active, refs, digest, missing
 
 
@@ -76,8 +83,9 @@ def _assess(run, labels, features, root, rows, quantities):
     for i, (name, label) in enumerate(labels.items()):
         predictor = Predictor(run, label)
         if i == 0:
-            data = _outer_cases(predictor, features, root, rows, quantities)
-            if len(labels) > 1:
+            buffer = CaseBuffer() if len(labels) > 1 else None
+            data = _outer_cases(predictor, features, root, rows, quantities, buffer)
+            if buffer is not None:
                 data = list(data)
         rules = predictor.info["selection"].get("observations", {})
         cases, incomplete = {}, []

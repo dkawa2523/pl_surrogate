@@ -1,9 +1,30 @@
-"""Training-only subspaces for spatial inputs and their saved projection."""
+"""Spatial input projections and comparison of fixed sampling layouts."""
 
+import numpy as np
 import torch
 
 from .grid import space_weights, widths
 from .transforms import standardized_channel
+
+
+def coincident_rows(*columns):
+    """Indices and run lengths for repeated rows at the encoder's precision."""
+    order = np.lexsort(columns)
+    if not len(order):
+        return order, order
+    same = np.ones(len(order) - 1, dtype=bool)
+    for column in columns:
+        x = column[order]
+        same &= x[1:] == x[:-1]
+    counts = np.diff(np.flatnonzero(np.r_[True, ~same, True]))
+    return order[np.r_[same, False] | np.r_[False, same]], counts[counts > 1]
+
+
+def exact_weights(weights):
+    """Drop a common binary denominator, retaining even one-bit differences."""
+    ratios = [w.as_integer_ratio() for w in weights.tolist()]
+    scale = max((d for _, d in ratios), default=1)
+    return [n * (scale // d) for n, d in ratios]
 
 
 def _modes(eigenpairs, rank, floor=0.0, *, resolve_ties=False, frame_peaks=None, frame_count=None, scores=None):

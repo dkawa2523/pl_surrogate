@@ -1,4 +1,6 @@
 """Local integral encoders and decoders in a shared physical coordinate system."""
+from fractions import Fraction
+from functools import cached_property
 from itertools import product
 import math
 
@@ -6,9 +8,10 @@ import numpy as np
 import torch
 from torch import nn
 
+from .blocks import independent_frames, recompute
 from .grid import layout_points, space_weights, tensor_weights
-from .transforms import source_widths
-from .models import _grid_block, _recompute
+from .projection import coincident_rows, exact_weights
+from .transforms import feature_values, source_widths
 
 
 def _dimension(options, spec, layouts):
@@ -150,6 +153,39 @@ class _Integral(nn.Module):
         self.kernels = nn.ModuleList(nn.Sequential(
             nn.Linear(geometry.size(1), width), nn.GELU(), nn.Linear(width, width)) for _ in range(layers))
 
+    def shared_kernels(self, size):
+        """Find inputs with no distinct nonzero path to any receiver."""
+        offsets = self.offsets.cpu().numpy()
+        send = self.send.cpu().numpy()
+        weight = self.weight.cpu().numpy().ravel()
+        hidden = np.ones(size, dtype=bool)
+        repeated, lengths = [], []
+        # Bound sorting memory, keeping each receiver's edges in the same block.
+        start = 0
+        while start < len(send):
+            stop = offsets[np.searchsorted(offsets, min(start + 262144, len(send)))]
+            edges = np.flatnonzero(weight[start:stop]) + start
+            receiver = np.searchsorted(offsets, edges, side="right")
+            geometry = self.geometry[start:stop].cpu().numpy()
+            rows, counts = coincident_rows(*geometry[edges - start].T, receiver)
+            repeated.append(edges[rows])
+            lengths.append(counts)
+            unique = np.ones(len(edges), dtype=bool)
+            unique[rows] = False
+            hidden[send[edges[unique]]] = False
+            start = stop
+        if not hidden.any():
+            return None
+        # A sender with a unique path is compared directly, so its contributions
+        # to shared kernels cannot distinguish any remaining peers.
+        edges = np.concatenate(repeated)
+        keep = hidden[send[edges]]
+        lengths = np.concatenate(lengths)
+        counts = np.add.reduceat(keep, np.cumsum(lengths) - lengths)
+        edges = edges[keep]
+        counts = counts[counts > 0]
+        return np.flatnonzero(hidden), send[edges], exact_weights(weight[edges]), np.cumsum(counts) - counts
+
     def forward(self, x, layer=0):
         def integrate(values, start, stop):
             rows = slice(start, stop)
@@ -165,7 +201,7 @@ class _Integral(nn.Module):
         if n <= block:
             return integrate(x, 0, n).transpose(0, 1)
         # Replay both the kernel and reduction, keeping no per-edge activations.
-        out = sum(_recompute(integrate, x, start, min(start + block, n)) for start in range(0, n, block))
+        out = sum(recompute(integrate, x, start, min(start + block, n)) for start in range(0, n, block))
         return out.transpose(0, 1)
 
 
@@ -248,12 +284,41 @@ class SpatialOperator(nn.Module):
         self.decode = _Integral(centers, query, j, i, a, width, len(centers) ** (1 / d))
         self.out = nn.Sequential(nn.Linear(width + d + len(self.local), width), nn.GELU(), nn.Linear(width, k))
 
+    @cached_property
+    def _shared(self):
+        groups = []
+        for columns, encoder in zip(self.columns, self.encoders, strict=True):
+            if columns[0] not in self.local:
+                group = encoder.shared_kernels(self.sizes[columns[0]])
+                if group is not None:
+                    groups.append((columns, *group))
+        return groups
+
+    def comparison_inputs(self, sample, actual):
+        """A common kernel after the affine lift sees only each channel's weighted sum."""
+        if not self._shared:
+            return None
+        if not np.isfinite(actual).all():
+            raise FloatingPointError("nonfinite model input at the predictor's precision")
+        direct = actual.copy()
+        columns = np.split(direct, np.cumsum(self.sizes)[:-1], axis=1)
+        # Exact sums of the stored numbers distinguish even adjacent weights.
+        # Check the same invariant before affine scaling to ignore its rounding.
+        before, after = ([[] for _ in actual] for _ in range(2))
+        for indices, hidden, send, weight, starts in self._shared:
+            for i in indices:
+                name = sample.names[i]
+                source = feature_values(sample.raw[name].flatten(1)[:, send], name, self.options)
+                for series, channel in ((before, source), (after, columns[i][:, send])):
+                    for frame, row in zip(series, channel, strict=True):
+                        products = [w * Fraction(v) for w, v in zip(weight, row.tolist(), strict=True)]
+                        frame.extend(np.add.reduceat(np.asarray(products, dtype=object), starts))
+                columns[i][:, hidden] = 0.
+        return direct, [list(zip(a, b, strict=True)) for a, b in zip(before, after, strict=True)]
+
     def forward(self, z):
         n = max(len(self.centers), len(self.query), *self.sizes)
-        block = _grid_block(z, self.base.out_features, (n,))
-        if len(z) <= block:
-            return self._forward(z)
-        return torch.cat([_recompute(self._forward, x) for x in z.split(block)])
+        return independent_frames(self._forward, z, self.base.out_features, (n,))
 
     def _forward(self, z):
         values = z.split(self.sizes, 1)

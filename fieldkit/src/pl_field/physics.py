@@ -247,6 +247,8 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
 
     def coordinate(key):
         # Check only coordinates used by the term, and keep their original graph.
+        if key not in coordinates:
+            raise ValueError(f"missing physical coordinate {key} for autograd")
         coord = on_grid(coordinates[key], key, shape)
         if coord is not mesh[key]:
             if coord.device != mesh[key].device or not torch.equal(coord, mesh[key]):
@@ -270,6 +272,29 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
         ast.Div: operator.truediv,
     }
 
+    def check_connection(key, value, selected, spatial_diff, field):
+        # A connected factor in a product can hide a detached operand.
+        samples = value[selected.flatten(1).any(1)]
+        varying = [coordinate(k) for i, k in enumerate(axes, 1) if k in spatial_diff
+                   and not torch.equal(samples, samples.narrow(-i, 0, 1).expand_as(samples))]
+        if varying:
+            if (not value.requires_grad or not all(c.requires_grad for c in varying)
+                    or any(g is None for g in torch.autograd.grad(
+                        value.sum(), varying, retain_graph=True, allow_unused=True))):
+                raise ValueError(f"{key}: spatially varying operand disconnected from coordinates, use grid")
+        elif field and not pointwise:
+            # Equal samples need not imply a constant function. Dependence on
+            # another physical coordinate alone permits a zero partial derivative.
+            candidates = {k: c for k, c in coordinates.items()
+                          if k in mesh and isinstance(c, torch.Tensor) and c.requires_grad}
+            if value.requires_grad and candidates:
+                grads = torch.autograd.grad(value.sum(), tuple(candidates.values()), retain_graph=True, allow_unused=True)
+                for k, grad in zip(candidates, grads):
+                    if grad is not None:
+                        coordinate(k)
+                        return
+            raise ValueError(f"{key}: field disconnected from coordinates, use grid or supply constants as inputs")
+
     def read(node, active, spatial_diff=(), *, on_face=False, frames=None):
         # With no support, resolve every name and operation without sampling a value.
         def pointwise(fn, *args):
@@ -289,23 +314,15 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                     raise ValueError(f"nonfinite operand: required samples outside the domain of {key}")
             if active is None:
                 return None
+            if not value.is_floating_point():
+                raise ValueError(f"{key} requires floating-point values")
             selected = active
             if field and field_frames is not None:
                 if active[0].any():
                     raise ValueError(f"{key} requires a prediction at origin_time")
                 selected = active[field_frames]
             if auto and spatial_diff:
-                # A connected factor in a product can hide a detached coefficient.
-                # Check each varying operand, only along the axes being differentiated.
-                samples = value[selected.flatten(1).any(1)]
-                varying = []
-                for i, axis in enumerate(axes, 1):
-                    if axis in spatial_diff and not torch.equal(samples, samples.narrow(-i, 0, 1).expand_as(samples)):
-                        varying.append(coordinate(axis))
-                if varying and (not value.requires_grad or not all(c.requires_grad for c in varying)
-                                or any(g is None for g in torch.autograd.grad(
-                                    value.sum(), varying, retain_graph=True, allow_unused=True))):
-                    raise ValueError(f"{key}: spatially varying operand disconnected from coordinates, use grid")
+                check_connection(key, value, selected, spatial_diff, field)
             return masked_values(value, selected)
 
         if isinstance(node, ast.Constant):
@@ -329,7 +346,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                 arg = sample(name, fields[name] if name in fields else inputs[name], field=name in fields)
                 x, y = torch.tensor(spec["table"], device=t.device, dtype=torch.float64).T.contiguous()
                 # Compare at the argument's resolution, then interpolate in double precision.
-                if arg.is_floating_point() and arg.dtype != x.dtype:
+                if arg.dtype != x.dtype:
                     x = x.to(arg.dtype).double()
                     if not torch.isfinite(x).all() or not (x.diff() > 0).all():
                         raise ValueError(f"{node.id}: insufficient precision for table arguments")

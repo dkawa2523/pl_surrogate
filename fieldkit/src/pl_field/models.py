@@ -8,6 +8,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from . import periodic
+from .blocks import frame_block, independent_frames, recompute
 from .cell import CellCNN, prepare_cell, validate_cell
 from .cno import CNO
 from .data import check_keys, check_scales, map_channels, map_shape, point_layout, require_names, vector
@@ -455,14 +456,6 @@ class FullGrid(nn.Module):
         return result.reshape(-1, *self.shape)
 
 
-def _recompute(fn, *args):
-    """Replay deterministic blocks in backward, retaining gradients through all inputs."""
-    if not torch.is_grad_enabled():
-        return fn(*args)
-    from torch.utils.checkpoint import checkpoint
-    return checkpoint(fn, *args, use_reentrant=False, preserve_rng_state=False)
-
-
 def _point_fields(decode, code, points):
     """Encode each frame once. Only independent queries can be split this way."""
     queries = points.flatten(1, -2)
@@ -472,7 +465,7 @@ def _point_fields(decode, code, points):
     if queries.size(1) <= block:
         fields = decode(code, queries)
     else:
-        fields = torch.cat([_recompute(decode, code, q) for q in queries.split(block, dim=1)], dim=-1)
+        fields = torch.cat([recompute(decode, code, q) for q in queries.split(block, dim=1)], dim=-1)
     return fields.unflatten(-1, points.shape[1:-1])
 
 
@@ -613,7 +606,7 @@ def _grid_channels(z):
 
 def _fine_grid(encode, z, width):
     # Hold the skip connection, but not all the activations that produced it.
-    return _recompute(encode, z) if width > _grid_channels(z) else encode(z)
+    return recompute(encode, z) if width > _grid_channels(z) else encode(z)
 
 
 class UNet(nn.Module):
@@ -761,7 +754,7 @@ class AxialFourierLayer(nn.Module):
         # Only the pointwise expansion can be split without cutting a Fourier line.
         block = max(1, _grid_channels(z) * z.size(2) // (2 * z.size(1)))
         if block < z.size(2):
-            return z + torch.cat([_recompute(self.mix, part) for part in total.split(block, 2)], dim=2)
+            return z + torch.cat([recompute(self.mix, part) for part in total.split(block, 2)], dim=2)
         return z + self.mix(total)
 
 
@@ -847,15 +840,10 @@ class FiLMUNet(nn.Module):
         return self.out(torch.cat((fine, up), dim=1))
 
 
-def _grid_block(z, width, shape):
-    # Leave room for convolution workspaces and gates. Always use complete grids.
-    return max(1, (4 << 20) // (math.prod(shape) * width * z.element_size()))
-
-
 def _history(step, z, tau, width):
     """Keep each boundary state connected to its prefix, including the time increment."""
     dt = tau.diff(prepend=tau[:1])
-    block = _grid_block(z, width, z.shape[2:])
+    block = frame_block(z, width, z.shape[2:])
     if len(z) <= block:
         return step(z, dt, None)[0]
     if torch.is_grad_enabled():
@@ -864,7 +852,7 @@ def _history(step, z, tau, width):
     state = None
     outputs = []
     for frames, elapsed in zip(z.split(block), dt.split(block)):
-        values, state = _recompute(step, frames, elapsed, state)
+        values, state = recompute(step, frames, elapsed, state)
         outputs.append(values)
     return torch.cat(outputs)
 
@@ -1106,7 +1094,7 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         model = GNOT(width, k, spatial, spec, layouts, options["features"], sizes, scalar_names)
     elif kind == "transolver3":
         from .transolver import Transolver
-        model = Transolver(c + ndim, k, width, options.get("slices", 32), _recompute)
+        model = Transolver(c + ndim, k, width, options.get("slices", 32))
     elif kind in {"mlp", "vector", "pod"}:
         rank = options.get("rank", 0)
         fitting_basis = family == "pod" and training is not None
@@ -1394,15 +1382,11 @@ def forward_frames(model, args):
     if model.input_form == "grid":
         frames, = args
         shape = getattr(model, "fourier_shape", None)
-        block = _grid_block(frames, model.options.get("width", 24), shape or frames.shape[2:])
 
         def evaluate(x):
             return _fourier_output(model, x) if shape else model(x)
 
-        if len(frames) <= block:
-            z = evaluate(frames)
-        else:
-            z = torch.cat([_recompute(evaluate, x) for x in frames.split(block)])
+        z = independent_frames(evaluate, frames, model.options.get("width", 24), shape or frames.shape[2:])
     else:
         z = model(*args)
     if hasattr(model, "trend"):

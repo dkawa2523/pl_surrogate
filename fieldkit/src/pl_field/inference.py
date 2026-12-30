@@ -63,7 +63,18 @@ def _record_inputs(frames, args, model, sample, resolution):
         radius = radius.detach().double().cpu().numpy()
         low, high = values - radius, values + radius
     arrays = [x.detach().cpu().numpy() for x in args]
-    for i, key in enumerate(_frame_keys(arrays, sample, model.input_form), sample.requested.start or 0):
+    first = sample.requested.start or 0
+    grouped = model.comparison_inputs(sample, *arrays) if hasattr(model, "comparison_inputs") else None
+    if grouped is not None:
+        direct, parts = grouped
+        for i, key in enumerate(_frame_keys([direct], sample, model.input_form), first):
+            if all(len(p) == 1 for p in parts[i]):
+                # A single exact representation needs no per-site data in the search.
+                frames.append(sha256(key + repr(parts[i]).encode()).digest())
+            else:
+                frames.append({"parts": [(key,), *parts[i]]})
+        return
+    for i, key in enumerate(_frame_keys(arrays, sample, model.input_form), first):
         frames.append((key, low[i], high[i]) if resolution else key)
 
 

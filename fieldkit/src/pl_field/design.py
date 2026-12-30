@@ -72,7 +72,9 @@ def decision_frames(sample, plan):
 
 
 def same_frame(a, b):
-    """Ordinary frames have a single exact key. Compressed frames add intervals."""
+    """A frame may have several exact representations or one with rounding intervals."""
+    if isinstance(a, dict):
+        return all(not set(x).isdisjoint(y) for x, y in zip(a["parts"], b["parts"], strict=True))
     if not isinstance(a, list):
         return a == b
     return (a[0] == b[0] and len(a[1]) == len(b[1])
@@ -114,10 +116,27 @@ def _input_peers(native, nearby):
                 yield label, peer
 
 
+def _part_peers(entries):
+    """Find a witness via the most selective part, then verify the same pair over the full window."""
+    by_part = {}
+    for entry in entries:
+        for i, choices in enumerate(entry[3]["parts"]):
+            for key in choices:
+                by_part.setdefault((i, key), []).append(entry)
+    for label, source, kind, parts in entries:
+        matches = ([by_part[i, key] for key in choices] for i, choices in enumerate(parts["parts"]))
+        fewest = min(matches, key=lambda buckets: sum(map(len, buckets)))
+        for peer, physical, other, candidate in chain.from_iterable(fewest):
+            if source != physical and (kind == "frames" or other == "frames") and same_frame(parts, candidate):
+                yield label, peer
+                break
+
+
 def _observation_peers(comparisons, load, part, *, whole):
     """Group one observation at a time. Old archives only have whole-window sources."""
     order = sorted(part)
     groups = {}
+    entries = []
     for label, data in comparisons.items():
         inputs = data["inputs"].get(load)
         if not inputs or not whole and "source" not in inputs:
@@ -126,6 +145,10 @@ def _observation_peers(comparisons, load, part, *, whole):
         for kind in ("frames", "nearby"):
             for keys in inputs.get(kind, ()):
                 key = tuple(keys[i] for i in order)
+                if key and isinstance(key[0], dict):
+                    parts = list(chain.from_iterable(frame["parts"] for frame in key))
+                    entries.append((label, source, kind, {"parts": parts}))
+                    continue
                 intervals = None
                 if key and isinstance(key[0], list):
                     key, lows, highs = zip(*key, strict=True)
@@ -134,6 +157,7 @@ def _observation_peers(comparisons, load, part, *, whole):
                 group[kind].append((label, source, intervals))
     for group in groups.values():
         yield from _input_peers(group["frames"], group["nearby"])
+    yield from _part_peers(entries)
 
 
 def input_decisions(comparisons, frames):

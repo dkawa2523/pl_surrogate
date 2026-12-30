@@ -346,6 +346,10 @@ def _search(run, source, out, model, store):
     geometries = {r["id"]: {} for r in base}
 
     def frame_key(value):
+        if isinstance(value, dict):
+            # Keep only equality labels. Tag alternatives to compare each in its own units.
+            return {"parts": [[labels.setdefault((i, v), len(labels)) for i, v in enumerate(p)]
+                              for p in value["parts"]]}
         if isinstance(value, tuple):
             exact, low, high = value
             # Views support exact variant deduplication without copying cells to Python lists.

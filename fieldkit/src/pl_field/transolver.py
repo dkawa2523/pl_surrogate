@@ -3,6 +3,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .blocks import recompute
+
 
 class StateBlock(nn.Module):
     """A point's assignment is shared between the global reduction and its readout."""
@@ -62,9 +64,8 @@ class StateBlock(nn.Module):
 
 
 class Transolver(nn.Module):
-    def __init__(self, c, k, width, slices, recompute):
+    def __init__(self, c, k, width, slices):
         super().__init__()
-        self.recompute = recompute
         self.tile = 32768
         self.encode = nn.Sequential(nn.Linear(c, 2 * width), nn.GELU(), nn.Linear(2 * width, width))
         # Preserve point amplitudes on the residual path up to physical readout.
@@ -80,16 +81,16 @@ class Transolver(nn.Module):
         routing = block.routing()
         total, counts = 0, 0
         for points in parts:
-            num, den = self.recompute(block.reduce, points, *routing)
+            num, den = recompute(block.reduce, points, *routing)
             total, counts = total + num, counts + den
         return block.states(total, counts), routing
 
     def _train_tiles(self, parts):
-        tiles = [self.recompute(self.embed, p) for p in parts]
+        tiles = [recompute(self.embed, p) for p in parts]
         for block in self.blocks:
             state, routing = self._tile_state(block, tiles)
-            tiles = [self.recompute(block.apply_state, p, state, *routing) for p in tiles]
-        return torch.cat([self.recompute(self.decode, p) for p in tiles], 1)
+            tiles = [recompute(block.apply_state, p, state, *routing) for p in tiles]
+        return torch.cat([recompute(self.decode, p) for p in tiles], 1)
 
     def _infer_tiles(self, parts):
         # Per-forward cache of attention outputs, never retained across samples or frames.
