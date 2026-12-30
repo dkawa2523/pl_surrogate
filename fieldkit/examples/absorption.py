@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 
-def make(folder, cells):
+def make(folder, cells, attention=False):
     folder.mkdir(parents=True)
     grid = {}
     for key, n in zip("xyz", (8, 6, 4)):
@@ -52,6 +52,13 @@ def make(folder, cells):
         kernel = dict(kind="rbf", length_scale=[3, 3])
         job["models"] = {"gaussian": kernel, "response": dict(**kernel, affine_input="beam"),
                          "branches": dict(kind="multi_deeponet", **net), "product": dict(kind="mionet", **net)}
+    if attention:
+        # Keep the original candidates and data split for comparison.
+        extra = dict(width=24, epochs=150, every=10, batch_size=12, lr=.004, schedule="cosine")
+        if cells:
+            job["models"]["states"] = dict(kind="transolver3", slices=32, **extra)
+        else:
+            job["models"]["sources"] = dict(kind="gnot", **extra)
     reference = case(.1, -.4, "new", "test")
     del reference["split"]
     query = dict(id=reference["id"], maps=reference["maps"])
@@ -68,5 +75,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--cells", action="store_true", help="extend the known inputs onto the output cells")
+    parser.add_argument("--attention", action="store_true",
+                        help="include GNOT on separate inputs or Transolver-3 with --cells")
     args = parser.parse_args()
-    make(args.directory, args.cells)
+    make(args.directory, args.cells, args.attention)

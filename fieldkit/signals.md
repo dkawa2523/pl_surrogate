@@ -134,3 +134,25 @@ print(encode_signals(signals, [0.5, 1], options)["flow*c.integral"])  # [1.  1.4
 `signal_options` に `"relaxations":[0.01,0.5]` を加えると、各実現波形 y に対して時定数 τ [s] ごとの τ dh/dt = y − h を解いた `rf.memory_0.01s`、`rf.memory_0.5s` などを入力に使えます。単位は y と共通。初期値はチャネル指定の `initial`、省略時は最初の実現値です。装置の応答 `channels.rf.tau` を適用した後の特徴で、装置の指令上限や実現波形は変えません。区分一定・線形入力のイベント時刻も使うので、出力標本の間のパルスも履歴に反映します。
 
 ノイズへの対処には到着済み観測の中央値、短い変化には窓平均、蓄積には積分、減衰する履歴には緩和特徴を検討してください。緩和時間が分からず軌道ごとの教師を確保できる場合は [GRU](models.md) と比較します。GRU は `times` の点で更新します。出力標本の間の変化を区別するには入力に履歴特徴を渡すか、時間分解能を上げます。
+
+### 計算時刻の間で完結するパルスを比べる
+
+[1D の緩和例](examples/pulses.py) では、1 W の指令を 1/32 秒だけ与えます。開始は early が 9/64 秒、late が 13/64 秒です。どちらも計算時刻 1/8 秒と 1/4 秒の間で終了するため、各計算時刻の瞬時値と積算値は全く同じです。既知の指令イベントは省略せず、`signals.P.time` と `value` に渡します。
+
+```sh
+python examples/pulses.py work/pulse
+pl-field features work/pulse/train.json -o work/pulse-inputs
+pl-field fit work/pulse/train.json -o work/pulse-fit
+pl-field evaluate work/pulse-fit work/pulse/train.json -o work/pulse-test
+pl-field predict work/pulse-fit work/pulse/request.json --model energy -o work/energy
+pl-field predict work/pulse-fit work/pulse/request.json --model memory -o work/memory
+pl-field measure work/energy work/pulse/measure.json -o work/energy-end
+pl-field measure work/memory work/pulse/measure.json -o work/memory-end
+```
+
+`evaluate` は検証で選んだ候補の保留分を評価します。ここでは別に両候補を明示して、各 `*-end/summary.json` の `cases.late.end.values[0].value` から early の同じ値を引きます。これは 1 秒後の x = 1 m での温度差 [K] です。
+
+- `energy` は瞬時値と積算値を使うため差は 0 になります。`memory` は瞬時値と 0.2、0.6 秒の緩和特徴を使い、開始時刻の差を入力に残します。
+- 教師は時定数 0.37 秒の一次遅れです。この位置での温度上昇は開始 s に対して `2 (1 − exp(−1/(32 × 0.37))) exp(−(1 − s − 1/32)/0.37)` K で、正解の差は約 +0.00318 K です。学習結果は近似なので符号と大きさの両方を確認します。
+
+自分の指令で試すときは `request.json` のイベントを変更し、新しい出力先で予測します。装置や応答の時間尺度が違う場合は学習用データと `relaxations`、対応する `features` を一緒に見直してください。計算時刻の間の入力が記録されていない場合、その変化を緩和特徴から復元することはできません。

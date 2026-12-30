@@ -181,7 +181,7 @@ pl-field plot work/plane/trace --case probe --field T --frame 1 -o work/plane/tr
 
 `map_grids.volume` は `maps` に並べた入力名に専用の節点 `grid` を与えます。元の配列順は `zyx` です。`geometry.sdf` は静的な符号付き距離 [m] のマップ名、負側が内部であること、境界の説明を記録します。推論で不要な場合は対応するマップと宣言を一緒に省けます。片方だけの指定や異なる境界は拒否します。`surface.origin` [m] と `basis` の直交単位ベクトル2本で、要求格子の x, y を面内の u, v として世界座標に写します。
 
-部品から3D特徴を作る場合も同じ入力格子を使えます。例えば `"map_grids":{"volume":{"grid":{"x":[0,1],"y":[0,1],"z":[0,0.5,1]},"geometry":["geom_sdf","geom_port_P"],"maps":["T0"]}}` として、各ケースに端子P付きの部品と別途既知の初期分布 `maps.T0` [K] を渡します。外部の既知量がなければこの群の `maps` は省略可能です。生成列には `units` の入力を重ねません。物性や境界条件には `geometry_units` が必要です。生成列の格子は一つに限定し、`drives` を指定した端子の `geom_port_端子名` も含めます。同じ格子で時変の `drive_端子名` を生成します。別格子の入力は `mlp`、定常の `rbf`、座標型（`coordinate`、`deeponet`、`multi_deeponet`、`mionet`、1格子の分布を使う `cnn_deeponet`）に渡せます。
+部品から3D特徴を作る場合も同じ入力格子を使えます。例えば `"map_grids":{"volume":{"grid":{"x":[0,1],"y":[0,1],"z":[0,0.5,1]},"geometry":["geom_sdf","geom_port_P"],"maps":["T0"]}}` として、各ケースに端子P付きの部品と別途既知の初期分布 `maps.T0` [K] を渡します。外部の既知量がなければこの群の `maps` は省略可能です。生成列には `units` の入力を重ねません。物性や境界条件には `geometry_units` が必要です。生成列の格子は一つに限定し、`drives` を指定した端子の `geom_port_端子名` も含めます。同じ格子で時変の `drive_端子名` を生成します。別格子の入力は [`gnot`](models.md#attention)、`mlp`、定常の `rbf`、座標型（`coordinate`、`deeponet`、`multi_deeponet`、`mionet`、1格子の分布を使う `cnn_deeponet`）に渡せます。
 
 3D形状の静的特徴は時刻に共有し、体積では指定した列だけを薄い層に分けて計算します。float64 なら 1 列 96³ 点で 6.75 MiB です。面で十分なら体積入力を省きます。面から等距離にある部品など、面だけでは結線の違いが消える例では体積上の端子列と比較してください。供給された全体SDFだけから個別の部品・材質・結線は推定しません。
 
@@ -229,6 +229,8 @@ pl-field score work/beam/pred work/beam/reference.json -o work/beam/paired
 
 - 元の入力配置を保つ場合、`map_grids` に固定した深さの点列と入射面の格子を別々に登録します。通常の RBF、層を固定すれば強度に対してアフィンとなる RBF、各列の特徴とペアの積を使う `multi_deeponet`（`branches`）、各列の係数を掛ける `mionet`（`product`）を比較します。強度を電場振幅に置き換えると二乗が必要になり、このアフィンの仮定は使えません。
 - 同じ場所で入力の組合せを学ぶ場合は `python examples/absorption.py work/cells --cells` を実行し、上の各コマンドで `work/beam` を `work/cells` に換えます。各層は面内で一様、入射強度は光線ごとの境界値なので、ここでは両者を全セルに展開できます。伝播後の強度は与えません。`coarse` は入力を先に縮小する U-NO、`local` は元セルの特徴を残して粗格子と結合する `cell_fno` です。元の解像度で広域応答を学ぶ `fno`（`fourier`）と、同じ層に周辺セルの積分を加えた `local_fno`（`integral`）も比較します。位置の対応が不明な別空間の入力にはこの展開を使いません。
+
+[注意機構を比較する例](models.md#attention)では、例の生成時に `--attention` を加えます。別配置を保つ場合は `gnot`（候補名 `sources`）、`--cells` を併用すると全セルで状態を共有する `transolver3`（`states`）が加わります。元の分割・比較候補を保ち、同じ手順で学習・検算できます。
 
 `run/summary.json` の `selected` は検証で選んだ候補です。保存した各候補も `predict` で調べられます。例えば最初の例では `pl-field predict work/beam/run work/beam/request.json --model product -o work/beam/product`、セルの例では `pl-field predict work/cells/run work/cells/request.json --model integral -o work/cells/integral` を使います。`measure` と `score` の入力には各予測先を、出力には新しいフォルダーを指定します。この例はセル中心場なので、任意点の直接照会には次の節の節点格子を使います。`power/summary.json` の `cases.new.absorbed` は192セルの体積積分で、単位 `(W/m3)*m3` は W です。照会例では入射電力 1.8 W、光学的厚さ 1.05 なので、解析値は 1.8 × (1 − exp(−1.05)) ≈ 1.17011 W です。総量が合っていても層ごとの偏りは残り得ます。`paired/summary.json` の場の誤差も確認してください。自分の問題では、固定する入力と入れ替える入力を分け、訓練にない組合せと成分自体が未知のケースの両方で比較します。
 
@@ -398,7 +400,7 @@ pl-field evaluate plane-run work/line/plane.json -o plane-test
 
 装置ごとの運転数が違う場合、1運転を同じ重みで評価する既定の方法と、[装置を等重みで評価する方法](models.md#group-average)を選べます。後者は各ケースに装置を識別する `group` を付け、学習設定に `"selection":{"average":"group"}` を指定します。訓練の損失や物理制約の最大違反は変わりません。
 
-[比較用の設定と各方式の制約](models.md)に実行可能な例があります。運転表には `vector`、小格子には `mlp`、場の低次元化には `pod`、形状や物性の局所応答には `unet`、条件による調整には `film_unet` を試せます。等間隔格子で広域の応答を扱う `fno`・`uno`・[`cell_fno` と `local_fno`](#absorption)、点ごとの空間自動微分に対応する `coordinate`・[`deeponet` と `cnn_deeponet`](#point-decoders)・[`multi_deeponet` と `mionet`](#absorption)、[履歴を更新する `gru` と近傍へ履歴を伝える `conv_rnn`](models.md#history) も選べます。
+`pl-field models` で利用できる方式を一覧できます。[入力の配置と出力の制限](models.md#dimensions)を確認し、[方式の選択表](models.md#方式の選択)から比較する候補の `kind` を選びます。例えば[異なる配置の融合と全点の相互作用](models.md#attention)、[方向別の伝播と細部の再現](models.md#spectral-comparison)、[各点での直接照会](#point-decoders)、[履歴を使う予測](models.md#history)では、必要な入力と検証すべき変更が異なります。
 
 NN の `width` は隠れ幅（既定24）、`epochs` は全訓練ケースを何巡するか（100）、`lr` は学習率（0.003）、`loss` は `mse`、`mae`、`huber`（既定 `mse`）です。`every` は検証間隔（5 epoch、初回と最終回も確認）、`seed` は設定全体の乱数種（0）です。時間方向には、各時点までの実効入力を学習時と推論時で同じ方法で特徴化します。
 
@@ -506,7 +508,7 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 | 処理 | コードと変更する理由 |
 |---|---|
 | 入力・状態 | `table.py` は行の変換、`data.py` は座標、対象、適合前の入力、教師と分割を担当。`geometry.py` と `signals.py` は実体化と特徴化。`data.case_data` でのみ端子と波形を結合 |
-| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`pod.py` は出力基底と係数学習 |
+| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`periodic.py` は周期格子の更新、起点と駆動の配置。`pod.py` は出力基底と係数学習 |
 | 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。場の学習と共通の検証選定・保存は `training.py`、直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込。`results.py` は予測資産の一覧、保存場と参照の対応 |
 | 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`exploration.py` は候補生成と予測の呼出し、`design.py` は保存案の再採点・独立確認を担当 |
 | 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |

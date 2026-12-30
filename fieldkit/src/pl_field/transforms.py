@@ -13,11 +13,15 @@ def input_names(sample):
     return sample.names + (["t", "elapsed"] if sample.signature.get("elapsed") else ["t"])
 
 
-def _channel(sample, key):
+def _channel(sample, key, options=None):
     if key == "t" or (key == "elapsed" and sample.signature.get("elapsed")):
         seconds = sample.t if key == "t" else sample.t - sample.origin_time
         return seconds.reshape(-1, *(1,) * len(sample.axes))
-    return sample.raw[key]
+    values = sample.raw[key]
+    # For an initial state and interval inputs, there is no interval past the final time.
+    if options and "initial_features" in options and key not in options["initial_features"]:
+        return values[:-1]
+    return values
 
 
 def _compact(v):
@@ -40,7 +44,7 @@ def validate_transforms(options, targets, validation):
         raise ValueError("log_features must list selected features")
     for s, _ in validation:
         for k in logs:
-            _feature(_compact(s.raw[k]), k, options, s.id)
+            _feature(_compact(_channel(s, k, options)), k, options, s.id)
     transformed = set()
     for key in ("log_targets", "asinh_targets"):
         names = options.get(key, [])
@@ -169,10 +173,14 @@ def _input_rows(training, spec, key, options):
     first = training[0][0]
     fixed = input_measure(first, spec, key) if key in first.map_axes else None
     for sample, _ in training:
-        v = _compact(_channel(sample, key))
+        values = _channel(sample, key, options)
+        if not len(values):
+            continue
+        v = _compact(values)
         space = fixed or input_measure(sample, spec, key)
         # Omitted axes represent an invariant quantity and contribute unit mass.
-        factors = (*space, widths(sample.t))
+        dt = sample.t.diff() if len(values) == len(sample.t) - 1 else widths(sample.t)
+        factors = (*space, dt)
         weight = tensor_weights(*(w if n > 1 else w.new_ones(1)
                                   for n, w in zip(reversed(v.shape), factors, strict=True)))
         yield _feature(v, key, options), weight
@@ -197,8 +205,8 @@ def statistics(training, physical, *, options, spec):
     columns = []
     for k in input_names(first):
         # Input clocks have already been interpolated to the computation times.
-        values = (_compact(_channel(s, k)) for s, _ in training)
-        bounds = [(v.amin(), v.amax()) for v in values]
+        values = (_compact(_channel(s, k, options)) for s, _ in training)
+        bounds = [(v.amin(), v.amax()) for v in values if v.numel()]
         lo = torch.stack([a for a, _ in bounds]).amin()
         hi = torch.stack([b for _, b in bounds]).amax()
         if k in raw:
@@ -245,11 +253,13 @@ def statistics(training, physical, *, options, spec):
     return result
 
 
-def range_flags(sample, stats, *, history=False):
+def range_flags(sample, stats, *, history=False, options=None):
     """Compare physical values with their training endpoints, including a strict zero."""
     bad = []
     for i, k in enumerate(input_names(sample)):
-        values = _channel(sample, k)
+        values = _channel(sample, k, options)
+        if not len(values):
+            continue
         z = _compact(values if history else values[sample.requested])
         lo, hi = stats["low"][i], stats["high"][i]
         if z.amin() < lo - lo.abs() * 1e-10 or z.amax() > hi + hi.abs() * 1e-10:
@@ -258,7 +268,7 @@ def range_flags(sample, stats, *, history=False):
 
 
 def standardized_channel(sample, stats, options, index, key, *, vector=False):
-    v = _channel(sample, key)
+    v = _channel(sample, key, options)
     if vector:
         v = v[(slice(None), *(slice(1) for _ in sample.axes))]
     return standardize(v, stats, options, index, key, sample.id)

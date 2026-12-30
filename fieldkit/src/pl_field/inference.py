@@ -227,7 +227,7 @@ class Predictor:
             "input_id": s.fingerprint,
             "input_history": s.input_history,
             "realized": s.realized,
-            "outside": range_flags(s, self.stats, history=self.model.input_form == "history"),
+            "outside": range_flags(s, self.stats, history=self.model.input_form == "history", options=self.model.options),
             "physics": report,
             **_layout_metadata(s, self.spec),
             **s.forecast_metadata(),

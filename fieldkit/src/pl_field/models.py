@@ -7,7 +7,9 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from . import periodic
 from .cell import CellCNN, prepare_cell, validate_cell
+from .cno import CNO
 from .data import check_keys, check_scales, map_channels, map_shape, point_layout, require_names, vector
 from .grid import brackets, check_extent, interpolate_nodes, interpolation_nodes, section_grid, space_widths, tensor_weights
 from .pod import build_branch, field_basis, prepare_pod, validate_pod
@@ -20,22 +22,27 @@ from .units import valid_unit
 # Names sharing input preparation and grid constraints use the same family.
 # Preserve this choice for saved predictors even if the description is retired.
 _ARCHITECTURES = {
+    "gnot": ("dense", "Measure-weighted heterogeneous attention with co-located inputs. Fixed grids and sensors. 1D/2D/3D."),
+    "transolver3": ("grid", "Global state attention over all samples on a fixed grid, tiled for large fields. 1D/2D/3D."),
     "mlp": ("dense", "Dense frame regression on a fixed grid. Small grids and table inputs. 1D/2D/3D."),
     "vector": ("vector", "Scalar conditions and drive features directly to a fixed field. 1D/2D/3D."),
     "rbf": ("rbf", "Steady Gaussian kernel regression on fixed grids or sensors, optional affine input and POD. 1D/2D/3D."),
     "pod": ("pod", "Training-only POD and coefficient regression. Optional physical quadrature. 1D/2D/3D."),
     "unet": ("local", "Two-resolution convolution and skip connection. Local spatial inputs. 1D/2D/3D."),
+    "cno": ("local", "Two-resolution convolution with band-limited hidden activations. Fixed uniform 2D grids."),
     "cell_cnn": ("cell", "Multiscale cell-centred CNN with optional positive integral and shape outputs. 2D only."),
     "film_unet": ("conditioned", "Residual U-Net conditioned by spatially constant feature channels. 1D/2D/3D."),
     "cell_fno": ("fourier", "Local interactions on fine cells and a volume-weighted coarse Fourier path. 1D/2D/3D."),
     "local_fno": ("fourier", "Fourier layers with directional local integrals on uniform cells. 1D/2D/3D."),
-    "fno": ("fourier", "Fourier neural operator with pointwise path. Grid residuals (PINO). 1D/2D/3D."),
+    "fno": ("fourier", "Fourier operator with pointwise path. Optional tucker_rank_fraction (TFNO). Grid residuals (PINO). 1D/2D/3D."),
+    "ffno": ("fourier", "F-FNO with independent axial spectra and pointwise residual blocks. 2D/3D."),
     "uno": ("fourier", "U-shaped operator with fine and coarse Fourier layers and a skip connection. 1D/2D/3D."),
     "coordinate": ("points", "Global input encoding + smooth pointwise decoder. PINN spatial derivatives. 1D/2D/3D."),
     "deeponet": ("points", "Branch coefficients and a smooth coordinate basis for independent points. 1D/2D/3D."),
     "mionet": ("points", "Product of independent branch coefficients and a shared coordinate basis. 1D/2D/3D."),
     "multi_deeponet": ("points", "Separate feature encoders with pairwise interactions and independent queries. 1D/2D/3D."),
     "cnn_deeponet": ("points", "Convolution on one fixed input grid, independent point queries. 1D/2D/3D."),
+    "periodic_step": ("history", "Learn periodic field evolution from initial_features and interval drives. Uniform 1D/2D grid and time step."),
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
@@ -73,6 +80,9 @@ def _option_names(options, method="field"):
     family = _family(options)
     common = {"kind", "features", "log_features", "log_targets"}
     fitted = set()
+    if options["kind"] == "periodic_step":
+        common.add("initial_features")
+        fitted.update({"time_step", "max_frames"})
     if family == "rbf":
         common.update({"rank", "length_scale", "affine_input"})
         fitted.update({"matrix_shape", "spatial"})
@@ -83,7 +93,9 @@ def _option_names(options, method="field"):
     training = UPDATE_OPTIONS | {"internal_physics"}
     if input_form(options, method) == "dense" and "projected" not in options:
         fitted.add("scalar_inputs")
-    if family == "pod":
+    if options["kind"] == "transolver3":
+        common.add("slices")
+    elif family == "pod":
         common.update({"rank", "linear_axis", "feature_weights", "profile_step"})
         training.update({"weighted", "ridge", "variable_projection"})
         fitted.update({"active", "levels", "spatial"})
@@ -95,6 +107,8 @@ def _option_names(options, method="field"):
         if options["kind"] == "cell_fno":
             return common | training, common
         common.update({"padding", "even_x"})
+        if options["kind"] == "fno":
+            common.add("tucker_rank_fraction")
     elif family == "conditioned":
         common.add("condition")
     elif family == "points":
@@ -102,7 +116,7 @@ def _option_names(options, method="field"):
         if options["kind"] in {"cnn_deeponet", "multi_deeponet", "mionet"}:
             return common | training, common
         common.add("compact")
-    if family in {"dense", "points", "local", "fourier", "pod"}:
+    if options["kind"] == "mlp" or family in {"points", "local", "fourier", "pod"}:
         common.add("input_rank")
         if options.get("input_basis") in ("response", "variance"):
             training.add("input_basis")
@@ -185,7 +199,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     ndim = sum(k in spec["grid"] for k in "xyz")
     external = set(options["features"]) & layouts.keys()
     if external and (family not in {"points", "dense", "rbf"} or options.get("compact")):
-        raise ValueError(f"{kind}: separate map grids require rbf or a point decoder or mlp without compact")
+        raise ValueError(f"{kind}: separate map grids require rbf, gnot, mlp or a point decoder without compact")
     if kind in {"multi_deeponet", "mionet"} and len(options["features"]) < 2:
         raise ValueError(f"{kind} requires at least two input features")
     if kind == "cnn_deeponet":
@@ -202,6 +216,28 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
         check_keys(options, training, "model")
         if "volume_grid" in options:
             _volume_output(options, spec)
+    for k in ("width", "rank", "input_rank"):
+        if type(options.get(k, 1)) is not int or options.get(k, 1) <= 0:
+            raise ValueError(f"{k}: positive integer required")
+    if kind == "periodic_step":
+        periodic.check_settings(options, signature, ndim, built)
+    if kind in {"gnot", "transolver3"}:
+        width = options.get("width", 24)
+        minimum = 8 if kind == "gnot" else 4
+        if width % 4 or width < minimum:
+            raise ValueError(f"{kind}: width must be a multiple of four and at least {minimum}")
+    if kind == "transolver3":
+        slices = options.get("slices", 32)
+        if type(slices) is not int or slices <= 0:
+            raise ValueError("transolver3 requires a positive integer for slices")
+    if kind == "cno" and ndim != 2:
+        raise ValueError("cno requires a fixed 2D grid")
+    # Explicit faces already require uniform cells and centered samples.
+    if (family == "fourier" or kind in ("cno", "periodic_step")) and "x_edges" not in spec["grid"]:
+        for key in "xyz"[:ndim]:
+            spacing = torch.tensor(spec["grid"][key], dtype=torch.float64).diff()
+            if not torch.allclose(spacing, spacing[0].expand_as(spacing), atol=0):
+                raise ValueError(f"{kind.upper()} requires a uniform grid")
     transformed = validate_transforms(options, spec["targets"], validation)
     if family == "rbf":
         validate_rbf(options)
@@ -226,6 +262,8 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
             raise ValueError("local_fno, latent_grid and even_x require uniform cell centers and explicit faces")
         if not isinstance(options.get("center_field", False), (bool, list)):
             raise ValueError("center_field must be boolean or a list of scalar features")
+        if kind == "ffno" and ndim == 1:
+            raise ValueError("ffno requires a 2D or 3D grid")
         modes = options.get("modes", 6)
         if not (
             type(modes) is int
@@ -238,12 +276,13 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
         p = options.get("padding", 0)
         if type(p) is not int or p < 0:
             raise ValueError("padding must be a nonnegative integer")
-        # Explicit faces already require uniform cells and centered samples.
-        if "x_edges" not in spec["grid"]:
-            for key in axes:
-                spacing = torch.tensor(spec["grid"][key], dtype=torch.float64).diff()
-                if not torch.allclose(spacing, spacing[0].expand_as(spacing), atol=0):
-                    raise ValueError(f"{kind.upper()} requires a uniform grid")
+        if "tucker_rank_fraction" in options:
+            fraction = options["tucker_rank_fraction"]
+            if type(fraction) not in (int, float) or not 0 < fraction < 1:
+                raise ValueError("tucker_rank_fraction must be a number between 0 and 1, exclusive")
+            # Check the actual retained band, including reflection and padding, during audit.
+            size, modes = _fourier_grid(options, [len(spec["grid"][a]) for a in axes])
+            _tucker_ranks(options.get("width", 24), _joint_modes(modes, size), fraction)
     elif family == "pod":
         validate_pod(options, spec)
     if type(options.get("compact", False)) is not bool:
@@ -268,9 +307,6 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
             raise ValueError("condition must be among selected features")
     if type(options.get("weighted", False)) is not bool:
         raise ValueError("weighted must be a boolean")
-    for k in ("width", "rank", "input_rank"):
-        if type(options.get(k, 1)) is not int or options.get(k, 1) <= 0:
-            raise ValueError(f"{k}: positive integer required")
 
 
 def _scalar_names(signature):
@@ -299,10 +335,12 @@ def scalar_inputs(options, form, signature, ndim, layouts):
 
 
 def check_query(options, sample, scalars):
+    if options["kind"] == "periodic_step":
+        periodic.check_history(options, sample)
     if sample.query_grid is None:
         return
     family = _family(options)
-    if family == "local" and "input_rank" not in options:
+    if options["kind"] == "unet" and "input_rank" not in options:
         return
     # A fixed encoder grid is fine if it is independent of the requested grid.
     if family == "points" and "volume_grid" not in options and scalars is not None:
@@ -371,6 +409,8 @@ def prepare_options(options, data, spec, *, validation):
         not sample.signature["timed"] or not any(len(s.t) > 1 for s, _ in data["train"])
     ):
         raise ValueError(f"{options['kind']} requires at least one multi-frame training trajectory")
+    if options["kind"] == "periodic_step":
+        periodic.fit_clock(options, data["train"])
     if form == "dense" and "projected" not in options:
         scalar = _scalar_names(sample.signature)
         options["scalar_inputs"] = [k for k in features if k in scalar]
@@ -641,16 +681,91 @@ class LocalIntegral(nn.Module):
         return self.conv(z, kernel, padding="same")
 
 
-class FourierLayer(nn.Module):
-    def __init__(self, width, modes, shape, basis=None):
+def _fourier_grid(options, spatial):
+    dims = list(options.get("latent_grid", spatial))
+    if options.get("even_x"):
+        dims[-1] *= 2
+    modes = options.get("modes", 6)
+    size = tuple(n + 2 * options.get("padding", 0) for n in dims)
+    return size, [modes] * len(size) if isinstance(modes, int) else modes
+
+
+def _joint_modes(modes, shape):
+    # rfftn stores nonnegative x frequencies. Other axes have disjoint
+    # [0, m) and [-m, 0) bands, even at Nyquist.
+    signed = [min(m, n // 2) for m, n in zip(modes[:-1], shape[:-1])]
+    return [*signed, min(modes[-1], shape[-1] // 2 + 1)]
+
+
+def _tucker_ranks(width, modes, fraction):
+    shape = (width, width, *modes)
+    ranks = [math.ceil(fraction * n) for n in shape]
+    if math.prod(ranks) + sum(n * r for n, r in zip(shape, ranks)) >= math.prod(shape):
+        raise ValueError("tucker_rank_fraction does not reduce the effective Fourier weights")
+    return ranks
+
+
+class TuckerWeights(nn.Module):
+    def __init__(self, regions, width, modes, fraction):
         super().__init__()
-        # rfftn stores only nonnegative x frequencies. On each other axis
-        # retain [0, m) and [-m, 0) in disjoint blocks, even at Nyquist.
-        signed = [min(m, n // 2) for m, n in zip(modes[:-1], shape[:-1])]
-        mx = min(modes[-1], shape[-1] // 2 + 1)
+        shape = (width, width, *modes)
+        ranks = _tucker_ranks(width, modes, fraction)
+        self.core = nn.Parameter(torch.randn(regions, *ranks, 2) / width)
+        self.factors = nn.ParameterList()
+        for n, rank in zip(shape, ranks):
+            # Unit complex row norms preserve the dense initial weight variance.
+            factor = torch.randn(regions, n, rank, 2)
+            factor /= torch.linalg.vector_norm(factor, dim=(-2, -1), keepdim=True)
+            self.factors.append(nn.Parameter(factor))
+
+    def forward(self, x, index):
+        incoming, outgoing, *spatial = [torch.view_as_complex(f[index]) for f in self.factors]
+        x = torch.einsum("bi...,ir->br...", x, incoming)
+        kernel = torch.view_as_complex(self.core[index])
+        # Each contraction moves the next mode from axis 2 to the end.
+        for factor in spatial:
+            kernel = torch.tensordot(kernel, factor, dims=([2], [1]))
+        response = torch.einsum("br...,rs...->bs...", x, kernel)
+        return torch.einsum("bs...,os->bo...", response, outgoing)
+
+
+class AxialFourierLayer(nn.Module):
+    def __init__(self, width, modes, shape):
+        super().__init__()
+        self.weights = nn.ParameterList(
+            nn.Parameter(torch.randn(width, width, min(m, n // 2 + 1), 2) / width)
+            for m, n in zip(modes, shape)
+        )
+        conv = _CONV[len(shape) - 1]
+        self.mix = nn.Sequential(conv(width, 2 * width, 1), nn.GELU(), conv(2 * width, width, 1))
+
+    def forward(self, z):
+        # Each transform acts on the same input. All other axes index independent lines.
+        total = 0
+        for dim, weight in enumerate(self.weights, 2):
+            lines = z.movedim(dim, -1)
+            band = torch.fft.rfft(lines)[..., :weight.size(-2)].contiguous()
+            mixed = torch.einsum("bi...m,iom->bo...m", band, torch.view_as_complex(weight))
+            total = total + torch.fft.irfft(mixed, n=lines.size(-1)).movedim(-1, dim)
+        # Only the pointwise expansion can be split without cutting a Fourier line.
+        block = max(1, _grid_channels(z) * z.size(2) // (2 * z.size(1)))
+        if block < z.size(2):
+            return z + torch.cat([_recompute(self.mix, part) for part in total.split(block, 2)], dim=2)
+        return z + self.mix(total)
+
+
+class FourierLayer(nn.Module):
+    def __init__(self, width, modes, shape, basis=None, fraction=None):
+        super().__init__()
+        *signed, mx = _joint_modes(modes, shape)
         blocks = product(*[(slice(0, m), slice(-m, None)) for m in signed])
         self.regions = [(Ellipsis, *axes, slice(0, mx)) for axes in blocks]
-        self.weights = nn.Parameter(torch.randn(len(self.regions), width, width, *signed, mx, 2) / width)
+        self.mx = mx
+        self.tucker = None
+        if fraction is None:
+            self.weights = nn.Parameter(torch.randn(len(self.regions), width, width, *signed, mx, 2) / width)
+        else:
+            self.tucker = TuckerWeights(len(self.regions), width, [*signed, mx], fraction)
         self.skip = _CONV[len(shape) - 1](width, width, 1)
         self.local = LocalIntegral(width, basis) if basis is not None else None
 
@@ -658,7 +773,7 @@ class FourierLayer(nn.Module):
         # Other axes never mix x frequencies. Transform only the retained
         # band there, then let irfft restore the omitted zeros and odd length.
         dims = tuple(range(2, z.ndim - 1))
-        n, modes = z.size(-1), self.weights.size(-2)
+        n, modes = z.size(-1), self.mx
         # Only the transforms outside the learned channel mixing are independent.
         # Copy the retained band so each full spectrum can be freed immediately.
         block = _grid_channels(z) if 4 * modes < n else z.size(1)
@@ -671,8 +786,12 @@ class FourierLayer(nn.Module):
         if dims:
             spectrum = torch.fft.fftn(spectrum, dim=dims)
         out = torch.zeros_like(spectrum)
-        for region, weight in zip(self.regions, torch.view_as_complex(self.weights)):
-            out[region] = torch.einsum("bi...,io...->bo...", spectrum[region], weight)
+        for i, region in enumerate(self.regions):
+            x = spectrum[region]
+            if self.tucker is None:
+                out[region] = torch.einsum("bi...,io...->bo...", x, torch.view_as_complex(self.weights[i]))
+            else:
+                out[region] = self.tucker(x, i)
         if dims:
             out = torch.fft.ifftn(out, dim=dims)
         if block < z.size(1):
@@ -964,6 +1083,12 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         reference = fit_reference(options, spec, shape[1:], training, stats)
     if kind == "pod" and method == "coefficients":
         model = build_branch(options, shape, spec, training, stats)
+    elif kind == "gnot":
+        from .gnot import GNOT
+        model = GNOT(width, k, spatial, spec, layouts, options["features"], sizes, scalar_names)
+    elif kind == "transolver3":
+        from .transolver import Transolver
+        model = Transolver(c + ndim, k, width, options.get("slices", 32), _recompute)
     elif kind in {"mlp", "vector", "pod"}:
         rank = options.get("rank", 0)
         fitting_basis = family == "pod" and training is not None
@@ -1002,31 +1127,31 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
             model = DeepONet(branch, k, dimension, width)
     elif kind == "unet":
         model = UNet(c + ndim, k, width, ndim)
+    elif kind == "cno":
+        model = CNO(c + ndim, k, width, spatial, "x_edges" in spec["grid"])
     elif kind == "cell_cnn":
         model = CellCNN(c + 2, k, width, options, spec, stats)
     elif kind == "film_unet":
         controls = [options["features"].index(name) for name in options["condition"]]
         model = FiLMUNet(c + ndim, k, width, controls, ndim)
+    elif kind == "periodic_step":
+        model = periodic.PeriodicStep(options["features"], options["initial_features"], k, width,
+                                      spatial, _CONV[ndim - 1], _history)
     elif kind == "gru":
         model = GridGRU(c + ndim, k, width, ndim)
     elif kind == "conv_rnn":
         model = ConvRNN(c + ndim, k, width, ndim)
     elif family == "fourier":
         conv = _CONV[ndim - 1]
-        pad = options.get("padding", 0)
-        modes = options.get("modes", 6)
-        if isinstance(modes, int):
-            modes = [modes] * ndim
-        dims = list(options.get("latent_grid", spatial))
-        basis = _local_basis(spec["grid"], dims) if kind == "local_fno" else None
-        if options.get("even_x"):
-            dims[-1] *= 2
-        size = tuple(n + 2 * pad for n in dims)
+        size, modes = _fourier_grid(options, spatial)
+        basis = _local_basis(spec["grid"], options.get("latent_grid", spatial)) if kind == "local_fno" else None
 
         def layer(resolution):
-            return FourierLayer(width, modes, resolution, basis)
+            if kind == "ffno":
+                return AxialFourierLayer(width, modes, resolution)
+            return FourierLayer(width, modes, resolution, basis, options.get("tucker_rank_fraction"))
 
-        if kind in {"fno", "local_fno"}:
+        if kind in {"fno", "local_fno", "ffno"}:
             model = nn.Sequential(
                 conv(c + ndim, width, 1), layer(size), layer(size), conv(width, k, 1),
             )
@@ -1137,6 +1262,9 @@ def frame_inputs(model, sample, stats, *, resolution=None):
     """Unbatched host data. Only independent frames may be stacked across cases."""
     _check_constant(sample, model.condition_names)
     form = model.input_form
+    if isinstance(model, periodic.PeriodicStep):
+        columns = _columns(sample, stats, model.options, range(len(sample.names)))
+        return model.frames(columns, sample.shape), sample.t - sample.t[0]
     features = _frame_features(model, sample, stats)
     if form not in {"grid", "history"}:
         return features
