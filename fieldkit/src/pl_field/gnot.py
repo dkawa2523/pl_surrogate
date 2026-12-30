@@ -7,7 +7,7 @@ import torch
 from torch import nn
 
 from .grid import layout_points, space_weights, tensor_weights
-from .projection import coincident_rows, exact_weights
+from .projection import coincident_rows, exact_weights, reduce_frames
 from .transforms import source_widths
 
 
@@ -138,12 +138,16 @@ class GNOT(nn.Module):
             if k not in self._exchangeable:
                 continue
             rows, group, weights, zero = self._exchangeable[k]
-            for frame, values in zip(series, columns[i][:, rows], strict=True):
+
+            def distribution(values):
                 mass = defaultdict(int)
                 for site, value, w in zip(group, values.tolist(), weights, strict=True):
                     if w:
                         mass[int(site), value or 0.] += w
-                frame.append((tuple(sorted(mass.items())),))
+                return (tuple(sorted(mass.items())),)
+
+            for frame, part in zip(series, reduce_frames(columns[i][:, rows], distribution), strict=True):
+                frame.append(part)
             columns[i][:, rows] = 0.
             columns[i][:, zero] = 0.
         return direct, series

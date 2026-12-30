@@ -10,7 +10,7 @@ from torch import nn
 
 from .blocks import independent_frames, recompute
 from .grid import layout_points, space_weights, tensor_weights
-from .projection import coincident_rows, exact_weights
+from .projection import coincident_rows, exact_weights, reduce_frames
 from .transforms import feature_values, source_widths
 
 
@@ -302,19 +302,22 @@ class SpatialOperator(nn.Module):
             raise FloatingPointError("nonfinite model input at the predictor's precision")
         direct = actual.copy()
         columns = np.split(direct, np.cumsum(self.sizes)[:-1], axis=1)
-        # Exact sums of the stored numbers distinguish even adjacent weights.
-        # Check the same invariant before affine scaling to ignore its rounding.
-        before, after = ([[] for _ in actual] for _ in range(2))
+        series = [[] for _ in actual]
         for indices, hidden, send, weight, starts in self._shared:
+            def sums(row):
+                products = [w * Fraction(v) for w, v in zip(weight, row.tolist(), strict=True)]
+                return np.add.reduceat(np.asarray(products, dtype=object), starts)
+
             for i in indices:
                 name = sample.names[i]
                 source = feature_values(sample.raw[name].flatten(1)[:, send], name, self.options)
-                for series, channel in ((before, source), (after, columns[i][:, send])):
-                    for frame, row in zip(series, channel, strict=True):
-                        products = [w * Fraction(v) for w, v in zip(weight, row.tolist(), strict=True)]
-                        frame.extend(np.add.reduceat(np.asarray(products, dtype=object), starts))
+                # Compare exact sums both before and after scaling and casting.
+                before = reduce_frames(source.detach().cpu().numpy(), sums)
+                after = reduce_frames(columns[i][:, send], sums)
+                for frame, a, b in zip(series, before, after, strict=True):
+                    frame.extend(zip(a, b, strict=True))
                 columns[i][:, hidden] = 0.
-        return direct, [list(zip(a, b, strict=True)) for a, b in zip(before, after, strict=True)]
+        return direct, series
 
     def forward(self, z):
         n = max(len(self.centers), len(self.query), *self.sizes)

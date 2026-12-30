@@ -20,6 +20,16 @@ def coincident_rows(*columns):
     return order[np.r_[same, False] | np.r_[False, same]], counts[counts > 1]
 
 
+def reduce_frames(rows, reduce):
+    """Reuse an exact reduction while a channel is unchanged. Keep every frame."""
+    previous = None
+    for row in rows:
+        if previous is None or not np.array_equal(previous, row):
+            value = reduce(row)
+            previous = row
+        yield value
+
+
 def exact_weights(weights):
     """Drop a common binary denominator, retaining even one-bit differences."""
     ratios = [w.as_integer_ratio() for w in weights.tolist()]
