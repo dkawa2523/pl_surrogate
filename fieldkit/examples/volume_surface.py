@@ -14,7 +14,7 @@ def temperature(x, y, z, t, amplitude, strength=2.):
             + strength * (1 - np.exp(-t)) * np.cos(np.pi*y))
 
 
-def make(directory, height=.25, *, shape=(5, 6, 9), epochs=80, vary_source=False):
+def make(directory, height=.25, *, shape=(5, 6, 9), epochs=80, vary_source=False, graphs=False):
     if not 0 <= height <= 1:
         raise ValueError("the plane height must lie inside the cube (0 to 1 m)")
     folder = Path(directory)
@@ -39,7 +39,7 @@ def make(directory, height=.25, *, shape=(5, 6, 9), epochs=80, vary_source=False
         return {"T": [temperature(u, v, height, t, amplitude, strength).tolist() for t in times]}
 
     if vary_source:
-        # Keep both amplitudes unseen at validation and test. Only compare direct point decoders.
+        # Keep both amplitudes unseen at validation and test. Direct point decoders are the default.
         pairs = {"train": product([-4, -2, 0, 2, 4], [-3, 0, 3]),
                  "val": product([-2.5, 2.5], [-2, 2]), "test": product([-3, 3], [-1, 1])}
         cases = [case(f"{split}{i}", a, split, b) for split, group in pairs.items()
@@ -55,6 +55,12 @@ def make(directory, height=.25, *, shape=(5, 6, 9), epochs=80, vary_source=False
         # Only T0 varies, along a single direction. The MLP returns a fixed plane.
         models = {"direct": net, "via_volume": dict(net, volume_grid="volume"),
                   "compressed": dict(net, kind="mlp", input_rank=1)}
+    if graphs:
+        # Use the same volume data, physical plane, times and labels as the direct decoders.
+        graph = dict(features=["T0", "Q"], width=24, epochs=epochs, every=10,
+                     batch_size=15, lr=.008, precision="float32")
+        models["gino"] = dict(kind="gino", latent_grid=list(shape), modes=2, **graph)
+        models["rigno"] = dict(kind="rigno", **graph)
     job = dict(grid=target, surface=dict(origin=[0., 0., height], basis=[[1, 0, 0], [0, 1, 0]]),
                units={"T0": "K", "Q": "K/s", "sdf": "m"}, targets={"T": "K"},
                map_grids={"volume": dict(grid=grid, maps=["T0", "Q", "sdf"])},
@@ -81,5 +87,6 @@ if __name__ == "__main__":
     parser.add_argument("directory")
     parser.add_argument("--height", type=float, default=.25, help="horizontal plane z in m")
     parser.add_argument("--vary-source", action="store_true", help="cross initial and source amplitudes for point queries")
+    parser.add_argument("--graphs", action="store_true", help="compare GINO and spatial RIGNO on the same plane")
     args = parser.parse_args()
-    make(args.directory, args.height, vary_source=args.vary_source)
+    make(args.directory, args.height, vary_source=args.vary_source, graphs=args.graphs)

@@ -181,7 +181,7 @@ pl-field plot work/plane/trace --case probe --field T --frame 1 -o work/plane/tr
 
 `map_grids.volume` は `maps` に並べた入力名に専用の節点 `grid` を与えます。元の配列順は `zyx` です。`geometry.sdf` は静的な符号付き距離 [m] のマップ名、負側が内部であること、境界の説明を記録します。推論で不要な場合は対応するマップと宣言を一緒に省けます。片方だけの指定や異なる境界は拒否します。`surface.origin` [m] と `basis` の直交単位ベクトル2本で、要求格子の x, y を面内の u, v として世界座標に写します。
 
-部品から3D特徴を作る場合も同じ入力格子を使えます。例えば `"map_grids":{"volume":{"grid":{"x":[0,1],"y":[0,1],"z":[0,0.5,1]},"geometry":["geom_sdf","geom_port_P"],"maps":["T0"]}}` として、各ケースに端子P付きの部品と別途既知の初期分布 `maps.T0` [K] を渡します。外部の既知量がなければこの群の `maps` は省略可能です。生成列には `units` の入力を重ねません。物性や境界条件には `geometry_units` が必要です。生成列の格子は一つに限定し、`drives` を指定した端子の `geom_port_端子名` も含めます。同じ格子で時変の `drive_端子名` を生成します。別格子の入力は [`gnot`](models.md#attention)、`mlp`、定常の `rbf`、座標型（`coordinate`、`deeponet`、`multi_deeponet`、`mionet`、1格子の分布を使う `cnn_deeponet`）に渡せます。
+部品から3D特徴を作る場合も同じ入力格子を使えます。例えば `"map_grids":{"volume":{"grid":{"x":[0,1],"y":[0,1],"z":[0,0.5,1]},"geometry":["geom_sdf","geom_port_P"],"maps":["T0"]}}` として、各ケースに端子P付きの部品と別途既知の初期分布 `maps.T0` [K] を渡します。外部の既知量がなければこの群の `maps` は省略可能です。生成列には `units` の入力を重ねません。物性や境界条件には `geometry_units` が必要です。生成列の格子は一つに限定し、`drives` を指定した端子の `geom_port_端子名` も含めます。同じ格子で時変の `drive_端子名` を生成します。別格子の入力は [`gino`・`rigno`（共通の物理座標系）](models.md#graph-operators)、[`gnot`](models.md#attention)、`mlp`、定常の `rbf`、座標型（`coordinate`、`deeponet`、`multi_deeponet`、`mionet`、1格子の分布を使う `cnn_deeponet`）に渡せます。
 
 3D形状の静的特徴は時刻に共有し、体積では指定した列だけを薄い層に分けて計算します。float64 なら 1 列 96³ 点で 6.75 MiB です。面で十分なら体積入力を省きます。面から等距離にある部品など、面だけでは結線の違いが消える例では体積上の端子列と比較してください。供給された全体SDFだけから個別の部品・材質・結線は推定しません。
 
@@ -237,7 +237,7 @@ pl-field score work/beam/pred work/beam/reference.json -o work/beam/paired
 <a id="point-decoders"></a>
 ### 初期温度と熱源を別々に変え、面上の任意点を予測する
 
-初期温度 T0 [K] の振幅5通りと熱源 Q [K/s] の強さ3通りを交差させ、検証と保留には別の振幅・強さを使います。`--vary-source` では面の任意点を直接照会できる2方式だけを比べます。`coordinate` は入力と座標を各点で結合し、`deeponet` は入力から求めた係数を各点の滑らかな基底に掛けて和をとります。どちらも時刻ごとに計算し、履歴を自動で保持しません。物理式の時間微分は従来どおり時刻列の差分です。
+初期温度 T0 [K] の振幅5通りと熱源 Q [K/s] の強さ3通りを交差させ、検証と保留には別の振幅・強さを使います。`--vary-source` の既定は面の任意点を直接照会できる2方式です。[`--graphs` を加える](models.md#graph-operators)と、同じ面格子で GINO・RIGNO も比較できます。`coordinate` は入力と座標を各点で結合し、`deeponet` は入力から求めた係数を各点の滑らかな基底に掛けて和をとります。どちらも時刻ごとに計算し、履歴を自動で保持しません。物理式の時間微分は従来どおり時刻列の差分です。
 
 ```bash
 python examples/volume_surface.py work/cross --vary-source
@@ -508,7 +508,7 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 | 処理 | コードと変更する理由 |
 |---|---|
 | 入力・状態 | `table.py` は行の変換、`data.py` は座標、対象、適合前の入力、教師と分割を担当。`geometry.py` と `signals.py` は実体化と特徴化。`data.case_data` でのみ端子と波形を結合 |
-| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`periodic.py` は周期格子の更新、起点と駆動の配置。`pod.py` は出力基底と係数学習 |
+| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`graph.py` は固定配置間の局所積分と領域間の伝播。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`periodic.py` は周期格子の更新、起点と駆動の配置。`pod.py` は出力基底と係数学習 |
 | 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。場の学習と共通の検証選定・保存は `training.py`、直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込。`results.py` は予測資産の一覧、保存場と参照の対応 |
 | 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`exploration.py` は候補生成と予測の呼出し、`design.py` は保存案の再採点・独立確認を担当 |
 | 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |

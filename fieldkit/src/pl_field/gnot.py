@@ -2,15 +2,8 @@
 import torch
 from torch import nn
 
-from .grid import space_weights, tensor_weights
+from .grid import layout_points, space_weights, tensor_weights
 from .transforms import source_widths
-
-
-def _points(axes):
-    if "points" in axes:
-        return axes["points"]
-    mesh = torch.meshgrid(*reversed(axes.values()), indexing="ij")
-    return torch.stack([x.reshape(-1) for x in reversed(mesh)], dim=1)
 
 
 def _mlp(d, width, k):
@@ -72,7 +65,7 @@ class GNOT(nn.Module):
         self.spatial, self.sizes = tuple(spatial), tuple(sizes)
         d = len(spatial)
         axes = {a: torch.as_tensor(spec["grid"][a], dtype=torch.float64) for a in "xyz"[:d]}
-        pts = _points(axes)
+        pts = layout_points(axes)
 
         def geometry(index, p, w):
             # Normalize each fixed layout before casting to model precision.
@@ -101,7 +94,7 @@ class GNOT(nn.Module):
                 key = id(source)
                 if key not in positions:
                     positions[key] = len(positions) + 1
-                    geometry(positions[key], _points(source), tensor_weights(*source_widths(spec, name, source)))
+                    geometry(positions[key], layout_points(source), tensor_weights(*source_widths(spec, name, source)))
                 index = positions[key]
             pos = getattr(self, f"pos{index}")
             if len(pos) != size:

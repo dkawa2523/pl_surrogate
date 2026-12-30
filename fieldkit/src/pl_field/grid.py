@@ -50,6 +50,13 @@ def tensor_weights(*factors):
     return result
 
 
+def layout_points(axes):
+    if "points" in axes:
+        return axes["points"]
+    mesh = torch.meshgrid(*reversed(axes.values()), indexing="ij")
+    return torch.stack([x.reshape(-1) for x in reversed(mesh)], dim=1)
+
+
 def space_weights(spec, *axes):
     return tensor_weights(*space_widths(spec, *axes))
 

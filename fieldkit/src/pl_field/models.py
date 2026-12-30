@@ -22,6 +22,8 @@ from .units import valid_unit
 # Names sharing input preparation and grid constraints use the same family.
 # Preserve this choice for saved predictors even if the description is retired.
 _ARCHITECTURES = {
+    "gino": ("dense", "Local graph integrals through a regular Fourier grid. Fixed sites in one frame. 1D/2D/3D."),
+    "rigno": ("dense", "Multiscale regional graph, direct prediction at each time. Fixed sites in one frame. 1D/2D/3D."),
     "gnot": ("dense", "Measure-weighted heterogeneous attention with co-located inputs. Fixed grids and sensors. 1D/2D/3D."),
     "transolver3": ("grid", "Global state attention over all samples on a fixed grid, tiled for large fields. 1D/2D/3D."),
     "mlp": ("dense", "Dense frame regression on a fixed grid. Small grids and table inputs. 1D/2D/3D."),
@@ -93,7 +95,11 @@ def _option_names(options, method="field"):
     training = UPDATE_OPTIONS | {"internal_physics"}
     if input_form(options, method) == "dense" and "projected" not in options:
         fitted.add("scalar_inputs")
-    if options["kind"] == "transolver3":
+    if options["kind"] == "gino":
+        common.update({"latent_grid", "modes"})
+    elif options["kind"] == "rigno":
+        common.add("regions")
+    elif options["kind"] == "transolver3":
         common.add("slices")
     elif family == "pod":
         common.update({"rank", "linear_axis", "feature_weights", "profile_step"})
@@ -199,7 +205,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     ndim = sum(k in spec["grid"] for k in "xyz")
     external = set(options["features"]) & layouts.keys()
     if external and (family not in {"points", "dense", "rbf"} or options.get("compact")):
-        raise ValueError(f"{kind}: separate map grids require rbf, gnot, mlp or a point decoder without compact")
+        raise ValueError(f"{kind}: separate map grids require rbf, a dense encoder or a point decoder without compact")
     if kind in {"multi_deeponet", "mionet"} and len(options["features"]) < 2:
         raise ValueError(f"{kind} requires at least two input features")
     if kind == "cnn_deeponet":
@@ -238,6 +244,20 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
             spacing = torch.tensor(spec["grid"][key], dtype=torch.float64).diff()
             if not torch.allclose(spacing, spacing[0].expand_as(spacing), atol=0):
                 raise ValueError(f"{kind.upper()} requires a uniform grid")
+    if kind in {"gino", "rigno"}:
+        from .graph import validate_graph
+        ndim = validate_graph(options, spec, layouts, _scalar_names(signature))
+    if family == "fourier" or kind == "gino":
+        axes = "xyz"[:ndim][::-1]
+        modes = options.get("modes", 6)
+        if not (
+            type(modes) is int
+            and modes > 0
+            or isinstance(modes, list)
+            and len(modes) == ndim
+            and all(type(m) is int and m > 0 for m in modes)
+        ):
+            raise ValueError(f"modes needs a positive integer or positive integers in {axes} order")
     transformed = validate_transforms(options, spec["targets"], validation)
     if family == "rbf":
         validate_rbf(options)
@@ -264,15 +284,6 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
             raise ValueError("center_field must be boolean or a list of scalar features")
         if kind == "ffno" and ndim == 1:
             raise ValueError("ffno requires a 2D or 3D grid")
-        modes = options.get("modes", 6)
-        if not (
-            type(modes) is int
-            and modes > 0
-            or isinstance(modes, list)
-            and len(modes) == ndim
-            and all(type(m) is int and m > 0 for m in modes)
-        ):
-            raise ValueError(f"modes needs a positive integer or positive integers in {axes} order")
         p = options.get("padding", 0)
         if type(p) is not int or p < 0:
             raise ValueError("padding must be a nonnegative integer")
@@ -1083,6 +1094,13 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         reference = fit_reference(options, spec, shape[1:], training, stats)
     if kind == "pod" and method == "coefficients":
         model = build_branch(options, shape, spec, training, stats)
+    elif kind in {"gino", "rigno"}:
+        from .graph import SpatialOperator
+        fourier = None
+        if kind == "gino":
+            size, modes = _fourier_grid(options, spatial)
+            fourier = size, nn.Sequential(FourierLayer(width, modes, size), FourierLayer(width, modes, size))
+        model = SpatialOperator(options, spec, layouts, sizes, scalar_names, spatial, width, k, fourier)
     elif kind == "gnot":
         from .gnot import GNOT
         model = GNOT(width, k, spatial, spec, layouts, options["features"], sizes, scalar_names)
