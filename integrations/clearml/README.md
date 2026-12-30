@@ -69,6 +69,12 @@ pl-field-clearml run score work/score.json
 
 平行平板の解析解は電圧に `x/0.01` を掛けた値です。`index.json` の対応する NPZ で 4.5 V 時の中央を 2.25 V と比較します。12 V は訓練範囲外です。参照のないケースは `unmatched` に残ります。保留 4 V・8 V の結果は選定に戻しません。手元のモデルを直接登録する場合は `pl-field-clearml import-model work/local-fit/run --name from-local` を使います。再学習は行いません。元の学習データと分割の対応を証明できないため、移入した Model のみでは `evaluate` は行えません。
 
+### 保存済みの重みから学習するとき
+
+本体 0.2.47、連携 0.2.24 以降では、転移先の学習 JSON と同じディレクトリに転移元の予測器を格納したフォルダーを置きます。例えば `work/next/train.json` から使うなら、手元の学習結果を `work/next/prior` に置くか、`pl-field-clearml export-model "$MODEL" -o work/next/prior` で取得します。転移先の候補設定に `"initialize_from": {"run": "prior", "model": "smooth"}` を追加します。`model` には転移元の候補名を指定します。
+
+`training-data` は転移元から `prior/model.json` と指定した候補の `weights.npz` だけを開発版に収めます。`TrainingJSON` で別の重みを使うには、その重みも登録時の設定で参照しておきます。未登録ならデータ版を分けます。通常どおり `audit`、`fit` を実行し、学習後は転移先の Model だけで予測できます。
+
 ### 検証用の教師がまだないとき
 
 上の平行平板の `train_only.json` で、教師を使わずに境界条件と方程式から学習できます。学習 JSON の最上位に `"train_only": true` を置き、全ケースを `"split": "train"` として `selection` を省きます。候補には場の学習を行う方式を使います。訓練教師があれば併用できます。`training-data` と `run fit` の操作は共通で、保留版は不要です。

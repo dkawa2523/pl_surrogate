@@ -11,7 +11,7 @@ import numpy as np
 from .criteria import assess, ranking, validate_criteria
 from .data import (
     arrays, case_layout, check_keys, file_digest, input_times, load, output_dir,
-    partitions, resolved_inputs, save, spec_from, split_identity, trajectory_inputs, vector,
+    partitions, physical_id, resolved_inputs, save, spec_from, split_identity, trajectory_inputs, vector,
 )
 from .metrics import errors, reference_metrics
 from .observables import observation_frames, with_quadrature
@@ -356,6 +356,21 @@ def training_usage(index, requests, source, *, root="."):
     # Old searches rely on the supplied history. New ones can also detect a wrong file.
     digest = index.get("split_digest")
     verified = not digest or digest == json_digest(split_identity(task, training_root))
+    if index.get("initializations"):
+        # The target task alone cannot reconstruct training in prior runs.
+        # Use the combined history recorded for the exact predicted inputs.
+        entries = {entry["id"]: entry for entry in index["cases"]}
+        usage = {}
+        for row in requests:
+            entry = entries.get(row["id"])
+            if not entry or entry.get("input_history") not in {"known", "new"}:
+                continue
+            maps = arrays(row.get("maps", {}), root)
+            if entry["input_id"] == physical_id(spec, row, maps, canonical=True):
+                used = entry["input_history"] == "known"
+                if used or verified:
+                    usage[row["id"]] = used
+        return usage
     axes, layouts, _ = case_layout(spec)
     clock = next(iter(index.get("cases", ())), None)
     first = split["train"][0]

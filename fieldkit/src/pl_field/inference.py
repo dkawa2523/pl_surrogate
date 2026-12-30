@@ -1,6 +1,7 @@
 """Run a fitted predictor and evaluate physical fields during validation or after restoration."""
 
 from collections import Counter
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
@@ -10,9 +11,9 @@ import numpy as np
 import torch
 
 from .data import (
-    CASE, array_digest, arrays, case_data, case_layout, case_rows, check_keys, feature_names, file_digest, label_paths,
+    CASE, array_digest, arrays, case_data, case_layout, case_rows, check_keys, feature_names, label_paths,
     loads, output_dir, partitions, physical_id, physics_terms, require_names, rows, save, saved_inputs,
-    spec_from, split_identity, write_npz,
+    spec_from, split_identity, stream_digest, write_npz,
 )
 from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
                       reference_observations, summarize)
@@ -132,58 +133,76 @@ def _layout_metadata(sample, spec):
     return layout
 
 
+def saved_candidate(run, model):
+    """Resolve one saved candidate and its provenance without building a second network."""
+    content = (Path(run) / "model.json").read_bytes()
+    info = loads(content)
+    if "target_order" in info:
+        order = info["target_order"]
+        units = info["spec"]["targets"]
+        if len(order) != len(units) or set(order) != units.keys():
+            raise ValueError("model output order does not match target units")
+        info["spec"]["targets"] = {name: units[name] for name in order}
+    if info.get("train_only") and not model:
+        raise ValueError("train_only has no validation winner for evaluate. "
+                         "Specify a model for predict or search and use score for later references")
+    label = model or info["selected"]
+    if label is None:
+        raise ValueError(
+            "no validation winner, inspect summary.json or specify a model for exploratory predictions"
+        )
+    if label not in info["models"]:
+        raise ValueError(f"choose one of {list(info['models'])}")
+    require_names([label], "model label")
+    options = info["models"][label]
+    layout = info["inputs"][label] if "inputs" in info else info
+    signature = layout["signature"]
+    if ("features" in signature and "features" in options
+            and options["features"] != signature["features"]):
+        raise ValueError("saved feature order differs from the model input signature")
+    source = dict(model=label, model_digest=sha256(content).hexdigest(), weight_id=info["weights"][label])
+    return info, layout, source
+
+
+@contextmanager
+def weight_archive(run, source):
+    """Read the exact archive bound to the selected model.json."""
+    label = source["model"]
+    with (Path(run) / label / "weights.npz").open("rb") as handle:
+        if stream_digest(handle) != source["weight_id"]:
+            raise ValueError(f"{label}: weights differ from the selected training run")
+        handle.seek(0)
+        with np.load(handle, allow_pickle=False) as state:
+            yield state
+
+
 class Predictor:
     def __init__(self, run, model=None):
         self.folder = Path(run)
-        content = (self.folder / "model.json").read_bytes()
-        info = loads(content)
+        info, layout, source = saved_candidate(run, model)
         self.info = info
         identities = info.get("trajectory_ids", ())
         self._known = identities if isinstance(identities, dict) else dict.fromkeys(identities)
         self.legacy_units = "target_order" not in info
         self.spec = info["spec"]
         self._layout = case_layout(self.spec)
-        if "target_order" in info:
-            order = info["target_order"]
-            units = self.spec["targets"]
-            if len(order) != len(units) or set(order) != units.keys():
-                raise ValueError("model output order does not match target units")
-            self.spec["targets"] = {name: units[name] for name in order}
-        if info.get("train_only") and not model:
-            raise ValueError("train_only has no validation winner for evaluate. "
-                             "Specify a model for predict or search and use score for later references")
-        self.label = model or info["selected"]
-        if self.label is None:
-            raise ValueError(
-                "no validation winner, inspect summary.json or specify a model for exploratory predictions"
-            )
-        if self.label not in info["models"]:
-            raise ValueError(f"choose one of {list(info['models'])}")
-        require_names([self.label], "model label")
+        self.label = source["model"]
         self.options = info["models"][self.label]
-        layout = info["inputs"][self.label] if "inputs" in info else info
         self.signature = layout["signature"]
-        if ("features" in self.signature and "features" in self.options
-                and self.options["features"] != self.signature["features"]):
-            raise ValueError("saved feature order differs from the model input signature")
         # Temporary CPU layer initialization must not consume the caller's RNG.
         with torch.random.fork_rng(devices=[]):
             _, layouts, _ = self._layout
             self.model = build(self.options, layout["shape"], spec=self.spec,
                                signature=self.signature, layouts=layouts)
-        weights = self.folder / self.label / "weights.npz"
-        self.weight_id = file_digest(weights)
-        self.source = dict(
-            model=self.label, selected=info["selected"],
-            model_digest=sha256(content).hexdigest(), weight_id=self.weight_id,
-        )
+        self.weight_id = source["weight_id"]
+        self.source = dict(source, selected=info["selected"])
+        if "initializations" in info:
+            self.source["initializations"] = info["initializations"]
         if info.get("train_only"):
             self.source["train_only"] = True
         if "volume_grid" in self.options:
             self.source["volume_grid"] = self.options["volume_grid"]
-        if self.weight_id != info["weights"][self.label]:
-            raise ValueError(f"{self.label}: weights differ from the selected training run")
-        with np.load(weights, allow_pickle=False) as state:
+        with weight_archive(run, source) as state:
             self.model.load_state_dict({k: torch.from_numpy(state[k]) for k in state.files})
         self.model.eval()
         self.stats = {k: torch.tensor(v, dtype=torch.float64) for k, v in layout["stats"].items()}

@@ -534,6 +534,37 @@ NNの `log_targets` には正の教師だけを持つ量、`asinh_targets` に�
 
 検証時の[自動選定](#selection)と、個々の設計案の物理適否・独立確認は分けて判断する。
 
+<a id="transfer"></a>
+## 保存した重みから学習する
+
+同じ入出力の問題で教師を増やす場合や、物理式で学習したモデルを実測で調整する場合に、候補ごとに `initialize_from` を指定できる。次は平行平板の例。電位の正解を使わず方程式と境界条件で学んだ `smooth` から始める候補と、通常の初期値から始める候補を、同じ教師・更新回数・検証条件で比べる。
+
+```sh
+python examples/capacitor.py work/next
+pl-field fit work/next/train_only.json -o work/next/prior
+pl-field audit work/next/transfer.json
+pl-field fit work/next/transfer.json -o work/fine
+pl-field evaluate work/fine work/next/transfer.json -o work/held
+pl-field predict work/fine work/next/request.json -o work/predicted
+```
+
+自分のタスクでは `models` に次のように並べる。転移だけを試す場合は `warm` 一件でよい。
+
+```json
+{
+  "fresh": {"kind": "coordinate", "width": 24, "epochs": 60, "lr": 0.005},
+  "warm":  {"kind": "coordinate", "width": 24, "epochs": 60, "lr": 0.005,
+            "initialize_from": {"run": "prior", "model": "smooth"}}
+}
+```
+
+- `run` は設定ファイルからの相対パスまたは絶対パス、`model` は転移元の候補名。両方を明示する。`train_only` や未選定の候補も指定できる。用意するのは `prior/model.json` と `prior/smooth/weights.npz`。転移後の予測・評価には転移元を要しない。
+- 場を直接勾配学習する同じ方式で、格子・座標・単位、入力と出力の意味・順序、特徴変換、幅や精度などの構成を揃える。`periodic_step` は同じ時間刻みで長さを変えられる。RBF、POD、`input_rank` による射影は対象外。出力順・履歴が未保存の旧資産や、入力履歴の版が違う場合も初期化できない。通常の復元は従来どおり。
+- 学習パラメータを全て初期値として移し、全層を更新する。統計・基準場は転移先の訓練分で決め、最適化を新たに開始する。教師・物理制約・損失・学習率は今回の設定を使う。`audit` でも構成と重みを照合し、不一致なら停止する。
+- `audit` と `summary.json` の `models.warm.initialized_from` に元の候補名とモデル定義・重みの識別値を残す。`model.json` の `initializations` で出所を追える。採用は通常と同じ検証指標で決める。転移で悪化する場合もあるため、保留分を見る前に通常候補と比較する。
+
+**分割の注意**　転移元とその前段で訓練・検証に使った入力は、通常候補を含む比較全体で既知として扱う。未知の検証入力がなければ自動選定しない。CV の検証・外側評価への既知入力の混入は拒否する。保留評価では既知の件数を確認し、混在時は `new_input_metrics` で未知分を見る。新規学習では明示した `group` と族を記録し、転移先の検証・保留で同じ群や `holdout` に指定した族を使えない。別タスクでも同じ群には同じ名前を使う。旧資産で群が未保存の場合や、同一計算から切り出した異なる入力は、利用者が分割前に出所を照合する。
+
 ## 保存と変更範囲
 
 `model.json` の `inputs` に候補別の入力、順序、訓練統計、形状を保存し、重みと基底は各候補の `weights.npz` に保存する。旧形式の本体で保存した5方式も同じ `Predictor` から読み戻せる。変更した特徴の意味まで自動変換する機能はない。

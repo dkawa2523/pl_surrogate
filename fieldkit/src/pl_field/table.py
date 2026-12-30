@@ -4,7 +4,7 @@ import csv
 from math import isfinite
 from pathlib import Path
 
-from .data import LABELS, load
+from .data import LABELS, initialization_files, load
 
 
 def check_training_override(source, replacement):
@@ -16,6 +16,8 @@ def check_training_override(source, replacement):
     editable = {"models", "seed", "selection", "physics", "physical_scales",
                 "features", "differences", "reciprocals", "save_inputs"}
     original, proposed = load(source), load(replacement)
+    if set(initialization_files(proposed)) - set(initialization_files(original)):
+        raise ValueError("training override requires unregistered initialization files")
     for key in (original.keys() | proposed.keys()) - editable:
         # Target insertion order binds output channels, even with identical units.
         if (key not in original or key not in proposed or original[key] != proposed[key]

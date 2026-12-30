@@ -469,7 +469,32 @@ def file_identities(path):
     return identities
 
 
-def case_rows(config, root, *, inputs_only=False):
+def initialization_sources(config):
+    """Resolve explicit candidate names without opening a run or guessing its winner."""
+    models = config.get("models", {})
+    if not isinstance(models, dict):
+        raise TypeError("models must map labels to model options")
+    for name, options in models.items():
+        if not isinstance(options, dict) or "initialize_from" not in options:
+            continue
+        ref = options["initialize_from"]
+        check_keys(ref, {"run", "model"}, "initialize_from")
+        if not isinstance(ref.get("run"), str) or not ref["run"].strip():
+            raise ValueError("initialize_from requires a run directory")
+        require_names([ref.get("model")], "initialize_from.model")
+        yield name, Path(ref["run"]), ref["model"]
+
+
+def initialization_files(config):
+    """List only the source predictor files required to fit this task, without opening them."""
+    files = set()
+    for _, run, label in initialization_sources(config):
+        files.add((run / "model.json").as_posix())
+        files.add((run / label / "weights.npz").as_posix())
+    return sorted(files)
+
+
+def case_rows(config, root, *, inputs_only=False, fitting=False):
     """Check all references before opening a map that may be another row's label."""
     check_keys(
         config, SPEC | {"cases", "models", "holdout", "seed", "selection", "train_only"},
@@ -481,6 +506,10 @@ def case_rows(config, root, *, inputs_only=False):
     if train_only and "selection" in config:
         raise ValueError("train_only does not select candidates, omit selection")
     owners = {}
+    if fitting:
+        for path in initialization_files(config):
+            for key in file_identities(Path(root) / path):
+                owners[key] = ("initialize_from", None)
     cases = []
     for r in rows(config, training=True):
         if train_only and r.get("split") != "train":
@@ -521,18 +550,35 @@ def _check_unloaded_inputs(config, root, cases):
 
 def task_cases(config, root, *, inputs_only=False):
     """Validate names and file ownership before sharing inputs, without opening labels."""
-    cases = case_rows(config, root, inputs_only=inputs_only)
+    cases = case_rows(config, root, inputs_only=inputs_only, fitting=not inputs_only)
     _check_unloaded_inputs(config, root, cases)
     return cases
 
 
-def partitions(config, root, *, development=False):
+def training_groups(config, split, inherited):
+    """Check explicit group names shared across runs. Case IDs are local to a task."""
+    groups = {}
+    for key in ("group", "structure_family", "wave_family"):
+        values = inherited.get(key, set())
+        if values and (key == "group" or key in config.get("holdout", ())):
+            for part in ("val", "test"):
+                for row in split[part]:
+                    if row.get(key) in values:
+                        raise ValueError(f"{row['id']}: {key} {row[key]} used by initialize_from")
+        for part in ("train", "val"):
+            values.update(row[key] for row in split[part] if isinstance(row.get(key), str))
+        if values:
+            groups[key] = sorted(values)
+    return groups
+
+
+def partitions(config, root, *, development=False, fitting=False):
     groups = ["group", *config.get("holdout", [])]
     if not set(groups) <= {"group", "structure_family", "wave_family"}:
         raise ValueError("holdout must list structure_family and/or wave_family")
     assignment = {}
     result = {"train": [], "val": [], "test": []}
-    for r in case_rows(config, root):
+    for r in case_rows(config, root, fitting=fitting or development):
         part = r.get("split")
         if part not in result:
             raise ValueError("split must be train/val/test")
@@ -1133,6 +1179,19 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
                 raw[name] = raw[name][0].clone().expand_as(raw[name])
     return Sample(row["id"], axes, t, raw, names, sig, fingerprint,
                   domains, realized, origin, query, requested, layouts, trajectory, input_history)
+
+
+def inherit_history(history, identities):
+    """Keep the longest visibility of each input used to fit or select either checkpoint."""
+    version = next(iter(history)).partition(":")[0] + ":"
+    if not identities or not all(key.startswith(version) for key in identities):
+        raise ValueError("initialize_from requires matching input history versions")
+    items = identities if isinstance(identities, dict) else dict.fromkeys(identities)
+    for key, end in items.items():
+        if end is None or key not in history:
+            history[key] = end
+        elif history[key] is not None:
+            history[key] = max(history[key], end)
 
 
 def _visible_match(spec, row, maps, through, known, record):

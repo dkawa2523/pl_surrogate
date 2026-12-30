@@ -56,7 +56,7 @@ def _prediction_tag(entry, spec):
 def model_source(index):
     """Carry recorded provenance only. Older results may not record selection."""
     keys = ("model", "selected", "model_digest", "weight_id", "volume_grid", "surface",
-            "train_only", "physics_skipped")
+            "train_only", "physics_skipped", "initializations")
     result = {k: index[k] for k in keys if k in index}
     if "surface" in index.get("spec", {}):
         result["surface"] = index["spec"]["surface"]

@@ -53,8 +53,19 @@ def _inside(root, rel):
 def input_file(root, source_rel, *, training=False, inputs_only=False):
     """Validate paths before the public loader opens any referenced file."""
     source = _inside(Path(root), source_rel)
-    _checked_input(source, training=training, inputs_only=inputs_only)
+    _, task = _checked_input(source, training=training, inputs_only=inputs_only)
+    if training:
+        _check_initialization(source, task)
     return source
+
+
+def _check_initialization(source, task):
+    files = pl_field.initialization_files(task)
+    for rel in files:
+        path = _inside(source.parent, rel)
+        if not path.is_file():
+            raise FileNotFoundError(path)
+    return files
 
 
 def _checked_input(source, *, training=False, inputs_only=False):
@@ -135,13 +146,14 @@ def register_training(
     """Stage only referenced files. Keep all inputs and partition IDs in development."""
     source = Path(source)
     cfg, task = _checked_input(_inside(source.parent, source.name))
+    initial = _check_initialization(source, task)
     # Check aliases before copying breaks hard links between inputs and labels.
     rows = pl_field.task_cases(task, source.parent)
     with TemporaryDirectory() as tmp:
         dev, held = Path(tmp) / "dev", Path(tmp) / "held"
         dev.mkdir()
         held.mkdir()
-        files = {}
+        files = dict.fromkeys(initial, dev)
         if isinstance(cfg["cases"], str):
             files[cfg["cases"]] = dev
         else:

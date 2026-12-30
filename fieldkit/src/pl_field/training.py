@@ -19,6 +19,8 @@ from .data import (
     feature_names,
     field_view,
     file_digest,
+    inherit_history,
+    initialization_sources,
     label_paths,
     partitions,
     physics_terms,
@@ -26,13 +28,15 @@ from .data import (
     save,
     spec_from,
     split_identity,
+    training_groups,
     write_npz,
 )
-from .inference import assessment_masks, assessment_reference, evaluation_inputs, model_sample, validate_case
+from .inference import (assessment_masks, assessment_reference, evaluation_inputs, model_sample,
+                        saved_candidate, validate_case, weight_archive)
 from .losses import (check_teacher_support, loss_scales, observation_loss, target_fields, teacher_loss,
                      teacher_weights, validate_teacher_loss)
 from .metrics import averaging_groups, comparison_metrics, supervised_labels
-from .models import (build, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
+from .models import (build, check_initialization, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
                      needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
                      query_inputs, restoration_options, scalar_inputs)
 from .observables import check_observations, check_teachers, teacher_labels, with_quadrature
@@ -49,6 +53,8 @@ class _Experiment:
     split: dict
     data: dict
     history: dict[str, float | None]
+    initial: dict
+    training_groups: dict
     scoring: dict
     physical: dict
     comparison: dict | None
@@ -91,6 +97,27 @@ def _validation_support(sample, truth, regions, limits):
     return observed, incomplete
 
 
+def _initializations(config, root, spec, split, history):
+    # All candidates are compared on the same unseen inputs, including in CV.
+    sources, inherited = {}, {}
+    for name, folder, label in initialization_sources(config):
+        run = Path(root) / folder
+        info, layout, source = saved_candidate(run, label)
+        previous = info["spec"]
+        if info.get("target_order") != list(spec["targets"]):
+            raise ValueError(f"{name}: initialize_from requires matching ordered targets")
+        # Supervision, validation rules and scales belong to the new problem.
+        independent = {"features", "teachers", "physics", "physical_scales", "save_inputs"}
+        for key in (previous.keys() | spec.keys()) - independent:
+            if previous.get(key) != spec.get(key):
+                raise ValueError(f"{name}: initialize_from differs in {key}")
+        inherit_history(history, info.get("trajectory_ids"))
+        for key, values in info.get("training_groups", {}).items():
+            inherited.setdefault(key, set()).update(values)
+        sources[name] = run, source, layout["signature"], info["models"][label]
+    return sources, training_groups(config, split, inherited)
+
+
 def _prepare_experiment(config, root, *, groups=None):
     if not isinstance(config.get("models"), dict):
         raise TypeError("models must map labels to model options")
@@ -103,7 +130,7 @@ def _prepare_experiment(config, root, *, groups=None):
     if not config["models"]:
         raise ValueError("models is empty")
     spec = spec_from(config)
-    split = partitions(config, root)
+    split = partitions(config, root, fitting=True)
     train_only = config.get("train_only", False)
     selection = config.get("selection", {})
     quantities = check_teachers(spec)
@@ -139,6 +166,8 @@ def _prepare_experiment(config, root, *, groups=None):
     layout = case_layout(spec)
     signature = None
     for part in ("train", "val"):
+        if part == "val":
+            sources, used_groups = _initializations(config, root, spec, split, history)
         # Validation cases are compared only against training, never against each other.
         known = history.copy() if part == "val" and split[part] else None
         examples = []
@@ -174,10 +203,17 @@ def _prepare_experiment(config, root, *, groups=None):
         data[part] = examples
     if not train_only and covered != quantities.keys():
         raise ValueError("validation must cover all selection targets")
-    plans = {}
+    plans, initial = {}, {}
     for name, opt in config["models"].items():
         try:
             plans[name] = _candidate(opt, data, spec, train_only=train_only)
+            if name in sources:
+                run, source, signature, saved = sources[name]
+                options, expected, method, _ = plans[name]
+                check_initialization(options, method, saved, data["train"])
+                if expected != signature:
+                    raise ValueError("initialize_from requires the same input channels and time representation")
+                initial[name] = run, source
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"model {name!r}: {exc}") from exc
     physical, observed = target_statistics(data["train"], spec)
@@ -189,7 +225,7 @@ def _prepare_experiment(config, root, *, groups=None):
     # Narrow the score only in a mixed validation set with evidence for every
     # quantity. A withheld fit still saves a diagnostic checkpoint on all cases.
     selection_ids = new_ids if repeated and not withheld else None
-    return _Experiment(config, spec, split, data, history, scoring, physical, scales, plans, incomplete, groups,
+    return _Experiment(config, spec, split, data, history, initial, used_groups, scoring, physical, scales, plans, incomplete, groups,
                        repeated, selection_ids, withheld)
 
 
@@ -300,6 +336,7 @@ def _candidate(opt, data, spec, *, train_only):
                 raise ValueError(f"{s.id}: internal field conflicts with input")
     validate_teacher_loss(opt, local["targets"])
     options = dict(opt, features=names)
+    options.pop("initialize_from", None)
     form = input_form(options)
     validation = ((model_sample(s, form, spec["physics"], spec), y) for s, y in data["val"])
     method = prepare_options(options, data, local, validation=validation)
@@ -368,7 +405,8 @@ def _prepared(experiment):
 def audit(config_path):
     experiment = _prepare_experiment(read_task(config_path), Path(config_path).parent)
     reports = {}
-    for name, (options, view, stats, method, _) in _prepared(experiment):
+    for name, candidate in _prepared(experiment):
+        options, view, stats, method, _ = candidate
         sample = view["train"][0][0]
         form = input_form(options, method)
         scalars = scalar_inputs(options, form, sample.signature, len(sample.axes), sample.map_axes)
@@ -384,7 +422,11 @@ def audit(config_path):
             "training_min": stats["low"].tolist(),
             "training_max": stats["high"].tolist(),
         }
-        del view
+        if name in experiment.initial:
+            with torch.random.fork_rng(devices=[]):
+                _build_candidate(candidate, experiment.spec, experiment.initial[name])
+            reports[name]["initialized_from"] = experiment.initial[name][1]
+        del candidate, view
     return {
         **experiment.split_summary(),
         "targets": experiment.spec["targets"],
@@ -578,14 +620,33 @@ def _checkpoints(model, method, training, stats, spec, terms):
             yield progress
 
 
-def _fit_model(candidate, experiment, shape, folder):
-    options, data, stats, method, terms = candidate
-    spec = experiment.spec
+def _build_candidate(candidate, spec, initial):
+    options, data, stats, method, _ = candidate
     sample = data["train"][0][0]
+    shape = [len(stats["in_mean"]), len(stats["scale"]), *sample.shape[1:]]
     model = build(options, shape, spec=spec, signature=sample.signature, layouts=sample.map_axes,
                   training=data.pop("basis"), stats=stats, method=method)
+    if initial:
+        # Stream only parameters. Fitted buffers, including reference fields, belong to this split.
+        with weight_archive(*initial) as state, torch.no_grad():
+            if set(state.files) != model.state_dict().keys():
+                raise ValueError("initialize_from: incompatible state keys")
+            for key, parameter in model.named_parameters():
+                value = torch.from_numpy(state[key])
+                if value.shape != parameter.shape or value.dtype != parameter.dtype or not torch.isfinite(value).all():
+                    raise ValueError(f"initialize_from: incompatible or nonfinite parameter {key}")
+                parameter.copy_(value)
+    return model, shape
+
+
+def _fit_model(candidate, experiment, initial, folder):
+    options, data, stats, method, terms = candidate
+    model, shape = _build_candidate(candidate, experiment.spec, initial)
+    spec = experiment.spec
     checkpoints = _checkpoints(model, method, data["train"], stats, spec, terms)
     result = dict(kind=options["kind"], features=options["features"], training=method)
+    if initial:
+        result["initialized_from"] = initial[1]
     if "volume_grid" in options:
         result["volume_grid"] = options["volume_grid"]
     if experiment.config.get("train_only"):
@@ -614,7 +675,7 @@ def _fit_model(candidate, experiment, shape, folder):
     folder.mkdir()
     write_npz(folder / "weights.npz", weights)
     save(folder / detail, record)
-    return result
+    return result, shape
 
 
 def fit(config_path, out):
@@ -641,7 +702,6 @@ def _fit_experiment(config_path, experiment, folder):
     for name, candidate in _prepared(experiment):
         options, data, stats, method, _ = candidate
         sample = data["train"][0][0]
-        shape = [len(stats["in_mean"]), len(stats["scale"]), *sample.shape[1:]]
         try:
             # Seed CPU initialization and only the selected accelerator, preserving the caller's RNG.
             devices = [torch.cuda.current_device()] if options.get("device") == "cuda" else []
@@ -649,7 +709,7 @@ def _fit_experiment(config_path, experiment, folder):
                 torch.default_generator.manual_seed(seed)
                 if devices:
                     torch.cuda.manual_seed(seed)
-                results[name] = _fit_model(candidate, experiment, shape, folder / name)
+                results[name], shape = _fit_model(candidate, experiment, experiment.initial.get(name), folder / name)
         except FloatingPointError as exc:
             raise FloatingPointError(f"{name}: {exc}") from exc
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
@@ -689,6 +749,10 @@ def _fit_experiment(config_path, experiment, folder):
         **decision,
         "splits": {k: [r["id"] for r in v] for k, v in split.items()},
     }
+    if experiment.training_groups:
+        state["training_groups"] = experiment.training_groups
+    if experiment.initial:
+        state["initializations"] = {name: ref for name, (_, ref) in experiment.initial.items()}
     save(folder / "summary.json", summary)
     save(folder / "model.json", state)
     return summary

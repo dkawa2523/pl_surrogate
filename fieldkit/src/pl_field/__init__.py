@@ -1,7 +1,7 @@
 """Public API for learning, querying and evaluating physical fields."""
 
 from .advisory import advise, briefing
-from .data import task_cases, write_npz
+from .data import initialization_files, task_cases, write_npz
 from .design import can_rank_designs, confirm, training_usage
 from .geometry import encode_geometry
 from .measurement import measure, plot, score
@@ -40,6 +40,7 @@ __all__ = [
     "observe_tensor",
     "fit",
     "fit_files",
+    "initialization_files",
     "features",
     "plot",
     "search",

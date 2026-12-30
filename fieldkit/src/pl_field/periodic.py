@@ -32,14 +32,17 @@ def fit_clock(options, training):
     options["max_frames"] = max(map(len, clocks))
 
 
-def check_history(options, sample):
-    if len(sample.t) > options["max_frames"]:
-        raise ValueError(f"{sample.id}: periodic_step exceeds the trained horizon")
-    step = options["time_step"]
+def check_step(step, sample):
     tol = 2 * math.ulp(float(sample.t.abs().max()))
     dt = sample.t.diff()
     if tol >= step / 4 or not torch.allclose(dt, dt.new_full(dt.shape, step), rtol=1e-7, atol=tol):
         raise ValueError(f"{sample.id}: periodic_step needs the training time step from origin_time")
+
+
+def check_history(options, sample):
+    if len(sample.t) > options["max_frames"]:
+        raise ValueError(f"{sample.id}: periodic_step exceeds the trained horizon")
+    check_step(options["time_step"], sample)
     for name in options["initial_features"]:
         field = sample.raw[name]
         if not torch.equal(field, field[:1].expand_as(field)):

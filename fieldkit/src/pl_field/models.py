@@ -20,6 +20,8 @@ from .transforms import (fit_fields, fit_reference, input_measure, input_names, 
                          standardize, standardized_channel, validate_transforms)
 from .units import valid_unit
 
+_WIDTH, _MODES = 24, 6
+
 # Names sharing input preparation and grid constraints use the same family.
 # Preserve this choice for saved predictors even if the description is retired.
 _ARCHITECTURES = {
@@ -145,6 +147,25 @@ def restoration_options(options, method):
     return saved
 
 
+def check_initialization(options, method, saved, training):
+    """Require the same field operator. A fitted basis would change the meaning of its weights."""
+    if method != "field" or _family(options) == "pod" or "input_rank" in options:
+        raise ValueError("initialize_from needs field training without a fitted input or POD basis")
+    current = restoration_options(options, method)
+    prior = restoration_options(saved, method)
+    if current["kind"] == prior["kind"] == "periodic_step":
+        # Each step shares its weights. Only the target training run fixes its horizon.
+        for sample, _ in training:
+            periodic.check_step(prior["time_step"], sample)
+        for values in (prior, current):
+            del values["time_step"], values["max_frames"]
+    defaults = dict(width=_WIDTH, modes=_MODES, precision="float64", log_features=[], log_targets=[], asinh_targets=[])
+    different = [k for k in current.keys() | prior.keys()
+                 if current.get(k, defaults.get(k)) != prior.get(k, defaults.get(k))]
+    if different:
+        raise ValueError(f"initialize_from: incompatible model settings {sorted(different)}")
+
+
 def needs_basis_labels(options):
     """Model construction can require transformed labels independently of the loss."""
     return (_family(options) == "pod" or bool(options.get("center_field"))
@@ -229,7 +250,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     if kind == "periodic_step":
         periodic.check_settings(options, signature, ndim, built)
     if kind in {"gnot", "transolver3"}:
-        width = options.get("width", 24)
+        width = options.get("width", _WIDTH)
         minimum = 8 if kind == "gnot" else 4
         if width % 4 or width < minimum:
             raise ValueError(f"{kind}: width must be a multiple of four and at least {minimum}")
@@ -250,7 +271,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
         ndim = validate_graph(options, spec, layouts, _scalar_names(signature))
     if family == "fourier" or kind == "gino":
         axes = "xyz"[:ndim][::-1]
-        modes = options.get("modes", 6)
+        modes = options.get("modes", _MODES)
         if not (
             type(modes) is int
             and modes > 0
@@ -294,7 +315,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
                 raise ValueError("tucker_rank_fraction must be a number between 0 and 1, exclusive")
             # Check the actual retained band, including reflection and padding, during audit.
             size, modes = _fourier_grid(options, [len(spec["grid"][a]) for a in axes])
-            _tucker_ranks(options.get("width", 24), _joint_modes(modes, size), fraction)
+            _tucker_ranks(options.get("width", _WIDTH), _joint_modes(modes, size), fraction)
     elif family == "pod":
         validate_pod(options, spec)
     if type(options.get("compact", False)) is not bool:
@@ -689,7 +710,7 @@ def _fourier_grid(options, spatial):
     dims = list(options.get("latent_grid", spatial))
     if options.get("even_x"):
         dims[-1] *= 2
-    modes = options.get("modes", 6)
+    modes = options.get("modes", _MODES)
     size = tuple(n + 2 * options.get("padding", 0) for n in dims)
     return size, [modes] * len(size) if isinstance(modes, int) else modes
 
@@ -1055,7 +1076,7 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         validate(options, spec, layouts, signature, built=True)
     c, k, *spatial = shape
     ndim = len(spatial)
-    width = options.get("width", 24)
+    width = options.get("width", _WIDTH)
     kind = options["kind"]
     form = input_form(options, method)
     scalar_names = scalar_inputs(options, form, signature, ndim, layouts)
@@ -1386,7 +1407,7 @@ def forward_frames(model, args):
         def evaluate(x):
             return _fourier_output(model, x) if shape else model(x)
 
-        z = independent_frames(evaluate, frames, model.options.get("width", 24), shape or frames.shape[2:])
+        z = independent_frames(evaluate, frames, model.options.get("width", _WIDTH), shape or frames.shape[2:])
     else:
         z = model(*args)
     if hasattr(model, "trend"):
