@@ -18,8 +18,8 @@ from .data import (
 )
 from .design import saved_design
 from .grid import edges
-from .metrics import averaging_groups, compare_case, reference_metrics
-from .observables import check_observations, observe_fields, with_quadrature
+from .metrics import averaging_groups, compare_case, reference_metrics, reference_observations
+from .observables import check_observations, observe_fields, profile_labels, with_quadrature
 from .results import model_source, paired_case, reference_rows, stored_case
 from .table import read_task
 from .physics import evaluate_sample
@@ -111,8 +111,15 @@ def score(folder, source, out):
     root = Path(source).parent
     index = load(Path(folder) / "index.json")
     obj = read_task(source)
-    check_keys(obj, {"cases", "targets", "observations", "provenance", "surface", "average"}, "reference")
+    check_keys(obj, {"cases", "targets", "teachers", "observations", "provenance", "surface", "average"}, "reference")
     spec = index["spec"]
+    teachers = obj.get("teachers", [])
+    if "teachers" in obj and (
+        not isinstance(teachers, list) or not teachers
+        or not all(isinstance(k, str) and k in spec.get("teachers", {}) for k in teachers)
+        or len(set(teachers)) != len(teachers)
+    ):
+        raise ValueError(f"select unique saved teachers from {sorted(spec.get('teachers', {}))}")
     rules = obj.get("observations", {})
     check_observations(spec, rules)
     rules = {name: with_quadrature(spec, rule) for name, rule in rules.items()}
@@ -123,8 +130,12 @@ def score(folder, source, out):
     groups = averaging_groups(obj["cases"], obj.get("average", "case"))
     for pair in pairs.values():
         s, fields, truth, origin, active = paired_case(folder, spec, root, pair, masks=masks)
+        labels = profile_labels(spec, s, truth, teachers)
+        if teachers:
+            origin["sampled_teachers"] = sorted(labels.keys() - truth.keys())
         provenance[s.id] = origin
-        reports[s.id] = compare_case(spec, s, fields, truth, rules, regions=active)
+        refs = reference_observations(spec, s, truth, rules)
+        reports[s.id] = compare_case(spec, s, fields, labels, rules, references=refs, regions=active)
     result = {
         "stage": "paired",
         **model_source(index),
@@ -134,6 +145,8 @@ def score(folder, source, out):
         "provenance": provenance,
         "unmatched": sorted({e["id"] for e in index["cases"]} - set(reports)),
     }
+    if teachers:
+        result["teachers"] = teachers
     if masks:
         result.update(selection_masks=masks,
                       selection_cases={k: v["selection_errors"] for k, v in reports.items()},

@@ -8,7 +8,7 @@ from .inference import Predictor, assessment_masks, assessment_reference, evalua
 from .metrics import averaging_groups, comparison_metrics
 from .observables import check_teachers
 from .table import read_task
-from .training import _fit_experiment, _prepare_experiment, _selection, _validation_support
+from .training import _fit_experiment, _prediction_gaps, _prepare_experiment, _selection, _validation_support
 
 
 def _task(config, assignment):
@@ -67,7 +67,8 @@ def _outer_cases(predictor, features, root, rows, quantities, buffer):
             raise ValueError(f"{s.id}: outer input is {s.input_history}, expected a new trajectory")
         output = s.at_outputs()
         truth, active, refs, digest = assessment_reference(predictor.spec, output, row, root, regions, rules)
-        observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
+        observed, later, missing = _validation_support(
+            output, truth, active, selection.get("max_rmse", {}), predictor.spec.get("teachers", {}))
         if observed != quantities.keys():
             raise ValueError(f"{s.id}: outer comparison needs observations for {sorted(quantities.keys()-observed)}")
         if buffer is not None:
@@ -75,7 +76,7 @@ def _outer_cases(predictor, features, root, rows, quantities, buffer):
             s.raw = buffer.keep({k: v for k, v in s.raw.items() if k in required})
             s.domains = buffer.keep(s.domains)
             truth, active = buffer.keep(truth), buffer.keep(active)
-        yield s, truth, active, refs, digest, missing
+        yield s, truth, active, refs, digest, later, missing
 
 
 def _assess(run, labels, features, root, rows, quantities):
@@ -88,14 +89,16 @@ def _assess(run, labels, features, root, rows, quantities):
             if buffer is not None:
                 data = list(data)
         rules = predictor.info["selection"].get("observations", {})
-        cases, incomplete = {}, []
-        for s, truth, active, refs, digest, missing in data:
+        cases, incomplete, forecasts = {}, [], set()
+        for s, truth, active, refs, digest, later, missing in data:
+            forecasts.update(later)
             view = predictor._view(s) if i else s
             entry = validate_case(predictor.model, view, predictor.spec, predictor.stats, truth, rules,
                                   regions=active, references=refs)
             entry["reference_digest"] = digest
             cases[s.id] = entry
             incomplete.extend(missing)
+        incomplete.extend(_prediction_gaps(predictor.model.options, quantities, forecasts))
         del predictor
         yield name, cases, incomplete
 
@@ -139,7 +142,7 @@ def _run(source, plan, folder):
                 labels[name] = label
                 features.update(fit["models"][label]["features"])
             for name, cases, missing in _assess(run, labels, features, root, split["test"], quantities):
-                unmet[name].extend(missing)
+                unmet[name].extend(f"fold {number}: {reason}" for reason in missing)
                 pooled[name].update(cases)
                 details[name] = dict(model=labels[name], cases=cases, **comparison_metrics(cases, groups=groups))
             save(folder / record["file"], dict(inner=fit, outer=details))

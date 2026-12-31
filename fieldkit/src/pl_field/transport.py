@@ -7,14 +7,14 @@ from torch import nn
 
 from .blocks import interval_frames
 from .data import check_keys, feature_names
-from .grid import electric_faces, harmonic_mean
+from .grid import cell_dimensions, electric_faces, harmonic_mean
+from .transforms import input_channel
 
 
 def _coefficients(options):
-    """Raw interval inputs, unit (None for field values), and boundary-only use."""
+    """Coefficient sources, physical units (None for field values), and boundary-only use."""
     for key in options["diffusivity"]:
-        if isinstance(key, str):
-            yield key, "m2/s", False
+        yield key, "m2/s", False
     for key in options.get("velocity", ()):
         yield key, "m/s", False
     for reaction in options.get("reactions", ()):
@@ -33,16 +33,27 @@ def _coefficients(options):
 
 
 def physical_inputs(options):
-    return set(options["initial_features"]).union(k for k, _, _ in _coefficients(options))
+    return set(options["initial_features"]).union(k for k, _, _ in _coefficients(options) if isinstance(k, str))
+
+
+def _state_rate(row):
+    rate = row.get("rate")
+    return "rate" not in row or (isinstance(rate, dict) and "learn_from" not in rate)
 
 
 def _positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
-def validate_transport(options, spec, ndim):
-    if options.get("integration", "substep") not in ("split", "substep"):
-        raise ValueError("transport_reaction integration must be split or substep")
+def check_integration(options):
+    if options.get("integration", "substep") not in ("split", "joint", "substep"):
+        raise ValueError("transport_reaction integration must be split, joint or substep")
+    if options.get("cell_geometry", "mean") not in ("faces", "mean"):
+        raise ValueError("invalid saved transport cell geometry")
+
+
+def validate_transport(options, spec, ndim, *, built=False):
+    check_integration(options)
     targets = list(spec["targets"])
     units = set(spec["targets"].values())
     if len(units) != 1:
@@ -101,25 +112,34 @@ def validate_transport(options, spec, ndim):
             if "velocity" not in options and options.get("electrostatic", {}).get("axis") != face[0]:
                 raise ValueError(f"{face}: an open face requires normal velocity or drift")
 
-    material = set()
-    for coeff in vector(options.get("diffusivity"), "diffusivity"):
-        if not isinstance(coeff, str):
-            check_keys(coeff, {"learn_from", "scale"}, "diffusivity")
-            if not _positive(coeff.get("scale")):
-                raise ValueError("learned diffusivity requires positive scale in m2/s")
-            material.update(feature_names(coeff.get("learn_from"), options["features"]))
+    vector(options.get("diffusivity"), "diffusivity")
+    drivers = set()
+    learned = False
     for name, expected, _ in _coefficients(options):
+        if isinstance(name, dict) and expected in ("m2/s", "1/s"):
+            label = "diffusivity" if expected == "m2/s" else "rate"
+            check_keys(name, {"learn_from", "scale"}, label)
+            if not _positive(name.get("scale")):
+                raise ValueError(f"learned {label} requires positive scale in {expected}")
+            if not built and options.get("precision") == "float32":
+                if not _positive(torch.tensor(name["scale"], dtype=torch.float32).item()):
+                    raise ValueError(f"{label} scale outside float32 range")
+            inputs = name.get("learn_from")
+            if inputs != [] and (expected == "m2/s" or "learn_from" in name):
+                drivers.update(feature_names(inputs, options["features"]))
+            learned = True
+            continue
         if (not isinstance(name, str) or name not in options["features"]
                 or name in options["initial_features"] or spec["units"].get(name) != (expected or unit)):
             raise ValueError(f"select a separate coefficient input {name!r} in {expected or unit}")
     raw = physical_inputs(options)
-    if raw.intersection(material) or raw.intersection(options.get("log_features", ())):
+    if raw.intersection(drivers) or raw.intersection(options.get("log_features", ())):
         raise ValueError("learn_from and log_features cannot include initial fields or physical coefficients")
-    if not any("rate" not in r for r in options.get("reactions", ())):
-        if not material:
-            raise ValueError("transport_reaction needs a learned diffusivity or a conversion without rate")
-        if extra := set(options["features"]) - raw - material:
-            raise ValueError(f"unused features without a learned conversion: {sorted(extra)}")
+    if not any(_state_rate(r) for r in options.get("reactions", ())):
+        if not learned:
+            raise ValueError("transport_reaction needs a learned diffusivity or conversion rate")
+        if extra := set(options["features"]) - raw - drivers:
+            raise ValueError(f"unused features without a state-dependent conversion: {sorted(extra)}")
 
 
 def check_transport(options, sample):
@@ -127,7 +147,9 @@ def check_transport(options, sample):
         if (sample.raw[key][0] < 0).any():
             raise ValueError(f"{sample.id}: negative initial field {key}")
     for key, unit, uniform in _coefficients(options):
-        v = sample.raw[key][:-1].flatten(1)
+        if isinstance(key, dict):
+            continue
+        v = input_channel(sample, key, options).flatten(1)
         if options.get("precision") == "float32":
             cast = v.float()
             if not torch.isfinite(cast).all() or ((v != 0) & (cast == 0)).any():
@@ -142,15 +164,44 @@ def _local(inputs, width, outputs):
     return nn.Sequential(nn.Linear(inputs, width), nn.SiLU(), nn.Linear(width, outputs), nn.Softplus())
 
 
-def _faces(v, dim):
+class _Constant(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.value = nn.Parameter(torch.zeros(()))
+
+    def forward(self, reference):
+        return torch.nn.functional.softplus(self.value).expand_as(reference)
+
+
+def _laws(sources, width):
+    """A separate positive law for each coefficient with specified dependencies."""
+    return nn.ModuleDict({str(i): _local(len(s["learn_from"]), width, 1) if s["learn_from"] else _Constant()
+                          for i, s in enumerate(sources) if isinstance(s, dict) and "learn_from" in s})
+
+
+def _coefficient(source, laws, index, inputs, reference):
+    if isinstance(source, str):
+        return inputs[source]
+    law = laws[str(index)]
+    if names := source["learn_from"]:
+        features = torch.cat([inputs[k] for k in names], 1)
+        value = law(features.movedim(1, -1)).movedim(-1, 1)
+    else:
+        value = law(reference)
+    return value * source["scale"]
+
+
+def _faces(v, dim, fraction=None):
     v = v.movedim(dim, -1)
-    return torch.cat((v[..., :1], .5 * (v[..., :-1] + v[..., 1:]), v[..., -1:]), -1)
+    a, b = v[..., :-1], v[..., 1:]
+    inner = .5 * (a + b) if fraction is None else (1 - fraction) * a + fraction * b
+    return torch.cat((v[..., :1], inner, v[..., -1:]), -1)
 
 
-def _exchange(diffusion, velocity, h):
+def _exchange(diffusion, velocity, spacing, fraction):
     """Scharfetter-Gummel one-way face speeds, including pure upwind and zero drift."""
     left, right = diffusion[..., :-1], diffusion[..., 1:]
-    conductance = harmonic_mean(left, right) / h
+    conductance = harmonic_mean(left, right, fraction) / spacing
     if velocity is None:
         return conductance, conductance
     v = velocity[..., 1:-1]
@@ -166,14 +217,14 @@ def _exchange(diffusion, velocity, h):
             torch.where(small, even - v / 2, common + (-v).relu()))
 
 
-def _balance(diffusion, velocities, inflow, spacing):
+def _balance(diffusion, velocities, inflow, cells, rates=None):
     """Freeze the face speeds, not the donor concentrations, across transport stages."""
     faces = []
     loss = 0
-    for i, (h, speed) in enumerate(zip(spacing, velocities)):
+    for i, ((width, spacing, fraction), speed) in enumerate(zip(cells, velocities)):
         dim = -1 - i
         v = diffusion.movedim(dim, -1)
-        forward, back = _exchange(v, speed, h)
+        forward, back = _exchange(v, speed, spacing, fraction)
 
         def boundary(side, sign):
             key = "xyz"[i] + side
@@ -186,16 +237,21 @@ def _balance(diffusion, velocities, inflow, spacing):
 
         a, b = boundary("-", -1)
         c, d = boundary("+", 1)
-        faces.append((dim, h, a, forward, back, c))
+        faces.append((dim, width, a, forward, back, c))
         outgoing = torch.cat((b, back), -1) + torch.cat((forward, d), -1)
-        loss = loss + outgoing.movedim(-1, dim) / h
+        loss = loss + (outgoing / width).movedim(-1, dim)
+
+    if rates is not None:
+        # Diagonal entries represent losses with no receiving species.
+        loss = loss + rates.sum(-2).movedim(-1, 1)
+        production = rates - torch.diag_embed(rates.diagonal(dim1=-2, dim2=-1))
 
     def gain(u):
-        total = 0
-        for dim, h, a, forward, back, c in faces:
+        total = 0 if rates is None else _transfer(u, production)
+        for dim, width, a, forward, back, c in faces:
             v = u.movedim(dim, -1)
             incoming = torch.cat((a, forward * v[..., :-1]), -1) + torch.cat((back * v[..., 1:], c), -1)
-            total = total + incoming.movedim(-1, dim) / h
+            total = total + (incoming / width).movedim(-1, dim)
         return total
 
     return gain, loss
@@ -229,6 +285,23 @@ def _implicit_transfer(rhs, transfers):
 def _exp4(v, p, p2, p4):
     """Fourth degree Taylor of exp(P-I)v using nonnegative weights on P^j v."""
     return (9 * v + 8 * p + 6 * p2 + p4) / 24
+
+
+def _joint_step(u, retained, dt, gain):
+    """Eighth degree Taylor of exp(P-I), P the joint nonnegative Euler update.
+
+    Weight of P^i is sum((-1)^j/j!, j=0..8-i) / i!. The weights sum to 1,
+    so an affine inlet is handled by exactly the same stages as a closed face.
+    """
+    # Incremental averaging leaves unchanged cells and completed clocks exact.
+    result = u
+    total = 14833
+    for weight in (14832, 7420, 2464, 630, 112, 28, 0, 1):
+        u = retained * u + dt * gain(u)
+        if weight:
+            total += weight
+            result = torch.lerp(result, u, weight / total)
+    return result
 
 
 def _transition(transfers, coupled):
@@ -267,11 +340,16 @@ class TransportReaction(nn.Module):
         self.history = history
         self.width = width
         self.step = options["time_step"]
-        self.split = options.get("integration", "substep") == "split"
+        self.integration = options.get("integration", "substep")
         self.k = len(options["initial_features"])
         grid = spec["grid"]
         self.spacing = tuple((grid[a + "_edges"][-1] - grid[a + "_edges"][0]) / len(grid[a])
                              for a in "xyz" if a in grid)
+        # Older predictors used nominal spacing throughout. New ones retain the
+        # geometry of the accepted grid, including single-precision coordinates.
+        self.axes = "xyz"[:len(self.spacing)] if options.get("cell_geometry") == "faces" else ""
+        for a in self.axes:
+            self.register_buffer(a, cell_dimensions(grid, a), persistent=False)
         shape = (1, self.k, *([1] * len(self.spacing)))
         scale = stats["scale"] if stats is not None else torch.ones(self.k)
         self.register_buffer("scale", scale.reshape(shape))
@@ -280,19 +358,30 @@ class TransportReaction(nn.Module):
         self.drives = [k for k in self.names if k not in raw]
         self.inlets = {f: b["inflow"] for f, b in options.get("boundaries", {}).items() if "inflow" in b}
         self.only_inlet = {k for k, unit, _ in _coefficients(options) if unit is None}
-        self.only_inlet.difference_update(k for k, unit, _ in _coefficients(options) if unit is not None)
-        self.diffusion = nn.ModuleDict({str(i): _local(len(d["learn_from"]), width, 1)
-                                        for i, d in enumerate(options["diffusivity"]) if isinstance(d, dict)})
+        self.only_inlet.difference_update(k for k, unit, _ in _coefficients(options)
+                                          if isinstance(k, str) and unit is not None)
+        self.diffusion = _laws(options["diffusivity"], width)
         self.field = options.get("electrostatic")
         if self.field:
             q = torch.tensor(self.field["charge_numbers"], dtype=torch.float64).reshape(shape)
             self.register_buffer("charge", q * 1.602176634e-19, persistent=False)
             self.axis = "xyz".index(self.field["axis"])
+            # Subtracting coordinates over n cells costs O(n eps) in relative
+            # spacing. Do not trigger repeated Poisson solves for that noise.
+            dtype = torch.float32 if options.get("precision") == "float32" else torch.float64
+            self.rounded = False
+            for a, h in zip(self.axes, self.spacing):
+                nominal = q.new_tensor([h, h / 2, h / 2])[:, None]
+                tol = max(8 * torch.finfo(dtype).eps, 4 * len(grid[a]) * torch.finfo(q.dtype).eps)
+                if not torch.allclose(getattr(self, a), nominal, rtol=tol, atol=0.):
+                    self.rounded = True
+                    break
 
         self.conversions = [(r, None) for r in options.get("reactions", ())]
         for face, boundary in options.get("boundaries", {}).items():
             self.conversions.extend((r, face) for r in boundary.get("wall", ()))
-        count = sum("rate" not in r for r, _ in self.conversions)
+        self.kinetics = _laws((r.get("rate") for r, _ in self.conversions), width)
+        count = sum(_state_rate(r) for r, _ in self.conversions)
         if count:
             self.rates = _local(self.k + len(self.drives) + int(bool(self.field)), width, count)
         # Each column takes inventory from just one species. A receiving row is optional.
@@ -323,21 +412,32 @@ class TransportReaction(nn.Module):
             # Keep a finite derivative at zero and compress large background/variation ratios.
             inputs = [(u / self.scale).asinh(), *(x[k] for k in self.drives)]
             if fields:
-                centered = [(.5 * (f[..., 1:] + f[..., :-1])).movedim(-1, -1-i)
-                            for i, f in enumerate(fields)]
+                centered = []
+                for i, f in enumerate(fields):
+                    if self.axes:
+                        width, left, right = getattr(self, self.axes[i])
+                        center = (left / width) * f[..., 1:] + (right / width) * f[..., :-1]
+                    else:
+                        center = .5 * (f[..., 1:] + f[..., :-1])
+                    centered.append(center.movedim(-1, -1-i))
                 magnitude = torch.linalg.vector_norm(torch.cat(centered, 1), dim=1, keepdim=True)
                 inputs.append(magnitude.asinh())  # Field strength in units of 1 V/m.
-            learned = self.rates(torch.cat(inputs, 1).movedim(1, -1)) / self.step
+            learned = self.rates(torch.cat(inputs, 1).movedim(1, -1))
             learned = iter(learned.unbind(-1))
         rates = []
-        for r, face in self.conversions:
-            rate = x[r["rate"]][:, 0] if "rate" in r else next(learned)
+        for j, (r, face) in enumerate(self.conversions):
+            if _state_rate(r):
+                value = next(learned)
+                rate = value * r["rate"]["scale"] if "rate" in r else value / self.step
+            else:
+                rate = _coefficient(r["rate"], self.kinetics, j, x, u[:, :1])[:, 0]
             if face:
                 i = "xyz".index(face[0])
                 dim = -1 - i
                 side = 0 if face[1] == "-" else -1
                 wall = torch.zeros_like(rate)
-                wall.select(dim, side).copy_(rate.select(dim, side) / self.spacing[i])
+                width = getattr(self, self.axes[i])[0, side] if self.axes else self.spacing[i]
+                wall.select(dim, side).copy_(rate.select(dim, side) / width)
                 rate = wall
             rates.append(rate)
         return (torch.stack(rates, -1) @ self.columns).unflatten(-1, (self.k, self.k))
@@ -357,7 +457,8 @@ class TransportReaction(nn.Module):
                 used = set()
                 state = self._advance(torch.cat((state, z[j:j+1]), 1), used)
             else:
-                flow = [_faces(z[j:j+1, self.k + self.names.index(k)], -1-i).unsqueeze(1)
+                # Only endpoint velocities enter the inflow test.
+                flow = [z[j:j+1, self.k + self.names.index(k)].movedim(-1-i, -1).unsqueeze(1)
                         for i, k in enumerate(self.options["velocity"])]
                 used = self._entering(flow)
             for key in self.only_inlet - used:
@@ -379,83 +480,106 @@ class TransportReaction(nn.Module):
         u = batch[:, :self.k] * self.scale
         if (u < 0).any():
             raise ValueError("transport_reaction needs nonnegative starting fields, including one_step labels")
-        x = dict(zip(self.names, batch[:, 2 * self.k:].split(1, 1), strict=True))
-        coeffs = []
-        for i, d in enumerate(self.options["diffusivity"]):
-            if isinstance(d, str):
-                coeffs.append(x[d])
-            else:
-                features = torch.cat([x[k] for k in d["learn_from"]], 1)
-                raw = self.diffusion[str(i)](features.movedim(1, -1))
-                coeffs.append(raw.movedim(-1, 1) * d["scale"])
+        channels = batch[:, 2 * self.k:].unbind(1)
+        x = {name: value.unsqueeze(1) for name, value in zip(self.names, channels, strict=True)}
+        coeffs = [_coefficient(d, self.diffusion, i, x, u[:, :1])
+                  for i, d in enumerate(self.options["diffusivity"])]
         diffusion = torch.cat(coeffs, 1)
         inflow = {f: torch.cat([x[k] for k in names], 1) for f, names in self.inlets.items()}
-        flow = [_faces(x[k], -1-i) for i, k in enumerate(self.options.get("velocity", ()))]
+        cells = []
+        for a in self.axes:
+            width, left, right = getattr(self, a)
+            distance = right[:-1] + left[1:]
+            cells.append((width, distance, right[:-1] / distance))
+        if not cells:
+            cells = [(h, h, None) for h in self.spacing]
+        flow = [_faces(x[k], -1-i, cells[i][2]) for i, k in enumerate(self.options.get("velocity", ()))]
         if self.field:
+            geometry = tuple(getattr(self, a) for a in self.axes) if self.rounded else ()
             voltage = x[self.field["voltage"]].flatten(2)[..., :1].reshape(len(u), 1, *([1] * len(self.spacing)))
             mu = torch.cat([x[k] if k else torch.zeros_like(u[:, :1]) for k in self.field["mobility"]], 1)
-            mobility = [_faces(mu * self.charge.sign(), -1-i) for i in range(len(self.spacing))]
+            mobility = [_faces(mu * self.charge.sign(), -1-i, cell[2]) for i, cell in enumerate(cells)]
 
         coupled = self.coupled
+        legacy = self.integration == "substep"
+        joint = self.integration == "joint"
+        # Old split predictors advanced until the remaining time rounded to zero.
+        fixed = not self.field and (joint or bool(self.axes))
+        rates = None
         remaining = u.new_full((len(u), 1, *([1] * len(self.spacing))), self.step)
         for iteration in range(1024):
             fields = ()
             velocity = flow or [None] * len(self.spacing)
             if self.field:
                 rho = (u * self.charge).sum(1, keepdim=True)
-                e = electric_faces(rho / self.field["permittivity"], self.spacing, self.axis, voltage)
+                e = electric_faces(rho / self.field["permittivity"], self.spacing, self.axis, voltage, geometry)
                 fields = [v.movedim(-1-i, -1) for i, v in enumerate(e)]
                 velocity = [m * f + (flow[i] if flow else 0.) for i, (m, f) in enumerate(zip(mobility, fields))]
             if used is not None:
                 used.update(self._entering(velocity, remaining))
+            if not legacy and self.conversions and iteration == 0:
+                # Rates see all species at the same physical time. Transfer
+                # partners share a clock even when their diffusivities differ.
+                rates = self._rates(u, x, fields)
+                coupled = self._coupling(rates)
+                local = coupled.view(len(u), *([1] * len(self.spacing)), self.k, self.k)
             if iteration == 0 or self.field:
-                gain, loss = _balance(diffusion, velocity, inflow, self.spacing)
+                gain, loss = _balance(diffusion, velocity, inflow, cells, rates if joint else None)
             bound = loss
             if self.field:
                 # Resolve dielectric relaxation in addition to the outgoing flux bound.
                 sigma = (self.charge.abs() * mu * u).sum(1, keepdim=True)
                 gap = sigma / self.field["permittivity"]
-                if self.split:
+                if not legacy:
                     gap = gap * (self.charge != 0)
+                if joint:
+                    gap = 2 * gap  # Retain the same dielectric relaxation bound as split.
                 bound = torch.maximum(bound, gap)
-            if self.split:
-                # Rates see all species at the common physical time, never a mixture
-                # of different internal times. Transfer partners share one clock.
-                if self.conversions and iteration == 0:
-                    rates = self._rates(u, x, fields)
-                    coupled = self._coupling(rates)
-                    local = coupled.view(len(u), *([1] * len(self.spacing)), self.k, self.k)
-                peak = bound.flatten(2).amax(2)
-                peak = (peak[:, None] * coupled).amax(2).view(len(u), *self.scale.shape[1:])
-                if (remaining * peak > .45 * 1024).any():
-                    break
-                dt = torch.minimum(remaining, .45 / peak.clamp_min(.45 / self.step))
-                if self.conversions:
-                    transfer = _transition(.5 * dt.movedim(1, -1).unsqueeze(-2) * rates, local)
-                    u = _transfer(u, transfer)
-            else:
+            if legacy:
                 maximum = bound.detach().amax(tuple(range(1, u.ndim)), keepdim=True)
                 parts = (remaining * maximum / .9).ceil().clamp_min(1)
                 if not (parts <= 1024).all():
                     break
                 dt = remaining / parts
+            else:
+                if iteration == 0 or self.field:
+                    limit = .9 if joint else .45
+                    peak = bound.flatten(2).amax(2)
+                    peak = (peak[:, None] * coupled).amax(2).view(len(u), *self.scale.shape[1:])
+                    cap = limit / peak.clamp_min(limit / self.step)
+                    if fixed:
+                        # Count full steps before subtracting rounded intervals.
+                        count = peak.detach() / (limit / self.step)
+                        if not (count <= 1024).all():
+                            break
+                    elif (remaining * peak > limit * 1024).any():
+                        break
+                dt = torch.minimum(remaining, cap)
+                if fixed:
+                    dt = torch.where(count <= iteration + 1, remaining, dt)
             retained = 1 - dt * loss
-            state = retained * u + dt * gain(u)
-            if self.split:
+            if joint:
+                u = _joint_step(u, retained, dt, gain)
+            elif legacy:
+                state = retained * u + dt * gain(u)
+                if not fields:
+                    state = .5 * (u + retained * state + dt * gain(state))
+                u = state
+                if self.conversions:
+                    matrix = self._rates(state, x, fields)
+                    u = _implicit_transfer(state.movedim(1, -1), dt.unsqueeze(-1) * matrix).movedim(-1, 1)
+            else:
+                if self.conversions:
+                    transfer = _transition(.5 * dt.movedim(1, -1).unsqueeze(-2) * rates, local)
+                    u = _transfer(u, transfer)
                 # Apply the same polynomial to the frozen flux without a dense spatial matrix.
+                state = retained * u + dt * gain(u)
                 second = retained * state + dt * gain(state)
                 third = retained * second + dt * gain(second)
                 fourth = retained * third + dt * gain(third)
-                state = _exp4(u, state, second, fourth)
-            elif not fields:
-                state = .5 * (u + retained * state + dt * gain(state))
-            u = state
-            if self.conversions:
-                if self.split:
-                    u = _transfer(state, transfer)
-                else:
-                    matrix = self._rates(state, x, fields)
-                    u = _implicit_transfer(state.movedim(1, -1), dt.unsqueeze(-1) * matrix).movedim(-1, 1)
+                u = _exp4(u, state, second, fourth)
+                if self.conversions:
+                    u = _transfer(u, transfer)
             remaining = remaining - dt
             if not remaining.any():
                 if not torch.isfinite(u).all() or (u < 0).any():

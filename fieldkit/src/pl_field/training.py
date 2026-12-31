@@ -36,14 +36,14 @@ from .inference import (assessment_masks, assessment_reference, evaluation_input
 from .losses import (check_teacher_support, loss_scales, observation_loss, target_fields, teacher_loss,
                      teacher_weights, validate_teacher_loss)
 from .metrics import averaging_groups, comparison_metrics, supervised_labels
-from .models import (build, check_initialization, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
-                     needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
+from .models import (build, check_initialization, fit_statistics, forward_frames, frame_inputs, input_form, model_inputs,
+                     needs_basis_labels, needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
                      query_inputs, restoration_options, scalar_inputs, trainable_frames)
 from .observables import check_observations, check_teachers, teacher_labels, with_quadrature
 from .optimization import accumulate, gradient_epochs, prepare_updates
 from .physics import evaluate_sample, physics_inputs, physics_support, validate_physics
 from .table import read_task
-from .transforms import (fit_fields, grid_predictions, input_names, normalize_fields, restore_mapping, statistics,
+from .transforms import (fit_fields, grid_predictions, input_names, normalize_fields, restore_mapping,
                          target_statistics, transform_training)
 
 
@@ -65,6 +65,7 @@ class _Experiment:
     repeated: list[str]
     selection_ids: list[str] | None
     withheld: str | None
+    forecasts: set[str]
 
     def split_summary(self):
         counts = {k: len(v) for k, v in self.split.items()}
@@ -79,23 +80,43 @@ class _Experiment:
         }
 
 
-def _validation_support(sample, truth, regions, limits):
+def _after_origin(sample, teachers, name):
+    """Labels can have their own clock, even when supplied via a full field."""
+    clock = teachers.get(name, {}).get("times", sample.t)
+    return slice(1, None) if float(sample.origin_time) == float(clock[0]) else slice(None)
+
+
+def _prediction_gaps(options, quantities, forecasts):
+    """Copied initial data can be checked but cannot establish forecast skill."""
+    if not trainable_frames(options).start:
+        return []
+    return [f"no forecast reference after origin for {k}" for k in sorted(quantities.keys() - forecasts)]
+
+
+def _validation_support(sample, truth, regions, limits, teachers):
     """Assess required coverage once, before selecting any candidate or epoch."""
-    observed, incomplete = set(), []
+    observed, forecasts, incomplete = set(), set(), []
     for name, region in regions.items():
         if region is None:
             raise ValueError(f"{sample.id}: missing selection mask for {name}")
     for name, values in truth.items():
         domain = regions.get(name, sample.domains.get(name))
-        valid = torch.isfinite(values if domain is None else values[domain])
+        valid = torch.isfinite(values)
+        if domain is not None:
+            valid &= domain
         if valid.any():
             observed.add(name)
-        if name in limits and (not valid.numel() or not valid.all()):
-            incomplete.append(f"{sample.id}: incomplete rmse {name} ({int(valid.sum())}/{valid.numel()} points)")
+            if sample.origin_time is not None and valid[_after_origin(sample, teachers, name)].any():
+                forecasts.add(name)
+        if name in limits:
+            expected = valid.numel() if domain is None else int(domain.sum())
+            count = int(valid.sum())
+            if not expected or count != expected:
+                incomplete.append(f"{sample.id}: incomplete rmse {name} ({count}/{expected} points)")
     if not observed or not regions.keys() <= observed:
         raise ValueError(f"{sample.id}: no validation observations for the requested selection")
     incomplete.extend(f"{sample.id}: missing reference for rmse {k}" for k in limits if k not in truth)
-    return observed, incomplete
+    return observed, forecasts, incomplete
 
 
 def _initializations(config, root, spec, split, history):
@@ -159,7 +180,7 @@ def _prepare_experiment(config, root, *, groups=None):
         required.update(physics_inputs(opts.get("internal_physics", ())))
     scoring = {}
     covered = set()
-    history, new_coverage = {}, set()
+    history, new_coverage, forecasts = {}, set(), set()
     repeated, new_ids = [], []
     incomplete = []
     data = {}
@@ -183,13 +204,15 @@ def _prepare_experiment(config, root, *, groups=None):
             output = s.at_outputs()
             if part == "val":
                 truth, active, refs, _ = assessment_reference(spec, output, row, root, masks, rules, identify=False)
-                observed, missing = _validation_support(output, truth, active, selection.get("max_rmse", {}))
+                observed, later, missing = _validation_support(
+                    output, truth, active, selection.get("max_rmse", {}), spec.get("teachers", {}))
                 covered.update(observed)
                 if s.input_history == "known":
                     repeated.append(s.id)
                 else:
                     new_ids.append(s.id)
                     new_coverage.update(observed)
+                    forecasts.update(later)
                 incomplete.extend(missing)
                 scoring[s.id] = buffer.keep(active), refs
             else:
@@ -232,7 +255,7 @@ def _prepare_experiment(config, root, *, groups=None):
     # quantity. A withheld fit still saves a diagnostic checkpoint on all cases.
     selection_ids = new_ids if repeated and not withheld else None
     return _Experiment(config, spec, split, data, history, initial, used_groups, scoring, physical, scales, plans, incomplete, groups,
-                       repeated, selection_ids, withheld)
+                       repeated, selection_ids, withheld, forecasts)
 
 
 def _comparison_scales(spec, quantities, observed, specified):
@@ -359,11 +382,11 @@ def _candidate(opt, data, spec, *, train_only):
     return options, signature, method, terms
 
 
-def _trainable_labels(sample, truth, learned):
+def _trainable_labels(sample, truth, learned, teachers):
     """Count supervision separately from the loss on the full requested trajectory."""
     if not learned.start or sample.requested.start:
         return truth.keys()  # No fixed frame among the requested labels.
-    return {k for k, v in truth.items() if torch.isfinite(v[learned]).any()}
+    return {k for k, v in truth.items() if torch.isfinite(v[_after_origin(sample, teachers, k)]).any()}
 
 
 def _materialize(plan, data, spec, physical):
@@ -389,7 +412,8 @@ def _materialize(plan, data, spec, physical):
                 truth = field_view(truth, keys=available)
             required = physics_support(terms, s, local)
             support.update(required.keys())
-            if not any(mask[learned].any() for mask in required.values()) and not _trainable_labels(frames, truth, learned):
+            if not any(mask[learned].any() for mask in required.values()) and not _trainable_labels(
+                    frames, truth, learned, spec.get("teachers", {})):
                 raise ValueError(f"{s.id}: no observations or differentiable physics terms on trainable frames")
         if options.get("one_step"):
             if terms or truth.keys() != spec["targets"].keys() or any(
@@ -407,7 +431,7 @@ def _materialize(plan, data, spec, physical):
         # Only training sees the adjusted weights. Validation and saved equations retain their scale.
         terms = [dict(t, weight=t["weight"] * (len(view["train"]) / support[t["name"]]))
                  if support[t["name"]] < len(view["train"]) else t for t in terms]
-    stats = statistics(view["train"], moments, options=options, spec=spec)
+    stats = fit_statistics(view["train"], moments, options=options, spec=spec)
     view["train"], view["basis"] = transform_training(
         view["train"], options, moments, stats, spec, fit_basis=needs_basis_labels(options)
     )
@@ -442,6 +466,8 @@ def audit(config_path):
             "training_min": stats["low"].tolist(),
             "training_max": stats["high"].tolist(),
         }
+        if experiment.comparison and (gaps := _prediction_gaps(options, experiment.comparison, experiment.forecasts)):
+            reports[name]["unmet"] = gaps
         if name in experiment.initial:
             with torch.random.fork_rng(devices=[]):
                 _build_candidate(candidate, experiment.spec, experiment.initial[name])
@@ -550,7 +576,7 @@ def _static_batches(model, training, stats, spec, options, scales, factors, labe
     return loss
 
 
-def _validation(model, data, stats, experiment):
+def _validation(model, data, stats, experiment, incomplete):
     selection = experiment.config.get("selection", {})
     model.eval()
     per_case = {}
@@ -558,7 +584,7 @@ def _validation(model, data, stats, experiment):
         active, refs = experiment.scoring[s.id]
         per_case[s.id] = validate_case(model, s, experiment.spec, stats, truth, selection.get("observations"),
                                       regions=active, references=refs)
-    return _selection(per_case, experiment.comparison, selection, experiment.incomplete,
+    return _selection(per_case, experiment.comparison, selection, incomplete,
                       groups=experiment.groups, selection_ids=experiment.selection_ids), per_case
 
 
@@ -600,7 +626,7 @@ def _fit_fields(model, training, stats, spec, terms, label_stats):
     learned = trainable_frames(options)
     teachers = spec.get("teachers", {})
     observed = {teachers.get(k, {}).get("field", k)
-                for s, truth in training for k in _trainable_labels(s, truth, learned)}
+                for s, truth in training for k in _trainable_labels(s, truth, learned, teachers)}
     unobserved = model.output_units.keys() - observed
     # A surface sampled after physical decoding needs its physical scale and full forward path.
     trace = hasattr(model, "volume_axes")
@@ -696,8 +722,9 @@ def _fit_model(candidate, experiment, initial, folder):
         record = dict(options=options, history=history)
     else:
         history, best = [], None
+        incomplete = experiment.incomplete + _prediction_gaps(options, experiment.comparison, experiment.forecasts)
         for progress in checkpoints:
-            validation, cases = _validation(model, data["val"], stats, experiment)
+            validation, cases = _validation(model, data["val"], stats, experiment, incomplete)
             history.append(dict(progress, score=validation["score"], eligible=not validation["unmet"]))
             if best is None or _rank(validation) < _rank(best):
                 best = validation

@@ -13,7 +13,8 @@ def input_names(sample):
     return sample.names + (["t", "elapsed"] if sample.signature.get("elapsed") else ["t"])
 
 
-def _channel(sample, key, options=None):
+def input_channel(sample, key, options=None):
+    """Physical values on the predictor clock, before scaling or projection."""
     if key == "t" or (key == "elapsed" and sample.signature.get("elapsed")):
         seconds = sample.t if key == "t" else sample.t - sample.origin_time
         return seconds.reshape(-1, *(1,) * len(sample.axes))
@@ -45,7 +46,7 @@ def validate_transforms(options, targets, validation):
         raise ValueError("log_features must list selected features")
     for s, _ in validation:
         for k in logs:
-            feature_values(_compact(_channel(s, k, options)), k, options, s.id)
+            feature_values(_compact(input_channel(s, k, options)), k, options, s.id)
     transformed = set()
     for key in ("log_targets", "asinh_targets"):
         names = options.get(key, [])
@@ -61,13 +62,10 @@ def validate_transforms(options, targets, validation):
     return transformed
 
 
-def validate_residual(options, spec, signature, layouts, transformed):
+def validate_residual(options, spec, signature, layouts):
     sources = options["residual_from"]
     if not isinstance(sources, dict) or not sources or not sources.keys() <= spec["targets"].keys():
         raise ValueError("residual_from must map target names to input maps")
-    if (transformed or options.get("center_field") or "input_rank" in options
-            or ("latent_grid" in options and options["kind"] != "gino")):
-        raise ValueError("residual_from requires original target units and unprojected input maps")
     for target, source in sources.items():
         if (not isinstance(source, str) or source not in options["features"]
                 or source not in signature["maps"] or source in layouts):
@@ -197,7 +195,7 @@ def _input_rows(training, spec, key, options):
     fixed = (input_measure(first, spec, key)
              if key in first.map_axes and key not in first.signature.get("point_dimensions", {}) else None)
     for sample, _ in training:
-        values = _channel(sample, key, options)
+        values = input_channel(sample, key, options)
         if not len(values):
             continue
         v = _compact(values)
@@ -217,27 +215,15 @@ def _site_moments(values):
     return origin + values.mean(0), values.var(0, correction=0)
 
 
-def statistics(training, physical, *, options, spec):
+def statistics(training, physical, *, options, spec, raw, zero_origin, scalar_sites):
     """Fit one channel at a time using the training partition only."""
-    inventory = options.get("inventory", [])
-    positive = set(inventory).union(options.get("positive", []))
-    raw = set(options.get("unscaled", []))
-    if options["kind"] == "transport_reaction":
-        from .transport import physical_inputs
-        positive.update(physical)
-        raw.update(physical_inputs(options))
-    elif "diffusivity" in options:
-        # Track their physical ranges only. Initial fields use the target affine map.
-        raw.update(options["initial_features"])
-        raw.update(options["diffusivity"])
-    raw.update(spec.get("masks", {}).get(k) for k in inventory)
     first = training[0][0]
     spatial = options.get("spatial", ())
     centers = []
     columns = []
     for k in input_names(first):
         # Input clocks have already been interpolated to the computation times.
-        values = (_compact(_channel(s, k, options)) for s, _ in training)
+        values = (_compact(input_channel(s, k, options)) for s, _ in training)
         bounds = [(v.amin(), v.amax()) for v in values if v.numel()]
         lo = torch.stack([a for a, _ in bounds]).amin()
         hi = torch.stack([b for _, b in bounds]).amax()
@@ -251,8 +237,8 @@ def statistics(training, physical, *, options, spec):
             if options.get("weighted"):
                 mass = tensor_weights(*input_measure(first, spec, k)).flatten()
                 mass = mass / mass.sum()
-            shape = _channel(first, k).shape
-            vals = torch.stack([feature_values(_compact(_channel(s, k)), k, options).expand(shape).flatten()
+            shape = input_channel(first, k).shape
+            vals = torch.stack([feature_values(_compact(input_channel(s, k)), k, options).expand(shape).flatten()
                                 for s, _ in training])
             if options.get("center_maps"):
                 center, variance = _site_moments(vals)
@@ -264,7 +250,7 @@ def statistics(training, physical, *, options, spec):
             std = (variance.mean() if mass is None else variance @ mass).sqrt()
             if not std > 0:
                 raise ValueError(f"omit invariant map {k} from the selected features")
-        elif options["kind"] == "rbf":
+        elif k in scalar_sites:
             values = feature_values(torch.stack([a for a, _ in bounds]), k, options)
             peak = lo.new_ones(()) if k in options.get("log_features", ()) else values.abs().max()
             mean, variance = _site_moments(values)
@@ -287,7 +273,7 @@ def statistics(training, physical, *, options, spec):
             result[f"weights/{key}"] = torch.stack([totals.min(), totals.max()])
     if centers:
         result["map_center"] = torch.cat(centers)
-    result["offset"] = torch.tensor([0. if k in positive else mean
+    result["offset"] = torch.tensor([0. if k in zero_origin else mean
                                      for k, (mean, _) in physical.items()], dtype=torch.float64)
     result["scale"] = torch.tensor([scale for _, scale in physical.values()], dtype=torch.float64)
     if not all(torch.isfinite(v).all() for v in result.values()):
@@ -325,7 +311,7 @@ def range_flags(sample, stats, *, history=False, options=None, spec=None):
 
     bad = []
     for i, k in enumerate(input_names(sample)):
-        values = _channel(sample, k, options)
+        values = input_channel(sample, k, options)
         if not len(values):
             continue
         z = _compact(values if history else values[sample.requested])
@@ -342,7 +328,7 @@ def range_flags(sample, stats, *, history=False, options=None, spec=None):
 
 
 def standardized_channel(sample, stats, options, index, key, *, vector=False):
-    v = _channel(sample, key, options)
+    v = input_channel(sample, key, options)
     if vector:
         v = v[(slice(None), *(slice(1) for _ in sample.axes))]
     return standardize(v, stats, options, index, key, sample.id)

@@ -64,6 +64,34 @@ $$
 
 この小さな回路は全案を直接計算できます。確認回数を制限する場合は、下の[ヒーター例](#heaters)と共通の `--screen` を使います。予測で適合した上位2案を残すため、順位が逆転した場合や目的値がほぼ同じ場合も制約の余裕を比べられます。小さな変更の向きや余裕の符号は予測誤差で逆転し得るため、必ず両負荷の参照値を確認します。選んだ負荷の依頼が欠落・重複していると計算前に停止します。部分確認では基準案が未確認なら基準差は出ません。全体の取り逃し率や真の最良値の確認には全件の参照が必要です。
 
+<a name="paired"></a>
+
+### 変更の効果と制約余裕を検証する
+
+探索で個別に動かす量を訓練でも別々に変えます。例えば接触を変えるたびに必ず材料も変えると、未知の組合せでどちらの効果か切り分けられません。基準と一要因だけ変えた案を同じ負荷で比べ、組合せの効果はその後に確認します。同じ設計の負荷違いは同じ `group` に置き、選定に使う変更対と最終確認の変更対を分けます。
+
+以下は上の全件確認後、接触だけを変えたときのピーク温度を負荷ごとに読む例です。単位は K です。
+
+```python
+import json
+from pathlib import Path
+
+root = Path("work/heat")
+design = json.loads((root / "design/summary.json").read_bytes())["candidates"]
+verified = json.loads((root / "verify/summary.json").read_bytes())
+base = next(d["changes"] for d in design if not d["physical_input_changed"])
+change = {**base, "geometry.links.0.weight": 1}
+trial = next(d for d in design if d["changes"] == change)
+ref = next(d for d in verified["candidates"] if d["id"] == trial["id"])
+for case, values in ref["loads"].items():
+    peak = values["constraints.0"]
+    if "delta_error" in peak:
+        print(case, peak["predicted_delta"], peak["delta"], peak["delta_error"],
+              trial["loads"][case]["constraints.0"]["margin"], peak["margin"])
+```
+
+出力順は予測差、独立参照差、差の誤差、予測余裕、参照余裕です。差の向きに加えて余裕の符号を確認します。効果がゼロに近いときは原単位の絶対誤差を使います。比較するモデル間で保留条件・負荷・確認予算を揃え、`independent_comparison` の誤採択・見逃しと、予測首位の独立確認結果を別々に読みます。未確認を適合と数えません。
+
 ## 自分の計算に置き換える
 
 `train.json` で自分の格子、物理量と単位、[部品・物性・接続](../geometry.md)、入力波形、時刻、対応する教師を用意し、候補の自由度と制約を `search.json` で選びます。未知構造を評価する場合は構造族を分け、同一軌道由来のデータを別の集合に割り振らないようにします。教師の変更後は初期温度 300 K の式も適用可否を確認してください。

@@ -95,11 +95,26 @@ def _checked_input(source, *, training=False, inputs_only=False):
     return original, cfg
 
 
+def _check_aliases(paths):
+    """Copying or archiving two names separately would erase their shared identity."""
+    owners = {}
+    for path in paths:
+        if path.is_symlink():
+            raise ValueError(f"unexpected symlink: {path}")
+        stat = path.stat()
+        if stat.st_ino and stat.st_nlink > 1 and path.is_file():
+            identity = stat.st_dev, stat.st_ino
+            if identity in owners:
+                raise ValueError(f"hard links {owners[identity]} and {path}: use one relative path per file")
+            owners[identity] = path
+
+
 def register_dataset(root, project, name, *, output_uri=None):
     """Publish a dedicated input directory with no inherited files."""
     root = Path(root)
-    if not root.is_dir() or any(p.is_symlink() for p in root.rglob("*")):
+    if not root.is_dir() or root.is_symlink():
         raise ValueError("use a dataset directory without symlinks")
+    _check_aliases(root.rglob("*"))
     ds = Dataset.create(
         dataset_name=name, dataset_project=project, output_uri=output_uri
     )
@@ -179,13 +194,10 @@ def register_training(
                 elif target == held:
                     raise ValueError(f"missing test truth for {row['id']}")
         _write(dev / source.name, cfg)
-        owners = {}
+        # Future CV folds may separate two labels currently in the same split.
+        _check_aliases(source.parent / rel for rel in files)
         for rel, target in files.items():
-            path = source.parent / rel
-            stat = path.stat()
-            if owners.setdefault((stat.st_dev, stat.st_ino), target) != target:
-                raise ValueError(f"training and holdout share a file: {rel}")
-            _copy(path, target / rel)
+            _copy(source.parent / rel, target / rel)
         # A normalized path or an alias may still collide after staging.
         input_file(dev, source.name, training=True)
         tests = {r["id"]: r["truth"] for r in rows if r["split"] == "test"}

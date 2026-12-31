@@ -19,7 +19,7 @@ from .pod import build_branch, field_basis, prepare_pod, validate_pod
 from .projection import map_modes, project_maps, projection_block, variance_modes
 from .rbf import RBF, prepare_rbf, validate_rbf
 from .transforms import (fit_fields, fit_reference, input_measure, input_names, physical_fields,
-                         standardize, standardized_channel, validate_residual, validate_transforms)
+                         standardize, standardized_channel, statistics, validate_residual, validate_transforms)
 from .units import valid_unit
 
 _WIDTH, _MODES = 24, 6
@@ -57,8 +57,7 @@ _ARCHITECTURES = {
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
 
-_CELL_STEPS = {"diffusion_reaction", "transport_reaction"}
-_EVOLUTION = {"periodic_step", *_CELL_STEPS}
+_EVOLUTION = {"periodic_step", *evolution.CELL_STEPS}
 _SPATIAL = {"gino", "rigno", "part_integral"}
 _POINT_SETS = _SPATIAL | {"gnot"}
 
@@ -106,11 +105,12 @@ def _option_names(options, method="field"):
         return common | {"weighted", "ridge", "physics_weights"}, common | fitted
     common.update({"width", "asinh_targets", "precision", "internal_targets"})
     training = UPDATE_OPTIONS | {"internal_physics"}
-    if options["kind"] in _CELL_STEPS:
+    if options["kind"] in evolution.CELL_STEPS:
         common -= {"log_targets", "asinh_targets", "internal_targets"}
         common.add("diffusivity")
         if options["kind"] == "transport_reaction":
             common.update({"velocity", "reactions", "boundaries", "electrostatic", "integration"})
+            fitted.add("cell_geometry")
         else:
             common.add("source_ratio")
         training.add("one_step")
@@ -178,9 +178,12 @@ def check_initialization(options, method, saved, data, *, preserve_mapping=False
         raise ValueError("initialize_from needs field training without a fitted input or POD basis")
     prior = restoration_options(saved, method)
     if options["kind"] == prior["kind"] == "transport_reaction":
-        # Learned rates depend on the time integration used to fit them.
+        # Learned rates depend on the spatial and temporal discretization used to fit them.
+        from .transport import check_integration
+        check_integration(prior)
         prior.setdefault("integration", "substep")
         options.setdefault("integration", prior["integration"])
+        options["cell_geometry"] = prior.setdefault("cell_geometry", "mean")
     current = restoration_options(options, method)
     if current["kind"] == prior["kind"] in _EVOLUTION:
         # Each step shares its weights. Only the target training run fixes its horizon.
@@ -204,7 +207,7 @@ def check_initialization(options, method, saved, data, *, preserve_mapping=False
 
 def trainable_frames(options):
     """Cell updates copy the known initial state. Other decoders can fit the first frame."""
-    return slice(1, None) if options["kind"] in _CELL_STEPS else slice(None)
+    return slice(1, None) if options["kind"] in evolution.CELL_STEPS else slice(None)
 
 
 def needs_basis_labels(options):
@@ -326,7 +329,12 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     if kind in _EVOLUTION:
         evolution.check_settings(options, spec, signature, ndim, built)
     if "residual_from" in options:
-        validate_residual(options, spec, signature, layouts, transformed)
+        # Fourier coarsening changes the input grid. A graph's latent grid is internal.
+        if transformed or options.get("center_field") or "input_rank" in options or (
+            family == "fourier" and "latent_grid" in options
+        ):
+            raise ValueError("residual_from requires original target units and unprojected input maps")
+        validate_residual(options, spec, signature, layouts)
     if family == "rbf":
         validate_rbf(options)
     elif family == "cell":
@@ -495,7 +503,7 @@ def prepare_options(options, data, spec, *, validation):
     ):
         raise ValueError(f"{options['kind']} requires at least one multi-frame training trajectory")
     if options["kind"] in _EVOLUTION:
-        if options["kind"] in _CELL_STEPS and any(len(s.t) < 2 for s, _ in data["train"]):
+        if options["kind"] in evolution.CELL_STEPS and any(len(s.t) < 2 for s, _ in data["train"]):
             raise ValueError(f"{options['kind']} needs an interval in each training trajectory")
         evolution.fit_clock(options, data["train"])
     if form == "dense" and "projected" not in options:
@@ -514,6 +522,30 @@ def prepare_options(options, data, spec, *, validation):
             _check_constant(s, constant)
             check_query(options, s, scalars)
     return method
+
+
+def fit_statistics(training, physical, *, options, spec):
+    """Resolve input and output scaling requirements before fitting moments."""
+    raw, zero_origin, scalar_sites = set(), set(), set()
+    family = _family(options)
+    if options["kind"] == "transport_reaction":
+        from .transport import physical_inputs
+        raw = physical_inputs(options)
+        zero_origin.update(physical)
+    elif options["kind"] == "diffusion_reaction":
+        # Initial fields use the target affine map. Diffusivities stay in m²/s.
+        raw.update(options["initial_features"])
+        raw.update(options["diffusivity"])
+    elif family == "cell":
+        inventory = options.get("inventory", ())
+        zero_origin.update(inventory, options.get("positive", ()))
+        raw.update(options.get("unscaled", ()))
+        masks = spec.get("masks", {})
+        raw.update(masks[k] for k in inventory if k in masks)
+    elif family == "rbf":
+        scalar_sites = set(options["features"]).difference(options["spatial"])
+    return statistics(training, physical, options=options, spec=spec,
+                      raw=raw, zero_origin=zero_origin, scalar_sites=scalar_sites)
 
 
 class FullGrid(nn.Module):
@@ -1236,6 +1268,7 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         from .transport import TransportReaction
         if training is not None:
             options.setdefault("integration", "split")
+            options.setdefault("cell_geometry", "faces")
         model = TransportReaction(options, spec, width, stats, _history)
     elif kind == "diffusion_reaction":
         model = evolution.DiffusionReaction(options, spec["grid"], width, stats, _history)
@@ -1375,7 +1408,7 @@ def frame_inputs(model, sample, stats, *, resolution=None):
     """Unbatched host data. Only independent frames may be stacked across cases."""
     _check_constant(sample, model.condition_names)
     form = model.input_form
-    if "initial_features" in model.options:
+    if model.options["kind"] in _EVOLUTION:
         return evolution.frames(sample, stats, model.options)
     features = _frame_features(model, sample, stats)
     if form not in {"grid", "history"}:

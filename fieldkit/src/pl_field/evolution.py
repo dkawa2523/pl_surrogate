@@ -8,7 +8,9 @@ from torch import nn
 from .blocks import interval_frames
 from .data import feature_names
 from .grid import closed_laplacian, widths
-from .transforms import normalize_fields, standardized_channel
+from .transforms import input_channel, normalize_fields, standardized_channel
+
+CELL_STEPS = {"diffusion_reaction", "transport_reaction"}
 
 
 def check_settings(options, spec, signature, ndim, built):
@@ -45,7 +47,7 @@ def check_settings(options, spec, signature, ndim, built):
         raise ValueError("one_step must be boolean")
     if kind == "transport_reaction":
         from .transport import validate_transport
-        validate_transport(options, spec, ndim)
+        validate_transport(options, spec, ndim, built=built)
         return
     coeff = options.get("diffusivity")
     if not isinstance(coeff, list) or len(coeff) != len(targets) or any(
@@ -92,7 +94,7 @@ def check_history(options, sample):
         check_transport(options, sample)
         return
     for name in set(options.get("diffusivity", ())):
-        values = sample.raw[name][:-1]
+        values = input_channel(sample, name, options)
         if values.numel():
             lo, hi = torch.aminmax(values)
             if lo < 0 or hi != lo:
@@ -111,12 +113,12 @@ def frames(sample, stats, options):
     drives = [i for i, k in enumerate(sample.names) if k not in initial and k not in coeff]
     k = len(initial)
     z = sample.t.new_zeros((len(sample.t), k + len(drives), *sample.shape[1:]))
-    if "diffusivity" in options:
+    if options["kind"] in CELL_STEPS:
         # Initial fields use the output scale. Physical coefficients retain their units.
         u = torch.stack([sample.raw[name][0] for name in initial])
         z[0, :k] = normalize_fields(u[None], stats)[0]
         for j, name in enumerate(coeff):
-            z[1:, j] = sample.raw[name][:-1]
+            z[1:, j] = input_channel(sample, name, options)
     else:
         for j, name in enumerate(initial):
             z[0, j] = standardized_channel(sample, stats, options, sample.names.index(name), name)[0]

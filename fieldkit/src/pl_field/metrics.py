@@ -35,7 +35,7 @@ def assessment_labels(spec, sample, values, masks, *, canonical=False):
 
 
 def reference_observations(spec, sample, truth, rules):
-    """Measure each validation reference once, before fitting any candidate."""
+    """Measure the submitted fields before replacing them with sampled profiles."""
     references = {}
     for name, rule in rules.items():
         if all(k in truth for k in field_names(rule)):
@@ -46,7 +46,7 @@ def reference_observations(spec, sample, truth, rules):
     return references
 
 
-def compare_case(spec, sample, fields, truth, rules, *, references=None, regions=None):
+def compare_case(spec, sample, fields, truth, rules, *, references, regions):
     """Compare an already matched pair. Validation can reuse precomputed observations."""
     report = {"errors": errors(spec, sample, fields, truth)}
     if not any(row["count"] for row in report["errors"].values()):
@@ -61,8 +61,6 @@ def compare_case(spec, sample, fields, truth, rules, *, references=None, regions
             report["selection_unavailable"] = missing
     if not rules:
         return report
-    if references is None:
-        references = reference_observations(spec, sample, truth, rules)
     result = {}
     for name, rule in rules.items():
         pred = observe(spec, sample, fields, rule)

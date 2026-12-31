@@ -62,6 +62,8 @@ def report(logger, action, summary, work):
                 logger.report_text(f"Grid {axes}: {shape} (first training case), targets: {summary['targets']}")
         ranges = [["candidate", "input", "train min", "train max", "projected"]]
         for label, model in summary["models"].items():
+            for reason in model.get("unmet", ()):
+                logger.report_text(f"{label}: {reason}")
             projected = model.get("projected")
             ranges.extend(
                 [label, key, lo, hi, key in projected if projected is not None else "unknown"]

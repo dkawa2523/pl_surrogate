@@ -16,7 +16,7 @@ def widths(z, faces=None, *, radial=False, span=None):
     if radial and (z[0] if faces is None else faces[0]) < 0:
         raise ValueError("radius must be nonnegative")
     if faces is not None:
-        bounds = z.new_tensor(faces)
+        bounds = edges(z, faces)
         if span is not None:
             bounds = bounds.clamp(*span)
         w = bounds.diff()
@@ -40,6 +40,13 @@ def space_widths(spec, *axes):
     radial = spec.get("measure") == "axisymmetric"
     return tuple(widths(axis, grid.get(f"{k}_edges"), radial=radial and k == "x")
                  for k, axis in zip("xyz", axes))
+
+
+def cell_dimensions(grid, axis):
+    """Cell widths and distances from each centre to its two faces, in metres."""
+    z = torch.tensor(grid[axis], dtype=torch.float64)
+    bounds = edges(z, grid[axis + "_edges"])
+    return torch.stack((bounds.diff(), z - bounds[:-1], bounds[1:] - z))
 
 
 def tensor_weights(*factors):
@@ -314,10 +321,16 @@ def interface_pair(axis, position):
     return i
 
 
-def harmonic_mean(a, b):
-    """Equal half-cell resistances in series, including impermeable faces."""
-    lo, hi = torch.minimum(a, b), torch.maximum(a, b)
-    return lo / (.5 + .5 * (lo / torch.where(hi > 0, hi, 1.)))
+def harmonic_mean(a, b, fraction=None):
+    """Series resistance including impermeable faces, with fraction of path in a."""
+    if fraction is None:
+        lo, hi = torch.minimum(a, b), torch.maximum(a, b)
+        weight = .5
+    else:
+        first = a <= b
+        lo, hi = torch.where(first, a, b), torch.where(first, b, a)
+        weight = torch.where(first, fraction, 1 - fraction)
+    return lo / (weight + (1 - weight) * (lo / torch.where(hi > 0, hi, 1.)))
 
 
 def face_flux(low, high, a, b, spacing, resistance):
@@ -333,15 +346,10 @@ def closed_laplacian(u, spacing, cell_width, dim):
     return (torch.cat((zero, gradient, zero), -1).diff() / cell_width).movedim(-1, dim)
 
 
-def electric_faces(charge_over_eps, spacing, electrode, voltage):
-    """Solve -Δφ = ρ/ε on uniform cells and return -grad φ on shared faces.
-
-    Axes are in x,y,z order. Opposite plates differ by voltage (high minus
-    low coordinate). The other faces are insulating. Permittivity is uniform.
-    """
+def _plate_potential(v, spacing, electrode):
+    """Uniform-cell Poisson inverse with grounded plates and insulating sides."""
     # Diagonalize the cell balance one axis at a time. Odd reflection at
     # electrodes gives sine modes 1..n, even reflection gives cosines 0..n-1.
-    v = charge_over_eps
     eigenvalue = 0
     phases = []
     for i, h in enumerate(spacing):
@@ -369,18 +377,53 @@ def electric_faces(charge_over_eps, spacing, electrode, voltage):
             modes = torch.nn.functional.pad(modes, (1, 0))
         v = torch.fft.irfft(modes, n=2 * len(phase))[..., :len(phase)].movedim(-1, dim)
 
+    return v
+
+
+def electric_faces(charge_over_eps, spacing, electrode, voltage, cells=()):
+    """Return -grad φ on faces (x,y,z). The high plate is at +voltage.
+
+    For rounded coordinates use the uniform inverse to correct the residual
+    of the actual finite volumes. Scale the source by relative volume so
+    each correction acts on fluxes shared by neighbours.
+    """
+    rhs = charge_over_eps
+    if cells:
+        volume = tensor_weights(*(c[0] / h for c, h in zip(cells, spacing)))
+        rhs = rhs * volume
+    v = _plate_potential(rhs, spacing, electrode)
+    # Accepted cell widths differ by <= 1e-4 and centre gaps by <= 3e-4.
+    # Each area / distance factor thus differs by < 6e-4 in 1..3D.
+    if cells:
+        for _ in range(4 if v.dtype == torch.float64 else 2):
+            residual = charge_over_eps
+            for i, (width, left, right) in enumerate(cells):
+                dim = -1 - i
+                p = v.movedim(dim, -1)
+                field = _cell_field(p, left, right, i == electrode)
+                residual = residual - (field.diff() / width).movedim(-1, dim)
+            v = v + _plate_potential(residual * volume, spacing, electrode)
     fields = []
     for i, h in enumerate(spacing):
         dim = -1 - i
         p = v.movedim(dim, -1)
-        # The homogeneous solution has a half-cell distance to each plate.
-        if i == electrode:
+        if cells:
+            field = _cell_field(p, *cells[i][1:], i == electrode)
+        elif i == electrode:
             field = torch.cat((-2 * p[..., :1], -p.diff(), 2 * p[..., -1:]), -1) / h
-            field = field - voltage / (p.shape[-1] * h)
         else:
             field = torch.nn.functional.pad(-p.diff() / h, (1, 1))
+        if i == electrode:
+            field = field - voltage / (p.shape[-1] * h)
         fields.append(field.movedim(-1, dim))
     return tuple(fields)
+
+
+def _cell_field(p, left, right, plates):
+    inner = -p.diff() / (right[:-1] + left[1:])
+    if plates:
+        return torch.cat((-p[..., :1] / left[0], inner, p[..., -1:] / right[-1]), -1)
+    return torch.nn.functional.pad(inner, (1, 1))
 
 
 def diffusion(u, eps, axis, dim, radial=False, contact=None):

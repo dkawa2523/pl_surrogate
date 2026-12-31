@@ -262,28 +262,41 @@ def check_teachers(spec):
     return units
 
 
+def profile_labels(spec, s, truth, names):
+    """Replace each submitted source field with its requested profiles, preferring direct measurements."""
+    if not names:
+        return truth
+    labels = dict(truth)
+    for name in names:
+        field = spec["teachers"][name]["field"]
+        if field in truth:
+            if name not in truth:
+                labels[name] = teacher_values(spec, s, truth, name)[0]
+            labels.pop(field, None)
+    return labels
+
+
 def teacher_labels(spec, s, truth, *, assessment):
     """Train on what was supplied. Score each declared profile once, in physical units."""
-    labels = dict(truth) if assessment and spec.get("teachers") else truth
-    for name, rule in spec.get("teachers", {}).items():
-        field = rule["field"]
-        if field in truth:
-            if name in truth:
-                raise ValueError(f"{s.id}: do not count {name} and its source field twice")
-            if assessment:
-                # Several profiles may share the same full reference.
-                labels[name] = teacher_values(spec, s, truth, name)[0]
-                labels.pop(field, None)
-        if assessment and (name not in labels or not torch.isfinite(labels[name]).any()):
-            raise ValueError(f"{s.id}: missing reference for {name}")
+    teachers = spec.get("teachers", {})
+    for name, rule in teachers.items():
         if name not in truth:
             continue
+        field = rule["field"]
+        if field in truth:
+            raise ValueError(f"{s.id}: do not count {name} and its source field twice")
         _times(s, rule)
         if field in s.domains:
             domain = s.domains[field]
             probe, *_ = teacher_values(spec, s, {field: domain.double()}, name)
             if not torch.isfinite(probe[torch.isfinite(truth[name])]).all():
                 raise ValueError(f"{s.id}: {name} outside physical domain")
+    if not assessment:
+        return truth
+    labels = profile_labels(spec, s, truth, teachers)
+    for name in teachers:
+        if name not in labels or not torch.isfinite(labels[name]).any():
+            raise ValueError(f"{s.id}: missing reference for {name}")
     return labels
 
 
