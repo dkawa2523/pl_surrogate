@@ -41,6 +41,8 @@ def _positive(value):
 
 
 def validate_transport(options, spec, ndim):
+    if options.get("integration", "substep") not in ("split", "substep"):
+        raise ValueError("transport_reaction integration must be split or substep")
     targets = list(spec["targets"])
     units = set(spec["targets"].values())
     if len(units) != 1:
@@ -164,13 +166,14 @@ def _exchange(diffusion, velocity, h):
             torch.where(small, even - v / 2, common + (-v).relu()))
 
 
-def _balance(u, diffusion, velocities, inflow, spacing):
-    """Use the same directed flux for a donor's loss and its neighbour's gain."""
-    gain = loss = 0
+def _balance(diffusion, velocities, inflow, spacing):
+    """Freeze the face speeds, not the donor concentrations, across transport stages."""
+    faces = []
+    loss = 0
     for i, (h, speed) in enumerate(zip(spacing, velocities)):
         dim = -1 - i
-        v = u.movedim(dim, -1)
-        forward, back = _exchange(diffusion.movedim(dim, -1), speed, h)
+        v = diffusion.movedim(dim, -1)
+        forward, back = _exchange(v, speed, h)
 
         def boundary(side, sign):
             key = "xyz"[i] + side
@@ -183,10 +186,18 @@ def _balance(u, diffusion, velocities, inflow, spacing):
 
         a, b = boundary("-", -1)
         c, d = boundary("+", 1)
-        incoming = (torch.cat((a, forward * v[..., :-1]), -1) + torch.cat((back * v[..., 1:], c), -1))
+        faces.append((dim, h, a, forward, back, c))
         outgoing = torch.cat((b, back), -1) + torch.cat((forward, d), -1)
-        gain = gain + incoming.movedim(-1, dim) / h
         loss = loss + outgoing.movedim(-1, dim) / h
+
+    def gain(u):
+        total = 0
+        for dim, h, a, forward, back, c in faces:
+            v = u.movedim(dim, -1)
+            incoming = torch.cat((a, forward * v[..., :-1]), -1) + torch.cat((back * v[..., 1:], c), -1)
+            total = total + incoming.movedim(-1, dim) / h
+        return total
+
     return gain, loss
 
 
@@ -215,6 +226,39 @@ def _implicit_transfer(rhs, transfers):
     return x
 
 
+def _exp4(v, p, p2, p4):
+    """Fourth degree Taylor of exp(P-I)v using nonnegative weights on P^j v."""
+    return (9 * v + 8 * p + 6 * p2 + p4) / 24
+
+
+def _transition(transfers, coupled):
+    """Propagate frozen rates, including losses in an absorbing last state."""
+    sink = transfers.diagonal(dim1=-2, dim2=-1)
+    flow = torch.cat((transfers - torch.diag_embed(sink), sink.unsqueeze(-2)), -2)
+    flow = torch.nn.functional.pad(flow, (0, 1))
+    outgoing = flow.sum(-2)
+    # Scale to <= 1/32 departure per column. P is a stochastic Euler step.
+    size = (outgoing[..., None, :-1].detach() * coupled).amax(-1)
+    size = torch.nn.functional.pad(size, (0, 1))
+    if not torch.isfinite(size).all():
+        raise FloatingPointError("nonfinite reaction rate times interval")
+    levels = (size.log2().ceil() + 5).clamp_min(0)
+    h = torch.exp2(-levels)
+    eye = torch.eye(flow.shape[-1], device=flow.device, dtype=flow.dtype)
+    p = torch.diag_embed(1 - h * outgoing) + h.unsqueeze(-2) * flow
+    p2 = p @ p
+    step = _exp4(eye, p, p2, p2 @ p2)
+    for i in range(int(levels.max())):
+        square = step @ step
+        # Remove roundoff before it can be amplified by repeated squaring.
+        step = torch.where((levels > i).unsqueeze(-2), square / square.sum(-2, keepdim=True), step)
+    return step[..., :-1, :-1]
+
+
+def _transfer(state, step):
+    return (step @ state.movedim(1, -1).unsqueeze(-1)).squeeze(-1).movedim(-1, 1)
+
+
 class TransportReaction(nn.Module):
     """Resolve transport on shared faces and solve local transfers together."""
 
@@ -223,6 +267,7 @@ class TransportReaction(nn.Module):
         self.history = history
         self.width = width
         self.step = options["time_step"]
+        self.split = options.get("integration", "substep") == "split"
         self.k = len(options["initial_features"])
         grid = spec["grid"]
         self.spacing = tuple((grid[a + "_edges"][-1] - grid[a + "_edges"][0]) / len(grid[a])
@@ -258,10 +303,22 @@ class TransportReaction(nn.Module):
             receiver = targets.index(r["to"]) if "to" in r else donor
             columns[j, receiver, donor] = 1
         self.register_buffer("columns", columns.flatten(1), persistent=False)
+        coupled = torch.eye(self.k, dtype=torch.bool)
+        if self.field:
+            charged = self.charge.flatten() != 0
+            coupled |= charged[:, None] & charged
+        self.register_buffer("coupled", coupled, persistent=False)
 
-    def _convert(self, u, dt, x, fields):
-        if not self.conversions:
-            return u
+    def _coupling(self, rates):
+        # A zero-rate path must not synchronize otherwise independent clocks.
+        # Keep one graph per interval, including during batched one-step training.
+        linked = rates.detach().flatten(1, -3).amax(1) > 0
+        coupled = self.coupled | linked | linked.mT
+        for i in range(self.k):
+            coupled |= coupled[:, :, i:i+1] & coupled[:, i:i+1, :]
+        return coupled
+
+    def _rates(self, u, x, fields):
         if hasattr(self, "rates"):
             # Keep a finite derivative at zero and compress large background/variation ratios.
             inputs = [(u / self.scale).asinh(), *(x[k] for k in self.drives)]
@@ -283,9 +340,7 @@ class TransportReaction(nn.Module):
                 wall.select(dim, side).copy_(rate.select(dim, side) / self.spacing[i])
                 rate = wall
             rates.append(rate)
-        # Backward Euler for the frozen transfer graph. Coupled sinks share their donor.
-        matrix = (torch.stack(rates, -1) @ self.columns).unflatten(-1, (self.k, self.k))
-        return _implicit_transfer(u.movedim(1, -1), dt.unsqueeze(-1) * matrix).movedim(-1, 1)
+        return (torch.stack(rates, -1) @ self.columns).unflatten(-1, (self.k, self.k))
 
     def forward(self, z, tau, previous=None):
         return interval_frames(self._advance, z, tau, previous, self.k, self.width, self.history)
@@ -309,12 +364,14 @@ class TransportReaction(nn.Module):
                 effective[j, self.k + self.names.index(key)] = 0
         return effective, [()] * len(z)
 
-    def _entering(self, velocity):
+    def _entering(self, velocity, remaining=None):
         used = set()
         for face, keys in self.inlets.items():
             v = velocity["xyz".index(face[0])]
             inward = v[..., 0] if face[1] == "-" else -v[..., -1]
             active = (inward.movedim(1, 0).flatten(1) > 0).any(1)
+            if remaining is not None:
+                active = active & (remaining.reshape(-1) > 0)
             used.update(k for k, flag in zip(keys, active.expand(self.k).tolist()) if flag)
         return used
 
@@ -338,9 +395,10 @@ class TransportReaction(nn.Module):
             voltage = x[self.field["voltage"]].flatten(2)[..., :1].reshape(len(u), 1, *([1] * len(self.spacing)))
             mu = torch.cat([x[k] if k else torch.zeros_like(u[:, :1]) for k in self.field["mobility"]], 1)
             mobility = [_faces(mu * self.charge.sign(), -1-i) for i in range(len(self.spacing))]
-        # Choose independent substeps even when one_step batches successive intervals.
+
+        coupled = self.coupled
         remaining = u.new_full((len(u), 1, *([1] * len(self.spacing))), self.step)
-        for _ in range(1024):
+        for iteration in range(1024):
             fields = ()
             velocity = flow or [None] * len(self.spacing)
             if self.field:
@@ -349,24 +407,55 @@ class TransportReaction(nn.Module):
                 fields = [v.movedim(-1-i, -1) for i, v in enumerate(e)]
                 velocity = [m * f + (flow[i] if flow else 0.) for i, (m, f) in enumerate(zip(mobility, fields))]
             if used is not None:
-                used.update(self._entering(velocity))
-            gain, loss = _balance(u, diffusion, velocity, inflow, self.spacing)
+                used.update(self._entering(velocity, remaining))
+            if iteration == 0 or self.field:
+                gain, loss = _balance(diffusion, velocity, inflow, self.spacing)
             bound = loss
             if self.field:
                 # Resolve dielectric relaxation in addition to the outgoing flux bound.
                 sigma = (self.charge.abs() * mu * u).sum(1, keepdim=True)
-                bound = torch.maximum(bound, sigma / self.field["permittivity"])
-            maximum = bound.detach().amax(tuple(range(1, u.ndim)), keepdim=True)
-            parts = (remaining * maximum / .9).ceil().clamp_min(1)
-            if not (parts <= 1024).all():
-                break
-            dt = remaining / parts
-            state = (1 - dt * loss) * u + dt * gain
-            if not fields:
-                # Two-stage SSP Runge-Kutta for fixed transport, including boundary inflow.
-                gain, loss = _balance(state, diffusion, velocity, inflow, self.spacing)
-                state = .5 * (u + (1 - dt * loss) * state + dt * gain)
-            u = self._convert(state, dt, x, fields)
+                gap = sigma / self.field["permittivity"]
+                if self.split:
+                    gap = gap * (self.charge != 0)
+                bound = torch.maximum(bound, gap)
+            if self.split:
+                # Rates see all species at the common physical time, never a mixture
+                # of different internal times. Transfer partners share one clock.
+                if self.conversions and iteration == 0:
+                    rates = self._rates(u, x, fields)
+                    coupled = self._coupling(rates)
+                    local = coupled.view(len(u), *([1] * len(self.spacing)), self.k, self.k)
+                peak = bound.flatten(2).amax(2)
+                peak = (peak[:, None] * coupled).amax(2).view(len(u), *self.scale.shape[1:])
+                if (remaining * peak > .45 * 1024).any():
+                    break
+                dt = torch.minimum(remaining, .45 / peak.clamp_min(.45 / self.step))
+                if self.conversions:
+                    transfer = _transition(.5 * dt.movedim(1, -1).unsqueeze(-2) * rates, local)
+                    u = _transfer(u, transfer)
+            else:
+                maximum = bound.detach().amax(tuple(range(1, u.ndim)), keepdim=True)
+                parts = (remaining * maximum / .9).ceil().clamp_min(1)
+                if not (parts <= 1024).all():
+                    break
+                dt = remaining / parts
+            retained = 1 - dt * loss
+            state = retained * u + dt * gain(u)
+            if self.split:
+                # Apply the same polynomial to the frozen flux without a dense spatial matrix.
+                second = retained * state + dt * gain(state)
+                third = retained * second + dt * gain(second)
+                fourth = retained * third + dt * gain(third)
+                state = _exp4(u, state, second, fourth)
+            elif not fields:
+                state = .5 * (u + retained * state + dt * gain(state))
+            u = state
+            if self.conversions:
+                if self.split:
+                    u = _transfer(state, transfer)
+                else:
+                    matrix = self._rates(state, x, fields)
+                    u = _implicit_transfer(state.movedim(1, -1), dt.unsqueeze(-1) * matrix).movedim(-1, 1)
             remaining = remaining - dt
             if not remaining.any():
                 if not torch.isfinite(u).all() or (u < 0).any():

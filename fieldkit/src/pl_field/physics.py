@@ -243,7 +243,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
     mesh = dict(zip(grid_axes, values))
     shape = values[0].shape
     field_shape = shape if field_frames is None else (len(t[field_frames]), *shape[1:])
-    needs_origin = False
+    required_frames = torch.zeros_like(keep) if check_only and keep is not None else None
 
     def coordinate(key):
         # Check only coordinates used by the term, and keep their original graph.
@@ -295,17 +295,16 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                         return
             raise ValueError(f"{key}: field disconnected from coordinates, use grid or supply constants as inputs")
 
-    def read(node, active, spatial_diff=(), *, on_face=False, frames=None):
+    def read(node, active, spatial_diff=((), ()), *, on_face=False, frames=None):
         # With no support, resolve every name and operation without sampling a value.
         def pointwise(fn, *args):
             parts = [read(arg, active, spatial_diff, on_face=on_face, frames=frames) for arg in args]
             return fn(*parts) if active is not None else None
 
         def sample(key, value, *, field):
-            nonlocal needs_origin
             if check_only:  # During audit, field entries are unit names.
-                if field and frames is not None and frames[0]:
-                    needs_origin = True
+                if field and frames is not None:
+                    required_frames.logical_or_(frames)
                 return None
             on_grid(value, key, field_shape if field else shape)
             if field and field_domain is not None and (domain := field_domain(key)) is not None:
@@ -321,8 +320,11 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                 if active[0].any():
                     raise ValueError(f"{key} requires a prediction at origin_time")
                 selected = active[field_frames]
-            if auto and spatial_diff:
-                check_connection(key, value, selected, spatial_diff, field)
+            derivatives, constancy = spatial_diff
+            if field:
+                derivatives += constancy
+            if auto and derivatives:
+                check_connection(key, value, selected, derivatives, field)
             return masked_values(value, selected)
 
         if isinstance(node, ast.Constant):
@@ -400,7 +402,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
 
     if check_only:
         read(tree.body, None, frames=keep)
-        return needs_origin
+        return required_frames
     return read(tree.body, keep, on_face=region == "interface")
 
 
@@ -432,32 +434,25 @@ def _equation_inputs(sample):
     return {key: sample.raw[key] for key in sample.raw if key not in sample.map_axes}
 
 
-def has_support(term, sample, spec):
-    """Check applicability on the original equation clock, without computing a residual."""
+def physics_support(terms, sample, spec, *, trace=True):
+    """Trace which field frames each applicable equation reads, including time stencils."""
+    if not terms:
+        return {}
     sample = sample.physics_sample or sample
     try:
-        mask = binary_mask(_equation_inputs(sample), term["mask"], spec, sample.realized) if "mask" in term else None
-        frames, _, _ = _support(
-            term, mask, sample.axes, sample.t, spec["grid"], check_only=False, frames_only=True,
-            timed=sample.signature["timed"], origin=sample.origin_time, interface=_interface(term, sample.axes),
-        )
-        return frames is not None
-    except ValueError as exc:
-        raise ValueError(f"{sample.id}: {term['name']}: {exc}") from exc
-
-
-def validate_physics(spec, sample, *, check_origin=False):
-    """Check declarations and, if requested, trace the frames needed from predicted fields."""
-    if not spec["physics"]:
-        return False
-    try:
         return _evaluate(
-            spec["physics"], spec["targets"], _equation_inputs(sample), sample.axes, sample.t,
-            layout=spec, check_only=True, check_origin=check_origin, timed=sample.signature["timed"],
+            terms, spec["targets"], _equation_inputs(sample), sample.axes, sample.t,
+            layout=spec, check_only=True, trace=trace, timed=sample.signature["timed"],
             origin=sample.origin_time, realized=sample.realized,
         )
     except ValueError as exc:
         raise ValueError(f"{sample.id}: {exc}") from exc
+
+
+def validate_physics(spec, sample, *, check_origin=False):
+    """Check declarations and, if requested, the need for an auxiliary prediction."""
+    required = physics_support(spec["physics"], sample, spec, trace=check_origin)
+    return any(frames[0] for frames in required.values())
 
 
 def evaluate_sample(terms, fields, sample, spec, *, training=False, coordinates=None, external=False, cropped=False):
@@ -532,7 +527,7 @@ def evaluate_physics(terms, fields, inputs, x=None, y=None, t=None, *, axes=None
 
 
 def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized,
-              coordinates=None, training=False, check_only=False, check_origin=False,
+              coordinates=None, training=False, check_only=False, trace=False,
               field_domain=None, field_frames=None, cropped=False, pointwise=False):
     grid = layout["grid"]
     total = axes["x"].new_zeros(())
@@ -576,7 +571,7 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             interface = _interface(term, axes)
             mask = binary_mask(inputs, term["mask"], layout, realized) if "mask" in term else None
             keep, w, support_unit = _support(
-                term, mask, axes, t, grid, check_only=skip and not check_origin, frames_only=check_origin,
+                term, mask, axes, t, grid, check_only=skip and not trace, frames_only=trace,
                 timed=timed, origin=origin, interface=interface,
             )
             r = _residual(
@@ -585,9 +580,9 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
                 layout=layout, field_domain=field_domain, field_frames=field_frames, check_only=check_only,
                 cropped=cropped, pointwise=pointwise,
             )
-            if check_only and r:
-                return True
             if skip:
+                if check_only and r is not None:
+                    reports[name] = r
                 continue
             if keep is None:
                 reports[name] = {
@@ -639,4 +634,4 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             reports[name] = info
         except (SyntaxError, TypeError, KeyError, ValueError, OverflowError) as exc:
             raise ValueError(f"physics term {name!r}: {exc}") from exc
-    return False if check_only else (total, reports)
+    return reports if check_only else (total, reports)

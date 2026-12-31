@@ -110,7 +110,7 @@ def _option_names(options, method="field"):
         common -= {"log_targets", "asinh_targets", "internal_targets"}
         common.add("diffusivity")
         if options["kind"] == "transport_reaction":
-            common.update({"velocity", "reactions", "boundaries", "electrostatic"})
+            common.update({"velocity", "reactions", "boundaries", "electrostatic", "integration"})
         else:
             common.add("source_ratio")
         training.add("one_step")
@@ -176,8 +176,12 @@ def check_initialization(options, method, saved, data, *, preserve_mapping=False
     """Require the same field operator. A fitted basis would change the meaning of its weights."""
     if method != "field" or _family(options) == "pod" or "input_rank" in options:
         raise ValueError("initialize_from needs field training without a fitted input or POD basis")
-    current = restoration_options(options, method)
     prior = restoration_options(saved, method)
+    if options["kind"] == prior["kind"] == "transport_reaction":
+        # Learned rates depend on the time integration used to fit them.
+        prior.setdefault("integration", "substep")
+        options.setdefault("integration", prior["integration"])
+    current = restoration_options(options, method)
     if current["kind"] == prior["kind"] in _EVOLUTION:
         # Each step shares its weights. Only the target training run fixes its horizon.
         if preserve_mapping and options["time_step"] != prior["time_step"]:
@@ -196,6 +200,11 @@ def check_initialization(options, method, saved, data, *, preserve_mapping=False
                  if current.get(k, defaults.get(k)) != prior.get(k, defaults.get(k))]
     if different:
         raise ValueError(f"initialize_from: incompatible model settings {sorted(different)}")
+
+
+def trainable_frames(options):
+    """Cell updates copy the known initial state. Other decoders can fit the first frame."""
+    return slice(1, None) if options["kind"] in _CELL_STEPS else slice(None)
 
 
 def needs_basis_labels(options):
@@ -1225,6 +1234,8 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
                                       spatial, _CONV[ndim - 1], _history)
     elif kind == "transport_reaction":
         from .transport import TransportReaction
+        if training is not None:
+            options.setdefault("integration", "split")
         model = TransportReaction(options, spec, width, stats, _history)
     elif kind == "diffusion_reaction":
         model = evolution.DiffusionReaction(options, spec["grid"], width, stats, _history)

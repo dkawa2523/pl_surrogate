@@ -98,7 +98,7 @@ def main():
                 "index": str(a.out / "index.json"),
             }
             for key in ("average", "observation_errors", "selection_masks", "selection_metrics", "input_history",
-                        "new_input_metrics"):
+                        "new_input_metrics", "new_input_selection_metrics"):
                 if key in report:
                     result[key] = report[key]
         elif a.action == "measure":

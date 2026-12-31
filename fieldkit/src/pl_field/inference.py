@@ -17,7 +17,7 @@ from .data import (
     spec_from, split_identity, stream_digest, write_npz,
 )
 from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
-                      reference_observations, summarize)
+                      new_input_metrics, reference_observations)
 from .models import build, check_query, model_inputs, needs_coordinates, predict_fields
 from .observables import check_teachers, observation_masks, observe_fields, teacher_labels, with_quadrature
 from .point_inputs import part_amount, part_measure, source_positions
@@ -471,7 +471,7 @@ def run_prediction(run, source, out, *, model=None, test=False):
         result.update(comparison_metrics(reports, quantities, groups=groups))
         result["input_history"] = dict(Counter(m["input_history"] for m in index))
         new = {k: m for k, m in reports.items() if m["input_history"] == "new"}
-        result["new_input_metrics"] = summarize(new, quantities, groups=groups)
+        result.update(new_input_metrics(new, quantities, groups, masked=bool(regions)))
         if rules:
             result["observations"] = rules
     save(folder / "index.json", result)

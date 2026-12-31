@@ -38,10 +38,10 @@ from .losses import (check_teacher_support, loss_scales, observation_loss, targe
 from .metrics import averaging_groups, comparison_metrics, supervised_labels
 from .models import (build, check_initialization, forward_frames, frame_inputs, input_form, model_inputs, needs_basis_labels,
                      needs_coordinates, network_fields, output_units, prepare_frames, prepare_options,
-                     query_inputs, restoration_options, scalar_inputs)
+                     query_inputs, restoration_options, scalar_inputs, trainable_frames)
 from .observables import check_observations, check_teachers, teacher_labels, with_quadrature
 from .optimization import accumulate, gradient_epochs, prepare_updates
-from .physics import evaluate_sample, has_support, physics_inputs, validate_physics
+from .physics import evaluate_sample, physics_inputs, physics_support, validate_physics
 from .table import read_task
 from .transforms import (fit_fields, grid_predictions, input_names, normalize_fields, restore_mapping, statistics,
                          target_statistics, transform_training)
@@ -166,9 +166,9 @@ def _prepare_experiment(config, root, *, groups=None):
     buffer = CaseBuffer()
     layout = case_layout(spec)
     signature = None
+    # Transferred histories determine which convention records the new training rows.
+    sources, used_groups = _initializations(config, root, spec, split, history)
     for part in ("train", "val"):
-        if part == "val":
-            sources, used_groups = _initializations(config, root, spec, split, history)
         # Validation cases are compared only against training, never against each other.
         known = history.copy() if part == "val" and split[part] else None
         examples = []
@@ -359,6 +359,13 @@ def _candidate(opt, data, spec, *, train_only):
     return options, signature, method, terms
 
 
+def _trainable_labels(sample, truth, learned):
+    """Count supervision separately from the loss on the full requested trajectory."""
+    if not learned.start or sample.requested.start:
+        return truth.keys()  # No fixed frame among the requested labels.
+    return {k for k, v in truth.items() if torch.isfinite(v[learned]).any()}
+
+
 def _materialize(plan, data, spec, physical):
     """Only the current candidate owns fitted statistics and transformed training labels."""
     options, signature, method, terms = plan
@@ -370,6 +377,7 @@ def _materialize(plan, data, spec, physical):
     form = input_form(options, method)
     local = dict(spec, targets=output_units(spec, options)) if options.get("internal_targets") else spec
     support = Counter()
+    learned = trainable_frames(options)
     for i, (s, truth) in enumerate(view["train"]):
         frames = model_sample(s, form, terms, local)
         if frames is not s:
@@ -379,10 +387,10 @@ def _materialize(plan, data, spec, physical):
             available = [k for k, v in truth.items() if torch.isfinite(v).any()]
             if len(available) != len(truth):
                 truth = field_view(truth, keys=available)
-            applicable = [t["name"] for t in terms if has_support(t, s, local)]
-            support.update(applicable)
-            if not truth and not applicable:
-                raise ValueError(f"{s.id}: no observations or differentiable physics terms")
+            required = physics_support(terms, s, local)
+            support.update(required.keys())
+            if not any(mask[learned].any() for mask in required.values()) and not _trainable_labels(frames, truth, learned):
+                raise ValueError(f"{s.id}: no observations or differentiable physics terms on trainable frames")
         if options.get("one_step"):
             if terms or truth.keys() != spec["targets"].keys() or any(
                 not torch.isfinite(y[1:]).all() for y in truth.values()
@@ -505,7 +513,7 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales, facto
             penalty, [tensor for _, tensor in checks], retain_graph=True, allow_unused=True
         )
         for (k, _), g in zip(checks, gradients):
-            if g is not None and torch.isfinite(g).all() and g.any():
+            if g is not None and torch.isfinite(g).all() and g[trainable_frames(options)].any():
                 unobserved.discard(k)
     return supervised + penalty
 
@@ -589,7 +597,10 @@ def _fit_fields(model, training, stats, spec, terms, label_stats):
     options = model.options
     spec = dict(spec, targets=model.output_units)
     counts = Counter(k for _, truth in training for k in truth)
-    observed = {spec.get("teachers", {}).get(k, {}).get("field", k) for k in counts}
+    learned = trainable_frames(options)
+    teachers = spec.get("teachers", {})
+    observed = {teachers.get(k, {}).get("field", k)
+                for s, truth in training for k in _trainable_labels(s, truth, learned)}
     unobserved = model.output_units.keys() - observed
     # A surface sampled after physical decoding needs its physical scale and full forward path.
     trace = hasattr(model, "volume_axes")

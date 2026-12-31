@@ -108,6 +108,14 @@ def comparison_metrics(cases, quantities=None, *, groups=None, selection_ids=Non
     return result
 
 
+def new_input_metrics(cases, quantities, groups, *, masked):
+    """Weight just the unseen cases. Re-scoring uses independent references only."""
+    result = {"new_input_metrics": summarize(cases, quantities, groups=groups)}
+    if masked:
+        result["new_input_selection_metrics"] = summarize(cases, quantities, groups=groups, field="selection_errors")
+    return result
+
+
 def reference_metrics(spec, reports, provenance, *, groups=None):
     """Use the same case reports for all matched and independently confirmed references."""
     independent = {k: r for k, r in reports.items() if provenance[k]["status"] == "independent"}
@@ -115,12 +123,12 @@ def reference_metrics(spec, reports, provenance, *, groups=None):
     result = comparison_metrics(reports, quantities, groups=groups)
     verified = comparison_metrics(independent, quantities, groups=groups)
     result.update({"independent_" + k: verified.get(k, {}) for k in result})
+    new = {k: r for k, r in independent.items() if provenance[k]["input_history"] == "new"}
+    result.update(new_input_metrics(new, quantities, groups, masked="selection_metrics" in result))
     result.update(average="group" if groups else "case",
                   matched_cases=len(reports), independent_cases=len(independent),
                   units_checked=all(p["units_checked"] for p in provenance.values()),
-                  independent_input_history=dict(Counter(provenance[k]["input_history"] for k in independent)),
-                  new_input_metrics=summarize({k: r for k, r in independent.items()
-                                               if provenance[k]["input_history"] == "new"}, quantities, groups=groups))
+                  independent_input_history=dict(Counter(provenance[k]["input_history"] for k in independent)))
     if groups:
         result["groups"] = groups
     return result

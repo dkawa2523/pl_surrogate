@@ -149,7 +149,7 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
                 return active
             return _neighbors(active, directions, one_sided=one_sided)
 
-        differentiated[required] = keys
+        differentiated[required] = keys, ()
         return required
 
     def time(active):
@@ -174,6 +174,9 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
         # Check spatial constancy over every frame used by autograd.
         return active.any(dims, keepdim=True).expand_as(active)
 
+    # Check constancy of the combined coefficient. Known inputs can cancel,
+    # but fields must still have live derivatives along the checked axes.
+    differentiated[permittivity] = (), tuple(space)
     all_axes = spatial(*space)
     partials = tuple(spatial(key) for key in space)
     functions = {
@@ -249,6 +252,7 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
         return balance(active, u, k, radial, contact)[active]
 
     def apply(name, args, active, spatial_diff, read, frames, on_face):
+        derivatives, constancy = spatial_diff
         if name in ("poisson", "conduction", "continuity") and geometry == "axisymmetric":
             raise ValueError(f"choose {name}_rz or explicitly set measure=cartesian")
         if name in ("conduction", "conduction_rz", "face_flux"):
@@ -258,7 +262,7 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
             if boundary is None or boundary[0] not in space or len(args) != len(space):
                 raise ValueError("normal requires a spatial boundary and one flux component per axis")
             key, side = boundary
-            if key in spatial_diff or (active is not None and active.sum() != active.select(axes[key][0], side).sum()):
+            if key in derivatives or (active is not None and active.sum() != active.select(axes[key][0], side).sum()):
                 raise ValueError("normal is defined only on the boundary")
             parts = [read(arg, active, spatial_diff, frames=frames) if k == key else read(arg, None, spatial_diff)
                      for k, arg in zip(space, args)]
@@ -277,19 +281,17 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
                 raise ValueError(f"{name} requires grid")
             if x[0] < 0:
                 raise ValueError("radius must be nonnegative")
-        if auto and spatial_diff and time in stencils:
+        if auto and derivatives and time in stencils:
             raise ValueError("take spatial derivatives before time differences")
         values = []
         for arg, stencil in zip(args, stencils):
             need = active if active is None or stencil is None else stencil(active)
-            # Poisson checks the resulting coefficient, allowing constant
-            # expressions whose individual operands vary across a frame.
             # The preflight walk only needs frame membership. Spatial
             # neighbours cannot introduce an earlier time.
             required = time(frames) if frames is not None and stencil is time else frames
             # Time and tangent stencils stay on the face. A normal stencil needs nodes.
-            directions = differentiated.get(stencil, ())
-            part = read(arg, need, spatial_diff + directions, frames=required,
+            directions, checks = differentiated.get(stencil, ((), ()))
+            part = read(arg, need, (derivatives + directions, constancy + checks), frames=required,
                         on_face=on_face and interface[0] not in directions)
             # Fill unused locations only after evaluating on the required
             # samples. In particular, never evaluate a masked singularity.

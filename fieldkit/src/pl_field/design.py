@@ -11,7 +11,8 @@ import numpy as np
 from .criteria import assess, ranking, validate_criteria
 from .data import (
     arrays, case_layout, check_keys, file_digest, input_times, load, output_dir,
-    partitions, physical_id, resolve_maps, resolved_inputs, save, spec_from, split_identity, trajectory_inputs, vector,
+    partitions, physical_id, relative_point_weights, resolve_maps, resolved_inputs, save, spec_from,
+    split_identity, trajectory_inputs, vector,
 )
 from .metrics import errors, reference_metrics
 from .observables import observation_frames, with_quadrature
@@ -356,21 +357,12 @@ def training_usage(index, requests, source, *, root="."):
     # Old searches rely on the supplied history. New ones can also detect a wrong file.
     digest = index.get("split_digest")
     verified = not digest or digest == json_digest(split_identity(task, training_root))
-    if index.get("initializations"):
-        # The target task alone cannot reconstruct training in prior runs.
-        # Use the combined history recorded for the exact predicted inputs.
-        entries = {entry["id"]: entry for entry in index["cases"]}
-        usage = {}
-        for row in requests:
-            entry = entries.get(row["id"])
-            if not entry or entry.get("input_history") not in {"known", "new"}:
-                continue
-            _, maps, sites = resolve_maps(spec, {}, arrays(row.get("maps", {}), root))
-            if entry["input_id"] == physical_id(spec, row, maps | sites, canonical=True):
-                used = entry["input_history"] == "known"
-                if used or verified:
-                    usage[row["id"]] = used
-        return usage
+    transferred = bool(index.get("initializations"))
+    # Exact design rows retain the predictor's history convention. The target
+    # task alone cannot reconstruct the history of a transferred predictor.
+    entries = {}
+    if transferred or (digest and verified and relative_point_weights(spec)):
+        entries = {entry["id"]: entry for entry in index.get("cases", ())}
     axes, layouts, _ = case_layout(spec)
     clock = next(iter(index.get("cases", ())), None)
     first = split["train"][0]
@@ -379,9 +371,16 @@ def training_usage(index, requests, source, *, root="."):
     used = {}
 
     def match(row, folder, *, record=None):
+        local, maps, sites = resolve_maps(spec, layouts, arrays(row.get("maps", {}), folder))
+        if record is None:
+            entry = entries.get(row["id"])
+            if (entry and entry.get("input_history") in {"known", "new"}
+                    and entry.get("input_id") == physical_id(spec, row, maps | sites, canonical=True)):
+                return entry["input_history"] == "known"
+            if transferred:
+                return None
         row = resolved_inputs(spec, row)
         waves = row.get("signals", {})
-        local, maps, sites = resolve_maps(spec, layouts, arrays(row.get("maps", {}), folder))
         supplied = row.get("conditions", {}).keys() | maps.keys()
         if (waves.keys() != signals or supplied != spec.get("units", {}).keys()
                 or bool(row.get("geometry")) != bool(first.get("geometry"))):
@@ -391,9 +390,10 @@ def training_usage(index, requests, source, *, root="."):
                                         known=used if record is None else (), record=record)
         return state == "known"
 
-    for part in ("train", "val"):
-        for row in split[part]:
-            match(row, training_root, record=used)
+    if not transferred:
+        for part in ("train", "val"):
+            for row in split[part]:
+                match(row, training_root, record=used)
     usage = {}
     for row in requests:
         reused = match(row, root)

@@ -153,6 +153,9 @@ def report(logger, action, summary, work):
         _metrics(logger, f"{action}/selection", summary["selection_metrics"])
         if "independent_selection_metrics" in summary:
             _metrics(logger, f"{action}/independent/selection", summary["independent_selection_metrics"])
+    if "new_input_selection_metrics" in summary:
+        source = "new" if action == "evaluate" else "independent/new"
+        _metrics(logger, f"{action}/{source}/selection", summary["new_input_selection_metrics"])
     if action == "evaluate":
         if "input_history" in summary:
             logger.report_text(f"Held-out input history: {summary['input_history']}")

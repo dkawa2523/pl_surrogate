@@ -1310,10 +1310,10 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
 
 def inherit_history(history, identities):
     """Keep the longest visibility of each input used to fit or select either checkpoint."""
-    version = next(iter(history)).partition(":")[0] + ":"
-    if not identities or not all(key.startswith(version) for key in identities):
+    items = identities if isinstance(identities, dict) else dict.fromkeys(identities or ())
+    version = next(iter(history or items), "").partition(":")[0] + ":"
+    if not items or not all(key.startswith(version) for key in items):
         raise ValueError("initialize_from requires matching input history versions")
-    items = identities if isinstance(identities, dict) else dict.fromkeys(identities)
     for key, end in items.items():
         if end is None or key not in history:
             history[key] = end
@@ -1321,7 +1321,7 @@ def inherit_history(history, identities):
             history[key] = max(history[key], end)
 
 
-def _visible_match(spec, row, maps, through, known, record):
+def _visible_match(spec, row, maps, through, known, record, tag):
     """Match only the query's last prefix. Common starts do not imply equal trajectories."""
     fixed, events = observation_events(row["signals"], spec.get("signal_options", {}), through)
     base = _input_digest(spec, dict(row, signals=fixed), maps)
@@ -1330,15 +1330,33 @@ def _visible_match(spec, row, maps, through, known, record):
         if record is not None:
             # A prefix lasts until the next arrival (exclusive). For a shared
             # prefix any matching run suffices. None denotes no further update.
-            key = "v7:seen:" + digest.hexdigest()
+            key = f"{tag}:seen:" + digest.hexdigest()
             previous = record.get(key, arrival)
             if previous is not None:
                 record[key] = max(previous, arrival)
         digest.update(json.dumps(samples, separators=(",", ":")).encode())
-    key = "v7:seen:" + digest.hexdigest()
+    key = f"{tag}:seen:" + digest.hexdigest()
     if record is not None:
         record[key] = None
     return key in known and (known[key] is None or through < known[key])
+
+
+def relative_point_weights(spec):
+    """Case-supplied quadrature arrays whose common scale carries no physical unit."""
+    return {cols["weights"] for group, cols in _point_groups(spec)
+            if "weights" in cols and "weight_unit" not in group}
+
+
+def _relative_weights(weights):
+    """Remove exactly one shared scale without rounding ratios or underflow."""
+    # Each positive binary64 value is an odd integer times a power of two.
+    # Strip the shared odd factor and keep only differences in exponent.
+    mantissa, exponent = np.frexp(weights)
+    integer = np.ldexp(mantissa, 53).astype(np.int64)
+    shift = np.frexp(integer & -integer)[1] - 1
+    integer >>= shift
+    exponent += shift
+    return np.column_stack((integer // np.gcd.reduce(integer), exponent - exponent[0]))
 
 
 def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None, sites=None):
@@ -1376,11 +1394,21 @@ def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None, 
     current = materialized | repeated if repeated else materialized
     # One history convention per fit. Previously saved IDs keep their original rules.
     signals = row.get("signals", {})
+    tag = next(iter(record or known), "").partition(":")[0]
+    relative = relative_point_weights(spec) & sites.keys() if sites else ()
     if record is not None:
         rolling = "origin_time" not in row and any(w["kind"] == "observed" for w in signals.values())
-        version = "v7" if rolling else "v6"
-    else:
-        version = next(iter(known), "").partition(":")[0]
+        base = "v7" if rolling else "v6"
+        expected = base + "-relative" if relative else base
+        if not record:
+            tag = expected
+        elif tag not in (base, expected):
+            raise ValueError("initialize_from requires matching input history versions")
+    version = tag.removesuffix("-relative")
+    history_maps = current
+    if tag != version:
+        # Only the ratios within each cloud matter. Pairing and design keep the actual arrays.
+        history_maps = current | {k: _relative_weights(current[k]) for k in relative}
     history = row
     if version in ("v5", "v6", "v7") and "parts" in row.get("geometry", {}):
         assembly = history_assembly(row["geometry"])
@@ -1393,22 +1421,22 @@ def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None, 
         waves, available = history_waveforms(signals, spec.get("signal_options", {}), through=through)
         if waves is not signals:
             history = dict(history, signals=waves)
-    digest = _input_digest(spec, history, current)
+    digest = _input_digest(spec, history, history_maps)
     if version in ("v3", "v4", "v5", "v6", "v7"):
-        key = f"{version}:{digest}"
+        key = f"{tag}:{digest}"
         matched = key in known
         if record is not None:
             record[key] = None
         if version == "v7" and (record is not None or not matched):
-            matched = _visible_match(spec, history, current, float(t[-1]), known, record) or matched
+            matched = _visible_match(spec, history, history_maps, float(t[-1]), known, record, tag) or matched
         elif version == "v6" and signals and available is not history["signals"]:
             # Old assets stored the recording and the visible endpoint in a single set.
-            visible = _input_digest(spec, dict(history, signals=available), current)
-            matched = matched or f"v6:{visible}" in known
+            visible = _input_digest(spec, dict(history, signals=available), history_maps)
+            matched = matched or f"{tag}:{visible}" in known
         status = ("known" if matched else "new") if known else "unverified"
         if record is not None:
             return None, status, repeated
-        physical = digest if history is row else _input_digest(spec, row, current)
+        physical = digest if history is row and current is history_maps else _input_digest(spec, row, current)
         return "v3:" + physical, status, repeated
     identity = "v3:" + digest
     if not known:

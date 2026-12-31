@@ -117,7 +117,7 @@ pl-field-clearml run score work/trial-score.json
 
 `score` と `confirm` は本体と同じ [参照の出所](../../fieldkit/README.md#後着の正解と独立確認) を扱います。`References` 表でケースごとの出所と独立性を確認できます。異なる入力に対する同じ参照 NPZ の割当は `conflicting_reference` となり、独立集計から外れます。ファイルを複製すると同一実体という情報が失われるため、登録前に出所と割当を確認してください。通常の集計には出所不明や自己参照も含まれます。独立参照の件数と照合件数、`independent` の誤差を確認します。全欠測で計算できない誤差はスカラーとして送信しません。
 
-`audit` では訓練と重複する検証 ID と必須教師の不足を確認できます。`evaluate/selection`・`score/selection` はモデル選定と同じ採点域、`evaluate/new` は新規入力だけの全域の結果です。`Indistinguishable changes` は変更を区別できなかった負荷を示します。面の位置が未照合の参照は独立集計に含めません。
+`audit` では訓練と重複する検証 ID と必須教師の不足を確認できます。`evaluate/selection`・`score/selection` はモデル選定と同じ採点域、`evaluate/new` は新規入力だけの全域の結果です。本体 0.2.52 以降で選定用マスクを使うと、`evaluate/new/selection` は新規保留入力、`score/independent/new/selection` は新規入力の独立参照について、その採点域の成績を表示します。`Indistinguishable changes` は変更を区別できなかった負荷を示します。面の位置が未照合の参照は独立集計に含めません。
 
 本体 0.2.32 以降で [群を等重みにする選定](../../fieldkit/models.md#group-average)を使う場合、登録前に検証・保留の各行へ `group` を付けます。連携 0.2.21 以降は `audit`・`fit`・`evaluate` で本体が返した群数を表示します。後着参照の `score` はケース単位です。
 
