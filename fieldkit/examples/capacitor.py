@@ -83,9 +83,11 @@ def make(directory):
                                   cases=[r for r in boundary["cases"] if r["split"] == "train"]))
     # Compare the same supervised fit with and without the boundary-only initialization.
     supervised = dict(kind="coordinate", width=24, epochs=60, lr=0.005)
+    prior = {"run": "prior", "model": "smooth"}
     write("transfer.json", dict(problem, models={
         "fresh": supervised,
-        "warm": dict(supervised, initialize_from={"run": "prior", "model": "smooth"}),
+        "warm": dict(supervised, initialize_from=prior),
+        "mapped": dict(supervised, initialize_from=dict(prior, preserve_mapping=True)),
     }))
     new = dict(id="new", conditions={"voltage": 4.5})
     write("explore.json", dict(

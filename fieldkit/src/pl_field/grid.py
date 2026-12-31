@@ -314,6 +314,12 @@ def interface_pair(axis, position):
     return i
 
 
+def harmonic_mean(a, b):
+    """Equal half-cell resistances in series, including impermeable faces."""
+    lo, hi = torch.minimum(a, b), torch.maximum(a, b)
+    return lo / (.5 + .5 * (lo / torch.where(hi > 0, hi, 1.)))
+
+
 def face_flux(low, high, a, b, spacing, resistance):
     """Flux density towards the higher coordinate, with resistances in series."""
     return (low - high) / (spacing / (2 * a) + resistance + spacing / (2 * b))
@@ -325,6 +331,56 @@ def closed_laplacian(u, spacing, cell_width, dim):
     gradient = v.diff() / spacing
     zero = torch.zeros_like(gradient[..., :1])
     return (torch.cat((zero, gradient, zero), -1).diff() / cell_width).movedim(-1, dim)
+
+
+def electric_faces(charge_over_eps, spacing, electrode, voltage):
+    """Solve -Δφ = ρ/ε on uniform cells and return -grad φ on shared faces.
+
+    Axes are in x,y,z order. Opposite plates differ by voltage (high minus
+    low coordinate). The other faces are insulating. Permittivity is uniform.
+    """
+    # Diagonalize the cell balance one axis at a time. Odd reflection at
+    # electrodes gives sine modes 1..n, even reflection gives cosines 0..n-1.
+    v = charge_over_eps
+    eigenvalue = 0
+    phases = []
+    for i, h in enumerate(spacing):
+        dim = -1 - i
+        v = v.movedim(dim, -1)
+        n = v.shape[-1]
+        odd = i == electrode
+        k = torch.arange(n, device=v.device, dtype=v.dtype) + int(odd)
+        angle = k * (torch.pi / (2 * n))
+        eigenvalue = eigenvalue + (2 * angle.sin() / h).square().reshape(n, *([1] * i))
+        phase = torch.exp(-1j * angle)
+        if odd:
+            phase = 1j * phase
+        phases.append(phase)
+        mirror = v.flip(-1)
+        spectrum = torch.fft.rfft(torch.cat((v, -mirror if odd else mirror), -1))
+        modes = spectrum[..., 1:] if odd else spectrum[..., :-1]
+        v = (modes * phase).real.movedim(-1, dim)
+
+    v = v / eigenvalue
+    for i, phase in enumerate(phases):
+        dim = -1 - i
+        modes = v.movedim(dim, -1) * phase.conj()
+        if i == electrode:
+            modes = torch.nn.functional.pad(modes, (1, 0))
+        v = torch.fft.irfft(modes, n=2 * len(phase))[..., :len(phase)].movedim(-1, dim)
+
+    fields = []
+    for i, h in enumerate(spacing):
+        dim = -1 - i
+        p = v.movedim(dim, -1)
+        # The homogeneous solution has a half-cell distance to each plate.
+        if i == electrode:
+            field = torch.cat((-2 * p[..., :1], -p.diff(), 2 * p[..., -1:]), -1) / h
+            field = field - voltage / (p.shape[-1] * h)
+        else:
+            field = torch.nn.functional.pad(-p.diff() / h, (1, 1))
+        fields.append(field.movedim(-1, dim))
+    return tuple(fields)
 
 
 def diffusion(u, eps, axis, dim, radial=False, contact=None):
@@ -339,9 +395,7 @@ def diffusion(u, eps, axis, dim, radial=False, contact=None):
     if eps is not None:
         eps = eps.movedim(dim, -1)
         a, b = eps[..., :-1], eps[..., 1:]
-        # Positive harmonic mean, without forming the possibly unrepresentable a*b.
-        lo, hi = torch.minimum(a, b), torch.maximum(a, b)
-        flux = flux * (lo / (.5 + .5 * (lo / hi)))
+        flux = flux * harmonic_mean(a, b)
     if contact is not None:
         i, resistance = contact
         # The same face enters the two adjacent balances with opposite signs.

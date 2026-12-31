@@ -482,7 +482,7 @@ pl-field evaluate plane-run work/line/plane.json -o plane-test
 
 モデルの候補名は出力フォルダ名になります。大文字小文字だけの違いと、`model.json`、`summary.json` との衝突は `audit` と `fit` が出力前に拒否します。
 
-`models` のキーは利用者が選ぶ実行名です。同じ `kind` で幅や学習率を変えた比較もできます。単独実行なら1件だけを宣言します。既存モデルの重みを初期値にするには、候補に [`initialize_from`](models.md#transfer) を加えます。通常の初期値と同じ検証入力で比較できます。
+`models` のキーは利用者が選ぶ実行名です。同じ `kind` で幅や学習率を変えた比較もできます。単独実行なら1件だけを宣言します。[転移学習](models.md#transfer)では、`initialize_from` で重みを引き継ぎます。その中で `preserve_mapping: true` を指定すると、同じ入力に対して元の予測を再現する状態から全層を更新します。新規学習と同じ検証入力で比較できます。
 
 決めた分割で学習・選定して予測器を保存するには `fit` を使います。分割を変えて候補や選定手続を調べるには [`pl-field cv train.json plan.json -o comparison`](models.md#cv) を使います。元の `test` は最終確認に残し、CV からは予測器を公開しません。
 
@@ -604,7 +604,7 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 | 処理 | コードと変更する理由 |
 |---|---|
 | 入力・状態 | `table.py` は行の変換、`data.py` は座標、対象、適合前の入力、教師と分割を担当。`geometry.py` と `signals.py` は実体化と特徴化。`data.case_data` でのみ端子と波形を結合 |
-| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`point_inputs.py` は案別点群の同一点と部品内の結合。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`graph.py` は配置間の局所積分、領域間の伝播、部品別の応答積分。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`evolution.py` は起点と駆動を配置し、周期更新または[既知の拡散と未知の生成・消滅](models.md#diffusion-reaction)で場を進める。`pod.py` は出力基底と係数学習 |
+| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`point_inputs.py` は案別点群の同一点と部品内の結合。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`graph.py` は配置間の局所積分、領域間の伝播、部品別の応答積分。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`evolution.py` は起点と駆動を配置し、周期更新または[既知の拡散と未知の生成・消滅](models.md#diffusion-reaction)で場を進める。`transport.py` は[非負の輸送と複数反応](models.md#transport-reaction)の物性・流束・反応を担当し、`grid.py` から面電場を得る。両セル方式で訓練時と推論時の区間処理を共有する。`pod.py` は出力基底と係数学習 |
 | 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。場の学習と共通の検証選定・保存は `training.py`、直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込。`results.py` は予測資産の一覧、保存場と参照の対応 |
 | 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`exploration.py` は候補生成と予測の呼出し、`design.py` は保存案の再採点・独立確認を担当 |
 | 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |

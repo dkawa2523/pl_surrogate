@@ -597,7 +597,9 @@ def initialization_sources(config):
         if not isinstance(options, dict) or "initialize_from" not in options:
             continue
         ref = options["initialize_from"]
-        check_keys(ref, {"run", "model"}, "initialize_from")
+        check_keys(ref, {"run", "model", "preserve_mapping"}, "initialize_from")
+        if type(ref.get("preserve_mapping", False)) is not bool:
+            raise ValueError("initialize_from.preserve_mapping must be boolean")
         if not isinstance(ref.get("run"), str) or not ref["run"].strip():
             raise ValueError("initialize_from requires a run directory")
         require_names([ref.get("model")], "initialize_from.model")

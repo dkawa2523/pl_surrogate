@@ -43,8 +43,8 @@ from .observables import check_observations, check_teachers, teacher_labels, wit
 from .optimization import accumulate, gradient_epochs, prepare_updates
 from .physics import evaluate_sample, has_support, physics_inputs, validate_physics
 from .table import read_task
-from .transforms import (fit_fields, grid_predictions, input_names, normalize_fields, statistics, target_statistics,
-                         transform_training)
+from .transforms import (fit_fields, grid_predictions, input_names, normalize_fields, restore_mapping, statistics,
+                         target_statistics, transform_training)
 
 
 @dataclass
@@ -115,7 +115,7 @@ def _initializations(config, root, spec, split, history):
         inherit_history(history, info.get("trajectory_ids"))
         for key, values in info.get("training_groups", {}).items():
             inherited.setdefault(key, set()).update(values)
-        sources[name] = run, source, layout["signature"], info["models"][label]
+        sources[name] = run, source, layout, info["models"][label]
     return sources, training_groups(config, split, inherited)
 
 
@@ -209,12 +209,17 @@ def _prepare_experiment(config, root, *, groups=None):
         try:
             plans[name] = _candidate(opt, data, spec, train_only=train_only)
             if name in sources:
-                run, source, signature, saved = sources[name]
+                run, source, layout, saved = sources[name]
                 options, expected, method, _ = plans[name]
-                check_initialization(options, method, saved, data["train"])
-                if expected != signature:
+                preserve = opt["initialize_from"].get("preserve_mapping", False)
+                check_initialization(options, method, saved, data, preserve_mapping=preserve)
+                if expected != layout["signature"]:
                     raise ValueError("initialize_from requires the same input channels and time representation")
-                initial[name] = run, source
+                if preserve:
+                    if not isinstance(layout.get("stats"), dict):
+                        raise ValueError("initialize_from: missing saved transforms")
+                    source["preserve_mapping"] = True
+                initial[name] = run, source, layout["stats"] if preserve else None
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"model {name!r}: {exc}") from exc
     physical, observed = target_statistics(data["train"], spec)
@@ -447,7 +452,7 @@ def audit(config_path):
     }
 
 
-def _loss(model, example, stats, spec, options, terms, unobserved, scales, factors):
+def _loss(model, example, stats, spec, options, terms, unobserved, scales, factors, label_stats):
     s, truth = example
     targets = spec["targets"]
     deriv = needs_coordinates(model.input_form, terms)
@@ -462,7 +467,8 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales, facto
     count = len(indices)
     supervised = native.new_zeros(())
     if count:
-        fields = grid_predictions(native, targets, stats, options, pred).movedim(1, 0)
+        label_scale = label_stats["scale"] if label_stats is not stats else None
+        fields = grid_predictions(native, targets, stats, options, pred, label_scale=label_scale).movedim(1, 0)
         inventory = getattr(model, "inventory", ())
         grid_spec = spec
         if count < len(targets):
@@ -477,7 +483,7 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales, facto
         )
     observations = [k for k in spec.get("teachers", {}) if k in truth]
     if observations:
-        observed = [observation_loss(spec, s, pred, truth[k], k, stats, options) for k in observations]
+        observed = [observation_loss(spec, s, pred, truth[k], k, label_stats, options) for k in observations]
         if factors:
             supervised = supervised + sum(factors[k] * v for k, v in zip(observations, observed))
         else:
@@ -504,7 +510,7 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales, facto
     return supervised + penalty
 
 
-def _static_batches(model, training, stats, spec, options, scales, factors):
+def _static_batches(model, training, stats, spec, options, scales, factors, label_stats):
     """Precompute independent frame inputs on the host. Only the current batch needs VRAM."""
     param = next(model.parameters())
     first = training[0][0]
@@ -512,6 +518,7 @@ def _static_batches(model, training, stats, spec, options, scales, factors):
     scales = scales.to(param.device)
     grid_factors = scales.new_tensor([factors[k] for k in spec["targets"]]) if factors else None
     affine = {key: stats[key].to(param.device) for key in ("offset", "scale", "fit_scale") if key in stats}
+    label_scale = label_stats["scale"].to(param.device) if label_stats is not stats else None
     queries, _ = query_inputs(model, first, stats)
     queries = [q.to(param) for q in queries]
     buffer = CaseBuffer()
@@ -527,7 +534,8 @@ def _static_batches(model, training, stats, spec, options, scales, factors):
         inputs = [torch.cat(x) for x in args]
         inputs.extend(q.expand(len(indices), *q.shape[1:]) for q in queries)
         z = forward_frames(model, prepare_frames(model, inputs))
-        pred = grid_predictions(fit_fields(z, affine), spec["targets"], affine, options).flatten(2)
+        pred = grid_predictions(fit_fields(z, affine), spec["targets"], affine, options,
+                                label_scale=label_scale).flatten(2)
         truth = torch.stack(labels).to(param.device)
         return teacher_loss(pred, truth, w, scales, options, getattr(model, "inventory", ()), grid_factors)
 
@@ -577,7 +585,7 @@ def _rank(validation):
     return bool(validation["unmet"]), validation["score"]
 
 
-def _fit_fields(model, training, stats, spec, terms):
+def _fit_fields(model, training, stats, spec, terms, label_stats):
     options = model.options
     spec = dict(spec, targets=model.output_units)
     counts = Counter(k for _, truth in training for k in truth)
@@ -585,7 +593,7 @@ def _fit_fields(model, training, stats, spec, terms):
     unobserved = model.output_units.keys() - observed
     # A surface sampled after physical decoding needs its physical scale and full forward path.
     trace = hasattr(model, "volume_axes")
-    scales = loss_scales(stats, spec, options)
+    scales = loss_scales(label_stats, spec, options)
     n = len(training)
     # A subsequent batch mean contributes 1/n per case over an epoch. Keep each
     # teacher's total contribution at 1/number of teachers, even with missing labels.
@@ -596,13 +604,13 @@ def _fit_fields(model, training, stats, spec, terms):
     if (("batch_size" in options or "microbatch" in options)
             and not model.point_groups and not trace and not spec.get("teachers") and not terms and not unobserved
             and not training[0][0].signature["timed"] and all(s.query_grid is None for s, _ in training)):
-        loss_for = _static_batches(model, training, stats, spec, options, scales, factors)
+        loss_for = _static_batches(model, training, stats, spec, options, scales, factors, label_stats)
         micro = options.get("microbatch", n)
     else:
         micro = 1
 
         def loss_for(indices):
-            return _loss(model, training[indices[0]], stats, spec, options, terms, unobserved, scales, factors)
+            return _loss(model, training[indices[0]], stats, spec, options, terms, unobserved, scales, factors, label_stats)
 
     def backward(indices, current):
         return accumulate(loss_for, indices, micro, n, current)
@@ -613,7 +621,7 @@ def _fit_fields(model, training, stats, spec, terms):
         yield progress
 
 
-def _checkpoints(model, method, training, stats, spec, terms):
+def _checkpoints(model, method, training, stats, spec, terms, label_stats):
     if method == "direct":
         yield dict(loss=model.fit(training, stats))
         return
@@ -622,7 +630,7 @@ def _checkpoints(model, method, training, stats, spec, terms):
     if method == "coefficients":
         epochs = model.fit_coefficients(training, stats)
     elif method == "field":
-        epochs = _fit_fields(model, training, stats, spec, terms)
+        epochs = _fit_fields(model, training, stats, spec, terms, label_stats)
     else:
         raise ValueError(f"unsupported training method {method!r}")
     for progress in epochs:
@@ -637,24 +645,30 @@ def _build_candidate(candidate, spec, initial):
     shape = [len(stats["in_mean"]), len(stats["scale"]), *sample.shape[1:]]
     model = build(options, shape, spec=spec, signature=sample.signature, layouts=sample.map_axes,
                   training=data.pop("basis"), stats=stats, method=method)
+    label_stats = stats
     if initial:
-        # Stream only parameters. Fitted buffers, including reference fields, belong to this split.
-        with weight_archive(*initial) as state, torch.no_grad():
-            if set(state.files) != model.state_dict().keys():
+        run, source, mapping = initial
+        # A fitted reference or state scale is part of the map, not a trainable parameter.
+        if mapping is not None:
+            label_stats = restore_mapping(stats, mapping, options)
+        with weight_archive(run, source) as state, torch.no_grad():
+            current = model.state_dict()
+            if set(state.files) != current.keys():
                 raise ValueError("initialize_from: incompatible state keys")
-            for key, parameter in model.named_parameters():
+            tensors = current.items() if mapping is not None else model.named_parameters()
+            for key, parameter in tensors:
                 value = torch.from_numpy(state[key])
                 if value.shape != parameter.shape or value.dtype != parameter.dtype or not torch.isfinite(value).all():
                     raise ValueError(f"initialize_from: incompatible or nonfinite parameter {key}")
                 parameter.copy_(value)
-    return model, shape
+    return model, shape, label_stats
 
 
 def _fit_model(candidate, experiment, initial, folder):
     options, data, stats, method, terms = candidate
-    model, shape = _build_candidate(candidate, experiment.spec, initial)
+    model, shape, label_stats = _build_candidate(candidate, experiment.spec, initial)
     spec = experiment.spec
-    checkpoints = _checkpoints(model, method, data["train"], stats, spec, terms)
+    checkpoints = _checkpoints(model, method, data["train"], stats, spec, terms, label_stats)
     result = dict(kind=options["kind"], features=options["features"], training=method)
     if initial:
         result["initialized_from"] = initial[1]
@@ -763,7 +777,7 @@ def _fit_experiment(config_path, experiment, folder):
     if experiment.training_groups:
         state["training_groups"] = experiment.training_groups
     if experiment.initial:
-        state["initializations"] = {name: ref for name, (_, ref) in experiment.initial.items()}
+        state["initializations"] = {name: ref for name, (_, ref, _) in experiment.initial.items()}
     save(folder / "summary.json", summary)
     save(folder / "model.json", state)
     return summary

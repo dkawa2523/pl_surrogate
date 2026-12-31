@@ -50,13 +50,15 @@ _ARCHITECTURES = {
     "mionet": ("points", "Product of independent branch coefficients and a shared coordinate basis. 1D/2D/3D."),
     "multi_deeponet": ("points", "Separate feature encoders with pairwise interactions and independent queries. 1D/2D/3D."),
     "cnn_deeponet": ("points", "Convolution on one fixed input grid, independent point queries. 1D/2D/3D."),
+    "transport_reaction": ("history", "Nonnegative cell transport, variable diffusion, conversion and drift. Uniform 1D/2D/3D cells."),
     "diffusion_reaction": ("history", "Known closed diffusion and a learned source rate. Uniform 1D/2D/3D cells."),
     "periodic_step": ("history", "Learn periodic field evolution from initial_features and interval drives. Uniform 1D/2D grid and time step."),
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
 
-_EVOLUTION = {"periodic_step", "diffusion_reaction"}
+_CELL_STEPS = {"diffusion_reaction", "transport_reaction"}
+_EVOLUTION = {"periodic_step", *_CELL_STEPS}
 _SPATIAL = {"gino", "rigno", "part_integral"}
 _POINT_SETS = _SPATIAL | {"gnot"}
 
@@ -104,9 +106,13 @@ def _option_names(options, method="field"):
         return common | {"weighted", "ridge", "physics_weights"}, common | fitted
     common.update({"width", "asinh_targets", "precision", "internal_targets"})
     training = UPDATE_OPTIONS | {"internal_physics"}
-    if options["kind"] == "diffusion_reaction":
+    if options["kind"] in _CELL_STEPS:
         common -= {"log_targets", "asinh_targets", "internal_targets"}
-        common.update({"diffusivity", "source_ratio"})
+        common.add("diffusivity")
+        if options["kind"] == "transport_reaction":
+            common.update({"velocity", "reactions", "boundaries", "electrostatic"})
+        else:
+            common.add("source_ratio")
         training.add("one_step")
     if (input_form(options, method) in {"grid", "dense", "history"} and family not in {"cell", "pod"}
             and options["kind"] not in _EVOLUTION and options["kind"] != "part_integral"):
@@ -166,7 +172,7 @@ def restoration_options(options, method):
     return saved
 
 
-def check_initialization(options, method, saved, training):
+def check_initialization(options, method, saved, data, *, preserve_mapping=False):
     """Require the same field operator. A fitted basis would change the meaning of its weights."""
     if method != "field" or _family(options) == "pod" or "input_rank" in options:
         raise ValueError("initialize_from needs field training without a fitted input or POD basis")
@@ -174,8 +180,15 @@ def check_initialization(options, method, saved, training):
     prior = restoration_options(saved, method)
     if current["kind"] == prior["kind"] in _EVOLUTION:
         # Each step shares its weights. Only the target training run fixes its horizon.
-        for sample, _ in training:
-            evolution.check_step(prior, sample)
+        if preserve_mapping and options["time_step"] != prior["time_step"]:
+            # Compatible clocks may differ by rounding. Preserve the actual update interval.
+            options["time_step"] = prior["time_step"]
+            for pairs in data.values():
+                for sample, _ in pairs:
+                    evolution.check_history(options, sample)
+        else:
+            for sample, _ in data["train"]:
+                evolution.check_step(prior, sample)
         for values in (prior, current):
             del values["time_step"], values["max_frames"]
     defaults = dict(width=_WIDTH, modes=_MODES, precision="float64", log_features=[], log_targets=[], asinh_targets=[])
@@ -473,8 +486,8 @@ def prepare_options(options, data, spec, *, validation):
     ):
         raise ValueError(f"{options['kind']} requires at least one multi-frame training trajectory")
     if options["kind"] in _EVOLUTION:
-        if options["kind"] == "diffusion_reaction" and any(len(s.t) < 2 for s, _ in data["train"]):
-            raise ValueError("diffusion_reaction needs an interval in each training trajectory")
+        if options["kind"] in _CELL_STEPS and any(len(s.t) < 2 for s, _ in data["train"]):
+            raise ValueError(f"{options['kind']} needs an interval in each training trajectory")
         evolution.fit_clock(options, data["train"])
     if form == "dense" and "projected" not in options:
         scalar = _scalar_names(sample.signature)
@@ -1210,6 +1223,9 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
     elif kind == "periodic_step":
         model = evolution.PeriodicStep(options["features"], options["initial_features"], k, width,
                                       spatial, _CONV[ndim - 1], _history)
+    elif kind == "transport_reaction":
+        from .transport import TransportReaction
+        model = TransportReaction(options, spec, width, stats, _history)
     elif kind == "diffusion_reaction":
         model = evolution.DiffusionReaction(options, spec["grid"], width, stats, _history)
     elif kind == "gru":

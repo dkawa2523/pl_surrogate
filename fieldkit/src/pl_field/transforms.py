@@ -222,7 +222,11 @@ def statistics(training, physical, *, options, spec):
     inventory = options.get("inventory", [])
     positive = set(inventory).union(options.get("positive", []))
     raw = set(options.get("unscaled", []))
-    if "diffusivity" in options:
+    if options["kind"] == "transport_reaction":
+        from .transport import physical_inputs
+        positive.update(physical)
+        raw.update(physical_inputs(options))
+    elif "diffusivity" in options:
         # Track their physical ranges only. Initial fields use the target affine map.
         raw.update(options["initial_features"])
         raw.update(options["diffusivity"])
@@ -289,6 +293,28 @@ def statistics(training, physical, *, options, spec):
     if not all(torch.isfinite(v).all() for v in result.values()):
         raise ValueError("nonfinite training transform; check units and input magnitudes")
     return result
+
+
+def restore_mapping(stats, saved, options):
+    """Keep the new training ranges. Only the transformations used by the predictor move."""
+    if ("fit_scale" in saved) != ("fit_scale" in stats):
+        raise ValueError("initialize_from: inconsistent saved output transform")
+    # A model buffer can share storage with the output scale before its state is restored.
+    labels = {k: stats[k].clone() for k in ("scale", "fit_scale") if k in stats}
+    for key in ("in_mean", "in_std", "offset", *labels):
+        raw = saved.get(key)
+        if not isinstance(raw, list) or any(type(v) not in (int, float) for v in raw):
+            raise ValueError(f"initialize_from: invalid saved {key}")
+        value = torch.tensor(raw, dtype=torch.float64)
+        if (value.shape != stats[key].shape or not torch.isfinite(value).all()
+                or (key in ("in_std", "scale", "fit_scale") and (value <= 0).any())):
+            raise ValueError(f"initialize_from: invalid saved {key}")
+        stats[key] = value
+    for name in options.get("unscaled", ()):
+        i = options["features"].index(name)
+        if stats["in_mean"][i] != 0 or stats["in_std"][i] != 1:
+            raise ValueError(f"initialize_from: saved transform conflicts with unscaled feature {name}")
+    return labels
 
 
 def range_flags(sample, stats, *, history=False, options=None, spec=None):
@@ -449,17 +475,25 @@ def physical_fields(restored, targets, stats, options, *, raw=None):
     return result
 
 
-def grid_predictions(native, targets, stats, options, fields=None):
+def grid_predictions(native, targets, stats, options, fields=None, *, label_scale=None):
     """Match the loss labels to native outputs, or to a physically sampled trace."""
     space = options.get("loss_space")
     if "volume_grid" in options:
         if space == "transformed":
-            return torch.stack([transform_target(fields[k], k, stats["scale"][i], options)
+            scale = stats["scale"] if label_scale is None else label_scale
+            return torch.stack([transform_target(fields[k], k, scale[i], options)
                                 for i, k in enumerate(targets)], dim=1)
     elif space == "physical":
         if fields is None:  # Static batches skip the usual evaluation of physical fields.
             fields = physical_fields(native, targets, stats, options)
         return torch.stack([fields[k] for k in targets], dim=1)
+    elif label_scale is not None and options.get("asinh_targets"):
+        # Only asinh depends on the scale in which the new labels were encoded.
+        if fields is None:
+            fields = physical_fields(native, targets, stats, options)
+        return torch.stack([transform_target(fields[k], k, label_scale[i], options)
+                            if k in options["asinh_targets"] else native[:, i]
+                            for i, k in enumerate(targets)], dim=1)
     return native
 
 

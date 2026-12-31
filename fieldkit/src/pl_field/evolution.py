@@ -5,7 +5,7 @@ import math
 import torch
 from torch import nn
 
-from .blocks import independent_frames
+from .blocks import interval_frames
 from .data import feature_names
 from .grid import closed_laplacian, widths
 from .transforms import normalize_fields, standardized_channel
@@ -34,13 +34,19 @@ def check_settings(options, spec, signature, ndim, built):
 
     if ("x_edges" not in spec["grid"] or spec.get("measure", "cartesian") != "cartesian"
             or spec.get("masks") or "surface" in spec):
-        raise ValueError("diffusion_reaction needs a full Cartesian cell grid with explicit faces")
+        raise ValueError(f"{kind} needs a full Cartesian cell grid with explicit faces")
     units = spec.get("units", {})
     targets = spec["targets"]
     if len(initial) != len(targets) or any(
         unit is None or units.get(name) != unit for name, unit in zip(initial, targets.values())
     ):
         raise ValueError("initial_features must match targets in order and declared units")
+    if type(options.get("one_step", False)) is not bool:
+        raise ValueError("one_step must be boolean")
+    if kind == "transport_reaction":
+        from .transport import validate_transport
+        validate_transport(options, spec, ndim)
+        return
     coeff = options.get("diffusivity")
     if not isinstance(coeff, list) or len(coeff) != len(targets) or any(
         not isinstance(k, str) or k not in options["features"] or k in initial or units.get(k) != "m2/s"
@@ -52,8 +58,6 @@ def check_settings(options, spec, signature, ndim, built):
             or any(type(x) not in (float, int) or not math.isfinite(x) for x in ratio)
             or len({u for u, x in zip(targets.values(), ratio) if x}) != 1):
         raise ValueError("source_ratio needs one number per target and nonzero entries with a common unit")
-    if type(options.get("one_step", False)) is not bool:
-        raise ValueError("one_step must be boolean")
     if set(options.get("log_features", ())).intersection(initial + coeff):
         raise ValueError("log_features cannot transform initial states or diffusivity")
 
@@ -83,6 +87,10 @@ def check_history(options, sample):
         if not torch.equal(field, field[:1].expand_as(field)):
             raise ValueError(f"{sample.id}: initial feature {name} must be constant in time")
 
+    if options["kind"] == "transport_reaction":
+        from .transport import check_transport
+        check_transport(options, sample)
+        return
     for name in set(options.get("diffusivity", ())):
         values = sample.raw[name][:-1]
         if values.numel():
@@ -99,12 +107,12 @@ def check_history(options, sample):
 def frames(sample, stats, options):
     """Align the actual model inputs before casting and comparing design alternatives."""
     initial = options["initial_features"]
-    coeff = options.get("diffusivity", [])
+    coeff = options["diffusivity"] if options["kind"] == "diffusion_reaction" else []
     drives = [i for i, k in enumerate(sample.names) if k not in initial and k not in coeff]
     k = len(initial)
     z = sample.t.new_zeros((len(sample.t), k + len(drives), *sample.shape[1:]))
-    if coeff:
-        # Diffusion commutes with the per-component affine map. D stays in m2/s.
+    if "diffusivity" in options:
+        # Initial fields use the output scale. Physical coefficients retain their units.
         u = torch.stack([sample.raw[name][0] for name in initial])
         z[0, :k] = normalize_fields(u[None], stats)[0]
         for j, name in enumerate(coeff):
@@ -212,26 +220,13 @@ class DiffusionReaction(nn.Module):
         return u
 
     def forward(self, z, tau, previous=None):
-        initial = z[:1, :self.k]
         if len(z) == 1:
-            return initial
-        # Constant D per trajectory. Bound the outgoing diffusion weights per substep.
+            return z[:, :self.k]
+        # D is constant over the entire trajectory.
         dmax = float(z[1, :self.k].flatten(1)[:, 0].max().detach())
         required = self.step * self.bound * dmax / .9
         if not math.isfinite(required) or required > 1024:
             raise ValueError("diffusion_reaction needs more than 1024 substeps per interval, reduce the time step")
         steps = max(1, math.ceil(required))
-        if previous is not None:
-            starts = torch.cat((initial, previous))
-            intervals = torch.cat((starts, z[1:]), 1)
-            values = independent_frames(lambda x: self._advance(x, steps), intervals, self.width, z.shape[2:])
-            return torch.cat((initial, values))
-
-        def advance(frames, _dt, state):
-            outputs = []
-            for x in frames.split(1):
-                state = x[:, :self.k] if state is None else self._advance(torch.cat((state, x), 1), steps)
-                outputs.append(state)
-            return torch.cat(outputs), state
-
-        return self.history(advance, z, tau, self.width)
+        return interval_frames(lambda x: self._advance(x, steps), z, tau, previous,
+                               self.k, self.width, self.history)
