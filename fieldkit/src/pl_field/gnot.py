@@ -1,4 +1,4 @@
-"""GNOT on fixed grids. Use source measures for attention and retain co-located features."""
+"""Measure-weighted attention on fixed and case-specific source supports."""
 from collections import defaultdict
 from functools import cached_property
 
@@ -6,7 +6,9 @@ import numpy as np
 import torch
 from torch import nn
 
+from .data import point_weights
 from .grid import layout_points, space_weights, tensor_weights
+from .point_inputs import PointLift, point_groups, source_positions
 from .projection import coincident_rows, exact_weights, reduce_frames
 from .transforms import source_widths
 
@@ -65,8 +67,9 @@ class _Block(nn.Module):
 
 
 class GNOT(nn.Module):
-    def __init__(self, width, k, spatial, spec, layouts, features, sizes, scalar_names):
+    def __init__(self, width, k, spatial, spec, layouts, options, sizes, scalar_names, dimensions):
         super().__init__()
+        features = options["features"]
         self.spatial, self.sizes = tuple(spatial), tuple(sizes)
         d = len(spatial)
         axes = {a: torch.as_tensor(spec["grid"][a], dtype=torch.float64) for a in "xyz"[:d]}
@@ -87,6 +90,8 @@ class GNOT(nn.Module):
         self.indices, self.local, self.controls = [], [], []
         self.maps = nn.ModuleList()
         for i, size in enumerate(sizes):
+            if not size:
+                continue
             if i >= len(features) or features[i] in scalar_names:
                 self.controls.append(i)
                 continue
@@ -108,7 +113,9 @@ class GNOT(nn.Module):
             self.maps.append(_mlp(pos.shape[1] + 1, width, width))
         if self.controls:
             self.vector = _mlp(len(self.controls), width, width)
-        count = len(self.maps) + bool(self.controls)
+        self.lifts = nn.ModuleList(PointLift(layouts[key], dimensions[key], len(cols), width)
+                                   for key, cols in point_groups(features, layouts).items())
+        count = len(self.maps) + len(self.lifts) + bool(self.controls)
         self.trunk = _mlp(d + len(self.local), width, width)
         self.layers = nn.ModuleList(_Block(width, count, d) for _ in range(2))
         self.readout = _mlp(width, width, k)
@@ -152,13 +159,18 @@ class GNOT(nn.Module):
             columns[i][:, zero] = 0.
         return direct, series
 
-    def forward(self, z):
+    def forward(self, z, clouds=None):
         cols = z.split(self.sizes, 1)
         inputs = []
         for (i, index), encode in zip(self.indices, self.maps, strict=True):
             pos = getattr(self, f"pos{index}").expand(len(z), -1, -1)
             values = torch.cat((pos, cols[i].unsqueeze(-1)), -1)
             inputs.append((encode(values), getattr(self, f"mass{index}")))
+        if clouds:
+            for lift, (key, (layout, values)) in zip(self.lifts, clouds.items(), strict=True):
+                pos = source_positions(self.options, key, layout["points"])
+                w = point_weights(layout)
+                inputs.append((lift(values, layout, pos), (w / w.sum()).to(z)[:, None]))
         if self.controls:
             v = torch.cat([cols[i] for i in self.controls], dim=-1)
             inputs.append((self.vector(v).unsqueeze(1), None))

@@ -9,15 +9,23 @@ import torch
 from torch import nn
 
 from .blocks import independent_frames, recompute
+from .data import point_weights
 from .grid import layout_points, space_weights, tensor_weights
+from .point_inputs import PointLift, part_amount, part_measure, scaled_layout, source_positions
 from .projection import coincident_rows, exact_weights, reduce_frames
 from .transforms import feature_values, source_widths
 
 
-def _dimension(options, spec, layouts):
+def _dimension(options, spec, layouts, dimensions=None):
     d = sum(k in spec["grid"] for k in "xyz")
-    sources = {layouts[k]["points"].shape[1] if "points" in layouts[k] else len(layouts[k])
-               for k in options["features"] if k in layouts}
+    sources = set()
+    for name in options["features"]:
+        if name in layouts:
+            layout = layouts[name]
+            if isinstance(layout.get("points"), str):
+                sources.add(dimensions[name])
+            else:
+                sources.add(layout["points"].shape[1] if "points" in layout else len(layout))
     if 3 in sources and "surface" in spec:
         d = 3
     if sources - {d}:
@@ -25,7 +33,7 @@ def _dimension(options, spec, layouts):
     return d
 
 
-def _physical_points(spec, layouts, names, groups, d):
+def _locations(spec, layouts, names, groups, d):
     axes = {k: torch.tensor(spec["grid"][k], dtype=torch.float64) for k in "xyz" if k in spec["grid"]}
     query = layout_points(axes)
     if d != query.size(1):
@@ -36,22 +44,65 @@ def _physical_points(spec, layouts, names, groups, d):
         name = names[columns[0]]
         if name in layouts:
             source = layouts[name]
+            if isinstance(source.get("points"), str):
+                sources.append(None)
+                continue
             weight = tensor_weights(*source_widths(spec, name, source))
             points = layout_points(source)
         else:
             points, weight = query, space_weights(spec, *axes.values())
         sources.append((points, weight.reshape(-1) / weight.sum()))
-    # One translation and length for all supports. Work in double before model casting.
-    sites = [query, *(p for p, _ in sources)]
+    return query, sources
+
+
+def _bounds(sites):
     lo = torch.stack([p.amin(0) for p in sites]).amin(0)
-    span = torch.stack([p.amax(0) for p in sites]).amax(0) - lo
+    hi = torch.stack([p.amax(0) for p in sites]).amax(0)
+    return lo, hi - lo
+
+
+def fit_graph(options, spec, training):
+    """Fix one physical frame and representative sites for all designs from training alone."""
+    first = training[0][0]
+    names = options["features"]
+    layouts = first.map_axes
+    groups = _columns(names, options["scalar_inputs"], layouts)
+    d = _dimension(options, spec, layouts)
+    query, sources = _locations(spec, layouts, names, groups, d)
+    variable = [names[c[0]] for c in groups if names[c[0]] in first.signature["point_dimensions"]]
+    sites = [p for p, _ in sources]
+    sites.extend(s.map_axes[k]["points"] for s, _ in training[1:] for k in variable)
+    lo, span = _bounds([query, *sites])
+    frame = {"origin": lo.tolist(), "span": span.tolist()}
+    if options["kind"] == "gino":
+        if (span <= 0).any():
+            raise ValueError("gino needs a nonzero spatial extent along each latent axis")
+    elif options["kind"] == "part_integral":
+        key = variable[0]
+        frame["radius"] = _part_scales(training, key, span.max(), options["point_frames"][key])
+    else:
+        # Save normalized positions so a new cloud never changes the regional graph.
+        centers, _ = _regions(options, query, sites)
+        frame["centers"] = ((centers - lo) / span.max()).tolist()
+    options["graph_layout"] = frame
+
+
+def _physical_points(options, spec, layouts, names, groups, d):
+    query, sources = _locations(spec, layouts, names, groups, d)
+    # One translation and length for all supports. Work in double before model casting.
+    if "graph_layout" in options:
+        frame = options["graph_layout"]
+        lo, span = (query.new_tensor(frame[k]) for k in ("origin", "span"))
+    else:
+        lo, span = _bounds([query, *(p for p, _ in sources)])
     scale = span.max()
-    return (query - lo) / scale, [((p - lo) / scale, w) for p, w in sources], span / scale
+    normalized = [None if s is None else ((s[0] - lo) / scale, s[1]) for s in sources]
+    return (query - lo) / scale, normalized, span / scale
 
 
-def _regions(options, query, sources):
+def _regions(options, query, points):
     # Canonical source order and a fixed permutation give the same nested sets on reload.
-    sites = np.unique(torch.cat([p for p, _ in sources]).numpy(), axis=0)
+    sites = np.unique(torch.cat(points).numpy(), axis=0)
     count = options.get("regions", min(len(sites), max(2, math.ceil(len(query) / 3))))
     if type(count) is not int or not 2 <= count <= len(sites):
         raise ValueError(f"rigno needs at least two distinct input sites and 2 <= regions <= {len(sites)}")
@@ -68,30 +119,43 @@ def _columns(names, scalars, layouts):
     return list(groups.values())
 
 
-def validate_graph(options, spec, layouts, scalars):
-    d = _dimension(options, spec, layouts)
+def validate_graph(options, spec, layouts, scalars, dimensions=None):
+    d = _dimension(options, spec, layouts, dimensions)
+    variable = any(k in (dimensions or {}) for k in options["features"])
     names = options["features"]
     groups = _columns(names, scalars, layouts)
     if not groups:
         raise ValueError(f'{options["kind"]}: select at least one spatial input')
+    if options["kind"] == "part_integral":
+        if len(groups) != 1 or not variable or "parts" not in layouts[names[groups[0][0]]]:
+            raise ValueError("part_integral needs one case-specific point group with parts and optional scalar inputs")
+        if options.get("width", 2) < 2:
+            raise ValueError("part_integral needs width >= 2")
+        return d
     world = "surface" in spec and d == 3
     if options["kind"] == "gino":
         size = options.get("latent_grid")
         if world or "latent_grid" in options:
             if not (isinstance(size, list) and len(size) == d and all(type(n) is int and n >= 2 for n in size)):
                 raise ValueError(f"gino needs latent_grid sizes >= 2 in {'xyz'[:d][::-1]} order")
-        if world:
-            _, _, extent = _physical_points(spec, layouts, names, groups, d)
+        if world and not variable:
+            _, _, extent = _physical_points(options, spec, layouts, names, groups, d)
             if (extent <= 0).any():
                 raise ValueError("gino needs a nonzero spatial extent along each latent axis")
+    elif variable:
+        count = options.get("regions", 2)
+        if type(count) is not int or count < 2:
+            raise ValueError("rigno needs at least two regions")
     elif "regions" in options or all("points" in layouts.get(names[g[0]], {}) for g in groups):
-        query, sources, _ = _physical_points(spec, layouts, names, groups, d)
-        _regions(options, query, sources)
+        query, sources, _ = _physical_points(options, spec, layouts, names, groups, d)
+        _regions(options, query, [p for p, _ in sources])
     return d
 
 
 def _grid_links(points, extent, shape):
-    """Linear shape functions form a partition of unity and preserve the first moment."""
+    """Linear stencil inside the box. Outside it only the support moves to the boundary.
+    The kernel and point encoder use the original positions, including exterior offsets.
+    """
     n = torch.tensor(shape[::-1])
     u = (points / extent).clamp(0, 1) * (n - 1)
     u = torch.where((u - u.round()).abs() <= 8 * torch.finfo(u.dtype).eps * n, u.round(), u)
@@ -132,26 +196,28 @@ def _neighbors(points, centers, count):
     return i, j, weight / d.new_zeros(len(points)).index_add_(0, i, weight)[i]
 
 
-class _Integral(nn.Module):
-    """Learn a channelwise kernel of relative position on fixed sparse edges."""
+def _edges(source, target, send, receive, weights, scale):
+    """Group incoming edges by receiver and keep distances in both spatial scales."""
+    order = receive.argsort(stable=True)
+    send, receive, weights = send[order], receive[order], weights[order]
+    offset = source[send] - target[receive]
+    dist = torch.linalg.vector_norm(offset, dim=-1, keepdim=True)
+    delta = offset * scale
+    ptr = torch.cat([send.new_zeros(1), receive.bincount(minlength=len(target)).cumsum(0)])
+    geometry = torch.cat([delta, dist, torch.exp(-delta.square()), 1 / (1 + (2 * scale * dist).square())], 1)
+    return send, ptr, geometry, weights[:, None]
 
-    def __init__(self, source, target, send, receive, weights, width, scale, layers=1):
+
+class _Integral(nn.Module):
+    """Learn a channelwise kernel shared across all designs."""
+
+    def __init__(self, dimension, width, edges=None, layers=1):
         super().__init__()
-        # Stable destination order keeps every neighborhood reduction reproducible.
-        order = receive.argsort(stable=True)
-        send, receive, weights = send[order], receive[order], weights[order]
-        offset = source[send] - target[receive]
-        dist = torch.linalg.vector_norm(offset, dim=-1, keepdim=True)
-        # Retain both local variations on fine meshes and distance in the common frame.
-        delta = offset * scale
-        self.register_buffer("send", send, persistent=False)
-        ptr = torch.cat([send.new_zeros(1), receive.bincount(minlength=len(target)).cumsum(0)])
-        self.register_buffer("offsets", ptr, persistent=False)
-        geometry = torch.cat([delta, dist, torch.exp(-delta.square()), 1 / (1 + (2 * scale * dist).square())], 1)
-        self.register_buffer("geometry", geometry, persistent=False)
-        self.register_buffer("weight", weights[:, None], persistent=False)
+        if edges is not None:
+            for name, value in zip(("send", "offsets", "geometry", "weight"), edges, strict=True):
+                self.register_buffer(name, value, persistent=False)
         self.kernels = nn.ModuleList(nn.Sequential(
-            nn.Linear(geometry.size(1), width), nn.GELU(), nn.Linear(width, width)) for _ in range(layers))
+            nn.Linear(2 * dimension + 2, width), nn.GELU(), nn.Linear(width, width)) for _ in range(layers))
 
     def shared_kernels(self, size):
         """Find inputs with no distinct nonzero path to any receiver."""
@@ -186,18 +252,20 @@ class _Integral(nn.Module):
         counts = counts[counts > 0]
         return np.flatnonzero(hidden), send[edges], exact_weights(weight[edges]), np.cumsum(counts) - counts
 
-    def forward(self, x, layer=0):
+    def forward(self, x, layer=0, *, edges=None):
+        if edges is None:
+            edges = self.send, self.offsets, self.geometry, self.weight
+        send, offsets, geometry, weight = edges
+        n = len(send)
+
         def integrate(values, start, stop):
             rows = slice(start, stop)
-            kernel = (1 + self.kernels[layer](self.geometry[rows])) * self.weight[rows]
-            messages = values.index_select(1, self.send[rows]) * kernel
-            offsets = self.offsets
-            if start or stop != len(self.send):
-                offsets = (offsets - start).clamp(0, stop - start)
-            return torch.segment_reduce(messages.transpose(0, 1), "sum", offsets=offsets)
+            kernel = (1 + self.kernels[layer](geometry[rows])) * weight[rows]
+            messages = values.index_select(1, send[rows]) * kernel
+            ptr = (offsets - start).clamp(0, stop - start) if start or stop != n else offsets
+            return torch.segment_reduce(messages.transpose(0, 1), "sum", offsets=ptr)
 
         block = max(1, (32 << 20) // (x.size(0) * x.size(2) * x.element_size()))
-        n = len(self.send)
         if n <= block:
             return integrate(x, 0, n).transpose(0, 1)
         # Replay both the kernel and reduction, keeping no per-edge activations.
@@ -226,8 +294,8 @@ class _Regional(nn.Module):
         src, dst = unique // len(centers), unique % len(centers)
         degree = dst.bincount(minlength=len(centers))
         weight = degree[dst].double().reciprocal()
-        self.graph = _Integral(centers, centers, src, dst, weight, width,
-                               len(centers) ** (1 / centers.size(1)), layers=4)
+        geometry = _edges(centers, centers, src, dst, weight, len(centers) ** (1 / centers.size(1)))
+        self.graph = _Integral(centers.size(1), width, geometry, layers=4)
         self.updates = nn.ModuleList(nn.Sequential(
             nn.Linear(2 * width, width), nn.GELU(), nn.Linear(width, width)) for _ in self.graph.kernels)
 
@@ -247,8 +315,9 @@ class SpatialOperator(nn.Module):
         self.columns = _columns(names, scalars, layouts)
         self.controls = [i for i in range(len(sizes)) if i >= len(names) or names[i] in scalars]
         self.local = [i for i, name in enumerate(names) if name not in scalars and name not in layouts]
-        d = _dimension(options, spec, layouts)
-        query, sources, extent = _physical_points(spec, layouts, names, self.columns, d)
+        frame = options.get("graph_layout")
+        d = len(frame["origin"]) if frame else _dimension(options, spec, layouts)
+        query, sources, extent = _physical_points(options, spec, layouts, names, self.columns, d)
         self.latent = None
         if fourier:
             shape, layers = fourier
@@ -261,34 +330,50 @@ class SpatialOperator(nn.Module):
             def links(p):
                 return _grid_links(p, extent, shape)
         else:
-            centers, neighbors = _regions(options, query, sources)
+            if frame:
+                centers, neighbors = query.new_tensor(frame["centers"]), 2 ** d
+            else:
+                centers, neighbors = _regions(options, query, [p for p, _ in sources])
             self.processor = _Regional(centers, width)
 
             def links(p):
                 return _neighbors(p, centers, neighbors)
 
-        self.register_buffer("centers", centers, persistent=False)
-        self.register_buffer("query", query, persistent=False)
-        self.base = nn.Linear(d + len(self.controls), width)
-        self.lifts = nn.ModuleList()
-        self.encoders = nn.ModuleList()
-        for columns, (p, w) in zip(self.columns, sources, strict=True):
+        scale = len(centers) ** (1 / d)
+
+        def input_edges(p, w):
             i, j, a = links(p)
             mass = a * w[i]
             # A single group scale preserves ratios between sparse and dense neighborhoods.
             density = mass.new_zeros(len(centers)).index_add_(0, j, mass)
             mass = mass / density.square().mean().sqrt()
-            self.lifts.append(nn.Linear(len(columns), width))
-            self.encoders.append(_Integral(p, centers, i, j, mass, width, len(centers) ** (1 / d)))
+            return _edges(p, centers, i, j, mass, scale)
+
+        if frame:
+            # Retain the CPU double geometry used for support selection, including on GPU runs.
+            self.input_edges = input_edges
+        self.register_buffer("centers", centers, persistent=False)
+        self.register_buffer("query", query, persistent=False)
+        self.base = nn.Linear(d + len(self.controls), width)
+        self.lifts = nn.ModuleList()
+        self.encoders = nn.ModuleList()
+        for columns, source in zip(self.columns, sources, strict=True):
+            if source is None:
+                self.lifts.append(PointLift(layouts[names[columns[0]]], d, len(columns), width))
+                edges = None
+            else:
+                self.lifts.append(nn.Linear(len(columns), width))
+                edges = input_edges(*source)
+            self.encoders.append(_Integral(d, width, edges))
         i, j, a = links(query) if fourier else _neighbors(query, centers, 24)
-        self.decode = _Integral(centers, query, j, i, a, width, len(centers) ** (1 / d))
+        self.decode = _Integral(d, width, _edges(centers, query, j, i, a, scale))
         self.out = nn.Sequential(nn.Linear(width + d + len(self.local), width), nn.GELU(), nn.Linear(width, k))
 
     @cached_property
     def _shared(self):
         groups = []
         for columns, encoder in zip(self.columns, self.encoders, strict=True):
-            if columns[0] not in self.local:
+            if self.sizes[columns[0]] and columns[0] not in self.local:
                 group = encoder.shared_kernels(self.sizes[columns[0]])
                 if group is not None:
                     groups.append((columns, *group))
@@ -319,17 +404,37 @@ class SpatialOperator(nn.Module):
                 columns[i][:, hidden] = 0.
         return direct, series
 
-    def forward(self, z):
+    def forward(self, z, clouds=None):
         n = max(len(self.centers), len(self.query), *self.sizes)
-        return independent_frames(self._forward, z, self.base.out_features, (n,))
+        if not clouds:
+            return independent_frames(self._forward, z, self.base.out_features, (n,))
 
-    def _forward(self, z):
+        # One static source layout per case, possibly many independent frames.
+        groups = {}
+        for name, (layout, values) in clouds.items():
+            p = source_positions(self.options, name, layout["points"])
+            w = point_weights(layout)
+            send, ptr, geom, mass = self.input_edges(p, w / w.sum())
+            edges = send.to(z.device), ptr.to(z.device), geom.to(z), mass.to(z)
+            groups[name] = (layout, values, p.to(z), edges)
+            n = max(n, len(p))
+
+        def evaluate(frames):
+            return self._forward(z[frames], groups, frames)
+
+        return independent_frames(evaluate, torch.arange(len(z), device=z.device), self.base.out_features, (n,))
+
+    def _forward(self, z, groups=None, frames=None):
         values = z.split(self.sizes, 1)
         context = [self.centers.expand(len(z), -1, -1)]
         context.extend(values[i][:, None].expand(-1, len(self.centers), -1) for i in self.controls)
         x = self.base(torch.cat(context, dim=-1))
         for columns, lift, encode in zip(self.columns, self.lifts, self.encoders, strict=True):
-            x = x + encode(lift(torch.stack([values[i] for i in columns], -1)))
+            if self.sizes[columns[0]]:
+                x = x + encode(lift(torch.stack([values[i] for i in columns], -1)))
+            else:
+                layout, data, pos, edges = groups[self.options["features"][columns[0]]]
+                x = x + encode(lift(data[frames], layout, pos), edges=edges)
         if self.latent:
             x = self.processor(x.transpose(1, 2).reshape(len(z), -1, *self.latent)).flatten(2).transpose(1, 2)
         else:
@@ -337,3 +442,95 @@ class SpatialOperator(nn.Module):
         fields = [self.decode(x), self.query.expand(len(z), -1, -1)]
         fields.extend(values[i].unsqueeze(-1) for i in self.local)
         return self.out(torch.cat(fields, -1)).transpose(1, 2).reshape(len(z), -1, *self.spatial)
+
+
+def _part_sites(layout, points):
+    """Centres set the origins of dilation. Keep individual sites and attributes."""
+    owner = layout["parts"]
+    mass, total = part_measure(layout)
+    fraction = point_weights(layout) / mass[owner]
+    # Canonical input order is contiguous by part. Centre relative to one
+    # site so repeated samples of a point give exactly zero spread.
+    counts = owner.bincount()
+    ref = points[counts.cumsum(0) - counts]
+    delta = (points - ref[owner]) * fraction[:, None]
+    return fraction, ref.index_add(0, owner, delta), total
+
+
+def _part_scales(training, name, span, frame):
+    spreads, totals = [], []
+    for sample, _ in training:
+        layout = scaled_layout(sample.map_axes[name], frame)
+        fraction, center, total = _part_sites(layout, layout["points"])
+        delta = (layout["points"] - center[layout["parts"]]) / span
+        spreads.append(fraction @ delta.square().sum(-1) / len(center))
+        totals.append(total)
+    radius = float(torch.stack(spreads).mean().sqrt())
+    values = torch.cat(totals)
+    scale = float(values.std(correction=0))
+    frame.update(mass_mean=float(values.mean()), mass_std=scale if scale > 1e-12 else 1.)
+    return radius if radius > 1e-12 else 1.
+
+
+class PartIntegral(nn.Module):
+    """Learn a response kernel per channel and combine contributions from distinct parts."""
+
+    def __init__(self, options, spec, layouts, sizes, spatial, width, k):
+        super().__init__()
+        self.spatial, self.sizes = spatial, sizes
+        frame = options["graph_layout"]
+        self.d = len(frame["span"])
+        query, _ = _locations(spec, layouts, options["features"], [], self.d)
+        self.register_buffer("query", source_positions(options, None, query), persistent=False)
+        self.width = width
+        columns = len(sizes) + 1
+        self.shift = nn.Linear(columns, width * self.d)
+        nn.init.zeros_(self.shift.weight)
+        nn.init.zeros_(self.shift.bias)
+        self.amplitude = nn.Sequential(nn.Linear(columns, 2 * width), nn.SiLU(), nn.Linear(2 * width, width))
+        self.logvar = nn.Parameter(torch.linspace(-1.4, .3, width))
+        self.dilation = nn.Parameter(torch.linspace(.2, .8, width))
+        self.readout = nn.Sequential(nn.Linear(2 * width, 2 * width), nn.SiLU(), nn.Linear(2 * width, k))
+
+    def _field(self, locations, strength, owner, count, queries):
+        # The first channels decay locally, the others carry distant effects.
+        delta = queries - locations.unsqueeze(-2)
+        distance = delta.square().sum(-1) * (.5 * (-self.logvar).exp())[:, None]
+        near, far = distance.chunk(2, dim=2)
+        response = torch.cat(((-near).exp(), (1 + far).rsqrt()), dim=2)
+        per_part = strength.new_zeros(len(strength), count, self.width, len(queries))
+        per_part.index_add_(1, owner, response * strength.unsqueeze(-1))
+        total = per_part.sum(1)
+        # Twice the sum of products over distinct parts, without an all-pairs array.
+        pairs = 2 * (per_part[:, :-1].cumsum(1) * per_part[:, 1:]).sum(1)
+        return self.readout(torch.cat((total, pairs), dim=1).transpose(1, 2))
+
+    def forward(self, z, clouds):
+        (key, (layout, values)), = clouds.items()
+        points = source_positions(self.options, key, layout["points"]).to(z.dtype).double()
+        fraction, centers, total = _part_sites(layout, points)
+        owner = layout["parts"]
+        amount = part_amount(self.options["point_frames"][key], total)
+        center = centers[owner]
+        offset = (points - center).to(z)
+        sites = center.to(z)[:, None] + offset[:, None] * self.dilation.exp()[:, None]
+        weights = fraction.to(z)[:, None]
+        mass = amount[owner].to(z)[:, None]
+        index = owner.to(z.device)
+
+        def evaluate(frames):
+            controls = z[frames, None, :].expand(-1, len(owner), -1)
+            x = torch.cat((values[frames], controls, mass.expand(len(frames), -1, -1)), -1)
+            strength = self.amplitude(x) * weights
+            locations = sites + self.shift(x).unflatten(-1, (self.width, self.d))
+            block = max(1, (1 << 20) // locations.numel())
+
+            def integrate(p, a, q):
+                return self._field(p, a, index, len(centers), q)
+
+            if block >= len(self.query):
+                return integrate(locations, strength, self.query)
+            return torch.cat([recompute(integrate, locations, strength, q) for q in self.query.split(block)], 1)
+
+        y = independent_frames(evaluate, torch.arange(len(z), device=z.device), self.width * self.d, (len(owner),))
+        return y.transpose(1, 2).reshape(len(z), -1, *self.spatial)

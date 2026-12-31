@@ -12,13 +12,15 @@ import torch
 
 from .data import (
     CASE, array_digest, arrays, case_data, case_layout, case_rows, check_keys, feature_names, label_paths,
-    loads, output_dir, partitions, physical_id, physics_terms, require_names, rows, save, saved_inputs,
+    loads, output_dir, partitions, physical_id, physics_terms, point_arrays, point_weights,
+    require_names, resolve_maps, rows, save, saved_inputs,
     spec_from, split_identity, stream_digest, write_npz,
 )
 from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
                       reference_observations, summarize)
 from .models import build, check_query, model_inputs, needs_coordinates, predict_fields
 from .observables import check_teachers, observation_masks, observe_fields, teacher_labels, with_quadrature
+from .point_inputs import part_amount, part_measure, source_positions
 from .physics import evaluate_sample, physics_inputs, validate_physics
 from .results import match_surface, save_fields
 from .table import read_task
@@ -55,6 +57,53 @@ def _frame_keys(arrays, sample, form, *, prefix=b""):
             digest = sha256(prefix)
 
 
+def _point_keys(options, clouds, first):
+    """Keep exact joint sites separate from the rounding intervals of their measures."""
+    groups = []
+    for key, (layout, values) in clouds.items():
+        pos = source_positions(options, key, layout["points"]).to(values.dtype).numpy()
+        w = point_weights(layout).numpy()
+        owner = layout.get("parts")
+        owner = owner.numpy() if owner is not None else np.zeros(len(w), dtype=int)
+        rows = values.detach().cpu().numpy()
+        if not np.isfinite(rows).all() or not np.isfinite(pos).all():
+            raise FloatingPointError("nonfinite point input at the predictor's precision")
+        total = None
+        if "mass_scale" in layout:
+            amount = part_amount(options["point_frames"][key], part_measure(layout)[1])
+            total = amount.to(values.dtype).double().numpy()
+        groups.append((pos, rows, owner, w, total))
+    for i in range(first, len(rows)):
+        digest = sha256()
+        measures = []
+        for pos, rows, owner, w, total in groups:
+            x = np.column_stack((pos, rows[i]))
+            x[x == 0] = 0.
+            order = np.lexsort((*x.T, owner))
+            x, part = x[order], owner[order]
+            different = (part[1:] != part[:-1]) | (x[1:] != x[:-1]).any(1)
+            start = np.r_[0, np.flatnonzero(different) + 1]
+            # Repeated identical sites contribute just one joint mass within a part.
+            fractions = (np.add.reduceat(w[order], start) / w.sum()).astype(x.dtype)
+            cuts = np.flatnonzero(np.diff(part[start])) + 1
+            pieces = {}
+            for j, (sites, mass) in enumerate(zip(np.split(x[start], cuts), np.split(fractions, cuts), strict=True)):
+                v = np.log(mass.astype(float))
+                if total is not None:
+                    v = np.r_[total[j], v]
+                pieces.setdefault(sha256(sites).digest(), []).append(v)
+            digest.update(len(pieces).to_bytes(8, "little"))
+            for label, parts in sorted(pieces.items()):
+                digest.update(label)
+                digest.update(len(parts).to_bytes(8, "little"))
+                # Indistinguishable supports have no stable ordering. Require a
+                # difference in some site's multiset, not just a different pairing.
+                measures.append(parts[0] if len(parts) == 1 else np.sort(parts, axis=0).ravel())
+        # Keep a few rounding units around each log ratio. A change in the
+        # common scale of relative weights must not count as a new design.
+        yield digest.digest(), np.concatenate(measures), 4 * np.finfo(rows.dtype).eps
+
+
 def _record_inputs(frames, args, model, sample, resolution):
     """Fingerprint what each requested output can see, after projection and casting."""
     if resolution:
@@ -62,21 +111,40 @@ def _record_inputs(frames, args, model, sample, resolution):
         args = (direct, *args[1:]) if direct is not None else args[1:]
         values = values.detach().double().cpu().numpy()
         radius = radius.detach().double().cpu().numpy()
-        low, high = values - radius, values + radius
-    arrays = [x.detach().cpu().numpy() for x in args]
     first = sample.requested.start or 0
+    if model.point_groups:
+        fixed, clouds = args
+        args = (fixed,)
+        points = _point_keys(model.options, clouds, first)
+    arrays = [x.detach().cpu().numpy() for x in args]
     grouped = model.comparison_inputs(sample, *arrays) if hasattr(model, "comparison_inputs") else None
     if grouped is not None:
-        direct, parts = grouped
-        for i, key in enumerate(_frame_keys([direct], sample, model.input_form), first):
-            if all(len(p) == 1 for p in parts[i]):
-                # A single exact representation needs no per-site data in the search.
-                frames.append(sha256(key + repr(parts[i]).encode()).digest())
-            else:
-                frames.append({"parts": [(key,), *parts[i]]})
-        return
+        arrays = [grouped[0]]
+    # Only the network carries history. The direct path restores the current frame.
+    bases = [sample.raw[k].numpy() for k in model.options.get("residual_from", {}).values()]
+    if bases:
+        direct_keys = _frame_keys(bases, sample, "grid")
     for i, key in enumerate(_frame_keys(arrays, sample, model.input_form), first):
-        frames.append((key, low[i], high[i]) if resolution else key)
+        if bases:
+            key = sha256(key + next(direct_keys)).digest()
+        if model.point_groups:
+            sites, v, r = next(points)
+            key = sha256(key + sites).digest()
+        elif resolution:
+            v, r = values[i], radius[i]
+        if grouped is not None:
+            parts = grouped[1][i]
+            if any(len(p) > 1 for p in parts):
+                choices = [(key,), *parts]
+                if model.point_groups:
+                    # Fixed coincident kernels already compare alternatives. Adjacent
+                    # bins represent overlapping measure intervals in the same frame.
+                    bins = np.floor(v / (2 * r))
+                    choices.extend(zip(bins, bins + 1))
+                frames.append({"parts": choices})
+                continue
+            key = sha256(key + repr(parts).encode()).digest()
+        frames.append((key, v - r, v + r) if model.point_groups or resolution else key)
 
 
 def _prediction_inputs(model, sample, stats, comparison, derivatives=False):
@@ -107,7 +175,7 @@ def evaluate_case(model, sample, spec, stats, terms, *, comparison=None):
         raise ValueError("autograd on a volume cannot serve as a surface derivative")
     with torch.set_grad_enabled(deriv):
         args, coords = _prediction_inputs(model, sample, stats, comparison, deriv)
-        pred = predict_fields(model, args, stats)
+        pred = predict_fields(model, args, stats, raw=sample.raw)
         pred = {k: pred[k] for k in spec["targets"]}
         _, report = evaluate_sample(terms, pred, sample, spec, coordinates=coords)
     return {k: v[sample.requested].detach() for k, v in pred.items()}, report
@@ -230,10 +298,21 @@ class Predictor:
         sig = sample.signature
         signals = set(sig["signal_features"]).intersection(sample.names)
         signals.update(k + ".value" for k in sig["signals"])
-        keys = sorted(signals.union(sig["maps"]))
-        arrays = [sample.raw[k].flatten(1)[:, 0] if k in signals else sample.raw[k] for k in keys]
-        prefix = (fixed + repr(keys)).encode()
-        return _frame_keys([v.numpy() for v in arrays], sample, self.model.input_form, prefix=prefix)
+        variable = sig.get("point_dimensions", {})
+        keys = sorted(signals.union(sig["maps"]).difference(variable))
+        arrays = [(sample.raw[k].flatten(1)[:, 0] if k in signals else sample.raw[k]).numpy() for k in keys]
+        if variable:
+            # At coincident sites another frame can break a tie. Compare the physical
+            # rows of this frame alone, retaining the full history for reference matching.
+            points = point_arrays(self.spec, sample)
+            frames = []
+            for i in range(len(sample.t)):
+                maps = {k: sample.raw[k][i].numpy() for k in variable}
+                _, values, sites = resolve_maps(self.spec, sample.map_axes, maps | points)
+                key = array_digest(values | sites, normalize_zero=True)
+                frames.append(np.frombuffer(bytes.fromhex(key), dtype=np.uint8))
+            arrays.append(np.stack(frames))
+        return _frame_keys(arrays, sample, self.model.input_form, prefix=(fixed + repr(keys)).encode())
 
     def design_load(self, sample, *, predict, physics=None):
         """Keep physical and actual predictor inputs paired for a single load."""
@@ -257,7 +336,8 @@ class Predictor:
             "input_id": s.fingerprint,
             "input_history": s.input_history,
             "realized": s.realized,
-            "outside": range_flags(s, self.stats, history=self.model.input_form == "history", options=self.model.options),
+            "outside": range_flags(s, self.stats, history=self.model.input_form == "history",
+                                   options=self.model.options, spec=self.spec),
             "physics": report,
             **_layout_metadata(s, self.spec),
             **s.forecast_metadata(),
@@ -409,9 +489,11 @@ def features(source, out):
     entries = []
     for i, row in enumerate(cases):
         sample = case_data(spec, row, root, layout=layout)
+        if entries and entries[0].get("point_dimensions") != sample.signature.get("point_dimensions"):
+            raise ValueError(f"{sample.id}: changed point input dimensions")
         name = f"features_{i:06}.npz"
         # Keep the documented time-first shape, including broadcast static inputs.
-        write_npz(folder / name, sample.raw, compressed=True)
+        write_npz(folder / name, {**sample.raw, **point_arrays(spec, sample)}, compressed=True)
         entry = dict(id=sample.id, times=sample.t.tolist(), file=name,
                      **_layout_metadata(sample, spec), **sample.signature)
         if sample.origin_time is not None:

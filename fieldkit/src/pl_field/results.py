@@ -10,7 +10,7 @@ import torch
 from .data import (
     PREDICTION, array_digest, arrays, case_data, check_keys, field_sample, file_digest, file_identities,
     input_times, legacy_id, map_values, named_units, physical_id, read_npz, rows, saved_inputs,
-    require_names, stream_digest, write_npz,
+    point_arrays, require_names, resolve_maps, stream_digest, write_npz,
 )
 from .geometry import surface_frame
 from .metrics import assessment_labels
@@ -67,7 +67,7 @@ def save_fields(folder, index, fields, meta, sample, spec, row, extra_masks):
     """Keep physical support independent of the current feature generator."""
     keys = set(spec.get("masks", {}).values()) | set(extra_masks) | set(sample.signature["maps"])
     keys.update(saved_inputs(spec, sample.raw))
-    support = {}
+    support = point_arrays(spec, sample)
     for key in sorted(keys):
         a = sample.raw[key]
         support[key] = (a[0] if a.stride(0) == 0 else a).numpy()
@@ -238,12 +238,12 @@ def paired_case(folder, spec, root, pair, loaded=None, *, masks=None):
     entry, row = pair[:2]
     pairing = entry.get("pairing")
     if pairing in ("physical", _PAIRING):
-        maps = arrays(row.get("maps", {}), root)
-        identity = physical_id(spec, row, maps, canonical=pairing == _PAIRING)
+        sample = loaded[0] if loaded else stored_sample(folder, entry, spec)
+        _, maps, sites = resolve_maps(spec, sample.map_axes, arrays(row.get("maps", {}), root))
+        identity = physical_id(spec, row, maps | sites, canonical=pairing == _PAIRING)
         if pairing == "physical" and identity != entry["input_id"] and row.get("geometry", {}).get("links"):
             # Historical indexes hashed the submitted endpoint and list order.
             identity = physical_id(spec, row, maps, ordered_links=True)
-        sample = loaded[0] if loaded else stored_sample(folder, entry, spec)
         times, requested, _ = input_times(spec, row, sample.t, entry)
         if entry.get("physics_times", entry["times"]) != times.tolist():
             raise ValueError(f"{row['id']}: changed physics times")

@@ -11,13 +11,15 @@ from . import periodic
 from .blocks import frame_block, independent_frames, recompute
 from .cell import CellCNN, prepare_cell, validate_cell
 from .cno import CNO
-from .data import check_keys, check_scales, map_channels, map_shape, point_layout, require_names, vector
+from .data import (check_keys, check_scales, map_channels, map_layouts, map_shape, point_layout, point_weights,
+                   require_names, vector)
 from .grid import brackets, check_extent, interpolate_nodes, interpolation_nodes, section_grid, space_widths, tensor_weights
+from .point_inputs import fit_points, point_groups, scaled_layout
 from .pod import build_branch, field_basis, prepare_pod, validate_pod
 from .projection import map_modes, project_maps, projection_block, variance_modes
 from .rbf import RBF, prepare_rbf, validate_rbf
 from .transforms import (fit_fields, fit_reference, input_measure, input_names, physical_fields,
-                         standardize, standardized_channel, validate_transforms)
+                         standardize, standardized_channel, validate_residual, validate_transforms)
 from .units import valid_unit
 
 _WIDTH, _MODES = 24, 6
@@ -25,9 +27,10 @@ _WIDTH, _MODES = 24, 6
 # Names sharing input preparation and grid constraints use the same family.
 # Preserve this choice for saved predictors even if the description is retired.
 _ARCHITECTURES = {
-    "gino": ("dense", "Local graph integrals through a regular Fourier grid. Fixed sites in one frame. 1D/2D/3D."),
-    "rigno": ("dense", "Multiscale regional graph, direct prediction at each time. Fixed sites in one frame. 1D/2D/3D."),
-    "gnot": ("dense", "Measure-weighted heterogeneous attention with co-located inputs. Fixed grids and sensors. 1D/2D/3D."),
+    "part_integral": ("dense", "Learned spatial integrals and cross-part interactions on one variable point set. 1D/2D/3D."),
+    "gino": ("dense", "Local graph integrals through a regular Fourier grid. Fixed or case-specific sites in one frame. 1D/2D/3D."),
+    "rigno": ("dense", "Multiscale regional graph, direct prediction at each time. Fixed or case-specific sites in one frame. 1D/2D/3D."),
+    "gnot": ("dense", "Measure-weighted heterogeneous attention with co-located inputs. Grids and fixed or case-specific point sets. 1D/2D/3D."),
     "transolver3": ("grid", "Global state attention over all samples on a fixed grid, tiled for large fields. 1D/2D/3D."),
     "mlp": ("dense", "Dense frame regression on a fixed grid. Small grids and table inputs. 1D/2D/3D."),
     "vector": ("vector", "Scalar conditions and drive features directly to a fixed field. 1D/2D/3D."),
@@ -51,6 +54,9 @@ _ARCHITECTURES = {
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
+
+_SPATIAL = {"gino", "rigno", "part_integral"}
+_POINT_SETS = _SPATIAL | {"gnot"}
 
 MODELS = {kind: text for kind, (_, text) in _ARCHITECTURES.items() if text}
 
@@ -96,8 +102,15 @@ def _option_names(options, method="field"):
         return common | {"weighted", "ridge", "physics_weights"}, common | fitted
     common.update({"width", "asinh_targets", "precision", "internal_targets"})
     training = UPDATE_OPTIONS | {"internal_physics"}
+    if (input_form(options, method) in {"grid", "dense", "history"} and family not in {"cell", "pod"}
+            and options["kind"] not in {"periodic_step", "part_integral"}):
+        common.add("residual_from")
     if input_form(options, method) == "dense" and "projected" not in options:
         fitted.add("scalar_inputs")
+    if options["kind"] in _POINT_SETS:
+        fitted.add("point_frames")
+        if options["kind"] != "gnot":
+            fitted.add("graph_layout")
     if options["kind"] == "gino":
         common.update({"latent_grid", "modes"})
     elif options["kind"] == "rigno":
@@ -226,6 +239,9 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     family = _family(options)
     ndim = sum(k in spec["grid"] for k in "xyz")
     external = set(options["features"]) & layouts.keys()
+    variable = point_groups(options["features"], layouts)
+    if variable and kind not in _POINT_SETS:
+        raise ValueError(f"{kind}: case-specific point inputs require gino, rigno, gnot or part_integral")
     if external and (family not in {"points", "dense", "rbf"} or options.get("compact")):
         raise ValueError(f"{kind}: separate map grids require rbf, a dense encoder or a point decoder without compact")
     if kind in {"multi_deeponet", "mionet"} and len(options["features"]) < 2:
@@ -266,9 +282,9 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
             spacing = torch.tensor(spec["grid"][key], dtype=torch.float64).diff()
             if not torch.allclose(spacing, spacing[0].expand_as(spacing), atol=0):
                 raise ValueError(f"{kind.upper()} requires a uniform grid")
-    if kind in {"gino", "rigno"}:
+    if kind in _SPATIAL:
         from .graph import validate_graph
-        ndim = validate_graph(options, spec, layouts, _scalar_names(signature))
+        ndim = validate_graph(options, spec, layouts, _scalar_names(signature), signature.get("point_dimensions", {}))
     if family == "fourier" or kind == "gino":
         axes = "xyz"[:ndim][::-1]
         modes = options.get("modes", _MODES)
@@ -281,6 +297,8 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
         ):
             raise ValueError(f"modes needs a positive integer or positive integers in {axes} order")
     transformed = validate_transforms(options, spec["targets"], validation)
+    if "residual_from" in options:
+        validate_residual(options, spec, signature, layouts, transformed)
     if family == "rbf":
         validate_rbf(options)
     elif family == "cell":
@@ -368,6 +386,11 @@ def scalar_inputs(options, form, signature, ndim, layouts):
 
 
 def check_query(options, sample, scalars):
+    for key in options.get("point_frames", {}):
+        w = point_weights(sample.map_axes[key])
+        dtype = torch.float32 if options.get("precision") == "float32" else torch.float64
+        if ((w / w.sum()).to(dtype) == 0).any():
+            raise ValueError(f"{key}: point weight vanishes at the model precision")
     if options["kind"] == "periodic_step":
         periodic.check_history(options, sample)
     if sample.query_grid is None:
@@ -401,7 +424,8 @@ def prepare_options(options, data, spec, *, validation):
     """Resolve how to fit a candidate independently of its input layout."""
     sample = data["train"][0][0]
     features = options["features"]
-    validate(options, spec, sample.map_axes, sample.signature, validation=validation)
+    layouts = map_layouts(spec) if "point_dimensions" in sample.signature else sample.map_axes
+    validate(options, spec, layouts, sample.signature, validation=validation)
     family = _family(options)
     method = "field"
     if options.get("input_basis", "variance") != "variance":
@@ -447,7 +471,13 @@ def prepare_options(options, data, spec, *, validation):
     if form == "dense" and "projected" not in options:
         scalar = _scalar_names(sample.signature)
         options["scalar_inputs"] = [k for k in features if k in scalar]
-    scalars = scalar_inputs(options, form, sample.signature, len(sample.axes), sample.map_axes)
+    groups = point_groups(features, layouts)
+    if groups:
+        fit_points(options, data["train"], groups)
+        if options["kind"] in _SPATIAL:
+            from .graph import fit_graph
+            fit_graph(options, spec, data["train"])
+    scalars = scalar_inputs(options, form, sample.signature, len(sample.axes), layouts)
     constant = _condition_names(options, form)
     for pairs in data.values():
         for s, _ in pairs:
@@ -977,6 +1007,8 @@ class UNO(nn.Module):
 
 
 def _map_size(axes, spatial):
+    if axes and isinstance(axes.get("points"), str):
+        return 0  # Case-specific columns travel with their positions, outside the fixed vector.
     return math.prod(map_shape(axes) if axes is not None else spatial)
 
 
@@ -1079,6 +1111,8 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
     width = options.get("width", _WIDTH)
     kind = options["kind"]
     form = input_form(options, method)
+    if training is not None and "point_dimensions" in signature:
+        layouts = map_layouts(spec)
     scalar_names = scalar_inputs(options, form, signature, ndim, layouts)
     inputs = c if form == "vector" else c * math.prod(spatial)
     order = range(c)
@@ -1103,6 +1137,9 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         reference = fit_reference(options, spec, shape[1:], training, stats)
     if kind == "pod" and method == "coefficients":
         model = build_branch(options, shape, spec, training, stats)
+    elif kind == "part_integral":
+        from .graph import PartIntegral
+        model = PartIntegral(options, spec, layouts, sizes, spatial, width, k)
     elif kind in {"gino", "rigno"}:
         from .graph import SpatialOperator
         fourier = None
@@ -1112,7 +1149,8 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         model = SpatialOperator(options, spec, layouts, sizes, scalar_names, spatial, width, k, fourier)
     elif kind == "gnot":
         from .gnot import GNOT
-        model = GNOT(width, k, spatial, spec, layouts, options["features"], sizes, scalar_names)
+        model = GNOT(width, k, spatial, spec, layouts, options, sizes, scalar_names,
+                     signature.get("point_dimensions", {}))
     elif kind == "transolver3":
         from .transolver import Transolver
         model = Transolver(c + ndim, k, width, options.get("slices", 32))
@@ -1202,6 +1240,7 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         model.register_buffer("map_mean", mean)
         model.register_buffer("projection", map_basis)
         model.register_buffer("coupling", coupling)
+    model.point_groups = point_groups(options["features"], layouts)
     model.output_units = spec["targets"]
     model.input_form = form
     model.scalar_inputs = scalar_names
@@ -1268,6 +1307,16 @@ def _frame_features(model, sample, stats):
     form = model.input_form
     scalars = model.options["features"] if form == "vector" else model.scalar_inputs
     columns = _columns(sample, stats, model.options, model.frame_order, scalars or ())
+    if model.point_groups:
+        clouds = {}
+        param = next(model.parameters())
+        for key, indices in model.point_groups.items():
+            layout = scaled_layout(sample.map_axes[key], model.options["point_frames"][key])
+            values = torch.stack([columns[i] for i in indices], -1)
+            clouds[key] = layout, values.to(param)
+        fixed = [v for size, v in zip(model.sizes, columns, strict=True) if size]
+        z = _flat_columns(fixed) if fixed else sample.t.new_empty(len(sample.t), 0)
+        return z.to(param), clouds
     if model.scalar_inputs is not None:
         if not hasattr(model, "map_indices"):
             return (_flat_columns(columns),)
@@ -1354,6 +1403,8 @@ def query_inputs(model, sample, stats, *, derivatives=False, points=None):
 
 def prepare_frames(model, inputs, resolution=None):
     """Apply the predictor's precision and fixed projection before comparison or execution."""
+    if model.point_groups:
+        return inputs
     param = next(model.parameters())
     args = tuple(x.to(param) for x in inputs)
     if not hasattr(model, "map_indices"):
@@ -1416,9 +1467,9 @@ def forward_frames(model, args):
     return z + model.reference if hasattr(model, "reference") else z
 
 
-def network_fields(model, args, stats, *, volume=False):
+def network_fields(model, args, stats, *, raw=None, volume=False):
     native = fit_fields(forward_frames(model, args).to(stats["scale"]), stats)
-    fields = physical_fields(native, model.output_units, stats, model.options)
+    fields = physical_fields(native, model.output_units, stats, model.options, raw=raw)
     if hasattr(model, "volume_axes") and not volume:
         # A cut of log(T) is not log of the cut. Supervise the physical trace only.
         fields = {k: interpolate_nodes(v, model.surface_stencil) for k, v in fields.items()}
@@ -1426,9 +1477,9 @@ def network_fields(model, args, stats, *, volume=False):
     return native, fields
 
 
-def predict_fields(model, args, stats, *, volume=False):
+def predict_fields(model, args, stats, *, raw=None, volume=False):
     """Decode only physical quantities, including direct and reduced coefficient fits."""
     if model.input_form == "fixed":
         return model.fields(*args, stats)
-    _, fields = network_fields(model, args, stats, volume=volume)
+    _, fields = network_fields(model, args, stats, raw=raw, volume=volume)
     return fields

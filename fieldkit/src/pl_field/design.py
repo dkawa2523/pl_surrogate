@@ -11,7 +11,7 @@ import numpy as np
 from .criteria import assess, ranking, validate_criteria
 from .data import (
     arrays, case_layout, check_keys, file_digest, input_times, load, output_dir,
-    partitions, physical_id, resolved_inputs, save, spec_from, split_identity, trajectory_inputs, vector,
+    partitions, physical_id, resolve_maps, resolved_inputs, save, spec_from, split_identity, trajectory_inputs, vector,
 )
 from .metrics import errors, reference_metrics
 from .observables import observation_frames, with_quadrature
@@ -365,8 +365,8 @@ def training_usage(index, requests, source, *, root="."):
             entry = entries.get(row["id"])
             if not entry or entry.get("input_history") not in {"known", "new"}:
                 continue
-            maps = arrays(row.get("maps", {}), root)
-            if entry["input_id"] == physical_id(spec, row, maps, canonical=True):
+            _, maps, sites = resolve_maps(spec, {}, arrays(row.get("maps", {}), root))
+            if entry["input_id"] == physical_id(spec, row, maps | sites, canonical=True):
                 used = entry["input_history"] == "known"
                 if used or verified:
                     usage[row["id"]] = used
@@ -381,13 +381,13 @@ def training_usage(index, requests, source, *, root="."):
     def match(row, folder, *, record=None):
         row = resolved_inputs(spec, row)
         waves = row.get("signals", {})
-        maps = arrays(row.get("maps", {}), folder)
+        local, maps, sites = resolve_maps(spec, layouts, arrays(row.get("maps", {}), folder))
         supplied = row.get("conditions", {}).keys() | maps.keys()
         if (waves.keys() != signals or supplied != spec.get("units", {}).keys()
                 or bool(row.get("geometry")) != bool(first.get("geometry"))):
             return None  # Some training inputs were optional for this predictor.
         t, _, _ = input_times(spec, row, vector(row.get("times", [0.]), "times"), clock)
-        _, state, _ = trajectory_inputs(spec, row, maps, axes, layouts, t,
+        _, state, _ = trajectory_inputs(spec, row, maps, axes, local, t, sites=sites,
                                         known=used if record is None else (), record=record)
         return state == "known"
 

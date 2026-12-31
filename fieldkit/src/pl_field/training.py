@@ -445,7 +445,7 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales, facto
     targets = spec["targets"]
     deriv = needs_coordinates(model.input_form, terms)
     args, coords = model_inputs(model, s, stats, derivatives=deriv)
-    native, pred = network_fields(model, args, stats)
+    native, pred = network_fields(model, args, stats, raw=s.raw)
     # Only grid supervision uses a subset. Probes and equations still see all fields.
     indices = [i for i, k in enumerate(targets) if k in truth]
     count = len(indices)
@@ -583,7 +583,7 @@ def _fit_fields(model, training, stats, spec, terms):
         factors = {k: n / (len(counts) * count) for k, count in counts.items()}
     # A trajectory, a derivative stencil and a recurrent state never cross cases.
     if (("batch_size" in options or "microbatch" in options)
-            and not trace and not spec.get("teachers") and not terms and not unobserved
+            and not model.point_groups and not trace and not spec.get("teachers") and not terms and not unobserved
             and not training[0][0].signature["timed"] and all(s.query_grid is None for s, _ in training)):
         loss_for = _static_batches(model, training, stats, spec, options, scales, factors)
         micro = options.get("microbatch", n)

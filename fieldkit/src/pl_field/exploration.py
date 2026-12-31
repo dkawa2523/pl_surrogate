@@ -11,7 +11,8 @@ import numpy as np
 
 from .criteria import assess, validate_criteria
 from .data import (
-    arrays, check_keys, file_digest, geometry_controls, map_values, output_dir, rows, save, saved_inputs, write_npz,
+    arrays, check_keys, file_digest, geometry_controls, map_values, output_dir, resolve_maps,
+    rows, save, saved_inputs, write_npz,
 )
 from .design import (
     assess_prediction, changes_from_base, decision_frames, design_criteria, design_status,
@@ -111,7 +112,8 @@ def _trial(base, change, assemblies):
     for r in trial:
         if "assembly" in change:
             assembly = assemblies[change["assembly"]]
-            r["geometry"] = assembly["geometry"]
+            if "geometry" in assembly:
+                r["geometry"] = assembly["geometry"]
             if "maps" in assembly:
                 r["maps"] = assembly["maps"][r["id"]]
         for path, v in change.items():
@@ -165,7 +167,7 @@ def _proposals(plan):
             yield dict(zip(paths, values))
 
 
-def _prepare_variants(plan, base):
+def _prepare_variants(plan, base, signature):
     """A map must stay fixed by declaration or travel with its assembly."""
     variants = plan.get("assemblies", {})
     paths = plan.get("variables", {})
@@ -184,33 +186,39 @@ def _prepare_variants(plan, base):
                          "resupply them per plan or declare fixed_maps=true across those variables")
     if any("maps" in r for r in base) and (paths or variants) and not (fixed or per_assembly):
         raise ValueError("declare fixed_maps=true for invariant maps or supply maps with every assembly")
+    points_only = per_assembly and signature.get("point_dimensions") and not any(r.get("geometry") for r in base)
     for key, assembly in variants.items():
         check_keys(assembly, {"geometry", "maps"}, key)
-        if not key or not isinstance(assembly.get("geometry"), dict):
-            raise ValueError("each assembly needs a name and geometry")
+        geometry = assembly.get("geometry", {} if points_only else None)
+        if not key or not isinstance(geometry, dict):
+            raise ValueError("each named assembly needs geometry or a complete point input")
         if "maps" in assembly:
-            if set(assembly["maps"]) != {r["id"] for r in base}:
+            if not isinstance(assembly["maps"], dict) or set(assembly["maps"]) != {r["id"] for r in base}:
                 raise ValueError("provide one map per load")
         for r in base:
             for k in ("min_gap", "bounds"):
-                if assembly["geometry"].get(k) != r.get("geometry", {}).get(k):
+                if geometry.get(k) != r.get("geometry", {}).get(k):
                     raise ValueError(f"assembly cannot change {k}")
     return variants
 
 
-def _bundle_maps(base, assemblies, root, folder, spec, layouts):
+def _bundle_maps(base, assemblies, root, folder, spec, layouts, signature):
     """Keep reusable arrays once, relative to both the plan and its exported requests."""
     copies = {}
 
-    def copy(ref, case=None):
+    def copy(ref, case=None, *, points_only=False):
         if case is None and isinstance(ref, str) and ref in copies:
             return copies[ref]
         maps = arrays(ref, root)
         # Base maps already passed sample(). Check every assembly, even if the budget skips it.
         if case is not None:
-            check_keys(case.get("map_times", {}), maps, "map_times")
-            for name, value in maps.items():
-                map_values(spec, case, name, value, *layouts[case["id"]])
+            axes, times, shared = layouts[case["id"]]
+            local, values, sites = resolve_maps(spec, shared, maps, signature=signature)
+            if points_only and not sites:
+                raise ValueError("assemblies without geometry require point arrays for every load")
+            check_keys(case.get("map_times", {}), values, "map_times")
+            for name, value in values.items():
+                map_values(spec, case, name, value, axes, times, local)
         if isinstance(ref, str):
             if ref in copies:
                 return copies[ref]
@@ -240,7 +248,7 @@ def _bundle_maps(base, assemblies, root, folder, spec, layouts):
             r["maps"] = copy(ref)
         for a in assemblies.values():
             if "maps" in a:
-                a["maps"][r["id"]] = copy(a["maps"][r["id"]], r)
+                a["maps"][r["id"]] = copy(a["maps"][r["id"]], r, points_only="geometry" not in a)
 
 
 def _separating_columns(low, high):
@@ -335,7 +343,7 @@ def _search(run, source, out, model, store):
     if "sampling" in plan and (plan["sampling"] not in ("random", "sobol") or "budget" not in plan):
         raise ValueError("sampling needs random/sobol and a budget")
     base = list(rows(plan))
-    assemblies = _prepare_variants(plan, base)
+    assemblies = _prepare_variants(plan, base, p.signature)
     extra_masks = {
         r["mask"] for k in ("objectives", "constraints") for r in plan.get(k, []) if "mask" in r
     }
@@ -394,7 +402,7 @@ def _search(run, source, out, model, store):
             _replace(dict(r), path, 0)
     del sample, fields
     folder = output_dir(out)
-    _bundle_maps(base, assemblies, root, folder, p.spec, layouts)
+    _bundle_maps(base, assemblies, root, folder, p.spec, layouts, p.signature)
     root = folder
     requests, entries, items = [], [], []
     comparisons = {}

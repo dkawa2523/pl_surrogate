@@ -285,6 +285,12 @@ def point_layout(rule, *, device="cpu"):
     return layout
 
 
+def point_weights(layout):
+    if "weights" in layout:
+        return layout["weights"]
+    return layout["points"].new_ones(len(layout["points"]))
+
+
 def map_channels(group, drives):
     """Driven distributions share the grid where their terminal weights are generated."""
     generated = group.get("geometry", [])
@@ -294,8 +300,18 @@ def map_channels(group, drives):
     return keys
 
 
+def _point_groups(spec):
+    """Point coordinates named in the spec live in the same archive as their values."""
+    groups = spec.get("map_grids", {})
+    if not isinstance(groups, dict):
+        raise ValueError("map_grids must name source layouts")
+    for group in groups.values():
+        if isinstance(group, dict) and isinstance(group.get("points"), str):
+            yield group, {k: group[k] for k in ("points", "weights", "parts") if k in group}
+
+
 def map_layouts(spec):
-    """Resolve only maps with a declared source mesh. Their order is fixed at fit time."""
+    """Resolve fixed meshes once. Case-specific point groups remain declarations."""
     layouts = {}
     groups = spec.get("map_grids", {})
     if not isinstance(groups, dict):
@@ -305,7 +321,8 @@ def map_layouts(spec):
     drives = spec.get("drives", {})
     units = spec.get("units", {})
     for name, group in groups.items():
-        check_keys(group, {"grid", "maps", "geometry", "points", "weights", "measure"}, f"map_grids.{name}")
+        check_keys(group, {"grid", "maps", "geometry", "points", "weights", "parts", "weight_unit", "measure"},
+                   f"map_grids.{name}")
         maps, generated = group.get("maps", []), group.get("geometry", [])
         if not all(isinstance(seq, list) and all(isinstance(k, str) for k in seq)
                    for seq in (maps, generated)):
@@ -323,12 +340,17 @@ def map_layouts(spec):
             raise ValueError(f"{name}: specify distinct declared maps and generated channels")
         if set(keys) & set(spec.get("masks", {}).values()):
             raise ValueError("domain masks must be supplied on the requested grid")
+        variable = isinstance(group.get("points"), str)
+        if not variable and ("parts" in group or "weight_unit" in group):
+            raise ValueError(f"{name}: parts and weight_unit require points from case maps")
         if "points" in group:
             if "grid" in group:
                 raise ValueError(f"{name}: choose points or grid")
             if "measure" in group:
                 raise ValueError(f"{name}: use weights for points, measure requires a nodal grid")
-            axes = point_layout(group)
+            if "weight_unit" in group and ("weights" not in group or group["weight_unit"] not in ("m", "m2", "m3")):
+                raise ValueError(f"{name}: specify weights with weight_unit m, m2 or m3")
+            axes = group if variable else point_layout(group)
         else:
             grid = group.get("grid")
             if not isinstance(grid, dict) or "weights" in group or "x_edges" in grid:
@@ -337,7 +359,104 @@ def map_layouts(spec):
             if _permutation(axes, grid):
                 raise ValueError(f"{name}: supply maps in canonical order {''.join(reversed(axes))}")
         layouts.update(dict.fromkeys(keys, axes))
+    _point_names(spec, units.keys() | layouts.keys())
     return layouts
+
+
+def _point_names(spec, reserved):
+    names = set()
+    for _, refs in _point_groups(spec):
+        require_names(refs.values(), "point arrays")
+        for ref in refs.values():
+            _input_name(spec, ref)
+            if ref in reserved or ref in names:
+                raise ValueError(f"duplicate point array or input {ref}")
+            names.add(ref)
+    return names
+
+
+def _point_order(layout, values, owners):
+    """Canonical point order, including ties at interfaces. Part numbers are local names."""
+    cols = list(layout["points"].numpy().T)
+    if "weights" in layout:
+        cols.append(layout["weights"].numpy())
+    order = np.lexsort(tuple(reversed(cols)))
+    different = np.zeros(len(order) - 1, dtype=bool)
+    for col in cols:
+        different |= col[order[1:]] != col[order[:-1]]
+    # Do not sort whole time histories when positions already identify each row.
+    if not different.all():
+        attributes = [row for name in sorted(values) for row in np.atleast_2d(values[name])]
+        order = np.lexsort(tuple(reversed(cols + attributes)))
+        for col in attributes:
+            different |= col[order[1:]] != col[order[:-1]]
+    if owners is None:
+        return order
+    # Rank each distinct row. A part is identified by the multiset of its rows,
+    # even when different parts occupy the very same coordinates.
+    ranks = np.r_[0, different.cumsum()].astype(">i8")
+    grouped = owners[order]
+    group_order = grouped.argsort(kind="stable")
+    runs = np.split(group_order, np.flatnonzero(np.diff(grouped[group_order])) + 1)
+    runs.sort(key=lambda run: ranks[run].tobytes())
+    layout["parts"] = torch.from_numpy(np.repeat(np.arange(len(runs), dtype=np.int64), list(map(len, runs))))
+    return order[np.concatenate(runs)]
+
+
+def _bound_columns(group, refs, keys):
+    names = keys & set(group["maps"])
+    sites = set(refs.values())
+    if (names and sites - keys) or (not names and keys & sites):
+        raise ValueError(f"{group['points']}: supply point arrays {list(refs.values())} with their maps")
+    return names
+
+
+def resolve_maps(spec, layouts, maps, *, stored=False, signature=None):
+    """Bind an independent layout per case, keeping placement out of feature channels."""
+    sites = {}
+    for group, refs in _point_groups(spec):
+        names = _bound_columns(group, refs, maps.keys())
+        if not names:
+            continue  # A prediction may omit unused inputs.
+        if not sites:
+            layouts, maps = dict(layouts), dict(maps)
+        source = {k: np.asarray(maps.pop(key), order="C") for k, key in refs.items()}
+        layout = point_layout(source)
+        n, d = layout["points"].shape
+        if signature is not None and any(signature.get("point_dimensions", {}).get(k) != d for k in names):
+            raise ValueError(f"{refs['points']}: changed input point dimension")
+        owners = source.get("parts")
+        if owners is not None and (owners.shape != (n,) or owners.dtype.kind not in "iu"):
+            raise ValueError(f"{refs['parts']}: supply one integer part identifier per point")
+        if "weight_unit" in group:
+            layout["weight_unit"] = group["weight_unit"]
+        if stored:
+            # The archive already uses the model's order, even after clock interpolation.
+            if owners is not None:
+                layout["parts"] = torch.as_tensor(owners, dtype=torch.int64)
+        else:
+            values = {k: np.asarray(maps[k], dtype=np.float64) for k in names}
+            for k, v in values.items():
+                if v.ndim not in (1, 2) or v.shape[-1] != n:
+                    raise ValueError(f"{k}: maps require [{n}] or [time, {n}]")
+            order = _point_order(layout, values, owners)
+            for k in ("points", "weights"):
+                if k in layout:
+                    layout[k] = layout[k][order]
+            maps.update({k: v[..., order] for k, v in values.items()})
+        layouts.update(dict.fromkeys(group["maps"], layout))
+        sites.update({ref: layout[k].numpy() for k, ref in refs.items()})
+    return layouts, maps, sites
+
+
+def point_arrays(spec, sample):
+    """Save one copy of each point layout alongside its associated columns."""
+    result = {}
+    for group, refs in _point_groups(spec):
+        if sample.raw.keys() & set(group["maps"]):
+            layout = sample.map_axes[group["maps"][0]]
+            result.update({ref: layout[k].numpy() for k, ref in refs.items()})
+    return result
 
 
 def _surface(spec):
@@ -531,6 +650,7 @@ def _check_unloaded_inputs(config, root, cases):
     # Development exports include held-out inputs. Inspect unique archive headers
     # only after ruling out label aliases, without loading any teacher or grid.
     units = _input_units(config)
+    sites = _point_names(config, units)
     for name in units:
         _input_name(config, name)
     archives = {}
@@ -545,7 +665,9 @@ def _check_unloaded_inputs(config, root, cases):
             names = maps.keys()
         else:
             raise ValueError("maps must be a mapping or an NPZ path")
-        _check_sources(row, names, units, complete=False)
+        for group, refs in _point_groups(config):
+            _bound_columns(group, refs, names)
+        _check_sources(row, names - sites, units, complete=False)
 
 
 def task_cases(config, root, *, inputs_only=False):
@@ -844,7 +966,7 @@ def field_sample(spec, row, maps, *, timed, fingerprint="", device=None, externa
     shape = _shape(axes, t)
     # Archives written here are canonical. External arrays follow their declared order.
     order = _permutation(axes, spec["grid"]) if external_fields is not None else None
-    layouts = map_layouts(spec)
+    layouts, maps, _ = resolve_maps(spec, map_layouts(spec), maps, stored=True)
     raw = _FieldMaps({k: v for k, v in maps.items() if k not in layouts}, shape, order, device)
     masks = spec.get("masks", {})
     if external_fields is not None:
@@ -1040,7 +1162,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
     waves = row.get("signals", {})
     if waves and "times" not in row:
         raise ValueError("signals require explicit times")
-    maps = arrays(row.get("maps", {}), root)
+    layouts, maps, sites = resolve_maps(spec, layouts, arrays(row.get("maps", {}), root), signature=signature)
     units = spec.get("units", {})
     omitted = _check_sources(row, maps.keys(), units, complete=signature is None)
     sensors = set()
@@ -1053,7 +1175,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
 
     def reserve(name):
         _input_name(spec, name)
-        if name in available or name in omitted:
+        if name in available or name in omitted or name in sites:
             raise ValueError(f"duplicate or reserved feature {name}")
         available.add(name)
 
@@ -1144,6 +1266,9 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         "available": sorted(available),
         "features": names,
     }
+    if sites:
+        sig["point_dimensions"] = {k: layouts[k]["points"].shape[1] for g, _ in _point_groups(spec)
+                                   for k in g["maps"] if k in maps}
     if geom:
         sig["parts"] = True
     if world_parts:
@@ -1161,7 +1286,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
             sig["elapsed"] = True
     domains = domain_masks(raw, spec, spec.get("masks", {}), realized)
     # Fitting records the history once per split, without pairing a prediction.
-    fingerprint = "" if record is not None else _input_digest(spec, row, maps)
+    fingerprint = "" if record is not None else _input_digest(spec, row, maps | sites)
     trajectory, input_history = None, "unverified"
     if history is not None or record is not None:
         # Even partial inputs can be compared within a design, but they cannot
@@ -1169,7 +1294,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         if omitted or sensors or (signature is not None and sig.get("parts") != signature.get("parts")):
             history = ()
         trajectory, input_history, repeated = trajectory_inputs(
-            spec, row, maps, axes, layouts, t, known=history or (), record=record
+            spec, row, maps, axes, layouts, t, known=history or (), record=record, sites=sites
         )
         if signature is None:
             # Fit on identical views for both spellings, after validating the original
@@ -1214,7 +1339,7 @@ def _visible_match(spec, row, maps, through, known, record):
     return key in known and (known[key] is None or through < known[key])
 
 
-def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None):
+def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None, sites=None):
     """Build a training history key, or compare a prediction against a fitted history.
 
     With a predictor (even without known IDs), return the original trajectory
@@ -1243,6 +1368,8 @@ def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None):
         row["grid"] = grid
     if clocks:
         row["map_times"] = clocks
+    if sites:
+        maps = maps | sites
     materialized = {**maps, **single} if single else maps
     current = materialized | repeated if repeated else materialized
     # One history convention per fit. Previously saved IDs keep their original rules.

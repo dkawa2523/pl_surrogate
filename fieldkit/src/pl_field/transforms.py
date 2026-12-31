@@ -2,7 +2,7 @@
 
 import torch
 
-from .data import CaseBuffer, map_channels
+from .data import CaseBuffer, map_channels, point_weights
 from .grid import masked_values, space_weights, space_widths, tensor_weights, time_widths, widths
 from .observables import teacher_measure
 
@@ -61,6 +61,22 @@ def validate_transforms(options, targets, validation):
     return transformed
 
 
+def validate_residual(options, spec, signature, layouts, transformed):
+    sources = options["residual_from"]
+    if not isinstance(sources, dict) or not sources or not sources.keys() <= spec["targets"].keys():
+        raise ValueError("residual_from must map target names to input maps")
+    if (transformed or options.get("center_field") or "input_rank" in options
+            or ("latent_grid" in options and options["kind"] != "gino")):
+        raise ValueError("residual_from requires original target units and unprojected input maps")
+    for target, source in sources.items():
+        if (not isinstance(source, str) or source not in options["features"]
+                or source not in signature["maps"] or source in layouts):
+            raise ValueError(f"residual_from.{target} requires a selected input map on the output grid")
+        unit = spec["targets"][target]
+        if unit is None or spec.get("units", {}).get(source) != unit:
+            raise ValueError(f"residual_from.{target}: declare the same unit for {source} and {target}")
+
+
 def _moments(rows, *, log=False):
     """Each trajectory contributes one distribution on its measured support."""
     cases = []
@@ -107,7 +123,9 @@ def transform_target(value, key, scale, options):
 def _target_rows(training, spec, key, *, options=None, scale=None, convert=False):
     """Collect label statistics and retain transformed values only where needed."""
     teachers = spec.get("teachers", {})
-    labels = _labels(key, teachers)
+    base = (options or {}).get("residual_from", {}).get(key)
+    # Profiles observe the restored field. Only grid labels define the correction.
+    labels = [key] if base else _labels(key, teachers)
     for sample, truth in training:
         values, weights = [], []
         for label in labels:
@@ -117,7 +135,12 @@ def _target_rows(training, spec, key, *, options=None, scale=None, convert=False
             if options is not None:
                 if key in options.get("log_targets", ()) and (v <= 0).any():
                     raise ValueError(f"{sample.id}: log target {key} must be positive")
-                v = transform_target(v, key, scale, options)
+                if base:
+                    v = v - sample.raw[base]
+                    if torch.isinf(v).any():
+                        raise ValueError(f"{sample.id}: nonfinite correction for {key}")
+                else:
+                    v = transform_target(v, key, scale, options)
                 if convert and (label == key or options.get("loss_space") == "transformed"):
                     truth[label] = v
             valid = torch.isfinite(v)
@@ -155,10 +178,9 @@ def target_statistics(training, spec):
 
 
 def source_widths(spec, key, source):
-    """Axis weights for a fixed source, also available when restoring without cases."""
+    """Axis weights for a resolved source. Fixed layouts also work without cases."""
     if "points" in source:
-        weight = source.get("weights")
-        return (weight if weight is not None else source["points"].new_ones(len(source["points"])),)
+        return (point_weights(source),)
     group = next(g for g in spec["map_grids"].values() if key in map_channels(g, spec.get("drives", {})))
     return space_widths(group, *source.values())
 
@@ -170,9 +192,10 @@ def input_measure(sample, spec, key):
 
 
 def _input_rows(training, spec, key, options):
-    # Source grids are fixed across cases. A local input follows each case's grid.
+    # Both local grids and named point measures can vary between cases.
     first = training[0][0]
-    fixed = input_measure(first, spec, key) if key in first.map_axes else None
+    fixed = (input_measure(first, spec, key)
+             if key in first.map_axes and key not in first.signature.get("point_dimensions", {}) else None)
     for sample, _ in training:
         values = _channel(sample, key, options)
         if not len(values):
@@ -213,6 +236,8 @@ def statistics(training, physical, *, options, spec):
         if k in raw:
             mean, std = lo.new_zeros(()), lo.new_ones(())
         elif k in spatial:
+            if k in first.signature.get("point_dimensions", {}):
+                raise ValueError(f"{k}: fixed-site statistics require a shared layout")
             # A fixed pattern common to every map supplies no inter-case variance.
             mass = None
             if options.get("weighted"):
@@ -244,6 +269,14 @@ def statistics(training, physical, *, options, spec):
             std = _transform_scale(std, peak)
         columns.append(torch.stack([mean, std, lo, hi]))
     result = dict(zip(["in_mean", "in_std", "low", "high"], torch.stack(columns, dim=1)))
+    for key in options.get("point_frames", {}):
+        rows = [s.map_axes[key] for s, _ in training]
+        low = torch.stack([r["points"].amin(0) for r in rows]).amin(0)
+        high = torch.stack([r["points"].amax(0) for r in rows]).amax(0)
+        result[f"points/{key}"] = torch.stack([low, high])
+        if "weight_unit" in rows[0]:
+            totals = torch.stack([r["weights"].sum() for r in rows])
+            result[f"weights/{key}"] = torch.stack([totals.min(), totals.max()])
     if centers:
         result["map_center"] = torch.cat(centers)
     result["offset"] = torch.tensor([0. if k in positive else mean
@@ -254,17 +287,27 @@ def statistics(training, physical, *, options, spec):
     return result
 
 
-def range_flags(sample, stats, *, history=False, options=None):
+def range_flags(sample, stats, *, history=False, options=None, spec=None):
     """Compare physical values with their training endpoints, including a strict zero."""
+    def outside(z, limits):
+        lo, hi = limits
+        return (z.amin(0) < lo - lo.abs() * 1e-10).any() or (z.amax(0) > hi + hi.abs() * 1e-10).any()
+
     bad = []
     for i, k in enumerate(input_names(sample)):
         values = _channel(sample, k, options)
         if not len(values):
             continue
         z = _compact(values if history else values[sample.requested])
-        lo, hi = stats["low"][i], stats["high"][i]
-        if z.amin() < lo - lo.abs() * 1e-10 or z.amax() > hi + hi.abs() * 1e-10:
+        if outside(z.reshape(-1), (stats["low"][i], stats["high"][i])):
             bad.append(k)
+    for key in (options or {}).get("point_frames", {}):
+        group = next(g for g in spec["map_grids"].values() if key in g.get("maps", ()))
+        layout = sample.map_axes[key]
+        if outside(layout["points"], stats[f"points/{key}"]):
+            bad.append(group["points"])
+        if "weight_unit" in layout and outside(layout["weights"].sum().reshape(1), stats[f"weights/{key}"]):
+            bad.append(group["weights"])
     return bad
 
 
@@ -284,7 +327,8 @@ def standardize(v, stats, options, index, key, case, *, center=None):
 
 def transform_training(pairs, options, targets, stats, spec, *, fit_basis):
     """Fit the decoder once. Separate supervision from labels used to construct a basis."""
-    if not (options.get("log_targets") or options.get("asinh_targets")):
+    residual = options.get("residual_from", {})
+    if not (options.get("log_targets") or options.get("asinh_targets") or residual):
         return pairs, pairs
     scale = stats["scale"].clone()
     # A volume decoder samples a physical trace. Its original basis labels stay physical.
@@ -296,11 +340,13 @@ def transform_training(pairs, options, targets, stats, spec, *, fit_basis):
     converted = [(s, buffer.overlay(y)) for s, y in pairs] if convert else pairs
     for i, key in enumerate(targets):
         log = key in options.get("log_targets", ())
-        if not log and key not in options.get("asinh_targets", ()):
+        if not log and key not in options.get("asinh_targets", ()) and key not in residual:
             continue
         rows = _target_rows(converted, spec, key, options=options, scale=scale[i], convert=convert)
         fitted = _moments(rows, log=log)
         if fitted is None:
+            if key in residual:
+                raise ValueError(f"residual_from.{key} needs observed training values on the output grid")
             raise ValueError(f"{key}: a target transform needs observed training values")
         mean, std, peak = fitted
         stats["offset"][i], scale[i] = mean, _transform_scale(std, peak)
@@ -379,12 +425,14 @@ def fit_fields(pred, stats):
     return pred * scale + offset
 
 
-def physical_fields(restored, targets, stats, options):
+def physical_fields(restored, targets, stats, options, *, raw=None):
     if not torch.isfinite(restored).all():
         raise FloatingPointError("nonfinite physical prediction")
     result = dict(zip(targets, restored.unbind(1), strict=True))
     for i, key in enumerate(targets):
-        if key in options.get("log_targets", ()):
+        if key in options.get("residual_from", {}):
+            result[key] = result[key] + raw[options["residual_from"][key]].to(result[key])
+        elif key in options.get("log_targets", ()):
             result[key] = result[key].exp()
             if (result[key] <= 0).any():
                 raise FloatingPointError(f"{key}: exponential underflow")
