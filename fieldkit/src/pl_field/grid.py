@@ -319,6 +319,14 @@ def face_flux(low, high, a, b, spacing, resistance):
     return (low - high) / (spacing / (2 * a) + resistance + spacing / (2 * b))
 
 
+def closed_laplacian(u, spacing, cell_width, dim):
+    """Cell averages with shared internal face gradients and zero flux at both walls."""
+    v = u.movedim(dim, -1)
+    gradient = v.diff() / spacing
+    zero = torch.zeros_like(gradient[..., :1])
+    return (torch.cat((zero, gradient, zero), -1).diff() / cell_width).movedim(-1, dim)
+
+
 def diffusion(u, eps, axis, dim, radial=False, contact=None):
     """Nodal finite volumes with positive coefficients (None for unit diffusivity).
 

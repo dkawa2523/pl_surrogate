@@ -4,6 +4,8 @@
 
 旧パッケージと別に導入できます。リポジトリの大容量データや旧ラン、外部サービスの認証は例の実行に不要です。従来版の重みや YAML の直接読込には対応しません。fieldkit で保存済みのモデルは学習時の変換を含めて復元します。
 
+初期場からの時間発展には、[周期格子で更新全体を学ぶ方法](models.md#periodic-step)と、[閉境界で既知の拡散を計算し、未知の作用だけを学ぶ方法](models.md#diffusion-reaction)があります。
+
 ## 外部場の計測だけを使う
 
 [3D温度場から斜面と線を取得する例](observations.md#sections) は学習済みモデルや教師を使いません。`measure` で位置、時刻、原単位の値、面積分、欠測を確認できます。Python の `observe_tensor` では同じ演算を使って損失を逆伝播できます。
@@ -602,7 +604,7 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 | 処理 | コードと変更する理由 |
 |---|---|
 | 入力・状態 | `table.py` は行の変換、`data.py` は座標、対象、適合前の入力、教師と分割を担当。`geometry.py` と `signals.py` は実体化と特徴化。`data.case_data` でのみ端子と波形を結合 |
-| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`point_inputs.py` は案別点群の同一点と部品内の結合。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`graph.py` は配置間の局所積分、領域間の伝播、部品別の応答積分。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`periodic.py` は周期格子の更新、起点と駆動の配置。`pod.py` は出力基底と係数学習 |
+| 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`point_inputs.py` は案別点群の同一点と部品内の結合。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`graph.py` は配置間の局所積分、領域間の伝播、部品別の応答積分。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`evolution.py` は起点と駆動を配置し、周期更新または[既知の拡散と未知の生成・消滅](models.md#diffusion-reaction)で場を進める。`pod.py` は出力基底と係数学習 |
 | 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。場の学習と共通の検証選定・保存は `training.py`、直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込。`results.py` は予測資産の一覧、保存場と参照の対応 |
 | 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`exploration.py` は候補生成と予測の呼出し、`design.py` は保存案の再採点・独立確認を担当 |
 | 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |

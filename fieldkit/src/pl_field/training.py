@@ -43,7 +43,8 @@ from .observables import check_observations, check_teachers, teacher_labels, wit
 from .optimization import accumulate, gradient_epochs, prepare_updates
 from .physics import evaluate_sample, has_support, physics_inputs, validate_physics
 from .table import read_task
-from .transforms import fit_fields, grid_predictions, input_names, statistics, target_statistics, transform_training
+from .transforms import (fit_fields, grid_predictions, input_names, normalize_fields, statistics, target_statistics,
+                         transform_training)
 
 
 @dataclass
@@ -377,6 +378,12 @@ def _materialize(plan, data, spec, physical):
             support.update(applicable)
             if not truth and not applicable:
                 raise ValueError(f"{s.id}: no observations or differentiable physics terms")
+        if options.get("one_step"):
+            if terms or truth.keys() != spec["targets"].keys() or any(
+                not torch.isfinite(y[1:]).all() for y in truth.values()
+            ):
+                raise ValueError(f"{s.id}: one_step needs complete grid targets after the origin "
+                                 "without observation labels or physics losses")
         view["train"][i] = frames, truth
     if method == "field":
         check_teacher_support(view["train"], spec.get("teachers", {}), options)
@@ -445,6 +452,10 @@ def _loss(model, example, stats, spec, options, terms, unobserved, scales, facto
     targets = spec["targets"]
     deriv = needs_coordinates(model.input_form, terms)
     args, coords = model_inputs(model, s, stats, derivatives=deriv)
+    if options.get("one_step"):
+        # Reset only training intervals. The origin always comes from the known initial field.
+        previous = torch.stack([truth[k][1:-1] for k in targets], 1)
+        args = (*args, normalize_fields(previous, stats).to(args[0]))
     native, pred = network_fields(model, args, stats, raw=s.raw)
     # Only grid supervision uses a subset. Probes and equations still see all fields.
     indices = [i for i, k in enumerate(targets) if k in truth]

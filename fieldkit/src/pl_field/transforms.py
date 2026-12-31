@@ -222,6 +222,10 @@ def statistics(training, physical, *, options, spec):
     inventory = options.get("inventory", [])
     positive = set(inventory).union(options.get("positive", []))
     raw = set(options.get("unscaled", []))
+    if "diffusivity" in options:
+        # Track their physical ranges only. Initial fields use the target affine map.
+        raw.update(options["initial_features"])
+        raw.update(options["diffusivity"])
     raw.update(spec.get("masks", {}).get(k) for k in inventory)
     first = training[0][0]
     spatial = options.get("spatial", ())

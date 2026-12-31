@@ -7,7 +7,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from . import periodic
+from . import evolution
 from .blocks import frame_block, independent_frames, recompute
 from .cell import CellCNN, prepare_cell, validate_cell
 from .cno import CNO
@@ -50,11 +50,13 @@ _ARCHITECTURES = {
     "mionet": ("points", "Product of independent branch coefficients and a shared coordinate basis. 1D/2D/3D."),
     "multi_deeponet": ("points", "Separate feature encoders with pairwise interactions and independent queries. 1D/2D/3D."),
     "cnn_deeponet": ("points", "Convolution on one fixed input grid, independent point queries. 1D/2D/3D."),
+    "diffusion_reaction": ("history", "Known closed diffusion and a learned source rate. Uniform 1D/2D/3D cells."),
     "periodic_step": ("history", "Learn periodic field evolution from initial_features and interval drives. Uniform 1D/2D grid and time step."),
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
 }
 
+_EVOLUTION = {"periodic_step", "diffusion_reaction"}
 _SPATIAL = {"gino", "rigno", "part_integral"}
 _POINT_SETS = _SPATIAL | {"gnot"}
 
@@ -91,7 +93,7 @@ def _option_names(options, method="field"):
     family = _family(options)
     common = {"kind", "features", "log_features", "log_targets"}
     fitted = set()
-    if options["kind"] == "periodic_step":
+    if options["kind"] in _EVOLUTION:
         common.add("initial_features")
         fitted.update({"time_step", "max_frames"})
     if family == "rbf":
@@ -102,8 +104,12 @@ def _option_names(options, method="field"):
         return common | {"weighted", "ridge", "physics_weights"}, common | fitted
     common.update({"width", "asinh_targets", "precision", "internal_targets"})
     training = UPDATE_OPTIONS | {"internal_physics"}
+    if options["kind"] == "diffusion_reaction":
+        common -= {"log_targets", "asinh_targets", "internal_targets"}
+        common.update({"diffusivity", "source_ratio"})
+        training.add("one_step")
     if (input_form(options, method) in {"grid", "dense", "history"} and family not in {"cell", "pod"}
-            and options["kind"] not in {"periodic_step", "part_integral"}):
+            and options["kind"] not in _EVOLUTION and options["kind"] != "part_integral"):
         common.add("residual_from")
     if input_form(options, method) == "dense" and "projected" not in options:
         fitted.add("scalar_inputs")
@@ -166,10 +172,10 @@ def check_initialization(options, method, saved, training):
         raise ValueError("initialize_from needs field training without a fitted input or POD basis")
     current = restoration_options(options, method)
     prior = restoration_options(saved, method)
-    if current["kind"] == prior["kind"] == "periodic_step":
+    if current["kind"] == prior["kind"] in _EVOLUTION:
         # Each step shares its weights. Only the target training run fixes its horizon.
         for sample, _ in training:
-            periodic.check_step(prior["time_step"], sample)
+            evolution.check_step(prior, sample)
         for values in (prior, current):
             del values["time_step"], values["max_frames"]
     defaults = dict(width=_WIDTH, modes=_MODES, precision="float64", log_features=[], log_targets=[], asinh_targets=[])
@@ -263,8 +269,6 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     for k in ("width", "rank", "input_rank"):
         if type(options.get(k, 1)) is not int or options.get(k, 1) <= 0:
             raise ValueError(f"{k}: positive integer required")
-    if kind == "periodic_step":
-        periodic.check_settings(options, signature, ndim, built)
     if kind in {"gnot", "transolver3"}:
         width = options.get("width", _WIDTH)
         minimum = 8 if kind == "gnot" else 4
@@ -297,6 +301,8 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
         ):
             raise ValueError(f"modes needs a positive integer or positive integers in {axes} order")
     transformed = validate_transforms(options, spec["targets"], validation)
+    if kind in _EVOLUTION:
+        evolution.check_settings(options, spec, signature, ndim, built)
     if "residual_from" in options:
         validate_residual(options, spec, signature, layouts, transformed)
     if family == "rbf":
@@ -391,8 +397,8 @@ def check_query(options, sample, scalars):
         dtype = torch.float32 if options.get("precision") == "float32" else torch.float64
         if ((w / w.sum()).to(dtype) == 0).any():
             raise ValueError(f"{key}: point weight vanishes at the model precision")
-    if options["kind"] == "periodic_step":
-        periodic.check_history(options, sample)
+    if options["kind"] in _EVOLUTION:
+        evolution.check_history(options, sample)
     if sample.query_grid is None:
         return
     family = _family(options)
@@ -466,8 +472,10 @@ def prepare_options(options, data, spec, *, validation):
         not sample.signature["timed"] or not any(len(s.t) > 1 for s, _ in data["train"])
     ):
         raise ValueError(f"{options['kind']} requires at least one multi-frame training trajectory")
-    if options["kind"] == "periodic_step":
-        periodic.fit_clock(options, data["train"])
+    if options["kind"] in _EVOLUTION:
+        if options["kind"] == "diffusion_reaction" and any(len(s.t) < 2 for s, _ in data["train"]):
+            raise ValueError("diffusion_reaction needs an interval in each training trajectory")
+        evolution.fit_clock(options, data["train"])
     if form == "dense" and "projected" not in options:
         scalar = _scalar_names(sample.signature)
         options["scalar_inputs"] = [k for k in features if k in scalar]
@@ -1200,8 +1208,10 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
         controls = [options["features"].index(name) for name in options["condition"]]
         model = FiLMUNet(c + ndim, k, width, controls, ndim)
     elif kind == "periodic_step":
-        model = periodic.PeriodicStep(options["features"], options["initial_features"], k, width,
+        model = evolution.PeriodicStep(options["features"], options["initial_features"], k, width,
                                       spatial, _CONV[ndim - 1], _history)
+    elif kind == "diffusion_reaction":
+        model = evolution.DiffusionReaction(options, spec["grid"], width, stats, _history)
     elif kind == "gru":
         model = GridGRU(c + ndim, k, width, ndim)
     elif kind == "conv_rnn":
@@ -1338,9 +1348,8 @@ def frame_inputs(model, sample, stats, *, resolution=None):
     """Unbatched host data. Only independent frames may be stacked across cases."""
     _check_constant(sample, model.condition_names)
     form = model.input_form
-    if isinstance(model, periodic.PeriodicStep):
-        columns = _columns(sample, stats, model.options, range(len(sample.names)))
-        return model.frames(columns, sample.shape), sample.t - sample.t[0]
+    if "initial_features" in model.options:
+        return evolution.frames(sample, stats, model.options)
     features = _frame_features(model, sample, stats)
     if form not in {"grid", "history"}:
         return features
