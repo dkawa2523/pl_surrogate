@@ -52,7 +52,7 @@
 
 ## 平行平板で試す
 
-本体だけを導入し、`fieldkit` から以下を実行する。各出力名は新しいものを使う。
+本体だけを導入し、[案件フォルダ](README.md#最初の予測)で以下を実行する。各出力名は新しいものを使う。
 
 ```bash
 python examples/capacitor.py work/compare
@@ -314,7 +314,7 @@ python examples/absorption.py work/cells-attention --cells --attention
 <a id="spectral-comparison"></a>
 ### 方向別の伝播・重みの圧縮・細かい構造を比べる
 
-`fieldkit` から `python examples/dimensions.py work/plane 2 --transient` を実行し、生成した `work/plane/train.json` の `models` を次の内容に置き換える。小さい例で操作を確かめ、自分のデータでは物性や初期分布、既知の駆動を同じ分割で比較する。
+案件フォルダで `python examples/dimensions.py work/plane 2 --transient` を実行し、生成した `work/plane/train.json` の `models` を次の内容に置き換える。小さい例で操作を確かめ、自分のデータでは物性や初期分布、既知の駆動を同じ分割で比較する。
 
 ```json
 {
@@ -736,4 +736,4 @@ pl-field predict work/fine work/next/request.json -o work/predicted
 
 [models.py](src/pl_field/models.py) で同型の方式を追加するときは、`_ARCHITECTURES` で入力準備・格子条件が共通の区分を選び、格子・履歴型は `_build_grid`、密な入力や点ごとの復号は `_build_encoder` で固有の演算を組み立てる。学習用格子の演算は [grid_networks.py](src/pl_field/grid_networks.py)、履歴を保つ分割実行は [blocks.py](src/pl_field/blocks.py) で共有する。`build` は学習と復元で同じ配置宣言を使う。案ごとに変わる座標や測度は各ケースから読む。例えば U-Net と同じ格子条件で解像度を変えられる畳み込みなら `local` を使う。入力射影時は格子を固定する。`fourier` は等間隔・固定格子で縮約や偶延長などを共有する。両者とも `audit` の `input_form` は `grid`。[`transolver3`](src/pl_field/transolver.py) は同じ `grid` 入力で全点を扱い、分割時は各時刻の全点から状態を求める。[`gnot`](src/pl_field/gnot.py) は `dense` 入力の列順と配置を使い、同一配置の座標と測度だけを共有する。同じ軌道内で状態を更新する場合は `history`、各点の座標に関して独立に微分できる座標型には `points` を使う。
 
-入力マップの射影は [projection.py](src/pl_field/projection.py)、訓練統計と基準場は [transforms.py](src/pl_field/transforms.py) で扱う。入力射影と出力のPOD基底は別々に変更できる。変更時は訓練外の教師を変えても基底が変わらないこと、保存・復元前後で同じ入力が同じ予測になることを確認する。場の教師損失は [losses.py](src/pl_field/losses.py)、固定支持域の係数損失と読出し層の再適合は [pod.py](src/pl_field/pod.py)、更新・検証選定は [training.py](src/pl_field/training.py) が担当する。
+入力マップの射影は [projection.py](src/pl_field/projection.py)、訓練統計と基準場は [transforms.py](src/pl_field/transforms.py) で扱う。入力射影と出力のPOD基底は別々に変更できる。変更時は訓練外の教師を変えても基底が変わらないこと、保存・復元前後で同じ入力が同じ予測になることを確認する。場の教師損失は [losses.py](src/pl_field/losses.py)、固定支持域の係数損失と読出し層の再適合は [pod.py](src/pl_field/pod.py)、勾配更新は [optimization.py](src/pl_field/optimization.py)、検証選定は [training.py](src/pl_field/training.py) が担当する。

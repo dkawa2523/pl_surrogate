@@ -137,7 +137,7 @@ pl-field score work/trial_pred work/plate/reference.json -o work/trial_score
 <a id="balances"></a>
 ## 二材料の接触、壁面消費、電熱連成
 
-`fieldkit` で未作成の出力先を指定します。先頭のコマンドで[生成例](examples/balances.py)を選びます。二材料なら `layers`、3D 過渡の壁面消費なら `wall`、温度の部分教師から電位も学ぶ場合は `joule` です。別の問題を試すときは新しい出力先を使います。
+[案件フォルダ](README.md#最初の予測)で未作成の出力先を指定します。先頭のコマンドで[生成例](examples/balances.py)を選びます。二材料なら `layers`、3D 過渡の壁面消費なら `wall`、温度の部分教師から電位も学ぶ場合は `joule` です。別の問題を試すときは新しい出力先を使います。
 
 ```sh
 python examples/balances.py work/demo layers
@@ -170,7 +170,7 @@ pl-field measure work/pred work/demo/measure.json -o work/check
 新規条件は気相消滅なし、$k_w=0.22$ m/s、初期濃度 2 mol/m³、体積 3 m³、壁面積 1.5 m² です。時刻 1 s までの減少量は $6(1-\exp(-0.11))$ mol。`outflow.signed_integral` は面積と時間を含むので、もう一度掛けません。解析解にも時間差分と台形積分の誤差が残ります。いずれも合成例です。
 
 <a id="balance"></a>
-**固定領域の収支を確かめる**　上の `measure` 後、`fieldkit` から [例の balance](examples/balances.py) を使います。`change` は終端在庫−初期在庫、`outward` は正味の外向き輸送、`source` は体積生成（消滅は負）、`error` は `change + outward - source` です。定常では在庫変化を 0 とし、単位時間あたりの量で計算します。
+**固定領域の収支を確かめる**　上の `measure` 後、同じ案件フォルダから [例の balance](examples/balances.py) を使います。`change` は終端在庫−初期在庫、`outward` は正味の外向き輸送、`source` は体積生成（消滅は負）、`error` は `change + outward - source` です。定常では在庫変化を 0 とし、単位時間あたりの量で計算します。
 
 ```python
 import json

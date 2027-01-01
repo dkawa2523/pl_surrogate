@@ -4,7 +4,9 @@
 
 [導入と最初の予測](fieldkit/README.md)・[部品と2電源の同時設計](fieldkit/examples/thermal.md)・[物理式の設定](fieldkit/physics.md)・[実装範囲と確認結果](docs/surrogate_platform_design.md#delivery)
 
-このブランチのルートで `python -m pip install ./fieldkit` を実行します。新パッケージは下記の過去の学習ランと独立に使えます。例を試すには `fieldkit` へ移動してください。
+**学習・評価・解析は[リポジトリ外の案件フォルダ](fieldkit/README.md#案件フォルダから使う)で行います。** 同梱例の使い方と、案件を開いたエージェントへの依頼例も掲載しています。基盤を改良する場合は [AGENTS.md](AGENTS.md) と[担当範囲と拡張](fieldkit/README.md#担当範囲と拡張)を参照してください。
+
+ソースからの初回導入は、専用の仮想環境を有効にしてこのリポジトリのルートで `python -m pip install ./fieldkit` を実行します。下記の過去の学習ランは不要です。
 
 [モデル比較](fieldkit/models.md)・[保存場の断面・積分・再採点](fieldkit/observations.md)・[ClearML を使う場合の別パッケージ](integrations/clearml/README.md)
 

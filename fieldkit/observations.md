@@ -51,7 +51,7 @@ pl-field measure work/external examples/measure.json -o work/check
 
 ## 3Dの温度場から斜面と線を取り出す
 
-`fieldkit` から新しい出力先を指定して実行します。例は体積の温度と観測設定を作成し、同じ場から勾配を求めます。外部ファイルを測るだけなら2行目から実行できます。
+[案件フォルダ](README.md#最初の予測)で新しい出力先を指定して実行します。例は体積の温度と観測設定を作成し、同じ場から勾配を求めます。外部ファイルを測るだけなら2行目から実行できます。
 
 ```bash
 python examples/sections.py work/cube
@@ -181,7 +181,7 @@ pl-field measure work/heat/design examples/reassess.json -o work/heat/stricter
 
 `summary.json` の `design` が新しい集計です。[reassess.json](examples/reassess.json) の `criteria` には新しい目的と制約の**全項**を書きます。省いた制約は再採点から外れます。元の候補と外挿許可を保ち、場を再推論しません。0.2.26 以降の複数時刻の探索では、新しい基準の時刻で識別を再判定します。例えば全時刻の上限を外して最終温度だけに絞ると、途中でしか入力差が見えない案は予測順位から外れます。時刻別の比較記録がない旧結果では元の識別判定を引き継ぎます。
 
-熱回路で別途計算した `truths.json` がある場合、同じ `criteria` を参照入力に加えると、`confirm` で保存予測と参照の両方に新しい条件を適用できます。`fieldkit` から以下を実行します。
+熱回路で別途計算した `truths.json` がある場合、同じ `criteria` を参照入力に加えると、`confirm` で保存予測と参照の両方に新しい条件を適用できます。同じ案件フォルダで以下を実行します。
 
 ```python
 import json

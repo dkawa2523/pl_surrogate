@@ -6,13 +6,14 @@
 
 ## 手元で計算を行い Server に記録する
 
-以降はリポジトリ直下、新しい Python 3.10 以上の仮想環境、bash の例です。ClearML Server の検証用プロジェクト、全実行環境から読める保存先、SDK の認証が必要です。各コマンドは実際に登録・転送・投入します。`run` では手元の CPU で計算し、Agent は使いません。`CLEARML_OFFLINE_MODE` の記録や通信失敗時のローカル自動再実行は行いません。
+以降は Python 3.10 以上の仮想環境と bash の例です。初回導入はリポジトリのルートで `python -m pip install ./fieldkit ./integrations/clearml` を実行します。以後は本体の例と同じく、[利用例をコピーした案件フォルダ](../../fieldkit/README.md#最初の予測)で作業します。
+
+ClearML Server の検証用プロジェクト、全実行環境から読める保存先、SDK の認証が必要です。各コマンドは実際に登録・転送・投入します。`run` では手元の CPU で計算し、Agent は使いません。`CLEARML_OFFLINE_MODE` の記録や通信失敗時のローカル自動再実行は行いません。
 
 ```bash
-python -m pip install ./fieldkit ./integrations/clearml
 clearml-init                 # SDK 未設定の環境で実施
 pl-field-clearml --help
-python fieldkit/examples/capacitor.py work/plate
+python examples/capacitor.py work/plate
 pl-field-clearml training-data work/plate/train.json --name capacitor --test-project pl-test
 ```
 
@@ -160,13 +161,13 @@ cp work/effective/effective_input.json work/replay/train.json
 
 ### 熱回路で別環境から設計を確認する例
 
-`python fieldkit/examples/thermal.py work/heat` で入力を作り、先ほどと同様に `train.json` の `training-data` と `fit` を行います。`search.json` を専用ディレクトリにコピーし `dataset` で登録します。次の例では必要な ID を JSON に転記します。
+`python examples/thermal.py work/heat` で入力を作り、先ほどと同様に `train.json` の `training-data` と `fit` を行います。`search.json` を専用ディレクトリにコピーし `dataset` で登録します。次の例では必要な ID を JSON に転記します。
 
 ```bash
 echo '{"Inputs":{"dataset_id":"探索入力ID","source_rel":"search.json","fit_task_id":"熱の学習Task ID"}}' > work/plan.json
 pl-field-clearml run search work/plan.json
 pl-field-clearml export-result '探索Task ID' designs -o work/design
-python fieldkit/examples/thermal.py work/heat --confirm work/design
+python examples/thermal.py work/heat --confirm work/design
 mkdir work/answer
 cp work/heat/truths.json work/answer/
 pl-field-clearml dataset work/answer --name answers
@@ -178,10 +179,11 @@ pl-field-clearml run confirm work/check.json
 
 ## Agent へ投入する
 
-Agent が読める Git リポジトリに対象コミットを用意します。`python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。作成した wheel と同じ版の `pl-field` と `pl-field-clearml`、`clearml`、使用する CPU 版または CUDA 版 Torch 等を確認します。採用スコアの表示には `pl-field-clearml` 0.2.20 以降を使用します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
+Agent が読める Git リポジトリに対象コミットを用意します。配布担当が基盤リポジトリのルートで `python -m pip wheel --no-deps ./fieldkit ./integrations/clearml -w dist` で作った両 wheel を管理下のパッケージ配布先に置き、Agent からインストール可能にします。対象 Agent と同じ環境で両 wheel と依存を導入し、`python -m pip list --format=freeze > work/agent.txt` などで依存版を固定します。作成した wheel と同じ版の `pl-field` と `pl-field-clearml`、`clearml`、使用する CPU 版または CUDA 版 Torch 等を確認します。採用スコアの表示には `pl-field-clearml` 0.2.20 以降を使用します。同じ版の wheel が複数ある場合は配布前に SHA-256 で実体を確認してください。秘密を含む URL や作成者 PC 上のファイルパスは使えません。
 
 ```bash
-release=(--repo "$(git remote get-url origin)" --commit "$(git rev-parse HEAD)" --requirements work/agent.txt)
+repo=../pl_surrogate-fieldkit  # 対象コミットの基盤リポジトリ
+release=(--repo "$(git -C "$repo" remote get-url origin)" --commit "$(git -C "$repo" rev-parse HEAD)" --requirements work/agent.txt)
 pl-field-clearml template fit "${release[@]}"
 pl-field-clearml template evaluate "${release[@]}"
 pl-field-clearml submit fit work/fit.json --template 'fit の template_id' --queue cpu
@@ -219,4 +221,4 @@ pl-field-clearml submit fit work/fit.json --template 'fit の template_id' --que
 
 `worker.py` は Task と作業場所、`assets.py` は Dataset・Model・Artifact の受渡し、`operations.py` はテンプレートと実行時に共通の入力設定、公開計算の呼出し、`reporting.py` は計算済みの値の表示、`pipelines.py` は複製と実行順を担当します。新しい手法の数値処理は本体に置きます。新しい用途に別の入出力が必要になったときだけ操作を追加します。必須転送に失敗した Task や不整合な親を再利用しません。UI の補助表示の失敗は警告です。公開・採用の判断は担当者が行います。
 
-`python -m unittest discover -s integrations/clearml/tests -v` は通信境界を代替し、保留分離、誤った親・破損、モデルの移送と復元を確認します。Server と Agent の動作確認には、上記の検証用プロジェクトで学習キューからの保留教師の取得拒否、複製投入、異なるワーカーからの再取得、手元と再取得後のケース・単位・予測差、転送失敗時の後段停止を別途確認してください。
+基盤開発時にリポジトリのルートで実行する `python -m unittest discover -s integrations/clearml/tests -v` は通信境界を代替し、保留分離、誤った親・破損、モデルの移送と復元を確認します。Server と Agent の動作確認には、上記の検証用プロジェクトで学習キューからの保留教師の取得拒否、複製投入、異なるワーカーからの再取得、手元と再取得後のケース・単位・予測差、転送失敗時の後段停止を別途確認してください。

@@ -6,7 +6,7 @@
 
 Python からは `read_task(path)` で CSV を展開できます。`task_cases(read_task(path), path.parent, inputs_only=True)` は入力と教師の参照が重ならないことを調べ、入力列に絞ったケースを返します。`path` は JSON の `Path` です。`inputs_only` 省略時は教師・分割情報を保持し、分割間の教師ファイル共有も検査します。配布用の学習設定だけを差し替える際は `check_training_override(original, replacement)` で物理問題とデータ参照を維持したか確認できます。
 
-以下の内容を空の作業ディレクトリで `train.json` に保存する。
+以下の内容をリポジトリ外の[案件フォルダ](README.md#案件フォルダから使う)で `train.json` に保存する。
 
 ```json
 {
