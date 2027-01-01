@@ -5,13 +5,14 @@ import keyword
 import math
 import operator
 from collections.abc import Callable, Mapping
+from contextlib import contextmanager
 from functools import lru_cache, partial
 from typing import NamedTuple
 
 import torch
 
 from .data import axis_permutation, binary_mask, check_keys, grid_axes, input_unit
-from .equations import CONDUCTION, FACE_FLUX, on_grid, operators
+from .equations import CONDUCTION, FACE_FLUX, TIME_DERIVATIVES, on_grid, operators
 from .grid import absolute_peak, interface_pair, masked_values, space_widths, tensor_weights
 from .losses import point_loss, validate_loss
 from .units import measure_unit, valid_unit
@@ -177,19 +178,11 @@ def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface)
     return time, active[1:], boundary
 
 
-def _samples(term, mask, axes, t, grid, *, time, region_slices, boundary, interface, frames):
-    """Build the sample mask and weights only on frames needed by this equation."""
-    selected = time if frames is None else time[frames]
-    shape = (len(selected), *map(len, reversed(axes.values())))
-    keep = torch.zeros(shape, device=t.device, dtype=torch.bool)
-    active = (slice(None), *region_slices)
-    scored = selected.reshape(-1, *(1,) * len(axes))
-    if mask is not None:
-        scored = scored & (mask[active] if frames is None else mask[active][frames])
-    keep[active] = scored
+def _quadrature(term, axes, t, grid, time, boundary, interface):
+    """Resolve integration once, on the complete physical clock."""
     measure = term.get("measure", "cartesian")
     if measure == "samples":
-        return keep, None, "1"
+        return None, None, "1"
     # Promote the axes before forming differences and products. The stencil
     # still uses the original coordinates and their differentiation graph.
     t = t.double()
@@ -215,10 +208,27 @@ def _samples(term, mask, axes, t, grid, *, time, region_slices, boundary, interf
         if key == "x" and measure == "axisymmetric":
             area = 2 * math.pi * (area * interface[2] if term.get("region") == "interface" else axes["x"])
         spatial[list(axes).index(key)] = area
-    if frames is not None:
-        wt = wt[frames]
-    w = masked_values(tensor_weights(*spatial, wt), keep)
-    return keep, w, measure_unit(dimension, over_time=not single_time)
+    return tensor_weights(*spatial), wt, measure_unit(dimension, over_time=not single_time)
+
+
+def _samples(time, region_slices, mask, axes, quadrature, frames, score=None):
+    """Build the mask and weights only for the frames needed by this evaluation."""
+    area, wt, _ = quadrature
+    selected = time if frames is None else time[frames]
+    shape = (len(selected), *map(len, reversed(axes.values())))
+    keep = time.new_zeros(shape)
+    active = (slice(None), *region_slices)
+    scored = selected.reshape(-1, *(1,) * len(axes))
+    if mask is not None:
+        scored = scored & (mask[active] if frames is None else mask[active][frames])
+    keep[active] = scored
+    if score is not None:
+        keep[:score.start - frames.start] = False
+        keep[score.stop - frames.start:] = False
+    if wt is None:
+        return keep, None
+    weights = tensor_weights(area, wt if frames is None else wt[frames])
+    return keep, masked_values(weights, keep)
 
 
 @lru_cache(maxsize=128)
@@ -238,7 +248,9 @@ def physics_inputs(terms):
     for term in terms:
         try:
             tree = _expression(term["expr"])
-            names.update(n.id for n in ast.walk(tree) if isinstance(n, ast.Name))
+            # A channel can share an operator's spelling: dx(u) + dx.
+            calls = {n.func for n in ast.walk(tree) if isinstance(n, ast.Call)}
+            names.update(n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n not in calls)
             names.update(n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str))
             if "mask" in term:
                 names.add(term["mask"])
@@ -325,6 +337,48 @@ def _operand(key, value, active, shape, frames, *, field_start, field_domain):
     return (value if frames is None else value[frames]), active
 
 
+def _read(resolve, apply, node, requested, spatial_diff=("", ""), *, on_face=False):
+    """Walk the syntax without retaining a recursive closure over the field graph."""
+    read = partial(_read, resolve, apply)
+
+    def at_points(fn, *args):
+        # On empty support all operands still need to be checked.
+        parts = [read(arg, requested, spatial_diff, on_face=on_face) for arg in args]
+        return None if parts[0] is None else fn(*parts)
+
+    match node:
+        case ast.Constant(value=literal):
+            value = resolve(_number(literal, "constant"), requested, spatial_diff)
+        case ast.Name(id=key) | str(key):
+            value = resolve(key, requested, spatial_diff, on_face=on_face)
+        case ast.UnaryOp(op=ast.USub(), operand=arg):
+            value = at_points(operator.neg, arg)
+        case ast.UnaryOp(op=ast.UAdd(), operand=arg):
+            value = at_points(operator.pos, arg)
+        case ast.BinOp(left=arg, op=ast.Pow(), right=power):
+            try:
+                exponent = _number(ast.literal_eval(power), "power")
+            except ValueError as exc:
+                raise ValueError("power must be a finite numeric literal") from exc
+            value = at_points(lambda v: v.pow(exponent), arg)
+        case ast.BinOp(left=a, op=op, right=b) if (fn := _BINARY.get(type(op))) is not None:
+            value = at_points(fn, a, b)
+        case ast.Call(func=ast.Name(id="abs"), args=[arg], keywords=[]):
+            value = at_points(torch.abs, arg)
+        case ast.Call(func=ast.Name(id=("field" | "input") as name), args=[arg], keywords=[]):
+            key = getattr(arg, "value", None)
+            if not isinstance(key, str):
+                raise ValueError(f"{name} requires a quoted name")
+            value = resolve(key, requested, spatial_diff, source=name)
+        case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
+            value = apply(name, args, requested, spatial_diff, read, on_face)
+        case _:
+            raise ValueError("unsupported expression syntax")
+    if value is not None and not torch.isfinite(value).all():
+        raise ValueError("nonfinite operand or residual")
+    return value
+
+
 def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
               layout, field_domain, field_start, realized, cropped, pointwise, interface,
               trace=None, frames=None):
@@ -382,79 +436,45 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                               external_field=field and not pointwise)
         return masked_values(value, selected)
 
-    def read(node, requested, spatial_diff=("", ""), *, on_face=False):
-        # The computation needs all time stencils, including those of inputs,
-        # coordinates and literals. Auditing asks only which predictions to make.
+    def resolve(key, requested, spatial_diff, *, source=None, on_face=False):
+        # Include all inputs, coordinates and literals when tracing stencils.
         if trace == "stencil" and requested is not None and required_frames is not None:
             required_frames.logical_or_(requested)
         active = None if check_only else requested
-
-        # With no support, resolve every name and operation without sampling a value.
-        def at_points(fn, *args):
-            parts = [read(arg, requested, spatial_diff, on_face=on_face) for arg in args]
-            return fn(*parts) if active is not None else None
-
-        match node:
-            case ast.Constant(value=literal):
-                constant = _number(literal, "constant")
-                value = t.new_full((int(active.count_nonzero()),), constant) if active is not None else None
-            case ast.Name(id=name) if name in coefficients:
-                spec = coefficients[name]
-                if requested is None:
-                    return None
-                if "value" in spec:
-                    value = None if check_only else t.new_full((int(requested.count_nonzero()),), spec["value"])
-                else:
-                    key = spec.get("argument", spec.get("input"))
-                    field = "argument" in spec and key in fields
-                    source = fields if field else inputs
-                    value = sample(key, source, requested, spatial_diff, field=field)
-                    if value is None:
-                        return None
-                    if "table" in spec:
-                        value = _interpolate(name, spec["table"], value, t)
-                    elif "range" in spec and not ((spec["range"][0] <= value) & (value <= spec["range"][1])).all():
-                        raise ValueError(f"{name}: coefficient input outside range")
-            case ast.Name(id=key):
-                if auto and active is not None and key in mesh and key in coordinates:
-                    coordinate(key)
-                matches = [src for src in (mesh, inputs, fields) if key in src]
-                if len(matches) != 1:
-                    raise ValueError(f"unknown or ambiguous quantity {key}")
-                value = sample(key, matches[0], requested, spatial_diff, field=key in fields)
-                if on_face and key == interface[0] and value is not None:
-                    value = torch.full_like(value, interface[2])
-            case ast.UnaryOp(op=ast.USub(), operand=arg):
-                value = at_points(operator.neg, arg)
-            case ast.UnaryOp(op=ast.UAdd(), operand=arg):
-                value = at_points(operator.pos, arg)
-            case ast.BinOp(left=arg, op=ast.Pow(), right=power):
-                try:
-                    exponent = _number(ast.literal_eval(power), "power")
-                except ValueError as exc:
-                    raise ValueError("power must be a finite numeric literal") from exc
-                value = at_points(lambda v: v.pow(exponent), arg)
-            case ast.BinOp(left=a, op=op, right=b) if (fn := _BINARY.get(type(op))) is not None:
-                value = at_points(fn, a, b)
-            case ast.Call(func=ast.Name(id="abs"), args=[arg], keywords=[]):
-                value = at_points(torch.abs, arg)
-            case ast.Call(func=ast.Name(id=("field" | "input") as name), args=[arg], keywords=[]):
-                key = getattr(arg, "value", None)
-                if not isinstance(key, str):
-                    raise ValueError(f"{name} requires a quoted name")
-                source = fields if name == "field" else inputs
-                if key not in source:
-                    raise ValueError(f"unknown {name} {key!r}")
-                value = sample(key, source, requested, spatial_diff, field=name == "field")
-            case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
-                value = apply(name, args, requested, spatial_diff, read, on_face)
-            case _:
-                raise ValueError("unsupported expression syntax")
-        if value is not None and not torch.isfinite(value).all():
-            raise ValueError("nonfinite operand or residual")
+        if source is not None:
+            values = fields if source == "field" else inputs
+            if key not in values:
+                raise ValueError(f"unknown {source} {key!r}")
+            return sample(key, values, requested, spatial_diff, field=source == "field")
+        if isinstance(key, float):
+            return t.new_full((int(active.count_nonzero()),), key) if active is not None else None
+        if key in coefficients:
+            spec = coefficients[key]
+            if requested is None:
+                return None
+            if "value" in spec:
+                return t.new_full((int(requested.count_nonzero()),), spec["value"]) if not check_only else None
+            arg = spec.get("argument", spec.get("input"))
+            field = "argument" in spec and arg in fields
+            value = sample(arg, fields if field else inputs, requested, spatial_diff, field=field)
+            if value is None:
+                return None
+            if "table" in spec:
+                return _interpolate(key, spec["table"], value, t)
+            if "range" in spec and not ((spec["range"][0] <= value) & (value <= spec["range"][1])).all():
+                raise ValueError(f"{key}: coefficient input outside range")
+            return value
+        if auto and active is not None and key in mesh and key in coordinates:
+            coordinate(key)
+        matches = [src for src in (mesh, inputs, fields) if key in src]
+        if len(matches) != 1:
+            raise ValueError(f"unknown or ambiguous quantity {key}")
+        value = sample(key, matches[0], requested, spatial_diff, field=key in fields)
+        if on_face and key == interface[0] and value is not None:
+            return torch.full_like(value, interface[2])
         return value
 
-    result = read(tree.body, keep, on_face=region == "interface" and not check_only)
+    result = _read(resolve, apply, tree.body, keep, on_face=region == "interface" and not check_only)
     return required_frames if check_only else result
 
 
@@ -500,12 +520,6 @@ def physics_support(terms, sample, spec, *, trace=True):
         return required
     except ValueError as exc:
         raise ValueError(f"{sample.id}: {exc}") from exc
-
-
-def validate_physics(spec, sample, *, check_origin=False):
-    """Check declarations and, if requested, the need for an auxiliary prediction."""
-    required = physics_support(spec["physics"], sample, spec, trace=check_origin)
-    return any(frames[0] for frames in required.values())
 
 
 def evaluate_sample(terms, fields, sample, spec, *, training=False, coordinates=None, external=False, cropped=False):
@@ -661,11 +675,111 @@ def _report(options, r, keep, axes, loss, w, mass, p, support_unit, frames):
     return info
 
 
+@contextmanager
+def _term_errors(name):
+    try:
+        yield
+    except (SyntaxError, TypeError, KeyError, ValueError, OverflowError) as exc:
+        raise ValueError(f"physics term {name!r}: {exc}") from exc
+
+
+def _prepare_term(term, fields, inputs, axes, t, layout, timed, origin, realized, *, check_only, masks=None):
+    """Resolve names and applicability before restricting the computation to a stencil."""
+    interface = _interface(term, axes)
+    mask = None
+    if "mask" in term:
+        key = term["mask"]
+        if masks is None:
+            masks = {}
+        if key not in masks:
+            masks[key] = binary_mask(inputs, key, layout, realized)
+        mask = masks[key]
+    time, region, boundary = _support(
+        term, mask, axes, t, layout["grid"], check_only=check_only,
+        timed=timed, origin=origin, interface=interface,
+    )
+    residual = partial(_residual, term, realized=realized, interface=interface, layout=layout,
+                       coefficients=_coefficients(term, inputs, fields, layout, realized))
+    return residual, time, region, mask, boundary, interface
+
+
+def _penalty(r, options):
+    if options.relation == "le":
+        r = r.relu()
+    elif options.relation == "ge":
+        r = -(-r).relu()
+    return r, point_loss(r.double() / options.scale, options.kind, delta=options.delta)
+
+
+def _time_radius(node):
+    """Each nested time derivative expands the interior stencil by one frame."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in TIME_DERIVATIVES:
+        return max(1 + _time_radius(node.args[0]), *(_time_radius(a) for a in node.args[1:]), 0)
+    return max((_time_radius(child) for child in ast.iter_child_nodes(node)), default=0)
+
+
+def history_penalty(terms, sample, spec, block):
+    """Use complete-clock support and normalization, even for disjoint masks."""
+    t, axes = sample.t, sample.axes
+    prepared = []
+    radius = 0
+    inputs = _equation_inputs(sample)
+    masks = {}
+    for term in terms:
+        name = term["name"]
+        with _term_errors(name):
+            options = _options(term)
+            residual, time, region, mask, boundary, interface = _prepare_term(
+                term, spec["targets"], inputs, axes, t, spec, sample.signature["timed"],
+                sample.origin_time, sample.realized, check_only=False, masks=masks,
+            )
+            if time is None or region is None:
+                continue  # Optional, already checked during preparation.
+            radius = max(radius, _time_radius(_expression(term["expr"]).body))
+            # Sum the original measure without allocating a space-time weight tensor.
+            quadrature = _quadrature(term, axes, t, spec["grid"], time, boundary, interface)
+            area, dt, _ = quadrature
+            if mask is None:
+                if area is None or dt is None:
+                    sites = math.prod(len(a[s]) for a, s in zip(reversed(axes.values()), region))
+                    mass = sites * int(time.sum())
+                else:
+                    mass = area[region].sum() * dt.sum()
+            else:
+                mass = t.new_zeros((), dtype=torch.float64)
+                for i in range(0, len(t), block):
+                    keep, w = _samples(time, region, mask, axes, quadrature, slice(i, i + block))
+                    mass = mass + (keep.sum() if w is None else w.sum())
+            if not math.isfinite(mass) or mass <= 0:
+                raise ValueError("nonfinite or zero measure")
+            prepared.append((name, residual, options, time, region, mask, quadrature, mass))
+
+    def evaluate(fields, window, score):
+        # Only the centre is scored. Both margins participate in differentiation.
+        view = sample.frame_slice(window)
+        inputs = _equation_inputs(view)
+        total = t.new_zeros(())
+        for name, residual, options, time, region, mask, quadrature, mass in prepared:
+            if not time[score].any():
+                continue
+            with _term_errors(name):
+                keep, w = _samples(time, region, mask, axes, quadrature, window, score)
+                r = residual(fields, inputs, axes, view.t, None, keep, field_domain=view.domains.get,
+                             field_start=0, cropped=False, pointwise=True)
+                _, cost = _penalty(r, options)
+                loss = (cost * ((1 if w is None else w) / mass)).sum()
+                total = total + options.weight * loss
+                if not torch.isfinite(total):
+                    raise ValueError("nonfinite physics loss")
+        return total
+
+    return radius, evaluate
+
+
 def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized, purpose,
               coordinates=None, field_domain=None, field_start=0, cropped=False, pointwise=False):
     check_only = purpose in ("check", "frames")
     training = purpose == "training"
-    grid = layout["grid"]
     # Gradients of shared axes sum over samples. Keep the original reduction
     # order when those coordinates themselves are differentiated.
     axis_grad = any(axis.requires_grad for axis in (t, *axes.values()))
@@ -676,24 +790,18 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
         if not isinstance(term, dict) or not isinstance(term.get("name"), str):
             raise ValueError("each physics term requires a name")
         name = term["name"]
-        try:
+        with _term_errors(name):
             if not name.strip() or name in names:
                 raise ValueError("empty or duplicate name")
             names.add(name)
             options = _options(term)
             skip = training and options.weight == 0
-            interface = _interface(term, axes)
-            mask = binary_mask(inputs, term["mask"], layout, realized) if "mask" in term else None
-            time, region_slices, boundary = _support(
-                term, mask, axes, t, grid, check_only=skip or purpose == "check",
-                timed=timed, origin=origin, interface=interface,
+            equation, time, region, mask, boundary, interface = _prepare_term(
+                term, fields, inputs, axes, t, layout, timed, origin, realized,
+                check_only=skip or purpose == "check",
             )
-            residual = partial(
-                _residual, term, fields, inputs, axes, t, coordinates, realized=realized, interface=interface,
-                coefficients=_coefficients(term, inputs, fields, layout, realized),
-                layout=layout, field_domain=field_domain, field_start=field_start,
-                cropped=cropped, pointwise=pointwise,
-            )
+            residual = partial(equation, fields, inputs, axes, t, coordinates,
+                               field_domain=field_domain, field_start=field_start, cropped=cropped, pointwise=pointwise)
             if check_only:
                 required = residual(time, trace="fields")
                 if required is not None:
@@ -716,17 +824,9 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
                 # the clock dtype. Even an unused slope could poison backward.
                 if required is not None and not required.all() and torch.isfinite(t[-1] - t[0]):
                     frames = required.nonzero().flatten()
-            keep, w, support_unit = _samples(
-                term, mask, axes, t, grid, time=time, region_slices=region_slices,
-                boundary=boundary, interface=interface, frames=frames,
-            )
-            r = residual(keep, frames=frames)
-            assert r is not None  # Nonempty support produces values, including constant expressions.
-            if options.relation == "le":
-                r = r.relu()
-            elif options.relation == "ge":
-                r = -(-r).relu()
-            penalty = point_loss(r.double() / options.scale, options.kind, delta=options.delta)
+            quadrature = _quadrature(term, axes, t, layout["grid"], time, boundary, interface)
+            keep, w = _samples(time, region, mask, axes, quadrature, frames)
+            r, penalty = _penalty(residual(keep, frames=frames), options)
             if w is None:  # Counting measure needs no array of ones.
                 w = penalty.new_ones(())
                 mass = r.numel()
@@ -740,7 +840,5 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             if not torch.isfinite(loss) or not torch.isfinite(total):
                 raise ValueError("nonfinite physics loss")
             if not training:
-                reports[name] = _report(options, r, keep, axes, loss, w, mass, p, support_unit, frames)
-        except (SyntaxError, TypeError, KeyError, ValueError, OverflowError) as exc:
-            raise ValueError(f"physics term {name!r}: {exc}") from exc
+                reports[name] = _report(options, r, keep, axes, loss, w, mass, p, quadrature[2], frames)
     return total, reports

@@ -21,7 +21,7 @@ dev = [
     "pytest>=9", "hypothesis>=6.168.5", "jaxtyping>=0.3.7",
     "ruff>=0.15.8", "pyrefly>=1.3.1", "deptry>=0.25.1",
 ]
-review = ["complexipy>=9", "unref>=0.9.4", "tach>=0.35.3"]
+review = ["scipy-stubs==1.17.1.*", "complexipy>=9", "unref>=0.9.4", "tach>=0.35.3"]
 clearml = ["pl-field-clearml"]
 
 [tool.uv.dependency-groups]

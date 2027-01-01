@@ -1,6 +1,5 @@
 """Differential operators and the argument samples required at each evaluation point."""
 
-import ast
 import math
 from collections.abc import Callable
 from functools import partial, reduce
@@ -12,6 +11,8 @@ from .grid import diffusion, face_flux, flux_balance, gradient
 
 CONDUCTION = ("conduction", "conduction_rz")
 FACE_FLUX = "face_flux"
+# These operators differentiate their first argument on the sampled clock.
+TIME_DERIVATIVES = {"dt", "continuity", "continuity_rz"}
 
 
 def on_grid(value, key, shape):
@@ -109,13 +110,12 @@ def _resistance(rc, active, dim, i, read, check_only):
             raise ValueError("interface resistance must be nonnegative or a quantity name")
         return rc
     # The lower node supplies the resistance for both adjacent balances.
-    node = ast.Name(id=rc)
     if check_only or active is None:
-        return read(node, active)
+        return read(rc, active)
     required = torch.zeros_like(active)
     mask = required.select(dim, i)
     mask.copy_(active.select(dim, i) | active.select(dim, i + 1))
-    values = read(node, required)
+    values = read(rc, required)
     if (values < 0).any():
         raise ValueError("negative interface resistance")
     return values.new_zeros(mask.shape).masked_scatter(mask, values)
@@ -211,10 +211,10 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
     spatial = "".join(space)
     eps = "permittivity" if auto else spatial
     functions: dict[str, tuple[tuple[str, ...], Callable[..., torch.Tensor]]] = {
-        "dt": (("t",), partial(derivative, key="t")),
+        "dt": ((), partial(derivative, key="t")),
         "laplace": ((spatial,), laplace),
         "poisson": ((spatial, eps, ""), poisson),
-        "continuity": (("t", *space, ""), continuity),
+        "continuity": ((*space, ""), continuity),
     }
     for key in space:
         functions[f"d{key}"] = ((key,), partial(derivative, key=key))
@@ -222,7 +222,7 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
     if len(space) == 2:
         functions["poisson_rz"] = ((spatial, spatial, ""), partial(poisson, radial=True))
         functions["div_rz"] = (tuple(space), cylindrical)
-        functions["continuity_rz"] = (("t", *space, ""), lambda a, n, jr, jz, source: (
+        functions["continuity_rz"] = ((*space, ""), lambda a, n, jr, jz, source: (
             derivative(a, n, "t") + cylindrical(a, jr, jz) - source
         ))
 
@@ -297,10 +297,12 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
         if name not in functions:
             raise ValueError(f"unsupported function {name}")
         stencils, compute = functions[name]
+        if name in TIME_DERIVATIVES:
+            if len(t) < 2:
+                raise ValueError("time derivative requires at least two times")
+            stencils = ("t", *stencils)
         if len(args) != len(stencils):
             raise ValueError(f"{name} expects {len(stencils)} argument(s), got {len(args)}")
-        if "t" in stencils and len(t) < 2:
-            raise ValueError("time derivative requires at least two times")
         radial = name.endswith("_rz")
         if radial and auto:
             raise ValueError(f"{name} requires grid")

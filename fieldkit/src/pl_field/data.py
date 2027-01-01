@@ -1218,9 +1218,10 @@ def physical_id(spec, row, maps, *, canonical=False, ordered_links=False):
 
 
 def _binary(mask, label):
-    if not ((mask == 0) | (mask == 1)).all():
+    values = compact_view(mask)
+    if not ((values == 0) | (values == 1)).all():
         raise ValueError(f"expected binary {label}")
-    return mask.bool()
+    return values.bool().expand_as(mask)
 
 
 def binary_mask(inputs, key, spec, realized):

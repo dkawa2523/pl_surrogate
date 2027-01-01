@@ -841,12 +841,19 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
     return model
 
 
-def prediction_block(model, sample, *, stream_history=False):
+def prediction_block(model, sample):
     """Bound dense grids and point queries before stacking their input channels."""
-    if stream_history:
-        hidden = frame_block(next(model.parameters()), model.options.get("width", _WIDTH), sample.shape[1:])
-        # The decoded fields can be wider and higher precision than the hidden state.
-        return min(hidden, working_rows(sample.t, len(model.output_units) * math.prod(sample.shape[1:])))
+    if model.input_form == "history":
+        shape = sample.shape[1:]
+        hidden = frame_block(next(model.parameters()), model.options.get("width", _WIDTH), shape)
+        # Physical inputs and decoded fields may be wider or more precise than the state.
+        channels = len(model.frame_columns.order) + len(shape)
+        decoded = working_rows(sample.t, len(model.output_units) * math.prod(shape))
+        limit = min(hidden, working_rows(sample.t, channels * math.prod(shape)), decoded)
+        n = len(sample.t)
+        # Reuse training-sized workspaces for small results. For a result that
+        # itself spans blocks, fill the budget to avoid many tiny transfers.
+        return min(limit, math.isqrt(n)) if limit < n <= decoded else limit
     if model.input_form not in {"grid", "points"}:
         return len(sample.t)
     width = max(model.options.get("width", _WIDTH), len(sample.names) + 1 + len(sample.axes))

@@ -72,9 +72,10 @@ def point_loss(residual, loss, *, delta=1.0):
     raise ValueError(f"unknown loss {loss}")
 
 
-def teacher_weights(spec, sample, options, device="cpu"):
+def teacher_weights(spec, sample, options, device="cpu", *, dt=None):
     axes = tuple(sample.axes.values())
-    dt = time_widths(sample)
+    if dt is None:
+        dt = time_widths(sample)
     spans = space_widths(spec, *axes)
     points = options.get("loss_measure") == "points"
     area = dt.new_ones(sample.shape[1:]) if points else tensor_weights(*spans)
@@ -97,8 +98,8 @@ def teacher_weights(spec, sample, options, device="cpu"):
     return tensor_weights(area, dt).to(device), slopes
 
 
-def teacher_loss(pred, truth, quadrature, scales, options, inventory=(), factors=None):
-    """Reduce valid errors by case or with the training-wide factors for each teacher."""
+def teacher_totals(pred, truth, quadrature, scales, options, inventory=()):
+    """Accumulate point and spatial-pair penalties with their own valid measures."""
     weights, slopes = quadrature
     valid = torch.isfinite(truth)
     w = weights.flatten() * valid
@@ -116,20 +117,31 @@ def teacher_loss(pred, truth, quadrature, scales, options, inventory=(), factors
         tm = (t * measure).sum(-1, keepdim=True)
         residual[:, idx] = p / pm - t / tm
         inventory_means = idx, pm, tm
-    observed = mass > 0
-    errors = (w * point_loss(residual, loss)).sum(dim=-1) / mass.masked_fill(~observed, 1)
+    costs = [(w * point_loss(residual, loss)).sum(dim=-1)]
+    measures = [mass]
     if inventory_means is not None:
         idx, pm, tm = inventory_means
-        errors[:, idx] += point_loss(2 * (pm - tm) / (pm + tm), loss)[..., 0]
+        balance = torch.zeros_like(mass)
+        balance[:, idx] = point_loss(2 * (pm - tm) / (pm + tm), loss)[..., 0]
+        costs.append(balance)
+        measures.append(torch.ones_like(mass))
     if slopes:
         r = residual.unflatten(-1, weights.shape)
         mask = valid.unflatten(-1, weights.shape)
         for dim, factor, weight in slopes:
             pair = mask.unfold(dim, 2, 1).all(-1)
             w = pair * weight
-            mass = w.flatten(2).sum(-1)
+            measures.append(w.flatten(2).sum(-1))
             cost = point_loss(r.diff(dim=dim) * factor, loss)
-            errors = errors + (w * cost).flatten(2).sum(-1) / mass.masked_fill(mass == 0, 1)
+            costs.append((w * cost).flatten(2).sum(-1))
+    return torch.stack((torch.stack(costs), torch.stack(measures)))
+
+
+def teacher_loss(totals, factors):
+    """Normalize once per trajectory. Missing intervals must not change teacher weights."""
+    costs, mass = totals
+    observed = mass[0] > 0
+    errors = (costs / mass.masked_fill(mass == 0, 1)).sum(dim=0)
     if factors is not None:
         return (errors * factors).sum(dim=1).mean()
     return (errors.sum(dim=1) / observed.sum(dim=1).clamp_min(1)).mean()

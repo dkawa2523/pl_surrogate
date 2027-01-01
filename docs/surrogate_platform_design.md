@@ -882,6 +882,7 @@ uv run --no-sync pytest -q tests/test_observations.py::TensorObservations tests/
 
 # 構成変更・配布前。依存を更新したときはロック差分も確認
 uv sync --locked --python 3.13 --all-groups
+uv run --no-sync pyrefly check --summary  # review の scipy-stubs も利用
 uv run --no-sync tach check --exact
 uv run --no-sync ruff check --config pyproject.toml src tests examples ../integrations/clearml/src ../integrations/clearml/tests
 uv run --no-sync deptry src
@@ -902,9 +903,9 @@ uv run --no-sync complexipy src --top 10 --plain
 
 | 開発環境 | 第1段階から最終状態までの判断 |
 |---|---|
-| 環境と日常検査 | uv 0.11.16 で両パッケージの開発環境をロック。Ruff は基本規則・未使用の変数と抑制・整形、Pyrefly は公開操作を中心に16ファイル、deptry は配布単位の直接依存を検査する。 |
+| 環境と日常検査 | uv 0.11.16 で両パッケージの開発環境をロック。Ruff は基本規則・未使用の変数と抑制・整形、Pyrefly は本体の `src` 全体、deptry は配布単位の直接依存を検査する。 |
 | 数値と型 | pytest が既存の unittest を収集。初期に試行・保留した Hypothesis と jaxtyping は[第3段階](#quality-phase3)で生成試験と型表記の用途を限定して開発依存に採用。 |
-| 任意の構造レビュー | Tach は本体内の直接 import、unref は未参照候補、complexipy は複雑な関数を調べる。`review` グループの指定は Python 3.11〜3.15。ロックした torch 2.12.0 の配布物は3.14まで。Python 3.10 で連携を検証する場合は `uv sync --locked --python 3.10 --group clearml` を使い、構造レビューは3.13で行う。 |
+| 任意の構造レビュー | Tach は本体内の直接 import、unref は未参照候補、complexipy は複雑な関数を調べる。`review` グループの指定は Python 3.11〜3.15。SciPy の型情報は `review` でだけ導入し、SciPy 更新時に `scipy-stubs` の対応版を見直す。通常の開発環境では型情報不足の警告が残る。ロックした torch 2.12.0 の配布物は3.14まで。Python 3.10 で連携を検証する場合は `uv sync --locked --python 3.10 --group clearml` を使い、構造レビューは3.13で行う。 |
 
 **再測定の基準**　変更前は `fa38fc08dafab05ae1bb0edd5454df80dff25ef9`。`git archive --format=tar -o ../baseline.tar fa38fc08 fieldkit integrations/clearml` を外部に展開し、両 `src` を `PYTHONPATH` の先頭にして実行する。比較対象のソースを切り替える時は別プロセスを使う。Windows 11 x64、Python 3.13.12、NumPy 2.4.3、SciPy 1.17.1、Matplotlib 3.10.8、ClearML 2.4.2 オフライン。torch 2.12.0 は既存 cu130 版と新環境 CPU 版で CPU 実行。OMP・MKL・OpenBLAS 各1スレッド、CUDA 無効。以下は起動込み各1回で、速度の優劣は判定しない。
 

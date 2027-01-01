@@ -1,6 +1,5 @@
 """Run a fitted predictor and evaluate physical fields during validation or after restoration."""
 
-import math
 from collections import Counter
 from contextlib import contextmanager
 from copy import deepcopy
@@ -27,7 +26,7 @@ from .model_inputs import assemble
 from .models import build, check_query, needs_coordinates, predict_fields, prediction_block
 from .observables import check_teachers, observation_masks, observe_fields, teacher_labels, with_quadrature
 from .point_inputs import comparison_points
-from .physics import evaluate_sample, physics_inputs, validate_physics
+from .physics import evaluate_sample, physics_inputs, physics_support
 from .results import (features as features, layout_metadata, match_surface, reference_identity, save_fields,
                       save_prediction_index)
 from .table import label_paths, partitions, read_task, rows, split_identity
@@ -77,11 +76,10 @@ def _comparison_keys(args, model, sample, resolution):
 def _run_frames(model, sample, stats, comparison, *, derivatives=False, targets=None, buffer=None):
     """Accumulate complete physical fields. A recurrent state belongs to this case only."""
     n = len(sample.t)
-    stream = (model.input_form == "history" and targets is not None and buffer is not None
-              and stats["scale"].device.type == "cpu"
-              and buffer.needs_storage(math.prod(sample.shape) * len(targets) * stats["scale"].element_size()))
-    block = n if derivatives else prediction_block(model, sample, stream_history=stream)
-    carry = HistoryState() if stream and block < n else None
+    # Working memory and backing storage are independent. Evidence uses the entire history.
+    history = model.input_form == "history"
+    block = n if derivatives or (history and targets is None) else prediction_block(model, sample)
+    carry = HistoryState() if history and block < n else None
     trajectory = None
     # Design evidence is cumulative. Interval drives are aligned on the full clock.
     if carry is not None and (comparison is not None or "initial_features" in model.options):
@@ -124,11 +122,13 @@ def _run_frames(model, sample, stats, comparison, *, derivatives=False, targets=
     return fields, None
 
 
-def model_sample(sample, form, terms, spec):
+def model_sample(sample, form, terms, spec, *, required=None):
     """Only a state update or a required field stencil needs an auxiliary prediction."""
     if form == "history" or not sample.requested.start:
         return sample
-    if terms and validate_physics(dict(spec, physics=terms), sample, check_origin=True):
+    if required is None:
+        required = physics_support(terms, sample, spec)
+    if any(mask[0] for mask in required.values()):
         return sample
     frames = sample.at_outputs()
     if terms:

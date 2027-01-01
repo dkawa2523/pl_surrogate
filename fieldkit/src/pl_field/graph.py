@@ -209,7 +209,7 @@ def _neighbor_pairs(points, centers, count):
     k = min(count, len(centers))
     lengths, indices = [], []
     for p in points.split(131072 // k):
-        radius = tree.query(p.numpy(), k=[k])[0][:, 0]
+        radius = np.squeeze(tree.query(p.numpy(), k=[k])[0], axis=1)
         sets = tree.query_ball_point(p.numpy(), radius * (1 + 1.e-9), return_sorted=True)
         lengths.extend(map(len, sets))
         indices.append(np.concatenate(sets))

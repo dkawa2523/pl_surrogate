@@ -7,6 +7,7 @@ from pathlib import Path
 
 import torch
 
+from .blocks import HistoryState, recompute
 from .data import (
     CaseBuffer,
     FilePath,
@@ -26,18 +27,20 @@ from .data import (
     staged_output,
     write_npz,
 )
+from .grid import time_widths
 from .history import inherit_history, saved_history
 from .inference import (assessment_masks, assessment_reference, evaluation_inputs, model_sample,
                         saved_candidate, validate_case, weight_archive)
 from .losses import (check_teacher_support, loss_scales, observation_loss, target_fields, teacher_loss,
-                     teacher_weights, validate_teacher_loss)
+                     teacher_totals, teacher_weights, validate_teacher_loss)
 from .metrics import averaging_groups, comparison_metrics, supervised_labels
 from .model_inputs import assemble, frame_inputs, prepare_frames, query_inputs, scalar_inputs
 from .models import (build, check_initialization, fit_statistics, forward_frames, input_form, needs_basis_labels,
-                     needs_coordinates, network_fields, output_units, prepare_options, restoration_options, trainable_frames)
+                     needs_coordinates, network_fields, output_units, prediction_block, prepare_options,
+                     restoration_options, trainable_frames)
 from .observables import check_observations, check_teachers, teacher_labels, with_quadrature
 from .optimization import accumulate, gradient_epochs, prepare_updates
-from .physics import evaluate_sample, physics_inputs, physics_support, validate_physics
+from .physics import evaluate_sample, history_penalty, physics_inputs, physics_support
 from .table import initialization_sources, label_paths, partitions, read_task, split_identity, training_groups
 from .transforms import (fit_fields, grid_predictions, input_names, normalize_fields, restore_mapping,
                          target_statistics, transform_training)
@@ -193,7 +196,7 @@ def prepare_experiment(config, root, *, groups=None):
         for row in split[part]:
             s = case_data(spec, row, root, layout=layout, history=known, record=history,
                           transferred=bool(sources), extra_inputs=required)
-            validate_physics(spec, s)
+            physics_support(spec["physics"], s, spec, trace=False)
             # Check physical inputs here. Each candidate selects its derived channels below.
             schema = {k: v for k, v in s.signature.items() if k not in ("available", "features")}
             if signature is not None and signature != schema:
@@ -348,7 +351,7 @@ def _training_terms(options, method, spec, sample):
         active.extend(physics_terms(spec, extra))
     if methods or extra:
         needs_coordinates(form, active)
-        validate_physics(dict(spec, physics=active), sample)
+        physics_support(active, sample, spec, trace=False)
     return active
 
 
@@ -425,7 +428,8 @@ def _materialize(plan, experiment):
     learned = trainable_frames(options)
     training = []
     for s, truth in _case_views(experiment.data["train"], signature):
-        frames = model_sample(s, form, terms, local)
+        required = physics_support(terms, s, local)
+        frames = model_sample(s, form, terms, local, required=required)
         if frames is not s:
             truth = field_view(truth, s.requested, preserve=spec.get("teachers", ()))
         if method == "field":
@@ -433,7 +437,6 @@ def _materialize(plan, experiment):
             available = [k for k, v in truth.items() if torch.isfinite(v).any()]
             if len(available) != len(truth):
                 truth = field_view(truth, keys=available)
-            required = physics_support(terms, s, local)
             support.update(required.keys())
             if not any(mask[learned].any() for mask in required.values()) and not _trainable_labels(
                     frames, truth, learned, spec.get("teachers", {})):
@@ -531,37 +534,89 @@ def audit(config_path: FilePath):
     }
 
 
+def _history_loss(model, sample, stats, supervise, factors, block, radius, physics):
+    """Delay scoring until the right stencil is known. Never detach a history boundary."""
+    n = len(sample.t)
+
+    def advance(start, state, clock, tail):
+        end = min(n, start + block)
+        section = slice(start, end)
+        part = sample.frame_slice(section)
+        args, _ = assemble(model, part, stats)
+        carry = HistoryState(state, clock)
+        native, pred = network_fields(model, args, stats, raw=part.raw, carry=carry)
+        costs = supervise(native, pred, section) if supervise is not None else None
+        penalty = sample.t.new_zeros(())
+        if physics is not None:
+            if tail:
+                pred = {k: torch.cat((tail[k], v)) for k, v in pred.items()}
+            window = slice(max(0, start - 2 * radius), end)
+            score = slice(max(0, start - radius), end if end == n else end - radius)
+            penalty = physics(pred, window, score)
+            if radius:
+                # Clone only the overlap so a view cannot pin the entire block.
+                tail = {k: v[-2 * radius:].clone() for k, v in pred.items()}
+        return costs, penalty, carry.state, carry.time, tail
+
+    state = clock = tail = None
+    totals = penalty = sample.t.new_zeros(())
+    for start in range(0, n, block):
+        costs, loss, state, clock, tail = recompute(advance, start, state, clock, tail)
+        if costs is not None:
+            totals = totals + costs
+        penalty = penalty + loss
+    if supervise is None:
+        if not penalty.requires_grad:
+            raise ValueError(f"{sample.id}: no observations or differentiable physics terms")
+        return penalty
+    return teacher_loss(totals, factors) + penalty
+
+
 def _loss(model, example, stats, spec, terms, unobserved, scales, factors, label_stats):
     s, truth = example
     options = model.options
     targets = spec["targets"]
     deriv = needs_coordinates(model.input_form, terms)
+    # Only grid supervision uses a subset. Probes and equations still see all fields.
+    indices = [i for i, k in enumerate(targets) if k in truth]
+    count = len(indices)
+    observations = [k for k in spec.get("teachers", {}) if k in truth]
+    inventory = getattr(model, "inventory", ())
+    supervise = grid_factors = None
+    if count:
+        label_scale = label_stats["scale"] if label_stats is not stats else None
+        grid_spec = spec
+        if count < len(targets):
+            grid_spec = dict(spec, targets={k: unit for k, unit in targets.items() if k in truth})
+            scales = scales[indices]
+            inventory = [indices.index(i) for i in inventory]
+        grid_factors = scales.new_tensor([factors[k] for k in grid_spec["targets"]]) if factors else None
+        dt = time_widths(s)
+
+        def supervise(native, pred, section):
+            fields = grid_predictions(native, targets, stats, options, pred, label_scale=label_scale).movedim(1, 0)
+            if count < len(targets):
+                fields = fields[indices]
+            labels = target_fields(s, field_view(truth, section, keys=grid_spec["targets"]), grid_spec["targets"])
+            weights = teacher_weights(grid_spec, s, options, dt=dt[section])
+            return teacher_totals(fields.flatten(1)[None], labels[None], weights, scales, options, inventory)
+
+    if (model.input_form == "history" and "initial_features" not in options
+            and not (inventory or observations or unobserved) and prediction_block(model, s) < len(s.t)):
+        block = math.isqrt(len(s.t))
+        radius, physics = history_penalty(terms, s, spec, block) if terms else (0, None)
+        if block > 2 * radius:
+            return _history_loss(model, s, stats, supervise, grid_factors, block, radius, physics)
+
     args, coords = assemble(model, s, stats, derivatives=deriv)
     if options.get("one_step"):
         # Reset only training intervals. The origin always comes from the known initial field.
         previous = torch.stack([truth[k][1:-1] for k in targets], 1)
         args = (*args, normalize_fields(previous, stats).to(args[0]))
     native, pred = network_fields(model, args, stats, raw=s.raw)
-    # Only grid supervision uses a subset. Probes and equations still see all fields.
-    indices = [i for i, k in enumerate(targets) if k in truth]
-    count = len(indices)
     supervised = native.new_zeros(())
-    if count:
-        label_scale = label_stats["scale"] if label_stats is not stats else None
-        fields = grid_predictions(native, targets, stats, options, pred, label_scale=label_scale).movedim(1, 0)
-        inventory = getattr(model, "inventory", ())
-        grid_spec = spec
-        if count < len(targets):
-            grid_spec = dict(spec, targets={k: unit for k, unit in targets.items() if k in truth})
-            fields, scales = fields[indices], scales[indices]
-            inventory = [indices.index(i) for i in inventory]
-        labels = target_fields(s, truth, grid_spec["targets"])
-        weights = teacher_weights(grid_spec, s, options)
-        grid_factors = scales.new_tensor([factors[k] for k in grid_spec["targets"]]) if factors else None
-        supervised = teacher_loss(
-            fields.flatten(1)[None], labels[None], weights, scales, options, inventory, grid_factors
-        )
-    observations = [k for k in spec.get("teachers", {}) if k in truth]
+    if supervise is not None:
+        supervised = teacher_loss(supervise(native, pred, slice(None)), grid_factors)
     if observations:
         observed = [observation_loss(spec, s, pred, truth[k], k, label_stats, options) for k in observations]
         if factors:
@@ -618,7 +673,8 @@ def _static_batches(model, training, stats, spec, scales, factors, label_stats):
         pred = grid_predictions(fit_fields(z, affine), spec["targets"], affine, options,
                                 label_scale=label_scale).flatten(2)
         truth = torch.stack(labels).to(param.device)
-        return teacher_loss(pred, truth, w, scales, options, getattr(model, "inventory", ()), grid_factors)
+        totals = teacher_totals(pred, truth, w, scales, options, getattr(model, "inventory", ()))
+        return teacher_loss(totals, grid_factors)
 
     return loss
 
