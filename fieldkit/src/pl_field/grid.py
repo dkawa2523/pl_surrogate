@@ -7,7 +7,7 @@ import torch
 
 def edges(z, faces=None):
     if faces is not None:
-        return z.new_tensor(faces)
+        return torch.as_tensor(faces, device=z.device, dtype=z.dtype)
     return torch.cat([z[:1], (z[1:] + z[:-1]) / 2, z[-1:]])
 
 
@@ -296,17 +296,32 @@ def gradient(value, axis, dim):
     return torch.cat((first, inner, last), -1).movedim(-1, dim)
 
 
-def flux_balance(v, axis, dim, radial=False):
-    """Divergence of nodal flux. Adjacent volumes share a single face flux."""
+def _face_fraction(axis, faces):
+    """Fraction of the centre-to-centre distance on the lower side of a shared face."""
+    return (faces[1:-1] - axis[:-1]) / axis.diff()
+
+
+def flux_balance(v, axis, dim, radial=False, *, faces=None):
+    """Divergence of sampled flux, sharing interpolated fluxes across adjacent volumes."""
     if len(axis) == 1:
         return v * 0
     q = v.movedim(dim, -1)
-    # Each shared face differs from either node by half the adjacent jump.
-    jump = q.diff() * (torch.pi * edges(axis)[1:-1] if radial else 0.5)
-    delta = torch.cat((jump[..., :1], jump[..., :-1] + jump[..., 1:], jump[..., -1:]), -1)
+    # Retain small jumps on large backgrounds by working relative to each sample.
+    jump = q.diff()
+    if faces is None:
+        right = left = jump * (torch.pi * edges(axis)[1:-1] if radial else 0.5)
+    else:
+        # Match quadrature precision before rounding an absolute face to a distant centre.
+        axis = axis.double()
+        faces = edges(axis, faces)
+        fraction = _face_fraction(axis, faces)
+        if radial:
+            jump = jump * (2 * torch.pi * faces[1:-1])
+        right, left = jump * fraction, jump * (1 - fraction)
+    delta = torch.cat((right[..., :1], left[..., :-1] + right[..., 1:], left[..., -1:]), -1)
     if radial:
-        delta = torch.addcmul(delta, q, 2 * torch.pi * widths(axis))
-    return (delta / widths(axis, radial=radial)).movedim(-1, dim)
+        delta = torch.addcmul(delta, q, 2 * torch.pi * widths(axis, faces))
+    return (delta / widths(axis, faces, radial=radial)).movedim(-1, dim)
 
 
 def interface_pair(axis, position):
@@ -424,19 +439,23 @@ def _cell_field(p, left, right, plates):
     return torch.nn.functional.pad(inner, (1, 1))
 
 
-def diffusion(u, eps, axis, dim, radial=False, contact=None):
-    """Nodal finite volumes with positive coefficients (None for unit diffusivity).
+def diffusion(u, eps, axis, dim, radial=False, contact=None, *, faces=None):
+    """Flux balance with explicit cell faces or nodal dual volumes.
 
     End entries except r=0 extend the nearest stencil.
     """
     if len(axis) < 3:
         raise ValueError("second derivative needs at least three nodes")
     u = u.movedim(dim, -1)
+    if faces is not None:
+        axis = axis.double()
+        faces = edges(axis, faces)
     flux = u.diff() / axis.diff()
     if eps is not None:
         eps = eps.movedim(dim, -1)
         a, b = eps[..., :-1], eps[..., 1:]
-        flux = flux * harmonic_mean(a, b)
+        fraction = None if faces is None else _face_fraction(axis, faces)
+        flux = flux * harmonic_mean(a, b, fraction)
     if contact is not None:
         i, resistance = contact
         # The same face enters the two adjacent balances with opposite signs.
@@ -445,8 +464,8 @@ def diffusion(u, eps, axis, dim, radial=False, contact=None):
     delta = flux.diff()
     if radial:
         # r_right * flux_right - r_left * flux_left, with the local face spacing.
-        delta = torch.addcmul(delta * (2 * torch.pi * edges(axis)[1:-2]),
-                             flux[..., 1:], 2 * torch.pi * widths(axis)[1:-1])
-    div = delta / widths(axis, radial=radial)[1:-1]
+        delta = torch.addcmul(delta * (2 * torch.pi * edges(axis, faces)[1:-2]),
+                             flux[..., 1:], 2 * torch.pi * widths(axis, faces)[1:-1])
+    div = delta / widths(axis, faces, radial=radial)[1:-1]
     first = 4 * flux[..., :1] / axis[1] if radial and axis[0] == 0 else div[..., :1]
     return torch.cat((first, div, div[..., -1:]), dim=-1).movedim(-1, dim)

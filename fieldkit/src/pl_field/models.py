@@ -581,12 +581,15 @@ class FullGrid(nn.Module):
         return result.reshape(-1, *self.shape)
 
 
+def _working_rows(like, elements):
+    """Fit complete rows in about 16 MiB per temporary array."""
+    return max(1, (16 << 20) // (elements * like.element_size()))
+
+
 def _point_fields(decode, code, points):
     """Encode each frame once. Only independent queries can be split this way."""
     queries = points.flatten(1, -2)
-    # Aim for 16 MiB per hidden activation, keeping the complete physical field
-    # for observation, losses and stencils across block boundaries.
-    block = max(1, (16 << 20) // (len(code) * code.size(-1) * code.element_size()))
+    block = _working_rows(code, len(code) * code.size(-1))
     if queries.size(1) <= block:
         fields = decode(code, queries)
     else:
@@ -725,8 +728,7 @@ def _resize(z, size, *, antialias=False):
 
 
 def _grid_channels(z):
-    # About 16 MiB per full-resolution working array, keeping each channel intact.
-    return max(1, (16 << 20) // (math.prod(z.shape[2:]) * z.element_size()))
+    return _working_rows(z, math.prod(z.shape[2:]))
 
 
 def _fine_grid(encode, z, width):
@@ -1519,6 +1521,17 @@ def prepare_frames(model, inputs, resolution=None):
     code = project_maps(model, x[:, model.map_indices].flatten(1), controls)
     grid = code.view(*code.shape, *(1,) * (x.ndim - 2)).expand(-1, -1, *x.shape[2:])
     return (torch.cat((x, grid), 1), *rest)
+
+
+def prediction_block(model, sample):
+    """Bound dense grids and point queries before stacking their input channels."""
+    if model.input_form not in {"grid", "points"}:
+        return len(sample.t)
+    width = max(model.options.get("width", _WIDTH), len(sample.names) + 1 + len(sample.axes))
+    if model.input_form == "points":
+        sites = len(model.volume_nodes) if hasattr(model, "volume_nodes") else math.prod(sample.shape[1:])
+        return _working_rows(sample.t, sites * width)
+    return frame_block(sample.t, width, sample.shape[1:])
 
 
 def model_inputs(model, sample, stats, *, derivatives=False, points=None, resolution=None):

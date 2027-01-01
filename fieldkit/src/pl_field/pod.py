@@ -85,13 +85,14 @@ def field_basis(training, spec, stats, weighted, rank):
     # Center differences so identical snapshots give exactly zero variance.
     origin = y[0].clone()
     y.sub_(origin)
+    root = None
     if weighted:
         area = space_weights(spec, *sample.axes.values())
-        space = (area / area.sum()).reshape(-1).repeat(len(targets))
+        root = (area / area.sum()).sqrt().flatten().repeat(len(targets))
         intervals = [widths(s.t[s.requested]) for s, _ in training]
         time = torch.cat([v / v.sum() for v in intervals])
         center = (time @ y) / time.sum()
-        data = (y - center) * time[:, None].sqrt() * space.sqrt()
+        data = (y - center) * time[:, None].sqrt() * root
     else:
         center = y.mean(0)
         data = y - center
@@ -101,7 +102,7 @@ def field_basis(training, spec, stats, weighted, rank):
     rank = min(rank, int((singular > threshold).sum()))
     if rank == 0:
         raise ValueError("POD needs variation between training fields")
-    return center + origin, vectors[:rank] / space.sqrt() if weighted else vectors[:rank]
+    return center + origin, vectors[:rank] / root if root is not None else vectors[:rank]
 
 
 def _channels(s, stats, options, names, scalar):
@@ -134,31 +135,20 @@ def build_branch(options, shape, spec, training, stats):
         del fields
         options["rank"] = len(basis)
         options["active"] = len(center)
-        if "linear_axis" in options:
-            knots = torch.cat([
-                _channels(s, stats, options, [options["linear_axis"]], True) for s, _ in training
-            ]).unique()
-            if len(knots) < 2:
-                raise ValueError("linear_axis needs at least two training levels")
-            if options.get("precision") == "float32" and (knots.float().diff() <= 0).any():
-                raise ValueError("linear_axis levels coincide in float32, use float64")
-            options["levels"] = len(knots)
+        # Keep the first Adam step from exciting weak modes at full strength.
+        gain = coefficients.square().mean(0).sqrt()
     else:
         support = torch.empty(shape[1:], dtype=torch.bool)
         center = torch.empty(options["active"])
         basis = torch.empty(options["rank"], len(center))
-        if "linear_axis" in options:
-            knots = torch.empty(options["levels"])
-    # Scale each readout by the RMS of that training coefficient. This
-    # keeps the first Adam step from exciting weak modes at full strength.
-    gain = coefficients.square().mean(0).sqrt() if training is not None else torch.empty(len(basis))
+        gain = torch.empty(len(basis))
     buffers = dict(support=support, gain=gain, center=center, basis=basis)
     maps = options["spatial"]
     if maps:
         z = torch.stack([_channels(s, stats, options, maps, False) for s, _ in training]) if training else None
         pixels = math.prod(shape[2:]) * len(maps)
         measure = None
-        if training is not None and options.get("weighted"):
+        if area is not None and options.get("weighted"):
             # One frame per case. Keep the fitted per-map scale and feature weights.
             measure = (area / area.sum()).flatten().repeat(len(maps)) / len(maps)
         mean, modes, coupling = map_modes(
@@ -167,6 +157,17 @@ def build_branch(options, shape, spec, training, stats):
         )
         buffers.update(map_mean=mean, projection=modes, coupling=coupling)
     if "linear_axis" in options:
+        if training is None:
+            knots = torch.empty(options["levels"])
+        else:
+            knots = torch.cat([
+                _channels(s, stats, options, [options["linear_axis"]], True) for s, _ in training
+            ]).unique()
+            if len(knots) < 2:
+                raise ValueError("linear_axis needs at least two training levels")
+            if options.get("precision") == "float32" and (knots.float().diff() <= 0).any():
+                raise ValueError("linear_axis levels coincide in float32, use float64")
+            options["levels"] = len(knots)
         buffers["knots"] = knots
     model = PODBranch(options, spec, buffers)
     if training is not None:

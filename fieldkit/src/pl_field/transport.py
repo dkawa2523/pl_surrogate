@@ -5,7 +5,7 @@ import math
 import torch
 from torch import nn
 
-from .blocks import interval_frames
+from .blocks import independent_frames, interval_frames
 from .data import check_keys, feature_names
 from .grid import cell_dimensions, electric_faces, harmonic_mean
 from .transforms import input_channel
@@ -328,6 +328,19 @@ def _transition(transfers, coupled):
     return step[..., :-1, :-1]
 
 
+def _reaction_step(rates, dt, coupled):
+    """Bound local matrix work after computing the global field and shared species clocks."""
+    batch, species = rates.size(0), rates.size(-1)
+    half = .5 * dt.reshape(batch, 1, species)
+
+    def solve(chunk):
+        return _transition(half * chunk, coupled)
+
+    cells = rates.flatten(1, -3).transpose(0, 1)
+    step = independent_frames(solve, cells, (species + 1) ** 2, (batch,))
+    return step.transpose(0, 1).reshape_as(rates)
+
+
 def _transfer(state, step):
     return (step @ state.movedim(1, -1).unsqueeze(-1)).squeeze(-1).movedim(-1, 1)
 
@@ -522,7 +535,6 @@ class TransportReaction(nn.Module):
                 # partners share a clock even when their diffusivities differ.
                 rates = self._rates(u, x, fields)
                 coupled = self._coupling(rates)
-                local = coupled.view(len(u), *([1] * len(self.spacing)), self.k, self.k)
             if iteration == 0 or self.field:
                 gain, loss = _balance(diffusion, velocity, inflow, cells, rates if joint else None)
             bound = loss
@@ -570,7 +582,7 @@ class TransportReaction(nn.Module):
                     u = _implicit_transfer(state.movedim(1, -1), dt.unsqueeze(-1) * matrix).movedim(-1, 1)
             else:
                 if self.conversions:
-                    transfer = _transition(.5 * dt.movedim(1, -1).unsqueeze(-2) * rates, local)
+                    transfer = _reaction_step(rates, dt, coupled)
                     u = _transfer(u, transfer)
                 # Apply the same polynomial to the frozen flux without a dense spatial matrix.
                 state = retained * u + dt * gain(u)

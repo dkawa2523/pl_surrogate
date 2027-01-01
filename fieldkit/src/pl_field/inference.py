@@ -19,7 +19,7 @@ from .data import (
 )
 from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
                       new_input_metrics, reference_observations)
-from .models import build, check_query, model_inputs, needs_coordinates, predict_fields
+from .models import build, check_query, model_inputs, needs_coordinates, predict_fields, prediction_block
 from .observables import check_teachers, observation_masks, observe_fields, teacher_labels, with_quadrature
 from .point_inputs import part_amount, part_measure, source_positions
 from .physics import evaluate_sample, physics_inputs, validate_physics
@@ -115,6 +115,10 @@ def _record_inputs(frames, args, model, sample, resolution):
         values = values.detach().double().cpu().numpy()
         radius = radius.detach().double().cpu().numpy()
         intervals = ((None, (values[i], radius[i])) for i in range(first, len(sample.t)))
+    elif model.input_form == "grid" and hasattr(model, "map_indices"):
+        # Appended projection coefficients derive from the retained channels.
+        # Their last bits can depend on how many frames share a matrix product.
+        args = (args[0][:, :-model.options["input_rank"]],)
     if model.point_groups:
         fixed, clouds = args
         args = (fixed,)
@@ -151,12 +155,28 @@ def _record_inputs(frames, args, model, sample, resolution):
             frames.append((key, v - r, v + r))
 
 
-def _prediction_inputs(model, sample, stats, comparison, derivatives=False):
-    resolution = [] if comparison is not None else None
-    args, coords = model_inputs(model, sample, stats, derivatives=derivatives, resolution=resolution)
-    if comparison is not None:
-        _record_inputs(comparison, args, model, sample, resolution)
-    return args, coords
+def _run_frames(model, sample, stats, comparison, *, derivatives=False, predict=True):
+    """Slice independent inputs before encoding. Physics still sees the whole trajectory."""
+    n = len(sample.t)
+    block = n if derivatives else prediction_block(model, sample)
+    fields = {}
+    for start in range(0, n, block):
+        section = slice(start, start + block)
+        part = sample if block >= n else sample.frame_slice(section)
+        resolution = [] if comparison is not None else None
+        args, coords = model_inputs(model, part, stats, derivatives=derivatives, resolution=resolution)
+        if comparison is not None:
+            _record_inputs(comparison, args, model, part, resolution)
+        if predict:
+            values = predict_fields(model, args, stats, raw=part.raw)
+            if block >= n:
+                return values, coords
+            for key, v in values.items():
+                if start == 0:
+                    fields[key] = v.new_empty((n, *v.shape[1:]))
+                fields[key][section] = v
+        del args
+    return fields, None
 
 
 def model_sample(sample, form, terms, spec):
@@ -178,8 +198,7 @@ def evaluate_case(model, sample, spec, stats, terms, *, comparison=None):
     if deriv and hasattr(model, "volume_axes"):
         raise ValueError("autograd on a volume cannot serve as a surface derivative")
     with torch.set_grad_enabled(deriv):
-        args, coords = _prediction_inputs(model, sample, stats, comparison, deriv)
-        pred = predict_fields(model, args, stats, raw=sample.raw)
+        pred, coords = _run_frames(model, sample, stats, comparison, derivatives=deriv)
         pred = {k: pred[k] for k in spec["targets"]}
         _, report = evaluate_sample(terms, pred, sample, spec, coordinates=coords)
     return {k: v[sample.requested].detach() for k, v in pred.items()}, report
@@ -316,7 +335,7 @@ class Predictor:
             with torch.no_grad():
                 # A comparison-only load never evaluates equations.
                 s = model_sample(sample, self.model.input_form, (), self.spec)
-                _prediction_inputs(self.model, s, self.stats, frames)
+                _run_frames(self.model, s, self.stats, frames, predict=False)
         return (sample.trajectory, frames), result
 
     def forward(self, s, physics=None, *, comparison=None):

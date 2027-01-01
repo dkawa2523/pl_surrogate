@@ -19,7 +19,7 @@ def frame_block(frames, width, shape):
 
 
 def independent_frames(fn, frames, width, shape):
-    """Split only independent frames. Recurrent models manage their own state."""
+    """Split independent leading entries only, keeping each spatial frame or local system intact."""
     block = frame_block(frames, width, shape)
     if len(frames) <= block:
         return fn(frames)

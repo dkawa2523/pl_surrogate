@@ -171,6 +171,15 @@ class EquationChecks(unittest.TestCase):
         _, result = evaluate_physics([term], {"V": phi}, {"eps": eps}, *self.axes)
         self.assertLess(result["match"]["max_abs"], 1e-12)
 
+        # A declared face may differ from the midpoint by less than one float32 ULP.
+        x = torch.arange(5, dtype=torch.float32) + 10_000
+        faces = [9999.5, 10000.5, 10001.50008, 10002.5, 10003.5, 10004.5]
+        distance = x.double() - faces[2]
+        phi = torch.where(distance < 0, distance, distance / 2)
+        _, result = evaluate_physics([term], {"V": phi[None]}, {"eps": vec(1, 1, 2, 2, 2)[None]},
+                                     axes={"x": x}, t=x[:1] * 0, grid={"x_edges": faces})
+        self.assertLess(result["match"]["max_abs"], 1e-12)
+
     def test_contact_conserves_flux_and_needs_both_sides(self):
         # Total resistance .5/1 + .75 + .5/2 = 1.5, q = 6/1.5.
         face = dict(axis="x", position=.5, resistance="Rc")

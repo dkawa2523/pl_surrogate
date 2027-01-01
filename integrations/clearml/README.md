@@ -16,6 +16,8 @@ python fieldkit/examples/capacitor.py work/plate
 pl-field-clearml training-data work/plate/train.json --name capacitor --test-project pl-test
 ```
 
+ローカルの `run` で SDK の依存解析に時間がかかる場合は、専用環境で `python -m pip freeze` が使え、出力に秘密情報がないことを確認してから、検証用の `clearml.conf` で `sdk.development.detect_with_pip_freeze: true` を指定できます。環境内の他のパッケージも記録されます。完了した Task の依存一覧と `Versions` の両方を確認してください。
+
 プロジェクト名の既定値は `pl-field` です。変更時は操作名の前に `--project 名前` を付けます。ログ中の JSON にある ID を以降の変数へ転記します。ID で固定し、同名の最新版は検索しません。
 
 - `training-data` は学習 JSON、そこから相対参照する CSV・入力配列・教師を取り込みます。登録時に全教師を用意してください。ファイルは JSON のディレクトリ以下に置き、絶対パス、`..`、シンボリックリンクを避けます。直書きの教師は数値 NPZ に分けます。線や面の教師、1D・2D・3D格子の配列も同じ手順です。配列の次元や単位は本体で検査します。部品と接続は `geometry` に原本を残します。外部の符号付き距離は `geometry.sdf` で指定し、値を `maps` の NPZ に入れます。格子と符号・対象境界の定義を含む JSON も一緒に移送します。

@@ -135,7 +135,8 @@ def _interface_flux(active, args, read, dim, i, axis, rc):
 
 def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwise, interface, boundary, check_only):
     """Bind one trajectory. Time differences always act on sampled frames."""
-    cells = "x_edges" in layout["grid"]
+    grid = layout["grid"]
+    cells = "x_edges" in grid
     # Equal sample weights do not change the geometry of the differential operator.
     geometry = term.get("measure")
     if geometry in (None, "samples"):
@@ -163,8 +164,11 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
     def balance(active, v, coeff, radial, contact=None):
         if touches_boundary(active, at_axis=radial and x[0] == 0):
             raise ValueError("flux balance needs interior nodes, specify region=interior or axis_interior")
-        fluxes = (diffusion(v, coeff, axis, dim, radial and key == "x", None if contact is None else contact.get(key))
-                  for (key, axis), dim in zip(space.items(), dims))
+        fluxes = (
+            diffusion(v, coeff, axis, dim, radial and key == "x",
+                      None if contact is None else contact.get(key), faces=grid.get(key + "_edges"))
+            for (key, axis), dim in zip(space.items(), dims)
+        )
         return -reduce(add, fluxes)
 
     def poisson(active, v, eps, rho, radial=False):
@@ -183,7 +187,8 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
     def cylindrical(active, jr, jz):
         if cells and touches_boundary(active):
             raise ValueError("cell-centered flux requires interior support, boundary flux unknown")
-        return flux_balance(jr, x, -1, True) + flux_balance(jz, space["y"], -2)
+        return (flux_balance(jr, x, -1, True, faces=grid.get("x_edges"))
+                + flux_balance(jz, space["y"], -2, faces=grid.get("y_edges")))
 
     def continuity(active, n, *args):
         balance = derivative(active, n, "t")

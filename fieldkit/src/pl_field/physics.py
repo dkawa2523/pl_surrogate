@@ -149,28 +149,36 @@ def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface,
     if check_only:
         return None, None, None
 
-    keep = torch.ones(shape, device=x.device, dtype=torch.bool)
+    region_slices = [slice(None)] * len(shape)
     if boundary:
         key, index = boundary
         dim = 0 if key == "t" else -1 - list(axes).index(key)
-        keep.fill_(False)
-        keep.select(dim, index).fill_(True)
+        start = index if index >= 0 else shape[dim] + index
+        region_slices[dim] = slice(start, start + 1)
     elif region in ("interior", "axis_interior"):
         for i, axis in enumerate(axes, 1):
-            keep.select(-i, -1).fill_(False)
-            if region == "interior" or axis != "x":
-                keep.select(-i, 0).fill_(False)
+            region_slices[-i] = slice(0 if region == "axis_interior" and axis == "x" else 1, -1)
+
+    # Tracing needs only the clock. Reduce the selected view, without a space-time mask.
+    active = tuple(region_slices)
+    if frames_only:
+        keep = torch.zeros(len(t), device=x.device, dtype=torch.bool)
+        if mask is None:
+            keep[active[0]] = all(len(axis[active[-i]]) for i, axis in enumerate(axes.values(), 1))
+        else:
+            keep[active[0]] = mask[active].any(dim=tuple(range(1, len(shape))))
+    else:
+        keep = torch.zeros(shape, device=x.device, dtype=torch.bool)
+        keep[active] = True if mask is None else mask[active]
     if window is not None:
         start, end = window
-        keep &= ((start <= t) & (t <= end)).reshape(-1, *(1,) * len(axes))
-    if mask is not None:
-        keep &= mask
+        keep &= ((start <= t) & (t <= end)).reshape(-1, *(1,) * (keep.ndim - 1))
     if not keep.any():
         if term.get("optional", False):
             return None, None, None
         raise ValueError("no applicable points")
     if frames_only:
-        return keep.flatten(1).any(1), None, None
+        return keep, None, None
     if measure == "samples":
         return keep, None, "1"
     # Promote the axes before forming differences and products. The stencil

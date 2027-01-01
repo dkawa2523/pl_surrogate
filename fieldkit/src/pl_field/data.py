@@ -923,13 +923,14 @@ class Sample:
     # Only a shortened predictor view needs a link to its full equation support.
     physics_sample: Sample | None = field(default=None, repr=False)
 
+    def frame_slice(self, section: slice):
+        """View an already realized clock, preserving any internal origin in the first block."""
+        return replace(self, t=self.t[section], requested=slice(None) if section.start else self.requested,
+                       raw=field_view(self.raw, section), domains=field_view(self.domains, section))
+
     def at_outputs(self):
         """Drop the internal origin frame before reporting or comparing requested frames."""
-        if self.requested.start is None:
-            return self
-        return replace(self, t=self.t[self.requested], requested=slice(None),
-                       raw=field_view(self.raw, self.requested),
-                       domains=field_view(self.domains, self.requested))
+        return self.frame_slice(self.requested) if self.requested.start else self
 
     def forecast_metadata(self):
         if self.origin_time is None:
