@@ -1,4 +1,4 @@
-"""A case is one trajectory. Only the requested split opens its field files."""
+"""Read, validate and materialize the physical inputs and fields of a trajectory."""
 
 from __future__ import annotations
 
@@ -19,12 +19,10 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 import numpy as np
 import torch
 
-from .geometry import (
-    assembly_fields, assembly_inputs, distance_controls, geometry_unit, history_assembly, surface_frame, used_materials,
-)
-from .grid import bracket
-from .signals import (declared_signals, history_waveforms, known_waveforms, observation_events,
-                      signal_data, signal_unit, waveform_inputs)
+from .geometry import assembly_fields, assembly_inputs, distance_controls, geometry_unit, surface_frame
+from .grid import bracket, map_shape, point_sources, read_point_layout
+from .history import INPUT_KEYS, input_digest, trajectory_inputs
+from .signals import known_waveforms, signal_data, signal_unit, waveform_inputs
 from .units import valid_unit
 
 FilePath = str | os.PathLike[str]
@@ -59,8 +57,7 @@ SPEC = {
     "physical_scales",
     "save_inputs",
 }
-CASE = {"id", "times", "origin_time", "map_times", "grid", "conditions", "geometry", "maps", "signals"}
-LABELS = {"truth", "split", "group", "structure_family", "wave_family"}
+CASE = {"id", "maps", *INPUT_KEYS}
 
 
 def check_keys(obj, choices, name):
@@ -284,37 +281,18 @@ def _field_axes(spec, row, axes):
         if any(not torch.equal(axis, axes[k]) for k, axis in refined.items()):
             axes = refined
             query = other
+    return axes, query
+
+
+def _query_times(row):
+    """Output times before any forecast origin is prepended."""
     t = vector(row.get("times", [0.0]), "times")
     if "origin_time" in row:
         origin = row["origin_time"]
         if (type(origin) not in (float, int) or not math.isfinite(origin)
                 or "times" not in row or origin > t[0]):
             raise ValueError(f"{row['id']}: origin_time must be finite and no later than the first query")
-    return axes, t, query
-
-
-def point_layout(rule, *, device="cpu"):
-    """Ordered input or observation sites in metres, with optional relative weights."""
-    try:
-        layout = {key: torch.as_tensor(rule[key], dtype=torch.float64, device=device)
-                  for key in ("points", "weights") if key in rule}
-    except (TypeError, ValueError, RuntimeError) as exc:
-        raise ValueError("points and weights must be numeric arrays") from exc
-    points = layout["points"]
-    if (points.ndim != 2 or not len(points) or not 1 <= points.shape[1] <= 3
-            or not torch.isfinite(points).all()):
-        raise ValueError("points require ordered finite positions [N, d] in m")
-    if "weights" in layout:
-        w = layout["weights"]
-        if w.shape != (len(points),) or not torch.isfinite(w.sum()) or not (w > 0).all():
-            raise ValueError("point weights must be finite, positive and match the points")
-    return layout
-
-
-def point_weights(layout):
-    if "weights" in layout:
-        return layout["weights"]
-    return layout["points"].new_ones(len(layout["points"]))
+    return t
 
 
 def map_channels(group, drives):
@@ -324,16 +302,6 @@ def map_channels(group, drives):
     if generated:
         keys.extend("drive_" + port for port in drives)
     return keys
-
-
-def _point_groups(spec):
-    """Point coordinates named in the spec live in the same archive as their values."""
-    groups = spec.get("map_grids", {})
-    if not isinstance(groups, dict):
-        raise ValueError("map_grids must name source layouts")
-    for group in groups.values():
-        if isinstance(group, dict) and isinstance(group.get("points"), str):
-            yield group, {k: group[k] for k in ("points", "weights", "parts") if k in group}
 
 
 def map_layouts(spec):
@@ -376,7 +344,7 @@ def map_layouts(spec):
                 raise ValueError(f"{name}: use weights for points, measure requires a nodal grid")
             if "weight_unit" in group and ("weights" not in group or group["weight_unit"] not in ("m", "m2", "m3")):
                 raise ValueError(f"{name}: specify weights with weight_unit m, m2 or m3")
-            axes = group if variable else point_layout(group)
+            axes = group if variable else read_point_layout(group)
         else:
             grid = group.get("grid")
             if not isinstance(grid, dict) or "weights" in group or "x_edges" in grid:
@@ -391,7 +359,7 @@ def map_layouts(spec):
 
 def _point_names(spec, reserved):
     names = set()
-    for _, refs in _point_groups(spec):
+    for _, refs in point_sources(spec):
         require_names(refs.values(), "point arrays")
         for ref in refs.values():
             _input_name(spec, ref)
@@ -440,14 +408,14 @@ def _bound_columns(group, refs, keys):
 def resolve_maps(spec, layouts, maps, *, stored=False, signature=None):
     """Bind an independent layout per case, keeping placement out of feature channels."""
     sites = {}
-    for group, refs in _point_groups(spec):
+    for group, refs in point_sources(spec):
         names = _bound_columns(group, refs, maps.keys())
         if not names:
             continue  # A prediction may omit unused inputs.
         if not sites:
             layouts, maps = dict(layouts), dict(maps)
         source = {k: np.asarray(maps.pop(key), order="C") for k, key in refs.items()}
-        layout = point_layout(source)
+        layout = read_point_layout(source)
         n, d = layout["points"].shape
         if signature is not None and any(signature.get("point_dimensions", {}).get(k) != d for k in names):
             raise ValueError(f"{refs['points']}: changed input point dimension")
@@ -478,7 +446,7 @@ def resolve_maps(spec, layouts, maps, *, stored=False, signature=None):
 def point_arrays(spec, sample):
     """Save one copy of each point layout alongside its associated columns."""
     result = {}
-    for group, refs in _point_groups(spec):
+    for group, refs in point_sources(spec):
         if sample.raw.keys() & set(group["maps"]):
             layout = sample.map_axes[group["maps"][0]]
             result.update({ref: layout[k].numpy() for k, ref in refs.items()})
@@ -571,19 +539,6 @@ def spec_from(config, *, inputs_only=False):
     return spec
 
 
-def rows(config, *, training=False):
-    seen = set()
-    for row in config["cases"]:
-        check_keys(row, CASE | LABELS if training else CASE, "case")
-        key = row["id"]
-        if not isinstance(key, str) or not key.strip() or key in seen:
-            raise ValueError(f"empty or duplicate case id: {key}")
-        seen.add(key)
-        yield row
-    if not seen:
-        raise ValueError("cases cannot be empty")
-
-
 def _input_name(config, name):
     if name in config.get("teachers", {}):
         raise ValueError(f"input {name} conflicts with an observation teacher")
@@ -614,67 +569,7 @@ def file_identities(path):
     return identities
 
 
-def initialization_sources(config):
-    """Resolve explicit candidate names without opening a run or guessing its winner."""
-    models = config.get("models", {})
-    if not isinstance(models, dict):
-        raise TypeError("models must map labels to model options")
-    for name, options in models.items():
-        if not isinstance(options, dict) or "initialize_from" not in options:
-            continue
-        ref = options["initialize_from"]
-        check_keys(ref, {"run", "model", "preserve_mapping"}, "initialize_from")
-        if type(ref.get("preserve_mapping", False)) is not bool:
-            raise ValueError("initialize_from.preserve_mapping must be boolean")
-        if not isinstance(ref.get("run"), str) or not ref["run"].strip():
-            raise ValueError("initialize_from requires a run directory")
-        require_names([ref.get("model")], "initialize_from.model")
-        yield name, Path(ref["run"]), ref["model"]
-
-
-def initialization_files(config):
-    """List only the source predictor files required to fit this task, without opening them."""
-    files = set()
-    for _, run, label in initialization_sources(config):
-        files.add((run / "model.json").as_posix())
-        files.add((run / label / "weights.npz").as_posix())
-    return sorted(files)
-
-
-def case_rows(config, root, *, inputs_only=False, fitting=False):
-    """Check all references before opening a map that may be another row's label."""
-    check_keys(
-        config, SPEC | {"cases", "models", "holdout", "seed", "selection", "train_only"},
-        "features" if inputs_only else "training",
-    )
-    train_only = config.get("train_only", False)
-    if type(train_only) is not bool:
-        raise ValueError("train_only must be boolean")
-    if train_only and "selection" in config:
-        raise ValueError("train_only does not select candidates, omit selection")
-    owners = {}
-    if fitting:
-        for path in initialization_files(config):
-            for key in file_identities(Path(root) / path):
-                owners[key] = ("initialize_from", None)
-    cases = []
-    for r in rows(config, training=True):
-        if train_only and r.get("split") != "train":
-            raise ValueError("train_only requires only cases with split=train")
-        for key in ("maps", "truth"):
-            if not isinstance(r.get(key), str):
-                continue
-            path = Path(root) / r[key]
-            owner = (key, r.get("split") if key == "truth" and not inputs_only else None)
-            if any(owners.setdefault(k, owner) != owner for k in file_identities(path)):
-                raise ValueError(f"{r['id']}: shared label across splits or inputs: {r[key]}")
-        if inputs_only:
-            r = {k: v for k, v in r.items() if k in CASE}
-        cases.append(r)
-    return cases
-
-
-def _check_unloaded_inputs(config, root, cases):
+def check_input_headers(config, root, cases):
     # Development exports include held-out inputs. Inspect unique archive headers
     # only after ruling out label aliases, without loading any teacher or grid.
     units = _input_units(config)
@@ -693,59 +588,9 @@ def _check_unloaded_inputs(config, root, cases):
             names = maps.keys()
         else:
             raise ValueError("maps must be a mapping or an NPZ path")
-        for group, refs in _point_groups(config):
+        for group, refs in point_sources(config):
             _bound_columns(group, refs, names)
         _check_sources(row, names - sites, units, complete=False)
-
-
-def task_cases(config, root, *, inputs_only=False):
-    """Validate names and file ownership before sharing inputs, without opening labels."""
-    cases = case_rows(config, root, inputs_only=inputs_only, fitting=not inputs_only)
-    _check_unloaded_inputs(config, root, cases)
-    return cases
-
-
-def training_groups(config, split, inherited):
-    """Check explicit group names shared across runs. Case IDs are local to a task."""
-    groups = {}
-    for key in ("group", "structure_family", "wave_family"):
-        values = inherited.get(key, set())
-        if values and (key == "group" or key in config.get("holdout", ())):
-            for part in ("val", "test"):
-                for row in split[part]:
-                    if row.get(key) in values:
-                        raise ValueError(f"{row['id']}: {key} {row[key]} used by initialize_from")
-        for part in ("train", "val"):
-            values.update(row[key] for row in split[part] if isinstance(row.get(key), str))
-        if values:
-            groups[key] = sorted(values)
-    return groups
-
-
-def partitions(config, root, *, development=False, fitting=False):
-    groups = ["group", *config.get("holdout", [])]
-    if not set(groups) <= {"group", "structure_family", "wave_family"}:
-        raise ValueError("holdout must list structure_family and/or wave_family")
-    assignment = {}
-    result = {"train": [], "val": [], "test": []}
-    for r in case_rows(config, root, fitting=fitting or development):
-        part = r.get("split")
-        if part not in result:
-            raise ValueError("split must be train/val/test")
-        if development and part == "val":
-            part = "train"  # CV reassigns all development rows, never the reserved test set.
-        for name in groups:
-            value = r.get(name, r["id"] if name == "group" else None)
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"{r['id']}: invalid {name}")
-            if assignment.setdefault((name, value), part) != part:
-                raise ValueError(f"{name} {value}: split leakage")
-        result[part].append(r)
-    if not result["train"] or (not development and not result["val"] and not config.get("train_only")):
-        raise ValueError("need independent train and val cases")
-    if result["test"]:
-        _check_unloaded_inputs(config, root, result["test"])
-    return result
 
 
 def stream_digest(handle):
@@ -759,27 +604,6 @@ def stream_digest(handle):
 def file_digest(path):
     with path.open("rb") as handle:
         return stream_digest(handle)
-
-
-def split_identity(config, root):
-    """Bind names, holdout policy and available inputs without reading any label."""
-    index = {}
-    for row in config["cases"]:
-        value = {k: v for k, v in row.items() if k != "truth"}
-        if "signals" in value:
-            value["signals"] = declared_signals(value["signals"], config.get("signal_options", {}))
-        if isinstance(row.get("maps"), str):
-            value["maps"] = file_digest(Path(root) / row["maps"])
-        index[row["id"]] = sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-    return {"holdout": sorted(config.get("holdout", [])), "inputs": index}
-
-
-def label_paths(config):
-    """Bind declared NPZ references without reading any teacher values."""
-    return {
-        row["id"]: sha256(os.path.normpath(row["truth"]).replace("\\", "/").encode()).hexdigest()
-        for row in config["cases"] if isinstance(row.get("truth"), str)
-    }
 
 
 def _array(a, shape, label, *, target=False, spatial=False, permutation=None, owned=False):
@@ -857,13 +681,60 @@ def compact_view(value: torch.Tensor) -> torch.Tensor:
 class CaseBuffer:
     """Keep a small working set in RAM, then map private snapshots on demand.
 
-    Only validated CPU arrays enter this buffer. Never reopen a source file
-    during a fit or spill an expanded copy of a constant spatial/time axis.
+    Keep training inputs compact. For a split prediction, write each CPU
+    block directly to its place in a fresh file shared by the output fields.
     """
 
     def __init__(self):
         self.remaining: int | None = 128 << 20
         self.file = None
+
+    def needs_storage(self, size):
+        return self.remaining is not None and size > self.remaining
+
+    def _write(self, array, offset=None):
+        if self.file is None:
+            from tempfile import TemporaryFile
+            from weakref import finalize
+            self.file = TemporaryFile(buffering=0)
+            finalize(self, self.file.close)
+        # Mapping a previous entry can reposition the shared file descriptor.
+        offset = self.file.seek(0, os.SEEK_END) if offset is None else self.file.seek(offset)
+        view = array.data.cast("B")
+        while view:
+            written = self.file.write(view)
+            if not written:
+                raise OSError("incomplete temporary array")
+            view = view[written:]
+        return offset
+
+    def _map(self, offset, shape, dtype, mode):
+        assert self.file is not None
+        return torch.from_numpy(np.memmap(self.file, mode=mode, offset=offset, shape=shape, dtype=dtype))
+
+    def write_frames(self, values, start, count):
+        """Use one fresh buffer per trajectory. Each quantity occupies a contiguous time series."""
+        if not start:
+            size = count * sum(v[0].numel() * v.element_size() for v in values.values())
+            if not self.needs_storage(size) or any(v.device.type != "cpu" for v in values.values()):
+                return None
+        entries, offset = {}, 0
+        for name, value in values.items():
+            stride = value[0].numel() * value.element_size()
+            array = value.contiguous().numpy()
+            try:
+                self._write(array, offset + start * stride)
+            except OSError:
+                return None
+            # Only expose completed frames, so a later failed write can recover the prefix.
+            shape = (start + len(value), *value.shape[1:])
+
+            def read(shape=shape, dtype=array.dtype, offset=offset):
+                return self._map(offset, shape, dtype, "r+")
+
+            entries[name] = read
+            offset += count * stride
+        return _FieldViews(entries, self)
 
     def pack(self, value):
         if value is None or self.remaining is None:
@@ -880,27 +751,14 @@ class CaseBuffer:
         array = compact.permute(order).contiguous().numpy()
         dims, dtype = array.shape, array.dtype
         try:
-            if self.file is None:
-                from tempfile import TemporaryFile
-                from weakref import finalize
-                self.file = TemporaryFile(buffering=0)
-                finalize(self, self.file.close)
-            # Mapping a previous entry can reposition the shared file descriptor.
-            offset = self.file.seek(0, os.SEEK_END)
-            view = array.data.cast("B")
-            while view:
-                written = self.file.write(view)
-                if not written:
-                    raise OSError("incomplete temporary array")
-                view = view[written:]
+            offset = self._write(array)
         except OSError:
             # Scratch space is optional. Already mapped entries remain valid.
             self.remaining = None
             return value
 
         def read():
-            a = np.memmap(self.file, mode="c", offset=offset, shape=dims, dtype=dtype)
-            return torch.from_numpy(a).permute(restore).expand(shape)
+            return self._map(offset, dims, dtype, "c").permute(restore).expand(shape)
 
         return read
 
@@ -967,12 +825,6 @@ class Sample:
         return _shape(self.axes, self.t)
 
 
-def map_shape(axes):
-    if "points" in axes:
-        return (len(axes["points"]),)
-    return tuple(len(axes[k]) for k in reversed(axes))
-
-
 def _shape(axes, t):
     return (len(t), *map_shape(axes))
 
@@ -1002,7 +854,8 @@ class _FieldMaps(Mapping):
 
 def field_sample(spec, row, maps, *, timed, fingerprint="", device=None, external_fields=None):
     """Restore physical support. Only maps from a saved archive may share their storage."""
-    axes, t, query = _field_axes(spec, row, grid_axes(spec))
+    axes, query = _field_axes(spec, row, grid_axes(spec))
+    t = _query_times(row)
     axes = {k: v.to(device=device) for k, v in axes.items()}
     shape = _shape(axes, t)
     layouts, maps, _ = resolve_maps(spec, map_layouts(spec), maps, stored=True)
@@ -1071,8 +924,10 @@ def case_layout(spec):
     return axes, map_layouts(spec), {}
 
 
-def input_times(spec, row, t, saved=None):
+def input_times(spec, row, t=None, saved=None):
     """Resolve the forecast clock before sampling inputs. Only old assets infer it from physics."""
+    if t is None:
+        t = _query_times(row)
     origin = row.get("origin_time")
     if origin is None:
         if "forecast_start" in spec:
@@ -1167,6 +1022,16 @@ def resolved_inputs(spec, row):
     return row
 
 
+def case_sources(spec, row, root, layouts, signature=None):
+    """Bind the supplied sources for both prediction and history, before sampling or feature selection."""
+    row = resolved_inputs(spec, row)
+    if row.get("signals") and "times" not in row:
+        raise ValueError("signals require explicit times")
+    maps = arrays(row.get("maps", {}), root)
+    layouts, maps, sites = resolve_maps(spec, layouts, maps, signature=signature)
+    return row, layouts, maps, sites
+
+
 def _driven(weight, command):
     return torch.from_numpy(weight) * command.reshape(-1, *(1,) * weight.ndim)
 
@@ -1194,18 +1059,15 @@ def geometry_controls(spec, sample, row, known):
 
 
 def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout=None, history=None,
-              extra_inputs=None, record=None):
+              extra_inputs=None, record=None, transferred=False):
     """Materialize one case, optionally comparing prior inputs or recording the fit."""
     axes, layouts, previous = layout if layout is not None else case_layout(spec)
-    axes, t, query = _field_axes(spec, row, axes)
-    t, requested, start = input_times(spec, row, t, signature)
+    axes, query = _field_axes(spec, row, axes)
+    t, requested, start = input_times(spec, row, saved=signature)
     origin = row.get("origin_time")
     shape = _shape(axes, t)
-    row = resolved_inputs(spec, row)
+    row, layouts, maps, sites = case_sources(spec, row, root, layouts, signature)
     waves = row.get("signals", {})
-    if waves and "times" not in row:
-        raise ValueError("signals require explicit times")
-    layouts, maps, sites = resolve_maps(spec, layouts, arrays(row.get("maps", {}), root), signature=signature)
     units = spec.get("units", {})
     omitted = _check_sources(row, maps.keys(), units, complete=signature is None)
     sensors = set()
@@ -1306,7 +1168,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         "features": names,
     }
     if sites:
-        sig["point_dimensions"] = {k: layouts[k]["points"].shape[1] for g, _ in _point_groups(spec)
+        sig["point_dimensions"] = {k: layouts[k]["points"].shape[1] for g, _ in point_sources(spec)
                                    for k in g["maps"] if k in maps}
     if geom:
         sig["parts"] = True
@@ -1325,7 +1187,7 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
             sig["elapsed"] = True
     domains = domain_masks(raw, spec, spec.get("masks", {}), realized)
     # Fitting records the history once per split, without pairing a prediction.
-    fingerprint = "" if record is not None else _input_digest(spec, row, maps | sites)
+    fingerprint = "" if record is not None else input_digest(spec, row, maps | sites)
     trajectory, input_history = None, "unverified"
     if history is not None or record is not None:
         # Even partial inputs can be compared within a design, but they cannot
@@ -1333,7 +1195,8 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         if omitted or sensors or (signature is not None and sig.get("parts") != signature.get("parts")):
             history = ()
         trajectory, input_history, repeated = trajectory_inputs(
-            spec, row, maps, axes, layouts, t, known=history or (), record=record, sites=sites
+            spec, row, maps, axes, layouts, t, known=history or (), record=record, sites=sites,
+            transferred=transferred
         )
         if signature is None:
             # Fit on identical views for both spellings, after validating the original
@@ -1345,227 +1208,13 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
                   domains, realized, origin, query, requested, layouts, trajectory, input_history)
 
 
-def inherit_history(history, identities):
-    """Keep the longest visibility of each input used to fit or select either checkpoint."""
-    items = identities if isinstance(identities, dict) else dict.fromkeys(identities or ())
-    version = next(iter(history or items), "").partition(":")[0] + ":"
-    if not items or not all(key.startswith(version) for key in items):
-        raise ValueError("initialize_from requires matching input history versions")
-    for key, end in items.items():
-        if end is None or key not in history:
-            history[key] = end
-        elif history[key] is not None:
-            history[key] = max(history[key], end)
-
-
-def _visible_match(spec, row, maps, through, known, record, tag):
-    """Match only the query's last prefix. Common starts do not imply equal trajectories."""
-    fixed, events = observation_events(row["signals"], spec.get("signal_options", {}), through)
-    base = _input_digest(spec, dict(row, signals=fixed), maps)
-    digest = sha256(base.encode())
-    for arrival, samples in events:
-        if record is not None:
-            # A prefix lasts until the next arrival (exclusive). For a shared
-            # prefix any matching run suffices. None denotes no further update.
-            key = f"{tag}:seen:" + digest.hexdigest()
-            previous = record.get(key, arrival)
-            if previous is not None:
-                record[key] = max(previous, arrival)
-        digest.update(json.dumps(samples, separators=(",", ":")).encode())
-    key = f"{tag}:seen:" + digest.hexdigest()
-    if record is not None:
-        record[key] = None
-    return key in known and (known[key] is None or through < known[key])
-
-
-def relative_point_weights(spec):
-    """Case-supplied quadrature arrays whose common scale carries no physical unit."""
-    return {cols["weights"] for group, cols in _point_groups(spec)
-            if "weights" in cols and "weight_unit" not in group}
-
-
-def _relative_weights(weights):
-    """Remove exactly one shared scale without rounding ratios or underflow."""
-    # Each positive binary64 value is an odd integer times a power of two.
-    # Strip the shared odd factor and keep only differences in exponent.
-    mantissa, exponent = np.frexp(weights)
-    integer = np.ldexp(mantissa, 53).astype(np.int64)
-    shift = np.frexp(integer & -integer)[1] - 1
-    integer >>= shift
-    exponent += shift
-    return np.column_stack((integer // np.gcd.reduce(integer), exponent - exponent[0]))
-
-
-def trajectory_inputs(spec, row, maps, axes, layouts, t, *, known, record=None, sites=None):
-    """Build a training history key, or compare a prediction against a fitted history.
-
-    With a predictor (even without known IDs), return the original trajectory
-    for design comparisons. History alone ignores inspection limits, redundant
-    step commands and observations unavailable throughout the calculation.
-    """
-    # Only an actually varying map inherits the calculation clock. A separate
-    # observation clock is part of the source, even if its values are constant.
-    clocks = dict(row.get("map_times", {}))
-    single, repeated = {}, {}
-    for name in maps.keys() - clocks.keys():
-        a = np.asarray(maps[name])
-        if a.ndim != len(_shape(layouts.get(name, axes), t)):
-            continue
-        if len(a) == len(t) == 1:
-            single[name] = a[0]
-        elif len(a) == len(t) and all(np.array_equal(frame, a[0]) for frame in a[1:]):
-            repeated[name] = a[0]
-        else:
-            clocks[name] = t.tolist()
-    grid = row.get("grid")
-    row = {k: v for k, v in row.items() if k in CASE - {"times", "grid", "maps"} and v != {}}
-    # The default mesh is already part of physical_id. A local map moves with
-    # a changed case mesh. A separately sampled input keeps its source mesh.
-    if grid and maps.keys() - layouts.keys() and any(grid[k] != spec["grid"][k] for k in axes):
-        row["grid"] = grid
-    if clocks:
-        row["map_times"] = clocks
-    if sites:
-        maps = maps | sites
-    materialized = {**maps, **single} if single else maps
-    current = materialized | repeated if repeated else materialized
-    # One history convention per fit. Previously saved IDs keep their original rules.
-    signals = row.get("signals", {})
-    tag = next(iter(record or known), "").partition(":")[0]
-    relative = relative_point_weights(spec) & sites.keys() if sites else ()
-    if record is not None:
-        rolling = "origin_time" not in row and any(w["kind"] == "observed" for w in signals.values())
-        base = "v7" if rolling else "v6"
-        expected = base + "-relative" if relative else base
-        if not record:
-            tag = expected
-        elif tag not in (base, expected):
-            raise ValueError("initialize_from requires matching input history versions")
-    version = tag.removesuffix("-relative")
-    history_maps = current
-    if tag != version:
-        # Only the ratios within each cloud matter. Pairing and design keep the actual arrays.
-        history_maps = current | {k: _relative_weights(current[k]) for k in relative}
-    history = row
-    if version in ("v5", "v6", "v7") and "parts" in row.get("geometry", {}):
-        assembly = history_assembly(row["geometry"])
-        if assembly is not row["geometry"]:
-            history = dict(row, geometry=assembly)
-    available = signals
-    if signals and version in ("v4", "v5", "v6", "v7"):
-        # Forecasts have already been clipped at the origin in resolved_inputs.
-        through = float(t[-1]) if version == "v6" and "origin_time" not in row else None
-        waves, available = history_waveforms(signals, spec.get("signal_options", {}), through=through)
-        if waves is not signals:
-            history = dict(history, signals=waves)
-    digest = _input_digest(spec, history, history_maps)
-    if version in ("v3", "v4", "v5", "v6", "v7"):
-        key = f"{tag}:{digest}"
-        matched = key in known
-        if record is not None:
-            record[key] = None
-        if version == "v7" and (record is not None or not matched):
-            matched = _visible_match(spec, history, history_maps, float(t[-1]), known, record, tag) or matched
-        elif version == "v6" and signals and available is not history["signals"]:
-            # Old assets stored the recording and the visible endpoint in a single set.
-            visible = _input_digest(spec, dict(history, signals=available), history_maps)
-            matched = matched or f"{tag}:{visible}" in known
-        status = ("known" if matched else "new") if known else "unverified"
-        if record is not None:
-            return None, status, repeated
-        physical = digest if history is row and current is history_maps else _input_digest(spec, row, current)
-        return "v3:" + physical, status, repeated
-    identity = "v3:" + digest
-    if not known:
-        return identity, "unverified", repeated
-    # Compare designs using one identity, but query saved histories as fitted.
-    if repeated:
-        row["map_times"] = clocks | dict.fromkeys(repeated, t.tolist())
-    if version == "v2":
-        previous = _input_digest(spec, row, materialized) if repeated else digest
-        return identity, "known" if "v2:" + previous in known else "new", repeated
-    # Older fits included unused materials and sometimes a singleton time axis.
-    geometry = row.get("geometry", {})
-    if "parts" in geometry:
-        row["geometry"] = {k: v for k, v in geometry.items() if v != {}}
-    if (_input_digest(spec, row, materialized, legacy=True, normalize_zero=True) in known
-            or single and _input_digest(spec, row, maps, legacy=True, normalize_zero=True) in known):
-        return identity, "known", repeated
-    return identity, "unverified" if geometry.get("materials") else "new", repeated
-
-
 def physical_id(spec, row, maps, *, canonical=False, ordered_links=False):
     """Pair references using the input representation recorded with the prediction."""
     if canonical:
-        return _input_digest(spec, resolved_inputs(spec, row), maps)
+        return input_digest(spec, resolved_inputs(spec, row), maps)
     if "signals" in row:
         row = dict(row, signals=known_waveforms(spec, row))
-    return _input_digest(spec, row, maps, legacy=True, ordered_links=ordered_links, normalize_zero=False)
-
-
-def _input_digest(spec, row, maps, *, legacy=False, ordered_links=False, normalize_zero=True):
-    supplied = {k: row[k] for k in CASE - {"id", "maps"} if k in row}
-    geometry = supplied.get("geometry", {})
-    if not legacy:
-        supplied = {k: v for k, v in supplied.items() if v != {}}
-        if "parts" in geometry:
-            geometry = {k: v for k, v in geometry.items() if v != {}}
-            if "materials" in geometry:
-                geometry["materials"] = used_materials(geometry)
-            supplied["geometry"] = geometry
-    if not ordered_links and geometry.get("links"):
-        # All supported links are undirected, keyed by a unique pair of part IDs.
-        links = []
-        for link in geometry["links"]:
-            a, b = sorted((link["a"], link["b"]))
-            links.append(dict(link, a=a, b=b))
-        supplied["geometry"] = dict(geometry, links=sorted(links, key=lambda e: (e["a"], e["b"])))
-    scope = {
-        k: spec[k] for k in ("grid", "units", "measure", "geometry_units", "drives", "map_grids", "surface") if k in spec
-    }
-    channels = spec.get("signal_options", {}).get("channels", {})
-    scope["channels"] = {k: v for k, v in channels.items() if k in row.get("signals", {})}
-
-    def canonical(value):
-        if isinstance(value, np.ndarray):
-            value = value.tolist()
-        if isinstance(value, dict):
-            return {k: canonical(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [canonical(v) for v in value]
-        if isinstance(value, float) and value.is_integer():
-            return int(value)
-        return value
-
-    return array_digest(maps, json.dumps(canonical([scope, supplied]), sort_keys=True,
-                                        allow_nan=False).encode(), normalize_zero=normalize_zero)
-
-
-def array_digest(maps, prefix=b"", *, normalize_zero=False):
-    """Identify named numeric values independently of their JSON/NPZ transport."""
-    digest = sha256(prefix)
-    for name in sorted(maps):
-        arr = np.asarray(maps[name], dtype="<f8")
-        if normalize_zero:
-            arr = np.add(arr, 0., order="C")
-        digest.update(json.dumps([name, arr.shape]).encode())
-        digest.update(np.ascontiguousarray(arr).data)
-    return digest.hexdigest()
-
-
-def legacy_id(row, raw):
-    """Only pre-0.2 results relied on derived channels for pairing."""
-    digest = sha256(
-        json.dumps(
-            {k: row[k] for k in CASE - {"id", "maps"} if k in row},
-            sort_keys=True,
-            ensure_ascii=False,
-        ).encode()
-    )
-    for k in sorted(raw):
-        digest.update(k.encode())
-        digest.update(raw[k].numpy().astype("<f8", copy=False).tobytes())
-    return digest.hexdigest()
+    return input_digest(spec, row, maps, legacy=True, ordered_links=ordered_links, normalize_zero=False)
 
 
 def _binary(mask, label):

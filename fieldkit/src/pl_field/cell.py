@@ -74,9 +74,11 @@ class _CellConv(nn.Conv2d):
         super().__init__(c, k, 4 if down else 3, stride=2 if down else 1, dilation=dilation)
         self.axis = axis
         nn.init.kaiming_normal_(self.weight, nonlinearity="relu")
-        nn.init.zeros_(self.bias)
+        if self.bias is not None:
+            nn.init.zeros_(self.bias)
 
-    def forward(self, x):
+    def forward(self, input):
+        x = input
         h, w = x.shape[-2:]
         p = self.dilation[0]
         left = min(p, w) if self.axis else 0

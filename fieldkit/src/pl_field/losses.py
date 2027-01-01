@@ -105,6 +105,7 @@ def teacher_loss(pred, truth, quadrature, scales, options, inventory=(), factors
     mass = w.sum(dim=-1)
     residual = (pred - torch.where(valid, truth, pred.detach())) / scales
     loss = options.get("loss", "mse")
+    inventory_means = None
     if inventory:
         # The decoder and the loss integrate over the same physical support.
         idx = list(inventory)
@@ -114,9 +115,11 @@ def teacher_loss(pred, truth, quadrature, scales, options, inventory=(), factors
         pm = (p * measure).sum(-1, keepdim=True)
         tm = (t * measure).sum(-1, keepdim=True)
         residual[:, idx] = p / pm - t / tm
+        inventory_means = idx, pm, tm
     observed = mass > 0
     errors = (w * point_loss(residual, loss)).sum(dim=-1) / mass.masked_fill(~observed, 1)
-    if inventory:
+    if inventory_means is not None:
+        idx, pm, tm = inventory_means
         errors[:, idx] += point_loss(2 * (pm - tm) / (pm + tm), loss)[..., 0]
     if slopes:
         r = residual.unflatten(-1, weights.shape)

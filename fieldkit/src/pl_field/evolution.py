@@ -5,12 +5,13 @@ import math
 import torch
 from torch import nn
 
-from .blocks import interval_frames
+from .blocks import history_frames, interval_frames
 from .data import feature_names, input_unit
 from .grid import closed_laplacian, widths
 from .transforms import input_channel, normalize_fields, standardized_channel
 
 CELL_STEPS = {"diffusion_reaction", "transport_reaction"}
+STEPS = {"periodic_step", *CELL_STEPS}
 
 
 def check_settings(options, spec, signature, ndim, built):
@@ -156,9 +157,8 @@ def frames(sample, stats, options):
 class PeriodicStep(nn.Module):
     """Advance the normalized field. Use no future labels or absolute positions."""
 
-    def __init__(self, features, initial, outputs, width, shape, conv, history):
+    def __init__(self, features, initial, outputs, width, shape, conv):
         super().__init__()
-        self.history = history
         self.initial_count = len(initial)
         self.start = conv(self.initial_count, outputs, 1)
         n = outputs + len(features) - self.initial_count
@@ -194,16 +194,15 @@ class PeriodicStep(nn.Module):
             output.append(state)
         return torch.cat(output), state
 
-    def forward(self, z, tau):
-        return self.history(self._step, z, tau, self.mix.in_channels + self.mix.out_channels)
+    def forward(self, z, tau, *, carry=None):
+        return history_frames(self._step, z, tau, self.mix.in_channels + self.mix.out_channels, carry)
 
 
 class DiffusionReaction(nn.Module):
     """Closed cell transport and one learned local rate in a known source direction."""
 
-    def __init__(self, options, grid, width, stats, history):
+    def __init__(self, options, grid, width, stats):
         super().__init__()
-        self.history = history
         self.width = width
         self.step = options["time_step"]
         self.k = len(options["initial_features"])
@@ -253,14 +252,13 @@ class DiffusionReaction(nn.Module):
             u = u + change(u + .5 * change(u))
         return u
 
-    def forward(self, z, tau, previous=None):
-        if len(z) == 1:
-            return z[:, :self.k]
-        # D is constant over the entire trajectory.
-        dmax = float(z[1, :self.k].flatten(1)[:, 0].max().detach())
+    def forward(self, z, tau, previous=None, *, carry=None):
+        # Only the first frame is an initial condition. Later blocks start with D.
+        first = int(carry is None or carry.state is None)
+        dmax = 0. if len(z) == first else float(z[first, :self.k].flatten(1)[:, 0].max().detach())
         required = self.step * self.bound * dmax / .9
         if not math.isfinite(required) or required > 1024:
             raise ValueError("diffusion_reaction needs more than 1024 substeps per interval, reduce the time step")
         steps = max(1, math.ceil(required))
         return interval_frames(lambda x: self._advance(x, steps), z, tau, previous,
-                               self.k, self.width, self.history)
+                               self.k, self.width, carry)

@@ -52,6 +52,7 @@ def _validation(summary):
     if selected is not None:
         _label(selected)
     models = {}
+    measurements = {}
     for name, model in summary["models"].items():
         metrics = {}
         for target, values in model["metrics"].items():
@@ -61,6 +62,7 @@ def _validation(summary):
                 **{k: _number(values[k]) for k in ("coverage", "count", "expected", "omitted_cases", "missing_cases")
                    if values.get(k) is not None},
             }
+        measurements[name] = metrics
         models[_label(name)] = {
             **_candidate(model, summary["features"]),
             "score": _number(model["score"]),
@@ -110,25 +112,25 @@ def _validation(summary):
                      "基準を満たさない物理量と領域を検討し、保留データを選定に使わない。"),
         }
     # A low aggregate score can hide larger errors in one physical field.
-    chosen = models[selected]["metrics"]
+    chosen = measurements[selected]
     units = {k: m["unit"] for k, m in chosen.items()}
-    for model in models.values():
-        if {k: m["unit"] for k, m in model["metrics"].items()} != units:
+    for metrics in measurements.values():
+        if {k: m["unit"] for k, m in metrics.items()} != units:
             raise ValueError("models must share validation targets and units")
     tradeoffs = []
     for key, values in chosen.items():
         for metric in ("rmse", "max_abs"):
-            best = min(models, key=lambda name: models[name]["metrics"][key][metric])
-            other = models[best]["metrics"][key][metric]
-            if other < values[metric]:
+            scores = {name: _number(row[key][metric]) for name, row in measurements.items()}
+            best = min(scores, key=scores.__getitem__)
+            if scores[best] < scores[selected]:
                 tradeoffs.append(
                     {
                         "target": key,
                         "unit": values["unit"],
                         "metric": metric,
                         "alternative": best,
-                        "selected": values[metric],
-                        "alternative_value": other,
+                        "selected": scores[selected],
+                        "alternative_value": scores[best],
                     }
                 )
     return {
@@ -157,7 +159,7 @@ def _design(summary):
     examples = {}
     outside_example = None
     partial = None
-    source = {}
+    source: dict[str, str | bool | None] = {}
     if "model" in summary:
         source["model"] = _label(summary["model"])
     if "selected" in summary:
@@ -204,9 +206,9 @@ def _design(summary):
                 item["worst"][k]["margin_upper_bound"] = _number(point["margin_upper_bound"])
                 item["margins"].pop(k, None)
         if row.get("reasons") and (
-            partial is None or (status == "infeasible" and partial["status"] != status)
+            partial is None or (status == "infeasible" and partial[1]["status"] != status)
         ):
-            partial = item
+            partial = cid, item
         if item["outside"] and outside_example is None:
             outside_example = cid
             focus.add(cid)
@@ -218,8 +220,9 @@ def _design(summary):
 
     for item in nearest.values():
         examples[item["id"]] = item
-    if partial:
-        examples[partial["id"]] = partial
+    if partial is not None:
+        cid, item = partial
+        examples[cid] = item
     notes = ""
     if source.get("train_only"):
         notes += "使用モデルの検証と選定は未実施。予測順位は付けず、制約適否は feasibility を参照。"
@@ -235,7 +238,7 @@ def _design(summary):
         "best": best,
         "front_count": len(front),
         "outside_example": outside_example,
-        "partial_example": partial["id"] if partial else None,
+        "partial_example": partial[0] if partial else None,
         "first_front_ids": front[:5],
         "counts": counts,
         "examples": examples,

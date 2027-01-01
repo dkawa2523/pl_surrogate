@@ -877,7 +877,7 @@ cd fieldkit
 uv sync --locked --python 3.13
 # 日常の編集。pytest の対象は変更箇所に合わせる
 uv run --no-sync ruff check src tests examples
-uv run --no-sync pyrefly check --summary
+uv run --no-sync pyrefly check --summary  # 本体の src 全体
 uv run --no-sync pytest -q tests/test_observations.py::TensorObservations tests/test_geometry.py tests/test_signals.py
 
 # 構成変更・配布前。依存を更新したときはロック差分も確認

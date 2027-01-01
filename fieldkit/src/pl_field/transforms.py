@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from .data import CaseBuffer, compact_view, map_channels, point_weights
-from .grid import masked_values, space_weights, space_widths, tensor_weights, time_widths, widths
+from .data import CaseBuffer, compact_view, map_channels
+from .grid import masked_values, point_weights, space_weights, space_widths, tensor_weights, time_widths, widths
 from .observables import teacher_measure
 
 if TYPE_CHECKING:
@@ -265,7 +265,10 @@ def statistics(training, physical, *, options, spec, raw, zero_origin, scalar_si
             std = _transform_scale(variance.sqrt(), peak)
         else:
             rows = _input_rows(training, spec, k, options)
-            mean, std, peak = _moments(rows, log=k in options.get("log_features", ()))
+            fitted = _moments(rows, log=k in options.get("log_features", ()))
+            if fitted is None:
+                raise ValueError(f"{k}: no training input values")
+            mean, std, peak = fitted
             std = _transform_scale(std, peak)
         columns.append(torch.stack([mean, std, lo, hi]))
     result = dict(zip(["in_mean", "in_std", "low", "high"], torch.stack(columns, dim=1)))
@@ -324,6 +327,8 @@ def range_flags(sample, stats, *, history=False, options=None, spec=None):
         if outside(z.reshape(-1), (stats["low"][i], stats["high"][i])):
             bad.append(k)
     for key in (options or {}).get("point_frames", {}):
+        if spec is None:
+            raise ValueError("point range checks require map grid definitions")
         group = next(g for g in spec["map_grids"].values() if key in g.get("maps", ()))
         layout = sample.map_axes[key]
         if outside(layout["points"], stats[f"points/{key}"]):
@@ -454,6 +459,8 @@ def physical_fields(restored: FieldBatch, targets, stats, options, *, raw=None) 
     result = dict(zip(targets, restored.unbind(1), strict=True))
     for i, key in enumerate(targets):
         if key in options.get("residual_from", {}):
+            if raw is None:
+                raise ValueError(f"residual_from.{key} requires the original input map")
             result[key] = result[key] + raw[options["residual_from"][key]].to(result[key])
         elif key in options.get("log_targets", ()):
             result[key] = result[key].exp()
@@ -473,6 +480,8 @@ def grid_predictions(native: torch.Tensor, targets, stats, options, fields=None,
     space = options.get("loss_space")
     if "volume_grid" in options:
         if space == "transformed":
+            if fields is None:
+                raise ValueError("transformed volume labels require a physical trace")
             scale = stats["scale"] if label_scale is None else label_scale
             return torch.stack([transform_target(fields[k], k, scale[i], options)
                                 for i, k in enumerate(targets)], dim=1)

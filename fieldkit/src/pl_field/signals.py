@@ -194,20 +194,14 @@ def observation_events(waves, options, through):
     return fixed, sorted(events.items())
 
 
-def history_waveforms(waves, options, *, through=None):
-    """Keep the original recording and, if shorter, its observable part."""
+def history_waveforms(waves, options):
+    """Remove only redundant interior knots of step commands for history matching."""
     channels = options.get("channels", {})
     changes = {}
-    received = {}
     for name, record in waves.items():
-        cfg = channels.get(name, {})
         if record["kind"] == "observed":
-            if through is not None:
-                available = _arrivals(record["arrival"], cfg) <= through
-                if not available.all():
-                    received[name] = dict(record, time=record["time"][available],
-                                          arrival=record["arrival"][available], value=record["value"][available])
             continue
+        cfg = channels.get(name, {})
         if cfg.get("interpolation", "step") != "step":
             continue
         values = record["value"]
@@ -217,8 +211,7 @@ def history_waveforms(waves, options, *, through=None):
         if not transitions.all():
             keep = np.r_[True, transitions, True]
             changes[name] = dict(record, time=record["time"][keep], value=values[keep])
-    commands = waves | changes if changes else waves
-    return commands, commands | received if received else commands
+    return waves | changes if changes else waves
 
 
 def _trace(record, cfg):

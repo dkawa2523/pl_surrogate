@@ -48,14 +48,13 @@ def reference_observations(spec, sample, truth, rules):
 
 def compare_case(spec, sample, fields, truth, rules, *, references, regions):
     """Compare an already matched pair. Validation can reuse precomputed observations."""
-    full = errors(spec, sample, fields, truth)
+    full, masked = field_errors(spec, sample, fields, truth, regions=regions)
     if not any(row["count"] for row in full.values()):
         raise ValueError(f"{sample.id}: no observations")
     report: dict[str, dict | list] = {"errors": full}
     if regions:
-        active = {k: mask for k, mask in regions.items() if mask is not None and k in truth}
         chosen = {k: v for k, v in full.items() if k not in regions}
-        chosen.update(errors(spec, sample, fields, truth, regions=active))
+        chosen.update((k, masked[k]) for k in regions if k in masked)
         report["selection_errors"] = chosen
         missing = [k for k in regions if k not in chosen or not chosen[k]["count"]]
         if missing:
@@ -135,67 +134,75 @@ def reference_metrics(spec, reports, provenance, *, groups=None):
     }
 
 
-def errors(spec, sample, fields, truth, *, regions=None):
-    """Score available values and keep each requested domain as the coverage denominator."""
-    dt = time_widths(sample)
-    field_area = None
-    report = {}
-    domains = sample.domains if regions is None else regions
-    for name in (truth if regions is None else regions):
-        ref = truth[name]
-        valid = torch.isfinite(ref)
-        domain = domains.get(name)
-        if domain is not None:
-            valid &= domain
+def field_errors(spec, sample, fields, truth, *, regions=None):
+    """Sample each quantity once. Full and selected domains have their own coverage and peaks."""
+    field_quadrature = None
+    full, masked = {}, {}
+    for name, ref in truth.items():
         if name in spec.get("teachers", {}):
             pred, area, position, times = teacher_values(spec, sample, fields, name)
             unit = spec["teachers"][name]["unit"]
             weights = tensor_weights(area, widths(times))
         else:
-            if field_area is None:
-                field_area = space_weights(spec, *sample.axes.values())
-                field_weights = tensor_weights(field_area, dt)
-            pred, area, weights, position = fields[name], field_area, field_weights, None
+            if field_quadrature is None:
+                area = space_weights(spec, *sample.axes.values())
+                field_quadrature = area, tensor_weights(area, time_widths(sample))
+            area, weights = field_quadrature
+            pred, position = fields[name], None
             unit, times = spec["targets"][name], sample.t
         if pred.shape != ref.shape:
             raise ValueError(f"{sample.id}: {name} requires reference shape {tuple(pred.shape)}")
-        total = masked_values(weights, domain) if domain is not None else weights
-        w = masked_values(weights, valid)
-        mass = w.sum()
-        report[name] = dict(unit=unit, count=w.numel(), expected=total.numel(),
-                            coverage=float(mass / total.sum()) if total.numel() else None)
-        if not w.numel():
-            continue
-        delta = pred - ref
-        diff = masked_values(delta, valid)
-        if not torch.isfinite(diff).all():
-            raise ValueError(f"{name}: nonfinite error")
-        w = w / mass
-        peak, idx = absolute_peak(diff, valid)
-        frames = []
-        for i, time in enumerate(times):
-            m = valid[i]
-            if m.any():
-                frame_weights = masked_values(area, m)
-                mse = (frame_weights * masked_values(delta[i], m).square()).sum() / frame_weights.sum()
-                frames.append(
-                    {"time": float(time), "rmse": math.sqrt(mse.item()), "count": frame_weights.numel()}
-                )
-        if position is None:
-            spatial = [axis[j] for axis, j in zip(reversed(sample.axes.values()), idx[1:], strict=True)]
-        else:
-            spatial = list(reversed(position[tuple(idx[1:])].unbind()))
-        worst = [times[idx[0]], *spatial]
-        location = "worst_t" + "".join(reversed(sample.axes))
-        report[name].update(
-            rmse=math.sqrt((diff.square() * w).sum().item()),
-            mae=(diff.abs() * w).sum().item(),
-            bias=(diff * w).sum().item(),
-            max_abs=peak,
-            **{location: [float(v) for v in worst]},
-            frames=frames,
-        )
-    return report
+
+        supports = [(full, sample.domains.get(name))]
+        if regions and regions.get(name) is not None:
+            supports.append((masked, regions[name]))
+        observed = torch.isfinite(ref)
+        delta = None
+        for scores, domain in supports:
+            valid = observed if domain is None else observed & domain
+            total = masked_values(weights, domain) if domain is not None else weights
+            w = masked_values(weights, valid)
+            mass = w.sum()
+            scores[name] = dict(unit=unit, count=w.numel(), expected=total.numel(),
+                                coverage=float(mass / total.sum()) if total.numel() else None)
+            if not w.numel():
+                continue
+            if delta is None:
+                delta = pred - ref
+            w = w / mass
+            scores[name].update(_error_values(sample, name, delta, valid, w, area, times, position))
+    return full, masked
+
+
+def _error_values(sample, name, delta, valid, w, area, times, position):
+    """Summarize a nonempty domain, preserving the actual space and clock of the observation."""
+    diff = masked_values(delta, valid)
+    if not torch.isfinite(diff).all():
+        raise ValueError(f"{name}: nonfinite error")
+    peak, idx = absolute_peak(diff, valid)
+    frames = []
+    for i, time in enumerate(times):
+        m = valid[i]
+        if m.any():
+            frame_weights = masked_values(area, m)
+            mse = (frame_weights * masked_values(delta[i], m).square()).sum() / frame_weights.sum()
+            frames.append(
+                {"time": float(time), "rmse": math.sqrt(mse.item()), "count": frame_weights.numel()}
+            )
+    if position is None:
+        spatial = [axis[j] for axis, j in zip(reversed(sample.axes.values()), idx[1:], strict=True)]
+    else:
+        spatial = list(reversed(position[tuple(idx[1:])].unbind()))
+    worst = [times[idx[0]], *spatial]
+    location = "worst_t" + "".join(reversed(sample.axes))
+    return dict(
+        rmse=math.sqrt((diff.square() * w).sum().item()),
+        mae=(diff.abs() * w).sum().item(),
+        bias=(diff * w).sum().item(),
+        max_abs=peak,
+        **{location: [float(v) for v in worst]},
+        frames=frames,
+    )
 
 
 def averaging_groups(rows, average):

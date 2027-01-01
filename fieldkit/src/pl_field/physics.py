@@ -5,12 +5,13 @@ import keyword
 import math
 import operator
 from collections.abc import Callable, Mapping
-from functools import lru_cache
+from functools import lru_cache, partial
+from typing import NamedTuple
 
 import torch
 
 from .data import axis_permutation, binary_mask, check_keys, grid_axes, input_unit
-from .equations import on_grid, operators
+from .equations import CONDUCTION, FACE_FLUX, on_grid, operators
 from .grid import absolute_peak, interface_pair, masked_values, space_widths, tensor_weights
 from .losses import point_loss, validate_loss
 from .units import measure_unit, valid_unit
@@ -108,7 +109,7 @@ def _interface(term, axes):
     return axis, interface_pair(axes[axis], pos), pos
 
 
-def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface, frames_only=False):
+def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface):
     """Select residual samples separately from the stencil used to compute them."""
     region = term.get("region", "all")
     measure = term.get("measure", "cartesian")
@@ -159,26 +160,34 @@ def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface,
         for i, axis in enumerate(axes, 1):
             region_slices[-i] = slice(0 if region == "axis_interior" and axis == "x" else 1, -1)
 
-    # Tracing needs only the clock. Reduce the selected view, without a space-time mask.
+    # Resolve the scored frames on the original clock, even for disjoint masks.
     active = tuple(region_slices)
-    if frames_only:
-        keep = torch.zeros(len(t), device=x.device, dtype=torch.bool)
-        if mask is None:
-            keep[active[0]] = all(len(axis[active[-i]]) for i, axis in enumerate(axes.values(), 1))
-        else:
-            keep[active[0]] = mask[active].any(dim=tuple(range(1, len(shape))))
+    time = torch.zeros(len(t), device=x.device, dtype=torch.bool)
+    if mask is None:
+        time[active[0]] = all(len(axis[active[-i]]) for i, axis in enumerate(axes.values(), 1))
     else:
-        keep = torch.zeros(shape, device=x.device, dtype=torch.bool)
-        keep[active] = True if mask is None else mask[active]
+        time[active[0]] = mask[active].any(dim=tuple(range(1, len(shape))))
     if window is not None:
         start, end = window
-        keep &= ((start <= t) & (t <= end)).reshape(-1, *(1,) * (keep.ndim - 1))
-    if not keep.any():
+        time &= (start <= t) & (t <= end)
+    if not time.any():
         if term.get("optional", False):
             return None, None, None
         raise ValueError("no applicable points")
-    if frames_only:
-        return keep, None, None
+    return time, active[1:], boundary
+
+
+def _samples(term, mask, axes, t, grid, *, time, region_slices, boundary, interface, frames):
+    """Build the sample mask and weights only on frames needed by this equation."""
+    selected = time if frames is None else time[frames]
+    shape = (len(selected), *map(len, reversed(axes.values())))
+    keep = torch.zeros(shape, device=t.device, dtype=torch.bool)
+    active = (slice(None), *region_slices)
+    scored = selected.reshape(-1, *(1,) * len(axes))
+    if mask is not None:
+        scored = scored & (mask[active] if frames is None else mask[active][frames])
+    keep[active] = scored
+    measure = term.get("measure", "cartesian")
     if measure == "samples":
         return keep, None, "1"
     # Promote the axes before forming differences and products. The stencil
@@ -186,7 +195,6 @@ def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface,
     t = t.double()
     axes = {k: v.double() for k, v in axes.items()}
     # Integrate the spatial total only over adjacent, applicable frames.
-    time = keep.flatten(1).any(dim=1)
     wt = torch.zeros_like(t)
     single_time = bool(time.sum() == 1)
     if single_time:
@@ -205,8 +213,10 @@ def _support(term, mask, axes, t, grid, *, check_only, timed, origin, interface,
         # Integrate along the face. A radial wall carries circumference instead of area.
         area = torch.ones_like(axes[key])
         if key == "x" and measure == "axisymmetric":
-            area = 2 * math.pi * (area * interface[2] if region == "interface" else axes["x"])
+            area = 2 * math.pi * (area * interface[2] if term.get("region") == "interface" else axes["x"])
         spatial[list(axes).index(key)] = area
+    if frames is not None:
+        wt = wt[frames]
     w = masked_values(tensor_weights(*spatial, wt), keep)
     return keep, w, measure_unit(dimension, over_time=not single_time)
 
@@ -289,8 +299,36 @@ _BINARY: dict[type[ast.operator], Callable[[torch.Tensor, torch.Tensor], torch.T
 }
 
 
+def _operand(key, value, active, shape, frames, *, field_start, field_domain):
+    """Align a full-clock mask with one operand, which may lack the auxiliary origin."""
+    expected = (shape[0] - field_start, *shape[1:]) if field_start else shape
+    on_grid(value, key, expected)
+    if field_domain is not None and (domain := field_domain(key)) is not None:
+        on_grid(domain, key, shape)
+        if frames is not None:
+            domain = domain[frames]
+        if active is not None and not masked_values(domain, active).all():
+            raise ValueError(f"nonfinite operand: required samples outside the domain of {key}")
+    if active is None:
+        return value, None
+    if not value.is_floating_point():
+        raise ValueError(f"{key} requires floating-point values")
+    if field_start:
+        # An input-only stencil may still read the origin.
+        available = slice(field_start, None) if frames is None else frames >= field_start
+        selected = active[available]
+        if len(selected) < len(active) and active[0].any():
+            raise ValueError(f"{key} requires a prediction at origin_time")
+        active = selected
+        if frames is not None:
+            frames = frames[available] - field_start
+    return (value if frames is None else value[frames]), active
+
+
 def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
-              layout, field_domain, field_frames, check_only, realized, cropped, pointwise, interface):
+              layout, field_domain, field_start, realized, cropped, pointwise, interface,
+              trace=None, frames=None):
+    check_only = trace is not None
     method = term.get("method", "grid")
     if method not in ("grid", "autograd"):
         raise ValueError(f"unknown method {method}")
@@ -301,7 +339,6 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
     values = torch.meshgrid(*ordered_axes.values(), indexing="ij")
     mesh = dict(zip(ordered_axes, values))
     shape = values[0].shape
-    field_shape = shape if field_frames is None else (len(t[field_frames]), *shape[1:])
     required_frames = torch.zeros_like(keep) if check_only and keep is not None else None
 
     def coordinate(key):
@@ -318,32 +355,25 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
     tree = _expression(term["expr"])
     region = term.get("region")
     if interface is not None:
-        required = ("face_flux",) if region == "interface" else ("conduction", "conduction_rz")
+        required = (FACE_FLUX,) if region == "interface" else CONDUCTION
         if not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in required
                    for n in ast.walk(tree)):
             raise ValueError("interface requires " + " or ".join(required))
     apply = operators(term, axes, t, coordinate, layout=layout, realized=realized, cropped=cropped,
-                      pointwise=pointwise, interface=interface, boundary=_BOUNDARIES.get(region), check_only=check_only)
+                      pointwise=pointwise, interface=interface, boundary=_BOUNDARIES.get(region),
+                      check_only=check_only, frames=frames)
 
-    def sample(key, value, active, spatial_diff, *, field):
+    def sample(key, source, active, spatial_diff, *, field):
         if check_only:  # During audit, field entries are unit names.
-            if field and active is not None and required_frames is not None:
+            if trace == "fields" and field and active is not None and required_frames is not None:
                 required_frames.logical_or_(active)
             return None
-        on_grid(value, key, field_shape if field else shape)
-        if field and field_domain is not None and (domain := field_domain(key)) is not None:
-            on_grid(domain, key, shape)
-            if active is not None and not masked_values(domain, active).all():
-                raise ValueError(f"nonfinite operand: required samples outside the domain of {key}")
-        if active is None:
+        value, selected = _operand(
+            key, source[key], active, shape, frames,
+            field_start=field_start if field else 0, field_domain=field_domain if field else None,
+        )
+        if selected is None:
             return None
-        if not value.is_floating_point():
-            raise ValueError(f"{key} requires floating-point values")
-        selected = active
-        if field and field_frames is not None:
-            if active[0].any():
-                raise ValueError(f"{key} requires a prediction at origin_time")
-            selected = active[field_frames]
         derivatives, constancy = spatial_diff
         if field:
             derivatives += constancy
@@ -353,7 +383,10 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
         return masked_values(value, selected)
 
     def read(node, requested, spatial_diff=("", ""), *, on_face=False):
-        # A trace carries a frame mask. Evaluation carries a full sample mask.
+        # The computation needs all time stencils, including those of inputs,
+        # coordinates and literals. Auditing asks only which predictions to make.
+        if trace == "stencil" and requested is not None and required_frames is not None:
+            required_frames.logical_or_(requested)
         active = None if check_only else requested
 
         # With no support, resolve every name and operation without sampling a value.
@@ -375,7 +408,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                     key = spec.get("argument", spec.get("input"))
                     field = "argument" in spec and key in fields
                     source = fields if field else inputs
-                    value = sample(key, source[key], requested, spatial_diff, field=field)
+                    value = sample(key, source, requested, spatial_diff, field=field)
                     if value is None:
                         return None
                     if "table" in spec:
@@ -385,7 +418,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
             case ast.Name(id=key):
                 if auto and active is not None and key in mesh and key in coordinates:
                     coordinate(key)
-                matches = [src[key] for src in (mesh, inputs, fields) if key in src]
+                matches = [src for src in (mesh, inputs, fields) if key in src]
                 if len(matches) != 1:
                     raise ValueError(f"unknown or ambiguous quantity {key}")
                 value = sample(key, matches[0], requested, spatial_diff, field=key in fields)
@@ -412,7 +445,7 @@ def _residual(term, fields, inputs, axes, t, coordinates, keep, *, coefficients,
                 source = fields if name == "field" else inputs
                 if key not in source:
                     raise ValueError(f"unknown {name} {key!r}")
-                value = sample(key, source[key], requested, spatial_diff, field=name == "field")
+                value = sample(key, source, requested, spatial_diff, field=name == "field")
             case ast.Call(func=ast.Name(id=name), args=args, keywords=[]):
                 value = apply(name, args, requested, spatial_diff, read, on_face)
             case _:
@@ -461,7 +494,7 @@ def physics_support(terms, sample, spec, *, trace=True):
     try:
         _, required = _evaluate(
             terms, spec["targets"], _equation_inputs(sample), sample.axes, sample.t,
-            layout=spec, check_only=True, trace=trace, timed=sample.signature["timed"],
+            layout=spec, purpose="frames" if trace else "check", timed=sample.signature["timed"],
             origin=sample.origin_time, realized=sample.realized,
         )
         return required
@@ -481,14 +514,15 @@ def evaluate_sample(terms, fields, sample, spec, *, training=False, coordinates=
         return sample.x.new_zeros(()), {}
     # Keep the original time axis for stencils, integration and report indices.
     # Only the predicted fields may be shorter than the known inputs.
-    field_frames = None
+    field_start = 0
     if sample.physics_sample is not None:
         sample = sample.physics_sample
-        field_frames = sample.requested
+        field_start = sample.requested.start or 0
     return _evaluate(
         terms, fields, _equation_inputs(sample), sample.axes, sample.t, timed=sample.signature["timed"],
-        origin=sample.origin_time, realized=sample.realized, layout=spec, field_frames=field_frames,
-        coordinates=coordinates, training=training, field_domain=None if external else sample.domains.get, cropped=cropped,
+        origin=sample.origin_time, realized=sample.realized, layout=spec, field_start=field_start,
+        coordinates=coordinates, purpose="training" if training else "report",
+        field_domain=None if external else sample.domains.get, cropped=cropped,
         pointwise=True,  # Only the independent coordinate decoder supplies a live graph here.
     )
 
@@ -552,15 +586,89 @@ def evaluate_physics(
             return binary_mask(inputs, masks[key], layout, realized)
 
     return _evaluate(
-        terms, fields, inputs, axes, t, layout=layout, coordinates=coordinates, training=training,
+        terms, fields, inputs, axes, t, layout=layout, coordinates=coordinates,
+        purpose="training" if training else "report",
         field_domain=field_domain, timed=timed, origin=origin, realized=realized,
     )
 
 
-def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized,
-              coordinates=None, training=False, check_only=False, trace=False,
-              field_domain=None, field_frames=None, cropped=False, pointwise=False):
+class _Options(NamedTuple):
+    unit: str
+    weight: float
+    scale: float
+    relation: str
+    kind: str
+    delta: float
+    tolerance: float | None
+
+
+def _options(term):
+    """Validate each declaration even if this case has no applicable samples."""
+    if extra := set(term) - _KEYS:
+        raise ValueError(f"unknown option(s) {sorted(extra)}")
+    unit = term["unit"]
+    if not valid_unit(unit):
+        raise ValueError("residual unit is required")
+    if not isinstance(term.get("optional", False), bool):
+        raise ValueError("optional must be boolean")
+    if not isinstance(term.get("expr"), str) or not term["expr"].strip():
+        raise ValueError("expr is required")
+    weight = _number(term.get("weight", 0), "weight")
+    scale = _number(term.get("scale", 1), "scale")
+    if weight < 0 or scale <= 0:
+        raise ValueError("need weight >= 0 and scale > 0")
+    relation = term.get("relation", "eq")
+    if relation not in ("eq", "le", "ge"):
+        raise ValueError(f"unknown relation {relation}")
+    kind = term.get("loss", "mse")
+    if "delta" in term and kind != "huber":
+        raise ValueError("delta requires huber")
+    delta = _number(term.get("delta", 1), "delta")
+    validate_loss(kind, delta)
+    tol = None
+    if "tolerance" in term:
+        tol = _number(term["tolerance"], "tolerance")
+        if tol < 0:
+            raise ValueError("tolerance must be nonnegative")
+    return _Options(unit, weight, scale, relation, kind, delta, tol)
+
+
+@torch.no_grad()
+def _report(options, r, keep, axes, loss, w, mass, p, support_unit, frames):
+    """Report violations on their physical measure, before loss scaling."""
+    value = r.detach().double()
+    peak, pos = absolute_peak(value, keep)
+    if frames is not None:
+        pos[0] = int(frames[pos[0]])
+    info = {
+        "unit": options.unit,
+        "status": "evaluated",
+        "count": value.numel(),
+        "loss": float(loss.detach()),
+        "weight": options.weight,
+        "relation": options.relation,
+        "scale": options.scale,
+        "rms": float((value.square() * p).sum().sqrt()),
+        "mae": float((value.abs() * p).sum()),
+        "max_abs": peak,
+        "worst_index_t" + "".join(reversed(axes)): pos,
+        "signed_integral": float((value * w).sum()),
+        "measure_total": float(mass),
+        "measure_unit": support_unit,
+    }
+    if options.tolerance is not None:
+        info["violation_fraction"] = float(p[value.abs() > options.tolerance].sum())
+    return info
+
+
+def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized, purpose,
+              coordinates=None, field_domain=None, field_start=0, cropped=False, pointwise=False):
+    check_only = purpose in ("check", "frames")
+    training = purpose == "training"
     grid = layout["grid"]
+    # Gradients of shared axes sum over samples. Keep the original reduction
+    # order when those coordinates themselves are differentiated.
+    axis_grad = any(axis.requires_grad for axis in (t, *axes.values()))
     total = axes["x"].new_zeros(())
     reports = {}
     names = set()
@@ -572,63 +680,53 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
             if not name.strip() or name in names:
                 raise ValueError("empty or duplicate name")
             names.add(name)
-            if extra := set(term) - _KEYS:
-                raise ValueError(f"unknown option(s) {sorted(extra)}")
-            unit = term["unit"]
-            if not valid_unit(unit):
-                raise ValueError("residual unit is required")
-            if not isinstance(term.get("optional", False), bool):
-                raise ValueError("optional must be boolean")
-            if not isinstance(term.get("expr"), str) or not term["expr"].strip():
-                raise ValueError("expr is required")
-            weight = _number(term.get("weight", 0), "weight")
-            scale = _number(term.get("scale", 1), "scale")
-            if weight < 0 or scale <= 0:
-                raise ValueError("need weight >= 0 and scale > 0")
-            relation = term.get("relation", "eq")
-            if relation not in ("eq", "le", "ge"):
-                raise ValueError(f"unknown relation {relation}")
-            kind = term.get("loss", "mse")
-            if "delta" in term and kind != "huber":
-                raise ValueError("delta requires huber")
-            delta = _number(term.get("delta", 1), "delta")
-            validate_loss(kind, delta)
-            tol = None
-            if "tolerance" in term:
-                tol = _number(term["tolerance"], "tolerance")
-                if tol < 0:
-                    raise ValueError("tolerance must be nonnegative")
-
-            skip = check_only or (training and weight == 0)
+            options = _options(term)
+            skip = training and options.weight == 0
             interface = _interface(term, axes)
             mask = binary_mask(inputs, term["mask"], layout, realized) if "mask" in term else None
-            keep, w, support_unit = _support(
-                term, mask, axes, t, grid, check_only=skip and not trace, frames_only=trace,
+            time, region_slices, boundary = _support(
+                term, mask, axes, t, grid, check_only=skip or purpose == "check",
                 timed=timed, origin=origin, interface=interface,
             )
-            r = _residual(
-                term, fields, inputs, axes, t, coordinates, keep, realized=realized, interface=interface,
+            residual = partial(
+                _residual, term, fields, inputs, axes, t, coordinates, realized=realized, interface=interface,
                 coefficients=_coefficients(term, inputs, fields, layout, realized),
-                layout=layout, field_domain=field_domain, field_frames=field_frames, check_only=check_only,
+                layout=layout, field_domain=field_domain, field_start=field_start,
                 cropped=cropped, pointwise=pointwise,
             )
-            if skip:
-                if check_only and r is not None:
-                    reports[name] = r
+            if check_only:
+                required = residual(time, trace="fields")
+                if required is not None:
+                    reports[name] = required
                 continue
-            if r is None:
-                reports[name] = {
-                    "unit": unit,
-                    "count": 0,
-                    "status": "not_applicable",
-                    "reason": "empty_support",
-                }
+            if time is None:
+                residual(None)  # Validate references and shapes even on empty support.
+                if not skip:
+                    reports[name] = {
+                        "unit": options.unit,
+                        "count": 0,
+                        "status": "not_applicable",
+                        "reason": "empty_support",
+                    }
                 continue
-            if relation == "le":
+            frames = None
+            if not axis_grad and term.get("method", "grid") == "grid" and not time.all():
+                required = residual(time, trace="stencil")
+                # An artificial gap between disjoint stencils must not overflow
+                # the clock dtype. Even an unused slope could poison backward.
+                if required is not None and not required.all() and torch.isfinite(t[-1] - t[0]):
+                    frames = required.nonzero().flatten()
+            keep, w, support_unit = _samples(
+                term, mask, axes, t, grid, time=time, region_slices=region_slices,
+                boundary=boundary, interface=interface, frames=frames,
+            )
+            r = residual(keep, frames=frames)
+            assert r is not None  # Nonempty support produces values, including constant expressions.
+            if options.relation == "le":
                 r = r.relu()
-            elif relation == "ge":
+            elif options.relation == "ge":
                 r = -(-r).relu()
-            penalty = point_loss(r.double() / scale, kind, delta=delta)
+            penalty = point_loss(r.double() / options.scale, options.kind, delta=options.delta)
             if w is None:  # Counting measure needs no array of ones.
                 w = penalty.new_ones(())
                 mass = r.numel()
@@ -638,32 +736,11 @@ def _evaluate(terms, fields, inputs, axes, t, *, layout, timed, origin, realized
                     raise ValueError("nonfinite or zero measure")
             p = (w / mass).expand_as(r)
             loss = (penalty * p).sum()
-            total = total + weight * loss
+            total = total + options.weight * loss
             if not torch.isfinite(loss) or not torch.isfinite(total):
                 raise ValueError("nonfinite physics loss")
-            if training:
-                continue
-            value = r.detach().double()
-            peak, pos = absolute_peak(value, keep)
-            info = {
-                "unit": unit,
-                "status": "evaluated",
-                "count": value.numel(),
-                "loss": float(loss.detach()),
-                "weight": weight,
-                "relation": relation,
-                "scale": scale,
-                "rms": float((value.square() * p).sum().sqrt()),
-                "mae": float((value.abs() * p).sum()),
-                "max_abs": peak,
-                "worst_index_t" + "".join(reversed(axes)): pos,
-                "signed_integral": float((value * w).sum()),
-                "measure_total": float(mass),
-                "measure_unit": support_unit,
-            }
-            if tol is not None:
-                info["violation_fraction"] = float(p[value.abs() > tol].sum())
-            reports[name] = info
+            if not training:
+                reports[name] = _report(options, r, keep, axes, loss, w, mass, p, support_unit, frames)
         except (SyntaxError, TypeError, KeyError, ValueError, OverflowError) as exc:
             raise ValueError(f"physics term {name!r}: {exc}") from exc
     return total, reports

@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 from .advisory import advise, briefing
-from .data import initialization_files, task_cases, write_npz
+from .data import write_npz
 from .design import can_rank_designs, confirm, training_usage
 from .geometry import encode_geometry
 from .measurement import measure, plot, score
@@ -11,7 +11,7 @@ from .observables import observe_tensor
 from .physics import evaluate_physics
 from .results import features, fit_files
 from .signals import encode_signals, realize_signals
-from .table import check_training_override, read_task
+from .table import check_training_override, initialization_files, read_task, task_cases
 
 if TYPE_CHECKING:
     from .exploration import search

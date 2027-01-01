@@ -1,40 +1,9 @@
-"""Spatial input projections and comparison of fixed sampling layouts."""
+"""Input projections and spatial modes fitted on the training set."""
 
-import numpy as np
 import torch
 
 from .grid import space_weights, widths
 from .transforms import standardized_channel
-
-
-def coincident_rows(*columns):
-    """Indices and run lengths for repeated rows at the encoder's precision."""
-    order = np.lexsort(columns)
-    if not len(order):
-        return order, order
-    same = np.ones(len(order) - 1, dtype=bool)
-    for column in columns:
-        x = column[order]
-        same &= x[1:] == x[:-1]
-    counts = np.diff(np.flatnonzero(np.r_[True, ~same, True]))
-    return order[np.r_[same, False] | np.r_[False, same]], counts[counts > 1]
-
-
-def reduce_frames(rows, reduce):
-    """Reuse an exact reduction while a channel is unchanged. Keep every frame."""
-    previous = None
-    for row in rows:
-        if previous is None or not np.array_equal(previous, row):
-            value = reduce(row)
-            previous = row
-        yield value
-
-
-def exact_weights(weights):
-    """Drop a common binary denominator, retaining even one-bit differences."""
-    ratios = [w.as_integer_ratio() for w in weights.tolist()]
-    scale = max((d for _, d in ratios), default=1)
-    return [n * (scale // d) for n, d in ratios]
 
 
 def _modes(eigenpairs, rank, floor=0.0, *, resolve_ties=False, frame_peaks=None, frame_count=None, scores=None):
@@ -80,9 +49,18 @@ def _products(z, c):
     return torch.cat((z, (c[:, :, None] * z[:, None, :]).flatten(1), c[:, i] * c[:, j]), 1)
 
 
+def _couple(z, controls, coupling):
+    ones = torch.ones_like(controls[:, :1])
+    return torch.cat((_products(z, controls), controls, ones), 1) @ coupling.T
+
+
 def project_maps(model, maps, controls, resolution=None, *, direct=None):
     centered = maps - model.map_mean
-    z = centered @ model.projection.T
+    projected = centered @ model.projection.T
+    if direct is not None and len(projected) != len(direct):
+        # Only the input maps are static. Controls and comparisons stay per frame.
+        projected = projected.expand(len(direct), -1)
+    z = projected if model.coupling is None else _couple(projected, controls, model.coupling)
     if resolution is not None:
         # Estimate roundoff even for nearly orthogonal inputs and fitted
         # modes. Use the operand norms and a product plus pairwise sums
@@ -91,21 +69,11 @@ def project_maps(model, maps, controls, resolution=None, *, direct=None):
         size = torch.linalg.vector_norm(centered, dim=1, keepdim=True, dtype=torch.float64)
         scale = size * torch.linalg.vector_norm(model.projection, dim=1, dtype=torch.float64)
         scale *= 1 + (centered.size(1) - 1).bit_length()
-    if direct is not None and len(z) != len(direct):
-        # Only the input maps are static. Controls and comparisons stay per frame.
-        z = z.expand(len(direct), -1)
-        if resolution is not None:
-            scale = scale.expand_as(z)
-    if model.coupling is not None:
-        ones = torch.ones_like(controls[:, :1])
-        if resolution is not None:
-            c = controls.abs().to(scale)
+        scale = scale.expand_as(projected)
+        if model.coupling is not None:
             # Propagate the first projection through the map products and
             # add the absolute contributions of this second reduction.
-            terms = torch.cat((_products(scale + z.abs(), c), c, ones), 1)
-            scale = terms @ model.coupling.to(scale).abs().T
-        z = torch.cat((_products(z, controls), controls, ones), 1) @ model.coupling.T
-    if resolution is not None:
+            scale = _couple(scale + projected.abs(), controls.abs().to(scale), model.coupling.to(scale).abs())
         resolution.append((direct, z, scale * torch.finfo(z.dtype).eps))
     return z
 
@@ -128,6 +96,7 @@ def _compact_spectrum(blocks, axis, rank, frames, dtype, width):
     z = torch.randn(len(axis), width, dtype=axis.dtype, generator=torch.Generator())
     eps = torch.finfo(axis.dtype).eps
     total = axis.new_zeros(())
+    rms = None
     # Cap rereads. A flat spectrum or a cluster at the cutoff needs the Gram.
     for step in range(7):
         q = torch.linalg.qr(z).Q
@@ -136,10 +105,10 @@ def _compact_spectrum(blocks, axis, rank, frames, dtype, width):
             if x.requires_grad:
                 return None
             z.addmm_(x, y.T @ q)
-            if not step:
+            if rms is None:
                 total += (x * y).sum()
             del x, y
-        if not step:
+        if rms is None:
             rms = _map_rms(total, dtype)
         gram = q.T @ z
         gram = (gram + gram.T) * .5
@@ -212,6 +181,15 @@ def variance_modes(read, clocks, options, space, counts):
     block = projection_block(space if tall else frames)
     spans = [slice(i, min(i + block, length)) for i in range(0, length, block)]
     rows, columns = slice(0, t), slice(0, p)
+    dtype = torch.float32 if options.get("precision") == "float32" else space.dtype
+    rank = options["input_rank"]
+
+    def fit(blocks, axis, scores=None):
+        eigenpairs, rms = _spectrum(blocks, axis, rank, frame_count, dtype)
+        u, singular = _modes(eigenpairs, rank, resolve_ties=True, frame_peaks=torch.cat(peaks),
+                             frame_count=frame_count, scores=scores)
+        return u, singular, rms
+
     if tall:
         # Diagonalize A' A where A includes sqrt(time) and sqrt(space).
         # Recover the frame scores only for the sign convention.
@@ -236,11 +214,13 @@ def variance_modes(read, clocks, options, space, counts):
         def scores(v):
             vectors = root[:, None] * v
             return torch.cat([centered(r) @ vectors for r in spans])
+
+        u, _, rms = fit(blocks, space, scores)
+        basis = u.T * root / rms
     else:
         # The frame Gram A A' accumulates over columns. Re-read large maps
         # to recover the modes without retaining a full standardized copy.
         mean = space.new_empty(p)
-        scores = None
 
         def center(col):
             x = read(rows, col)
@@ -259,13 +239,7 @@ def variance_modes(read, clocks, options, space, counts):
                 x = cached if cached is not None else center(col)
                 yield x * space[col], x
 
-    dtype = torch.float32 if options.get("precision") == "float32" else space.dtype
-    eigenpairs, rms = _spectrum(blocks, space if tall else frames, options["input_rank"], frame_count, dtype)
-    u, singular = _modes(eigenpairs, options["input_rank"], resolve_ties=True, frame_peaks=torch.cat(peaks),
-                         frame_count=frame_count, scores=scores)
-    if tall:
-        basis = u.T * root / rms
-    else:
+        u, singular, rms = fit(blocks, frames)
         basis = space.new_empty(len(singular), p)
         for col in spans:
             x = cached if cached is not None else center(col)
@@ -286,10 +260,10 @@ def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_map
             c = len(options["interacting"])
             coupling = mean.new_empty(rank, (len(basis) + 1) * (c + 1) + c * (c + 1) // 2)
         return mean, basis, coupling
-    if measure is not None:
-        # Response and POD coefficient fits have one frame per case. Work in the source
-        # inner product, then fold the metric into the saved projection.
-        factor = (measure * pixels).sqrt()
+    # Response and POD coefficient fits have one frame per case. Work in the source
+    # inner product, then fold the metric into the saved projection.
+    factor = (measure * pixels).sqrt() if measure is not None else None
+    if factor is not None:
         x *= factor
     scale = 1
     area = pixels
@@ -326,7 +300,7 @@ def map_modes(x, training, options, spec, stats, pixels, *, weighted, scaled_map
         mean, basis = response_modes(x, training, options, spec, stats, controls, weighted)
         coupling = None
     options["input_rank"] = len(basis if coupling is None else coupling)
-    if measure is not None:
+    if factor is not None:
         mean /= factor
         basis *= factor
     return mean, basis, coupling
@@ -353,6 +327,7 @@ def response_modes(x, training, options, spec, stats, controls, weighted):
     dtype = torch.float32 if options.get("precision") == "float32" else x.dtype
     floor = x.square().sum() * torch.finfo(dtype).eps
     # Residualize against available controls. Do not attribute their linear effect to a map.
+    q = correction = None
     if controls is not None:
         center = controls.mean(0)
         q, singular, vt = torch.linalg.svd(controls - center, full_matrices=False)
@@ -363,7 +338,7 @@ def response_modes(x, training, options, spec, stats, controls, weighted):
             # Remove the same fitted control trend at inference. Test resolvability
             # against the original product features, before subtracting that trend.
             trend = (vt[keep].T / singular[keep]) @ projected
-            offset = mean - center @ trend
+            correction = trend, mean - center @ trend
         x = x - q @ projected
         if interaction:
             centered = x
@@ -373,7 +348,7 @@ def response_modes(x, training, options, spec, stats, controls, weighted):
     u, singular = _modes(torch.linalg.eigh(x @ x.T), n, floor)
     # Reproject on the label side, too. Small singular values can spoil U's
     # orthogonality to the controls in a snapshot eigendecomposition.
-    left = u - q @ (q.T @ u) if controls is not None else u
+    left = u - q @ (q.T @ u) if q is not None else u
     area = space_weights(spec, *sample.axes.values()) if weighted else x.new_ones(sample.shape[1:])
     gram = x.new_zeros(u.size(1), u.size(1))
     energy = 0.0
@@ -399,6 +374,7 @@ def response_modes(x, training, options, spec, stats, controls, weighted):
     rms = (centered @ basis.T).square().mean(0).sqrt()
     gain = signs * (strength / strength.norm()) / rms
     basis = basis * gain[:, None]
-    if interaction:
+    if correction is not None:
+        trend, offset = correction
         basis = torch.cat((basis, -basis @ trend.T, -basis @ offset[:, None]), 1)
     return mean, basis

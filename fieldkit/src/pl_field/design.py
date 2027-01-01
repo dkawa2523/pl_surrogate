@@ -1,23 +1,20 @@
 """Compare and independently confirm designs, including re-use without a predictor."""
 
-import json
 from collections import Counter
-from hashlib import sha256
-from itertools import chain
 from pathlib import Path
-
-import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
 from .data import (
-    FilePath, arrays, case_layout, check_keys, file_digest, input_times, load,
-    partitions, physical_id, relative_point_weights, resolve_maps, resolved_inputs, save, spec_from,
-    split_identity, staged_output, trajectory_inputs, vector,
+    FilePath, case_layout, case_sources, check_keys, file_digest, input_times, load,
+    save, spec_from, staged_output,
 )
-from .metrics import errors, reference_metrics
+from .history import input_digest, relative_point_weights, trajectory_inputs
+from .input_evidence import observation_peers
+from .metrics import field_errors, reference_metrics
 from .observables import observation_frames, with_quadrature
-from .results import model_source, paired_case, reference_rows, stored_case
-from .table import read_task
+from .results import (json_digest, load_prediction_index, model_source, paired_case, predictions_match,
+                      reference_rows, stored_case)
+from .table import partitions, read_task, split_identity
 
 
 def _summary_matches(summary, index):
@@ -33,7 +30,8 @@ def can_rank_designs(summary, *, index=None):
     if index is None:
         return True
     keys = ("stage", "model", "selected", "train_only", "model_digest", "weight_id", "plan_digest")
-    return all(summary.get(k) == index.get(k) for k in keys) and _summary_matches(summary, index)
+    return (all(summary.get(k) == index.get(k) for k in keys)
+            and _summary_matches(summary, index) and predictions_match(index))
 
 
 def design_summary(items, stage, source):
@@ -72,100 +70,12 @@ def decision_frames(sample, plan):
     return window, sorted(supports - {window}, key=sorted)
 
 
-def same_frame(a, b):
-    """A frame may have several exact representations or one with rounding intervals."""
-    if isinstance(a, dict):
-        return all(not set(x).isdisjoint(y) for x, y in zip(a["parts"], b["parts"], strict=True))
-    if not isinstance(a, list):
-        return a == b
-    return (a[0] == b[0] and len(a[1]) == len(b[1])
-            and np.less_equal(a[1], b[2]).all() and np.less_equal(b[1], a[2]).all())
-
-
-def _input_peers(native, nearby):
-    """Match different physical inputs. Never compare two placement variants."""
-    entries = native + nearby
-    if not native or len(entries) < 2:
-        return
-    if native[0][2] is not None:
-        lows = zip(*(key[1] for _, _, key in entries), strict=True)
-        highs = zip(*(key[2] for _, _, key in entries), strict=True)
-        gaps = (max(lo) - min(hi) for lo, hi in zip(lows, highs, strict=True))
-        gap, axis = max((g, i) for i, g in enumerate(gaps))
-        if gap > 0:
-            # Overlap is not transitive. Sweep the most separated coefficient,
-            # then check all coefficients at the requested times for each pair.
-            sweep = [(key, label, physical, i < len(native))
-                     for i, (label, physical, key) in enumerate(entries)]
-            sweep.sort(key=lambda entry: entry[0][1][axis])
-            for i, (key, label, physical, direct) in enumerate(sweep):
-                for j in range(i + 1, len(sweep)):
-                    other, peer, source, original = sweep[j]
-                    if other[1][axis] > key[2][axis]:
-                        break
-                    if (direct or original) and physical != source and same_frame(key, other):
-                        yield label, peer
-                        yield peer, label
-            return
-    # Exact keys or a common intersection: one distinct witness suffices.
-    for candidates, peers in ((native, entries), (nearby, native)):
-        first, initial, _ = peers[0]
-        other = next((c for c, physical, _ in peers if physical != initial), None)
-        for label, physical, _ in candidates:
-            peer = other if physical == initial else first
-            if peer is not None:
-                yield label, peer
-
-
-def _part_peers(entries):
-    """Find a witness via the most selective part, then verify the same pair over the full window."""
-    by_part = {}
-    for entry in entries:
-        for i, choices in enumerate(entry[3]["parts"]):
-            for key in choices:
-                by_part.setdefault((i, key), []).append(entry)
-    for label, source, kind, parts in entries:
-        matches = ([by_part[i, key] for key in choices] for i, choices in enumerate(parts["parts"]))
-        fewest = min(matches, key=lambda buckets: sum(map(len, buckets)))
-        for peer, physical, other, candidate in chain.from_iterable(fewest):
-            if source != physical and (kind == "frames" or other == "frames") and same_frame(parts, candidate):
-                yield label, peer
-                break
-
-
-def _observation_peers(comparisons, load, part, *, whole):
-    """Group one observation at a time. Old archives only have whole-window sources."""
-    order = sorted(part)
-    groups = {}
-    entries = []
-    for label, data in comparisons.items():
-        inputs = data["inputs"].get(load)
-        if not inputs or not whole and "source" not in inputs:
-            continue
-        source = inputs["physical"] if whole else tuple(inputs["source"][i] for i in order)
-        for kind in ("frames", "nearby"):
-            for keys in inputs.get(kind, ()):
-                key = tuple(keys[i] for i in order)
-                if key and isinstance(key[0], dict):
-                    parts = list(chain.from_iterable(frame["parts"] for frame in key))
-                    entries.append((label, source, kind, {"parts": parts}))
-                    continue
-                intervals = None
-                if key and isinstance(key[0], list):
-                    key, lows, highs = zip(*key, strict=True)
-                    intervals = [key, list(chain.from_iterable(lows)), list(chain.from_iterable(highs))]
-                group = groups.setdefault(key, {"frames": [], "nearby": []})
-                group[kind].append((label, source, intervals))
-    for group in groups.values():
-        yield from _input_peers(group["frames"], group["nearby"])
-    yield from _part_peers(entries)
-
-
 def input_decisions(comparisons, frames):
     """Apply the same per-load visibility rule on first scoring and on saved fields."""
     results = {}
+    hidden_loads = {}
     for label, data in comparisons.items():
-        hidden = set()
+        hidden = hidden_loads[label] = set()
 
         def visible(changes):
             if not changes:
@@ -189,25 +99,24 @@ def input_decisions(comparisons, frames):
         changed = visible(data["base"])
         result = dict(physical_input_changed=changed is not None, model_input_changed=bool(changed),
                       inactive=[k for k, v in data["controls"].items() if visible(v) is False],
-                      identifiable=True, indistinguishable_loads=hidden)
+                      identifiable=True)
         if changed is False:
             result["same_input_as_base"] = True
         if "individual_unavailable" in data:
             result["individual_unavailable"] = data["individual_unavailable"]
             if "joint_unavailable" in data:
                 result["joint_unavailable"] = data["joint_unavailable"]
-            result["joint_input_changed"] = visible(data.get("joint"))
-            result["identifiable"] = result["joint_input_changed"] is True
+            joint = visible(data.get("joint"))
+            result = dict(result, joint_input_changed=joint, identifiable=joint is True)
         results[label] = result
     for load_id, (window, supports) in frames.items():
         for part in (window, *supports):
-            for label, peer in _observation_peers(comparisons, load_id, part, whole=part == window):
-                result = results[label]
-                result["same_input_as"] = peer
-                result["indistinguishable_loads"].add(load_id)
-    for result in results.values():
-        if hidden := result.pop("indistinguishable_loads"):
-            result.update(identifiable=False, indistinguishable_loads=sorted(hidden))
+            for label, peer in observation_peers(comparisons, load_id, part, whole=part == window):
+                results[label]["same_input_as"] = peer
+                hidden_loads[label].add(load_id)
+    for label, hidden in hidden_loads.items():
+        if hidden:
+            results[label].update(identifiable=False, indistinguishable_loads=sorted(hidden))
     return results
 
 
@@ -341,12 +250,10 @@ def saved_design(folder, index, request, record):
     return criteria, design_summary(items, "design", index)
 
 
-def json_digest(value):
-    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-
-
 def training_usage(index, requests, source, *, root="."):
     """Match a design index to train/validation inputs. Omit unverified cases."""
+    if not predictions_match(index):
+        return {}
     task = read_task(source)
     training_root = Path(source).resolve().parent
     split = partitions(task, training_root)
@@ -371,21 +278,20 @@ def training_usage(index, requests, source, *, root="."):
     used = {}
 
     def match(row, folder, *, record=None):
-        local, maps, sites = resolve_maps(spec, layouts, arrays(row.get("maps", {}), folder))
+        row, local, maps, sites = case_sources(spec, row, folder, layouts)
         if record is None:
             entry = entries.get(row["id"])
             if (entry and entry.get("input_history") in {"known", "new"}
-                    and entry.get("input_id") == physical_id(spec, row, maps | sites, canonical=True)):
+                    and entry.get("input_id") == input_digest(spec, row, maps | sites)):
                 return entry["input_history"] == "known"
             if transferred:
                 return None
-        row = resolved_inputs(spec, row)
         waves = row.get("signals", {})
         supplied = row.get("conditions", {}).keys() | maps.keys()
         if (waves.keys() != signals or supplied != spec.get("units", {}).keys()
                 or bool(row.get("geometry")) != bool(first.get("geometry"))):
             return None  # Some training inputs were optional for this predictor.
-        t, _, _ = input_times(spec, row, vector(row.get("times", [0.]), "times"), clock)
+        t, _, _ = input_times(spec, row, saved=clock)
         _, state, _ = trajectory_inputs(spec, row, maps, axes, local, t, sites=sites,
                                         known=used if record is None else (), record=record)
         return state == "known"
@@ -445,7 +351,7 @@ def confirm(folder: FilePath, source: FilePath, out: FilePath):
     """Rescore matched references and distinguish independent design evidence."""
     folder = Path(folder)
     root = Path(source).parent
-    idx = load(folder / "index.json")
+    idx = load_prediction_index(folder)
     spec = idx["spec"]
     request = read_task(source)
     check_keys(request, {"cases", "targets", "criteria", "provenance", "surface"}, "confirmation")
@@ -466,7 +372,8 @@ def confirm(folder: FilePath, source: FilePath, out: FilePath):
             if not origin["units_checked"]:
                 raise ValueError(f"{key}: confirm requires known matching units for the reference fields in targets")
             provenance[key] = origin
-            discrepancies[key] = {"errors": errors(spec, s, fields, truth)}
+            full, _ = field_errors(spec, s, fields, truth)
+            discrepancies[key] = {"errors": full}
             present.append((s, truth))
         item = {
             "id": candidate["id"],
@@ -489,8 +396,10 @@ def confirm(folder: FilePath, source: FilePath, out: FilePath):
         if missing:
             item.update(missing=missing, score=None, objectives=[])
             if "margins" in item:
-                item["observed_margins"] = item["margins"]
-                item["margins"] = {k: v for k, v in item["margins"].items() if v < 0}
+                margins = item["margins"]
+                assert isinstance(margins, dict)
+                item["observed_margins"] = margins
+                item["margins"] = {k: v for k, v in margins.items() if v < 0}
             if item.get("status") != "infeasible":
                 item["status"] = "unconfirmed"
         item["feasibility"] = _feasibility(item)

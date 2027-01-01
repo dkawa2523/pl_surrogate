@@ -1,5 +1,6 @@
 """Run a fitted predictor and evaluate physical fields during validation or after restoration."""
 
+import math
 from collections import Counter
 from contextlib import contextmanager
 from copy import deepcopy
@@ -11,20 +12,25 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from .blocks import HistoryState
 from .data import (
-    CASE, FilePath, array_digest, arrays, case_data, case_layout, check_keys, feature_names, label_paths,
-    loads, partitions, physical_id, physics_terms, point_arrays, point_weights,
-    require_names, resolve_maps, rows, save, saved_inputs,
-    spec_from, split_identity, staged_output, stream_digest,
+    CASE, CaseBuffer, FilePath, arrays, case_data, case_layout, check_keys, feature_names, field_view,
+    loads, physical_id, physics_terms, point_arrays,
+    require_names, resolve_maps, saved_inputs,
+    spec_from, staged_output, stream_digest,
 )
+from .history import array_digest, saved_history
+from .input_evidence import effective_keys, frame_keys, point_keys
 from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
                       new_input_metrics, reference_observations)
-from .models import build, check_query, model_inputs, needs_coordinates, predict_fields, prediction_block
+from .model_inputs import assemble
+from .models import build, check_query, needs_coordinates, predict_fields, prediction_block
 from .observables import check_teachers, observation_masks, observe_fields, teacher_labels, with_quadrature
-from .point_inputs import part_amount, part_measure, source_positions
+from .point_inputs import comparison_points
 from .physics import evaluate_sample, physics_inputs, validate_physics
-from .results import features as features, layout_metadata, match_surface, save_fields
-from .table import read_task
+from .results import (features as features, layout_metadata, match_surface, reference_identity, save_fields,
+                      save_prediction_index)
+from .table import label_paths, partitions, read_task, rows, split_identity
 from .transforms import range_flags
 
 
@@ -42,139 +48,78 @@ def assessment_masks(rules, regions):
     return observation_masks(rules, selection=True).union(v for v in regions.values() if isinstance(v, str))
 
 
-def _frame_keys(arrays, sample, form, *, prefix=b""):
-    """One identity per requested frame, including the prefix for recurrent models."""
-    first = sample.requested.start or 0
-    history = form == "history"
-    digest = sha256(prefix)
-    for i in range(0 if history else first, len(sample.t)):
-        for array in arrays:
-            a = array if form == "fixed" else array[i]
-            digest.update(f"{a.dtype}:{a.shape}|".encode())
-            digest.update(np.ascontiguousarray(np.where(a == 0, 0, a)).data)
-        if i >= first:
-            yield digest.digest()
-        if not history:
-            digest = sha256(prefix)
-
-
-def _point_keys(options, clouds, first):
-    """Keep exact joint sites separate from the rounding intervals of their measures."""
-    groups = []
-    for key, (layout, values) in clouds.items():
-        pos = source_positions(options, key, layout["points"]).to(values.dtype).numpy()
-        w = point_weights(layout).numpy()
-        owner = layout.get("parts")
-        owner = owner.numpy() if owner is not None else np.zeros(len(w), dtype=int)
-        rows = values.detach().cpu().numpy()
-        if not np.isfinite(rows).all() or not np.isfinite(pos).all():
-            raise FloatingPointError("nonfinite point input at the predictor's precision")
-        total = None
-        if "mass_scale" in layout:
-            amount = part_amount(options["point_frames"][key], part_measure(layout)[1])
-            total = amount.to(values.dtype).double().numpy()
-        groups.append((pos, rows, owner, w, total))
-    for i in range(first, len(rows)):
-        digest = sha256()
-        measures = []
-        for pos, rows, owner, w, total in groups:
-            x = np.column_stack((pos, rows[i]))
-            x[x == 0] = 0.
-            order = np.lexsort((*x.T, owner))
-            x, part = x[order], owner[order]
-            different = (part[1:] != part[:-1]) | (x[1:] != x[:-1]).any(1)
-            start = np.r_[0, np.flatnonzero(different) + 1]
-            # Repeated identical sites contribute just one joint mass within a part.
-            fractions = (np.add.reduceat(w[order], start) / w.sum()).astype(x.dtype)
-            cuts = np.flatnonzero(np.diff(part[start])) + 1
-            pieces = {}
-            for j, (sites, mass) in enumerate(zip(np.split(x[start], cuts), np.split(fractions, cuts), strict=True)):
-                v = np.log(mass.astype(float))
-                if total is not None:
-                    v = np.r_[total[j], v]
-                pieces.setdefault(sha256(sites.data).digest(), []).append(v)
-            digest.update(len(pieces).to_bytes(8, "little"))
-            for label, parts in sorted(pieces.items()):
-                digest.update(label)
-                digest.update(len(parts).to_bytes(8, "little"))
-                # Indistinguishable supports have no stable ordering. Require a
-                # difference in some site's multiset, not just a different pairing.
-                measures.append(parts[0] if len(parts) == 1 else np.sort(parts, axis=0).ravel())
-        # Keep a few rounding units around each log ratio. A change in the
-        # common scale of relative weights must not count as a new design.
-        yield digest.digest(), (np.concatenate(measures), 4 * np.finfo(rows.dtype).eps)
-
-
-def _record_inputs(frames, args, model, sample, resolution):
+def _comparison_keys(args, model, sample, resolution):
     """Fingerprint what each requested output can see, after projection and casting."""
     first = sample.requested.start or 0
     intervals = repeat((None, None))
     if resolution:
         (direct, values, radius), = resolution
         args = (direct, *args[1:]) if direct is not None else args[1:]
-        values = values.detach().double().cpu().numpy()
-        radius = radius.detach().double().cpu().numpy()
-        intervals = ((None, (values[i], radius[i])) for i in range(first, len(sample.t)))
-    elif model.input_form == "grid" and hasattr(model, "map_indices"):
-        # Appended projection coefficients derive from the retained channels.
-        # Their last bits can depend on how many frames share a matrix product.
-        args = (args[0][:, :-model.options["input_rank"]],)
-    if model.point_groups:
+        if values is not None:
+            values = values.detach().double().cpu().numpy()
+            radius = radius.detach().double().cpu().numpy()
+            intervals = ((None, (values[i], radius[i])) for i in range(first, len(sample.t)))
+    if model.frame_columns.point_groups:
         fixed, clouds = args
         args = (fixed,)
-        intervals = _point_keys(model.options, clouds, first)
+        intervals = point_keys(comparison_points(model.options, clouds), range(first, len(sample.t)))
     arrays = [x.detach().cpu().numpy() for x in args]
     grouped = model.comparison_inputs(sample, *arrays) if hasattr(model, "comparison_inputs") else None
+    parts = None
     if grouped is not None:
-        arrays = [grouped[0]]
+        direct, parts = grouped
+        arrays = [direct]
     # Only the network carries history. The direct path restores the current frame.
     bases = [sample.raw[k].numpy() for k in model.options.get("residual_from", {}).values()]
-    direct_keys = _frame_keys(bases, sample, "grid") if bases else None
-    for i, key in enumerate(_frame_keys(arrays, sample, model.input_form), first):
-        if direct_keys is not None:
-            key = sha256(key + next(direct_keys)).digest()
-        sites, interval = next(intervals)
-        if sites is not None:
-            key = sha256(key + sites).digest()
-        if grouped is not None:
-            parts = grouped[1][i]
-            if any(len(p) > 1 for p in parts):
-                choices = [(key,), *parts]
-                if sites is not None and interval is not None:
-                    # Adjacent bins represent overlapping point-measure intervals.
-                    v, r = interval
-                    bins = np.floor(v / (2 * r))
-                    choices.extend(zip(bins, bins + 1))
-                frames.append({"parts": choices})
-                continue
-            key = sha256(key + repr(parts).encode()).digest()
-        if interval is None:
-            frames.append(key)
-        else:
-            v, r = interval
-            frames.append((key, v - r, v + r))
+    return effective_keys(sample, model.input_form, arrays, bases, intervals, parts)
 
 
-def _run_frames(model, sample, stats, comparison, *, derivatives=False, predict=True):
-    """Slice independent inputs before encoding. Physics still sees the whole trajectory."""
+def _run_frames(model, sample, stats, comparison, *, derivatives=False, targets=None, buffer=None):
+    """Accumulate complete physical fields. A recurrent state belongs to this case only."""
     n = len(sample.t)
-    block = n if derivatives else prediction_block(model, sample)
+    stream = (model.input_form == "history" and targets is not None and buffer is not None
+              and stats["scale"].device.type == "cpu"
+              and buffer.needs_storage(math.prod(sample.shape) * len(targets) * stats["scale"].element_size()))
+    block = n if derivatives else prediction_block(model, sample, stream_history=stream)
+    carry = HistoryState() if stream and block < n else None
+    trajectory = None
+    # Design evidence is cumulative. Interval drives are aligned on the full clock.
+    if carry is not None and (comparison is not None or "initial_features" in model.options):
+        trajectory, _ = assemble(model, sample, stats)
+        if comparison is not None:
+            comparison.extend(_comparison_keys(trajectory, model, sample, []))
     fields = {}
     for start in range(0, n, block):
         section = slice(start, start + block)
         part = sample if block >= n else sample.frame_slice(section)
-        resolution = [] if comparison is not None else None
-        args, coords = model_inputs(model, part, stats, derivatives=derivatives, resolution=resolution)
-        if comparison is not None:
-            _record_inputs(comparison, args, model, part, resolution)
-        if predict:
-            values = predict_fields(model, args, stats, raw=part.raw)
+        if trajectory is not None:
+            args = tuple(x[section] for x in trajectory)
+            coords = None
+        else:
+            resolution = [] if comparison is not None else None
+            args, coords = assemble(model, part, stats, derivatives=derivatives, resolution=resolution)
+            if comparison is not None:
+                comparison.extend(_comparison_keys(args, model, part, resolution))
+                del resolution
+        if targets is not None:
+            values = predict_fields(model, args, stats, raw=part.raw, carry=carry)
+            values = {k: values[k] for k in targets}
             if block >= n:
                 return values, coords
-            for key, v in values.items():
-                if start == 0:
-                    fields[key] = v.new_empty((n, *v.shape[1:]))
-                fields[key][section] = v
+            stored = buffer.write_frames(values, start, n) if buffer is not None else None
+            if stored is not None:
+                fields = stored
+            else:
+                if not start or buffer is not None:
+                    # If scratch space ran out, retain the completed prefix before continuing in RAM.
+                    arrays = {k: v.new_empty((n, *v.shape[1:])) for k, v in values.items()}
+                    if start:
+                        for key in arrays:
+                            arrays[key][:start] = fields[key]
+                    fields, buffer = arrays, None
+                for key in values:
+                    fields[key][section] = values[key]
+            del values
         del args
     return fields, None
 
@@ -191,17 +136,19 @@ def model_sample(sample, form, terms, spec):
     return frames
 
 
-def evaluate_case(model, sample, spec, stats, terms, *, comparison=None):
+def evaluate_case(model, sample, spec, stats, terms, *, comparison=None, buffer=None):
     """Use identical physical predictions and residuals in selection and inference."""
     sample = model_sample(sample, model.input_form, terms, spec)
     deriv = needs_coordinates(model.input_form, terms)
     if deriv and hasattr(model, "volume_axes"):
         raise ValueError("autograd on a volume cannot serve as a surface derivative")
     with torch.set_grad_enabled(deriv):
-        pred, coords = _run_frames(model, sample, stats, comparison, derivatives=deriv)
-        pred = {k: pred[k] for k in spec["targets"]}
+        pred, coords = _run_frames(model, sample, stats, comparison, derivatives=deriv,
+                                   targets=spec["targets"], buffer=buffer)
         _, report = evaluate_sample(terms, pred, sample, spec, coordinates=coords)
-    return {k: v[sample.requested].detach() for k, v in pred.items()}, report
+    if deriv:
+        pred = {k: v.detach() for k, v in pred.items()}
+    return field_view(pred, sample.requested), report
 
 
 def validate_case(model, sample, spec, stats, truth, rules, *, regions, references):
@@ -260,8 +207,7 @@ class Predictor:
         self.folder = Path(run)
         info, layout, source = saved_candidate(run, model)
         self.info = info
-        identities = info.get("trajectory_ids", ())
-        self._known = identities if isinstance(identities, dict) else dict.fromkeys(identities)
+        self._known = saved_history(info, layout["signature"])
         self.legacy_units = "target_order" not in info
         self.spec = info["spec"]
         self._layout = case_layout(self.spec)
@@ -291,7 +237,7 @@ class Predictor:
         sample = case_data(self.spec, row, root, self.signature, legacy_units=self.legacy_units,
                            layout=self._layout if share else None,
                            history=self._known if history else (),
-                           extra_inputs=extra_inputs)
+                           transferred=bool(self.info.get("initializations")), extra_inputs=extra_inputs)
         return self._view(sample)
 
     def _view(self, sample):
@@ -299,7 +245,7 @@ class Predictor:
         if sample.names != self.signature["features"]:
             names = feature_names(self.signature["features"], sample.raw)
             sample = replace(sample, names=names, signature=dict(sample.signature, features=names))
-        check_query(self.model.options, sample, self.model.scalar_inputs)
+        check_query(self.model.options, sample, self.signature)
         return sample
 
     def design_sources(self, row, sample):
@@ -323,24 +269,25 @@ class Predictor:
                 key = array_digest(values | sites, normalize_zero=True)
                 frames.append(np.frombuffer(bytes.fromhex(key), dtype=np.uint8))
             arrays.append(np.stack(frames))
-        return _frame_keys(arrays, sample, self.model.input_form, prefix=(fixed + repr(keys)).encode())
+        return frame_keys(arrays, sample, self.model.input_form, prefix=(fixed + repr(keys)).encode())
 
     def design_load(self, sample, *, predict, physics=None):
         """Keep physical and actual predictor inputs paired for a single load."""
         frames = []
         if predict:
-            result = self.forward(sample, physics, comparison=frames)
+            result = self.forward(sample, physics, comparison=frames, buffer=CaseBuffer())
         else:
             result = None
             with torch.no_grad():
                 # A comparison-only load never evaluates equations.
                 s = model_sample(sample, self.model.input_form, (), self.spec)
-                _run_frames(self.model, s, self.stats, frames, predict=False)
+                _run_frames(self.model, s, self.stats, frames)
         return (sample.trajectory, frames), result
 
-    def forward(self, s, physics=None, *, comparison=None):
+    def forward(self, s, physics=None, *, comparison=None, buffer=None):
         terms = self.spec["physics"] if physics is None else physics_terms(self.spec, physics)
-        fields, report = evaluate_case(self.model, s, self.spec, self.stats, terms, comparison=comparison)
+        fields, report = evaluate_case(self.model, s, self.spec, self.stats, terms,
+                                       comparison=comparison, buffer=buffer)
         meta = {
             "id": s.id,
             "times": s.t[s.requested].tolist(),
@@ -366,7 +313,7 @@ class Predictor:
             raise ValueError("point queries require an unmasked nodal domain")
         check_keys(case, CASE, "prediction case")
         s = self.sample(case, root, share=True, extra_inputs=())
-        args, _ = model_inputs(self.model, s.at_outputs(), self.stats, points=points)
+        args, _ = assemble(self.model, s.at_outputs(), self.stats, points=points)
         physical = predict_fields(self.model, args, self.stats, volume=True)
         volume = hasattr(self.model, "volume_axes")
         return dict(id=s.id, **self.source, times=s.t[s.requested].tolist(), timed=s.signature["timed"],
@@ -416,7 +363,7 @@ def assessment_reference(spec, sample, row, root, regions, rules, *, identify=Tr
     source, active = assessment_labels(spec, sample, values, regions)
     labels = teacher_labels(spec, sample, source, assessment=True)
     refs = reference_observations(spec, sample, source, rules)
-    return labels, active, refs, array_digest(source) if identify else None
+    return labels, active, refs, reference_identity(source if identify else None, active)
 
 
 def run_prediction(run: FilePath, source: FilePath, out: FilePath, *, model: str | None = None, test: bool = False):
@@ -453,12 +400,12 @@ def run_prediction(run: FilePath, source: FilePath, out: FilePath, *, model: str
 
     def predict_case(i, r):
         s = p.sample(r, root, share=True, extra_inputs=extras)
-        fields, meta = p.forward(s, terms)
+        fields, meta = p.forward(s, terms, buffer=CaseBuffer())
         s = s.at_outputs()
         if test:
-            truth, active, refs, digest = assessment_reference(p.spec, s, r, root, regions, rules)
+            truth, active, refs, identity = assessment_reference(p.spec, s, r, root, regions, rules)
             meta.update(compare_case(p.spec, s, fields, truth, rules, regions=active, references=refs),
-                        reference_digest=digest)
+                        **identity)
         return save_fields(folder, i, fields, meta, s, p.spec, r, masks & s.raw.keys())
 
     with staged_output(out) as folder:
@@ -488,5 +435,5 @@ def run_prediction(run: FilePath, source: FilePath, out: FilePath, *, model: str
             result.update(new_input_metrics(new, quantities, groups, masked=bool(regions)))
             if rules:
                 result["observations"] = rules
-        save(folder / "index.json", result)
+        save_prediction_index(folder, result)
         return result

@@ -138,6 +138,7 @@ def build_branch(options, shape, spec, training, stats):
         # Keep the first Adam step from exciting weak modes at full strength.
         gain = coefficients.square().mean(0).sqrt()
     else:
+        coefficients = None
         support = torch.empty(shape[1:], dtype=torch.bool)
         center = torch.empty(options["active"])
         basis = torch.empty(options["rank"], len(center))
@@ -169,21 +170,25 @@ def build_branch(options, shape, spec, training, stats):
                 raise ValueError("linear_axis levels coincide in float32, use float64")
             options["levels"] = len(knots)
         buffers["knots"] = knots
-    model = PODBranch(options, spec, buffers)
-    if training is not None:
-        model.coefficients = coefficients
-        if model.step is not None:
-            model.step.prepare(options, support, training, area)
+    model = PODBranch(options, spec, buffers, coefficients)
+    if training is not None and model.step is not None:
+        model.step.prepare(options, support, training, area)
     return model
 
 
 class PODBranch(nn.Module):
     """A learned branch with a fixed POD decoder, optionally linear between knots."""
 
-    def __init__(self, options, spec, buffers):
+    support: torch.Tensor
+    gain: torch.Tensor
+    center: torch.Tensor
+    basis: torch.Tensor
+
+    def __init__(self, options, spec, buffers, coefficients: torch.Tensor | None):
         super().__init__()
         self.spec = spec
         self.options = options
+        self.coefficients = coefficients
         self.maps = options["spatial"]
         self.scalars = [k for k in options["features"] if k not in self.maps]
         self.axis = self.scalars.index(options["linear_axis"]) if "linear_axis" in options else None
@@ -210,7 +215,7 @@ class PODBranch(nn.Module):
         if self.scalars:
             values.append(_channels(s, stats, self.options, self.scalars, True).to(self.center))
         if self.maps:
-            z = _channels(s, stats, self.options, self.maps, False).to(self.map_mean)
+            z = _channels(s, stats, self.options, self.maps, False).to(self.get_buffer("map_mean"))
             controls = values[0][None] if self.scalars else None
             values.append(project_maps(self, z[None], controls, resolution, direct=controls)[0])
         return torch.cat(values)
@@ -218,11 +223,12 @@ class PODBranch(nn.Module):
     def _features(self, x):
         if self.axis is None:
             return self.hidden(x), None
+        knots = self.get_buffer("knots")
         pos = x[:, self.axis].contiguous()
-        i = torch.searchsorted(self.knots, pos).clamp(1, len(self.knots) - 1)
+        i = torch.searchsorted(knots, pos).clamp(1, len(knots) - 1)
         # Only the interval is bounded. Extrapolate the slope, never clip the value.
-        t = (pos - self.knots[i - 1]) / (self.knots[i] - self.knots[i - 1])
-        mix = x.new_zeros(len(pos), len(self.knots))
+        t = (pos - knots[i - 1]) / (knots[i] - knots[i - 1])
+        mix = x.new_zeros(len(pos), len(knots))
         mix.scatter_(1, torch.stack([i - 1, i], 1), torch.stack([1 - t, t], 1))
         return self.hidden(torch.cat([x[:, :self.axis], x[:, self.axis + 1:]], 1)), mix
 
@@ -237,6 +243,8 @@ class PODBranch(nn.Module):
         """Expose a checkpoint only after the required full-data readout fit."""
         from .optimization import accumulate, gradient_epochs
 
+        if self.coefficients is None:
+            raise ValueError("POD coefficient fitting requires training fields")
         n = len(training)
         micro = self.options.get("microbatch", n)
         x = torch.stack([self.encode(s, stats) for s, _ in training])
@@ -298,15 +306,16 @@ class PODBranch(nn.Module):
         step = self.step
         distance = 0
         if step is not None:
+            knots = self.get_buffer("knots")
             edge, inner = (0, 1) if step.low else (-1, -2)
-            distance = float((x[self.axis] - self.knots[edge]) / (self.knots[edge] - self.knots[inner]))
+            distance = float((x[self.axis] - knots[edge]) / (knots[edge] - knots[inner]))
             if distance > 0:
                 x = x.clone()
-                x[self.axis] = self.knots[edge]
+                x[self.axis] = knots[edge]
                 # Other targets keep their normal extrapolation.
                 z[step.index] = self._decode(x)[step.index]
         native = fit_fields(z[None].to(stats["scale"]), stats)
-        if distance > 0:
+        if step is not None and distance > 0:
             native[:, step.index] = step(native[:, step.index], self.support[step.index].cpu(), distance)
         result = physical_fields(native, self.spec["targets"], stats, self.options)
         return {k: v.masked_fill(~m.cpu(), float("nan")) for (k, v), m in zip(result.items(), self.support)}

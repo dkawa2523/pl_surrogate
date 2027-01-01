@@ -1,4 +1,4 @@
-"""Nodal or cell volumes and derivatives in physical coordinates (m and s)."""
+"""Point layouts, nodal or cell volumes and derivatives in physical coordinates (m and s)."""
 
 from itertools import product
 
@@ -55,6 +55,46 @@ def tensor_weights(*factors):
     for factor in factors[1:]:
         result = factor.reshape(-1, *(1,) * result.ndim) * result
     return result
+
+
+def point_sources(spec):
+    """Point coordinates named in the spec live in the same archive as their values."""
+    groups = spec.get("map_grids", {})
+    if not isinstance(groups, dict):
+        raise ValueError("map_grids must name source layouts")
+    for group in groups.values():
+        if isinstance(group, dict) and isinstance(group.get("points"), str):
+            yield group, {k: group[k] for k in ("points", "weights", "parts") if k in group}
+
+
+def read_point_layout(rule, *, device="cpu"):
+    """Ordered input or observation sites in metres, with optional relative weights."""
+    try:
+        layout = {key: torch.as_tensor(rule[key], dtype=torch.float64, device=device)
+                  for key in ("points", "weights") if key in rule}
+    except (TypeError, ValueError, RuntimeError) as exc:
+        raise ValueError("points and weights must be numeric arrays") from exc
+    points = layout["points"]
+    if (points.ndim != 2 or not len(points) or not 1 <= points.shape[1] <= 3
+            or not torch.isfinite(points).all()):
+        raise ValueError("points require ordered finite positions [N, d] in m")
+    if "weights" in layout:
+        w = layout["weights"]
+        if w.shape != (len(points),) or not torch.isfinite(w.sum()) or not (w > 0).all():
+            raise ValueError("point weights must be finite, positive and match the points")
+    return layout
+
+
+def point_weights(layout):
+    if "weights" in layout:
+        return layout["weights"]
+    return layout["points"].new_ones(len(layout["points"]))
+
+
+def map_shape(axes):
+    if "points" in axes:
+        return (len(axes["points"]),)
+    return tuple(len(axes[k]) for k in reversed(axes))
 
 
 def layout_points(axes):

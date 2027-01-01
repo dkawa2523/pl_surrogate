@@ -5,8 +5,7 @@ import math
 import torch
 from torch import nn
 
-from .data import map_shape
-from .grid import space_weights, tensor_weights
+from .grid import map_shape, space_weights, tensor_weights
 from .projection import snapshot_modes
 from .transforms import fixed_support, source_widths, standardize, standardized_channel, support_mask, support_weights
 
@@ -44,6 +43,7 @@ class RBF(nn.Module):
     def __init__(self, options, shape, spec, layouts):
         super().__init__()
         self.spec = spec
+        self.options = options
         self.logs = options.get("log_targets", [])
         self.spatial = options.get("spatial", [])
         self.length = torch.tensor(options.get("length_scale", 1.0), dtype=torch.float64)

@@ -13,15 +13,16 @@ from .criteria import assess, validate_criteria
 from .data import (
     FilePath,
     arrays, check_keys, file_digest, geometry_controls, map_values, resolve_maps,
-    rows, save, saved_inputs, staged_output, write_npz,
+    save, saved_inputs, staged_output, write_npz,
 )
 from .design import (
     assess_prediction, changes_from_base, decision_frames, design_criteria, design_status,
-    design_summary, input_decisions, json_digest, load_id, same_frame,
+    design_summary, input_decisions, load_id,
 )
 from .inference import Predictor, evaluation_inputs, prediction_spec
-from .results import save_fields
-from .table import read_task
+from .input_evidence import compact_frames, differences, encode_inputs, store_frames
+from .results import json_digest, save_fields, save_prediction_index
+from .table import read_task, rows
 
 
 def _replace(row, path, value):
@@ -63,25 +64,7 @@ def _gap_rules(case):
 
 def _compare_changes(load, base, change, trial, actual, baseline, assemblies):
     """Keep frame differences, never the fields of counterfactual designs."""
-    def differences(control):
-        result = {}
-        for name, current in actual.items():
-            other = control[name]
-            if current["physical"] == other["physical"]:
-                continue
-            pairs = product(current["frames"], other["frames"] + other.get("nearby", []))
-            pairs = [*pairs, *product(current.get("nearby", []), other["frames"])]
-            effective = [[i for i, (x, y) in enumerate(zip(a, b, strict=True)) if not same_frame(x, y)]
-                         for a, b in pairs]
-            if "source" in current:
-                source = [i for i, (x, y) in enumerate(zip(current["source"], other["source"], strict=True))
-                          if x != y]
-                result[name] = dict(source=source, effective=effective)
-            else:
-                result[name] = effective
-        return result
-
-    relative = differences(baseline)
+    relative = differences(actual, baseline)
 
     def without(keys):
         control = _trial(base, {k: v for k, v in change.items() if k not in keys}, assemblies)
@@ -89,7 +72,7 @@ def _compare_changes(load, base, change, trial, actual, baseline, assemblies):
             return {}
         if control == base:
             return relative
-        return differences({r["id"]: load(r) for r in control})
+        return differences(actual, {r["id"]: load(r) for r in control})
 
     controls, unavailable = {}, {}
     for key in change if relative else ():
@@ -252,59 +235,6 @@ def _bundle_maps(base, assemblies, root, folder, spec, layouts, signature):
                 a["maps"][r["id"]] = copy(a["maps"][r["id"]], r, points_only="geometry" not in a)
 
 
-def _separating_columns(low, high):
-    """Retain a witness for each disjoint pair without a square pair matrix."""
-    active = np.flatnonzero(low.max(0) > high.min(0))
-    if len(active) <= 1:
-        return active.tolist()
-    columns = []
-    for i in range(1, len(low)):
-        peers = np.arange(i)
-        for k in columns:
-            peers = peers[(low[peers, k] <= high[i, k]) & (low[i, k] <= high[peers, k])]
-            if not peers.size:
-                break
-        while peers.size:
-            j, peers = peers[-1], peers[:-1]
-            gap = np.maximum(low[i] - high[j], low[j] - high[i])
-            k = gap.argmax()
-            if gap[k] > 0:
-                columns.append(k)
-                peers = peers[(low[peers, k] <= high[i, k]) & (low[i, k] <= high[peers, k])]
-    return columns
-
-
-def _store_frames(groups, store, inputs):
-    """After the control comparisons, group only potential peers for re-scoring."""
-    for name, data in inputs.items():
-        for series in data["frames"] + data.get("nearby", []):
-            for j, frame in enumerate(series):
-                if isinstance(frame, list):
-                    exact, low, high = frame
-                    groups.setdefault((name, j, exact), []).append(frame)
-                    frame[1:] = [store.tell(), len(low)]
-                    store.write(low)
-                    store.write(high)
-
-
-def _pack_group(group, store):
-    """Keep endpoints only while computing overlap for one load, time and exact input."""
-    if len(group) > 1:
-        bounds = np.empty((len(group), 2, group[0][2]), dtype=np.float64)
-        for frame, row in zip(group, bounds):
-            store.seek(frame[1])
-            row[:] = np.frombuffer(store.read(row.nbytes)).reshape(row.shape)
-        columns = _separating_columns(bounds[:, 0], bounds[:, 1])
-        if columns:
-            kept = bounds[:, :, columns]
-            ranks = np.unique(kept, return_inverse=True)[1].reshape(kept.shape)
-            for frame, rank in zip(group, ranks):
-                frame[1:] = rank.tolist()
-            return
-    for frame in group:
-        frame[1:] = [[0], [0]]
-
-
 def search(run: FilePath, source: FilePath, out: FilePath, *, model: str | None = None):
     # Large map comparisons need only one frame group in memory at a time.
     with staged_output(out) as folder, SpooledTemporaryFile(max_size=8 * 1024**2) as store:
@@ -354,33 +284,19 @@ def _search(run, source, folder, model, store):
     groups = {}
     geometries = {r["id"]: {} for r in base}
 
-    def frame_key(value):
-        if isinstance(value, dict):
-            # Keep only equality labels. Tag alternatives to compare each in its own units.
-            return {"parts": [[labels.setdefault((i, v), len(labels)) for i, v in enumerate(p)]
-                              for p in value["parts"]]}
-        if isinstance(value, tuple):
-            exact, low, high = value
-            # Views support exact variant deduplication without copying cells to Python lists.
-            return [labels.setdefault(exact, len(labels)), memoryview(low), memoryview(high)]
-        return labels.setdefault(value, len(labels))
+    def variants(row, sample):
+        for local, control in geometry_controls(p.spec, sample, row, geometries[row["id"]]):
+            (_, alternate), _ = p.design_load(control, predict=False, physics=physics)
+            yield local, alternate
 
     def load(row, sample=None):
         predict = sample is not None
         if not predict:
             sample = p.sample(row, root, share=True, history=False, extra_inputs=())
         (physical, effective), result = p.design_load(sample, predict=predict, physics=physics)
-        # Only equality within this search matters, not the fingerprints themselves.
-        key = dict(physical=labels.setdefault(physical, len(labels)),
-                   frames=[[frame_key(x) for x in effective]])
-        if len(effective) > 1:
-            key["source"] = [frame_key(x) for x in p.design_sources(row, sample)]
-        for local, control in geometry_controls(p.spec, sample, row, geometries[row["id"]]):
-            (_, alternate), _ = p.design_load(control, predict=False, physics=physics)
-            variant = [frame_key(x) for x in alternate]
-            if variant not in key["frames"] and variant not in key.get("nearby", ()):
-                key.setdefault("frames" if local else "nearby", []).append(variant)
-        return (key, result) if predict else key
+        sources = p.design_sources(row, sample) if len(effective) > 1 else None
+        key = encode_inputs(labels, physical, effective, sources, variants(row, sample))
+        return key if result is None else (key, result)
 
     layouts = {}
     for r in base:
@@ -438,7 +354,7 @@ def _search(run, source, folder, model, store):
             item.update(status="unassessed", reason=str(exc))
             return
         comparisons[label] = comparison
-        _store_frames(groups, store, comparison["inputs"])
+        store_frames(groups, store, comparison["inputs"])
         item["cases"] = [s.id for s in samples]
         for r, s, (f, meta) in zip(cases, samples, predictions, strict=True):
             # A removed role can make a criterion unavailable. Keep the other evidence.
@@ -449,8 +365,7 @@ def _search(run, source, folder, model, store):
     for i, change in enumerate(_proposals(plan)):
         predict_candidate(i, change)
     timed = any(len(r.get("times", [])) > 1 for r in base)
-    for group in groups.values():
-        _pack_group(group, store)
+    compact_frames(groups, store)
     evidence = input_decisions(comparisons, frames)
     for item in items:
         if item["id"] in evidence:
@@ -473,5 +388,5 @@ def _search(run, source, folder, model, store):
     save(folder / "requests.json", export)
     save(folder / "summary.json", result)
     index["summary_digest"] = json_digest(result)
-    save(folder / "index.json", index)
+    save_prediction_index(folder, index)
     return result

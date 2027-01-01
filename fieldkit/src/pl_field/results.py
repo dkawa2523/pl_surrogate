@@ -8,14 +8,15 @@ from pathlib import Path
 import torch
 
 from .data import (
-    PREDICTION, FilePath, array_digest, arrays, case_data, case_layout, case_rows, check_keys, field_sample,
-    file_digest, file_identities, input_times, legacy_id, map_values, named_units, open_npz,
-    physical_id, point_arrays, require_names, resolve_maps, rows, save, saved_inputs,
+    PREDICTION, FilePath, arrays, case_data, case_layout, check_keys, field_sample,
+    file_digest, file_identities, input_times, load, map_values, named_units, open_npz,
+    physical_id, point_arrays, require_names, resolve_maps, save, saved_inputs,
     spec_from, staged_output, stream_digest, write_npz,
 )
 from .geometry import surface_frame
+from .history import array_digest, legacy_id
 from .metrics import assessment_labels
-from .table import read_task
+from .table import case_rows, read_task, rows
 
 
 def layout_metadata(sample, spec):
@@ -75,6 +76,10 @@ def fit_files(info, *, validation=False):
 _PAIRING = "physical-v2"
 
 
+def json_digest(value):
+    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
 def _prediction_tag(entry, spec):
     """Bind numerical support and its interpretation to the saved physical fields."""
     layout_keys = ("grid", "measure", "targets", "units", "masks", "teachers", "surface", "map_grids")
@@ -91,7 +96,7 @@ def _prediction_tag(entry, spec):
         case["support_digest"] = entry["digests"]["support"]
     if "forecast_start" in entry:
         case.update(forecast_start=entry["forecast_start"], physics_times=entry.get("physics_times"))
-    return prefix + sha256(json.dumps([layout, case], sort_keys=True).encode()).hexdigest().encode()
+    return prefix + json_digest([layout, case]).encode()
 
 
 def model_source(index):
@@ -102,6 +107,40 @@ def model_source(index):
     if "surface" in index.get("spec", {}):
         result["surface"] = index["spec"]["surface"]
     return result
+
+
+def reference_identity(truth, regions):
+    """Identify the submitted values and effective selection support independently."""
+    identity = {} if truth is None else {"reference_digest": array_digest(truth)}
+    if regions:
+        # Absent, empty and partially covered masks have different meanings.
+        missing = sorted(k for k, mask in regions.items() if mask is None)
+        masks = {k: v for k, v in regions.items() if v is not None}
+        identity["selection_digest"] = array_digest(masks, json.dumps(missing).encode(), dtype="?")
+    return identity
+
+
+def _prediction_digest(index):
+    """Equal field archives can still have different applicability or evaluation records."""
+    cases = [json_digest(case) for case in index["cases"]]
+    return json_digest([model_source(index), index.get("selection_masks"), cases])
+
+
+def save_prediction_index(folder, index):
+    index["prediction_digest"] = _prediction_digest(index)
+    save(folder / "index.json", index)
+
+
+def predictions_match(index):
+    # Previous indexes bind each field to its physical support only.
+    return "prediction_digest" not in index or index["prediction_digest"] == _prediction_digest(index)
+
+
+def load_prediction_index(folder):
+    index = load(Path(folder) / "index.json")
+    if not predictions_match(index):
+        raise ValueError("saved predictions do not match model provenance in the prediction index")
+    return index
 
 
 def save_fields(folder, index, fields, meta, sample, spec, row, extra_masks):
@@ -320,5 +359,5 @@ def paired_case(folder, spec, root, pair, loaded=None, *, masks=None):
     teachers = spec.get("teachers", {})
     used = {teachers[k]["field"] if k in teachers else k for k in truth}
     origin["units_checked"] = bool(used) and used <= checked
-    origin["reference_digest"] = array_digest(truth)
+    origin.update(reference_identity(truth, regions))
     return sample, fields, truth, origin, regions

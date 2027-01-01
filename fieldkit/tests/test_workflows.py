@@ -194,6 +194,10 @@ class PublicWorkflow(unittest.TestCase):
         requests[1]["times"] = [0, .5]
         self.assertEqual(list(training_usage(index, requests, src).values()), [True, True, False])
         self.assertEqual(training_usage(index, [dict(requests[0], signals={})], src), {})
+        with self.assertRaisesRegex(ValueError, "origin_time"):
+            training_usage(index, [dict(requests[0], origin_time=1)], src)
+        with self.assertRaisesRegex(ValueError, "explicit times"):
+            training_usage(index, [{k: v for k, v in requests[0].items() if k != "times"}], src)
         self.job["cases"][0]["split"] = "test"
         unknown = training_usage(index, requests, self.write("wrong.json", self.job))
         self.assertEqual(unknown, {"d000000/new1": True})

@@ -6,10 +6,8 @@ import numpy as np
 import torch
 from torch import nn
 
-from .data import point_weights
-from .grid import layout_points, space_weights, tensor_weights
-from .point_inputs import PointLift, point_groups, source_positions
-from .projection import coincident_rows, exact_weights, reduce_frames
+from .grid import layout_points, point_weights, space_weights, tensor_weights
+from .point_inputs import PointLift, coincident_rows, exact_weights, point_groups, reduce_frames, source_positions
 from .transforms import source_widths
 
 
@@ -67,8 +65,12 @@ class _Block(nn.Module):
 
 
 class GNOT(nn.Module):
+    pos0: torch.Tensor
+    mass0: torch.Tensor
+
     def __init__(self, width, k, spatial, spec, layouts, options, sizes, scalar_names, dimensions):
         super().__init__()
+        self.options = options
         features = options["features"]
         self.spatial, self.sizes = tuple(spatial), tuple(sizes)
         d = len(spatial)

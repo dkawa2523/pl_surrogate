@@ -1,8 +1,10 @@
 """Joint point attributes and optional within-part context for spatial operators."""
+
+import numpy as np
 import torch
 from torch import nn
 
-from .data import point_weights
+from .grid import point_weights
 
 
 def point_groups(names, layouts):
@@ -59,6 +61,54 @@ def part_measure(layout):
 def part_amount(frame, total):
     """A part integral standardizes the log measure before rounding to model precision."""
     return (total - frame["mass_mean"]) / frame["mass_std"] if "mass_mean" in frame else total
+
+
+def comparison_points(options, clouds):
+    """Extract positions, values and part weights at the precision used by this predictor."""
+    groups = []
+    for key, (layout, values) in clouds.items():
+        pos = source_positions(options, key, layout["points"]).to(values.dtype).numpy()
+        w = point_weights(layout).numpy()
+        owner = layout.get("parts")
+        owner = owner.numpy() if owner is not None else np.zeros(len(w), dtype=int)
+        rows = values.detach().cpu().numpy()
+        if not np.isfinite(rows).all() or not np.isfinite(pos).all():
+            raise FloatingPointError("nonfinite point input at the predictor's precision")
+        total = None
+        if "mass_scale" in layout:
+            amount = part_amount(options["point_frames"][key], part_measure(layout)[1])
+            total = amount.to(values.dtype).double().numpy()
+        groups.append((pos, rows, owner, w, total))
+    return groups
+
+
+def coincident_rows(*columns):
+    """Indices and run lengths for repeated rows at the encoder's precision."""
+    order = np.lexsort(columns)
+    if not len(order):
+        return order, order
+    same = np.ones(len(order) - 1, dtype=bool)
+    for column in columns:
+        x = column[order]
+        same &= x[1:] == x[:-1]
+    counts = np.diff(np.flatnonzero(np.r_[True, ~same, True]))
+    return order[np.r_[same, False] | np.r_[False, same]], counts[counts > 1]
+
+
+def reduce_frames(rows, reduce):
+    """Reuse an exact reduction while a channel is unchanged. Keep every frame."""
+    cached = None
+    for row in rows:
+        if cached is None or not np.array_equal(cached[0], row):
+            cached = row, reduce(row)
+        yield cached[1]
+
+
+def exact_weights(weights):
+    """Drop a common binary denominator, retaining even one-bit differences."""
+    ratios = [w.as_integer_ratio() for w in weights.tolist()]
+    scale = max((d for _, d in ratios), default=1)
+    return [n * (scale // d) for n, d in ratios]
 
 
 class PointLift(nn.Module):

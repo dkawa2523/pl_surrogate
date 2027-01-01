@@ -6,10 +6,11 @@ from collections.abc import Mapping
 import torch
 
 from .data import (
-    binary_mask, check_keys, check_mask_unit, field_sample, point_layout, require_names, spec_from, truth_fields, vector,
+    binary_mask, check_keys, check_mask_unit, field_sample, require_names, spec_from, truth_fields, vector,
 )
 from .grid import (
-    bracket, gradient, interpolate, line_samples, section_grid, snap_node, space_weights, tensor_weights, widths,
+    bracket, gradient, interpolate, line_samples, point_weights, read_point_layout, section_grid, snap_node,
+    space_weights, tensor_weights, widths,
 )
 from .units import measure_unit
 
@@ -189,12 +190,11 @@ def _locations(rule, axes):
             return section_grid(origin, basis, [span], axes)
         local = [vector(section[k], k, 2).to(axes["x"].device) for k in "uv" if k in section]
         return section_grid(section.get("origin"), section.get("basis"), local, axes)
-    layout = point_layout(rule, device=axes["x"].device)
+    layout = read_point_layout(rule, device=axes["x"].device)
     p = layout["points"]
     if p.shape[1] != len(axes):
         raise ValueError("points require one coordinate per source axis, in x,y,z order")
-    w = layout["weights"] if "weights" in layout else p.new_ones(len(p))
-    return p, w, ()
+    return p, point_weights(layout), ()
 
 
 def _times(sample, rule):

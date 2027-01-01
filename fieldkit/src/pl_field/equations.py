@@ -10,6 +10,9 @@ import torch
 
 from .grid import diffusion, face_flux, flux_balance, gradient
 
+CONDUCTION = ("conduction", "conduction_rz")
+FACE_FLUX = "face_flux"
+
 
 def on_grid(value, key, shape):
     """An equation cannot broadcast another location or frame onto this grid."""
@@ -82,7 +85,7 @@ def _autograd(active, value, coord, key, order, pointwise):
     return diagonal.new_zeros(active.shape).masked_scatter(active, diagonal)
 
 
-def _time_neighbors(active, t, realized, cropped):
+def _check_time_stencil(active, t, realized, cropped):
     # Saving requested frames can remove the internal initial condition.
     # A three-point stencil at a later frame may still be unchanged.
     if cropped and (len(t) < 3 or active[0].any()):
@@ -98,7 +101,6 @@ def _time_neighbors(active, t, realized, cropped):
             crosses = (left < knot) & ((right >= knot) if jump else (right > knot))
             if (frames & crosses).any():
                 raise ValueError(f"time difference crosses command change at {knot} s")
-    return _neighbors(active, (0,))
 
 
 def _resistance(rc, active, dim, i, read, check_only):
@@ -133,7 +135,27 @@ def _interface_flux(active, args, read, dim, i, axis, rc):
     return face_flux(u, v, k, h, axis[i + 1] - axis[i], rc)
 
 
-def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwise, interface, boundary, check_only):
+def _touches_boundary(active, dims, *, at_axis=False):
+    return any(active.select(dim, -1).any() or
+               (not (at_axis and dim == -1) and active.select(dim, 0).any())
+               for dim in dims)
+
+
+def _balance(active, v, coeff, axes, grid, radial, contact=None):
+    """Conservative flux balance shared by grid Poisson and thermal conduction."""
+    dims = (dim for dim, _ in axes.values())
+    _, x = axes["x"]
+    if _touches_boundary(active, dims, at_axis=radial and x[0] == 0):
+        raise ValueError("flux balance needs interior nodes, specify region=interior or axis_interior")
+    fluxes = (
+        diffusion(v, coeff, axis, dim, radial and key == "x",
+                  None if contact is None else contact.get(key), faces=grid.get(key + "_edges"))
+        for key, (dim, axis) in axes.items()
+    )
+    return -reduce(add, fluxes)
+
+
+def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwise, interface, boundary, check_only, frames):
     """Bind one trajectory. Time differences always act on sampled frames."""
     grid = layout["grid"]
     cells = "x_edges" in grid
@@ -143,12 +165,16 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
         geometry = layout.get("measure", "cartesian")
     auto = term.get("method") == "autograd"
     axes = {key: (-i, axis) for i, (key, axis) in enumerate(space.items(), 1)}
-    axes["t"] = (0, t)
-    dims = tuple(axes[key][0] for key in space)
+    # A narrowed clock retains every neighbour of every evaluated time
+    # derivative, including the second neighbour at either physical endpoint.
+    clock = t if frames is None else t[frames]
+    dims = tuple(dim for dim, _ in axes.values())
     x = space["x"]
 
     def derivative(active, value, key, order=1):
-        if auto and key != "t":
+        if key == "t":
+            return gradient(value, clock, 0)
+        if auto:
             return _autograd(active, value, coordinate(key), key, order, pointwise)
         dim, axis = axes[key]
         return diffusion(value, None, axis, dim) if order == 2 else gradient(value, axis, dim)
@@ -156,36 +182,21 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
     def laplace(active, v):
         return reduce(add, (derivative(active, v, key, 2) for key in space))
 
-    def touches_boundary(active, *, at_axis=False):
-        return any(active.select(dim, -1).any() or
-                   (not (at_axis and dim == -1) and active.select(dim, 0).any())
-                   for dim in dims)
-
-    def balance(active, v, coeff, radial, contact=None):
-        if touches_boundary(active, at_axis=radial and x[0] == 0):
-            raise ValueError("flux balance needs interior nodes, specify region=interior or axis_interior")
-        fluxes = (
-            diffusion(v, coeff, axis, dim, radial and key == "x",
-                      None if contact is None else contact.get(key), faces=grid.get(key + "_edges"))
-            for (key, axis), dim in zip(space.items(), dims)
-        )
-        return -reduce(add, fluxes)
-
     def poisson(active, v, eps, rho, radial=False):
         if (eps <= 0).any():
             raise ValueError("poisson requires positive absolute permittivity")
         if auto:
-            frames = eps.flatten(1)
+            samples = eps.flatten(1)
             # Equal samples do not guarantee zero slope at the evaluation points.
-            if (not torch.equal(frames, frames[:, :1].expand_as(frames))
+            if (not torch.equal(samples, samples[:, :1].expand_as(samples))
                     or (eps.requires_grad and any(
                         derivative(active, eps, key)[active].ne(0).any() for key in space))):
                 raise ValueError("spatially varying permittivity requires grid")
             return -eps * laplace(active, v) - rho
-        return balance(active, v, eps, radial) - rho
+        return _balance(active, v, eps, axes, grid, radial) - rho
 
     def cylindrical(active, jr, jz):
-        if cells and touches_boundary(active):
+        if cells and _touches_boundary(active, dims):
             raise ValueError("cell-centered flux requires interior support, boundary flux unknown")
         return (flux_balance(jr, x, -1, True, faces=grid.get("x_edges"))
                 + flux_balance(jz, space["y"], -2, faces=grid.get("y_edges")))
@@ -216,7 +227,7 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
         ))
 
     def heat(name, args, active, read):
-        face = name == "face_flux"
+        face = name == FACE_FLUX
         if auto or cells or len(args) != 2 or face != (term.get("region") == "interface"):
             raise ValueError(f"{name} needs nodal grid differences, field and conductivity on the correct region")
         radial = name == "conduction_rz"
@@ -240,14 +251,38 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
             raise ValueError("conductivity must be positive")
         u = u.new_zeros(active.shape).masked_scatter(need, u)
         k = k.new_ones(active.shape).masked_scatter(need, k)
-        return balance(active, u, k, radial, contact)[active]
+        return _balance(active, u, k, axes, grid, radial, contact)[active]
+
+    def samples(stencil, requested, spatial_diff, radial):
+        """Trace time on the original clock, adding spatial neighbours only for values."""
+        derivatives, constancy = spatial_diff
+        active = None if check_only else requested
+        need = requested
+        directions, checks = "", constancy
+        if stencil == "t":
+            # Time differences expand the trace as well as the full sample mask.
+            if requested is not None:
+                if frames is None:  # Sparse stencils were checked before narrowing.
+                    _check_time_stencil(requested, t, realized, cropped)
+                need = _neighbors(requested, (0,))
+        elif stencil == "permittivity":
+            # Check constancy of the combined coefficient on entire frames.
+            # Known inputs can cancel, but fields must have live derivatives.
+            checks += spatial
+            if active is not None:
+                need = active.any(dims, keepdim=True).expand_as(active)
+        elif stencil:
+            directions = stencil
+            if active is not None and not auto:
+                need = _neighbors(active, (axes[k][0] for k in directions), one_sided=not radial)
+        return need, (derivatives + directions, checks), directions
 
     def apply(name, args, requested, spatial_diff, read, on_face):
         active = None if check_only else requested
-        derivatives, constancy = spatial_diff
+        derivatives, _ = spatial_diff
         if name in ("poisson", "conduction", "continuity") and geometry == "axisymmetric":
             raise ValueError(f"choose {name}_rz or explicitly set measure=cartesian")
-        if name in ("conduction", "conduction_rz", "face_flux"):
+        if name in CONDUCTION or name == FACE_FLUX:
             # The flux reads both nodal operands, never their face coordinates.
             return heat(name, args, requested, read)
         if name == "normal":
@@ -275,24 +310,9 @@ def operators(term, space, t, coordinate, *, layout, realized, cropped, pointwis
             raise ValueError("take spatial derivatives before time differences")
         values = []
         for arg, stencil in zip(args, stencils):
-            need = requested
-            directions, checks = "", constancy
-            if stencil == "t":
-                # Time differences expand the trace as well as the full sample mask.
-                if requested is not None:
-                    need = _time_neighbors(requested, t, realized, cropped)
-            elif stencil == "permittivity":
-                # Check constancy of the combined coefficient on entire frames.
-                # Known inputs can cancel, but fields must have live derivatives.
-                checks += spatial
-                if active is not None:
-                    need = active.any(dims, keepdim=True).expand_as(active)
-            elif stencil:
-                directions = stencil
-                if active is not None and not auto:
-                    need = _neighbors(active, (axes[k][0] for k in directions), one_sided=not radial)
+            need, derivatives_needed, directions = samples(stencil, requested, spatial_diff, radial)
             # Time and tangent stencils stay on the face. A normal stencil needs nodes.
-            part = read(arg, need, (derivatives + directions, checks),
+            part = read(arg, need, derivatives_needed,
                         on_face=on_face and interface[0] not in directions)
             # Fill unused locations only after evaluating on the required
             # samples. In particular, never evaluate a masked singularity.

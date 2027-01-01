@@ -9,10 +9,9 @@ import torch
 from torch import nn
 
 from .blocks import independent_frames, recompute
-from .data import point_weights
-from .grid import layout_points, space_weights, tensor_weights
-from .point_inputs import PointLift, part_amount, part_measure, scaled_layout, source_positions
-from .projection import coincident_rows, exact_weights, reduce_frames
+from .grid import layout_points, point_weights, space_weights, tensor_weights
+from .point_inputs import (PointLift, coincident_rows, exact_weights, part_amount, part_measure, reduce_frames,
+                           scaled_layout, source_positions)
 from .transforms import feature_values, source_widths
 
 
@@ -23,6 +22,8 @@ def _dimension(options, spec, layouts, dimensions=None):
         if name in layouts:
             layout = layouts[name]
             if isinstance(layout.get("points"), str):
+                if dimensions is None:
+                    raise ValueError(f"{name}: case-specific points require a known dimension")
                 sources.add(dimensions[name])
             else:
                 sources.add(layout["points"].shape[1] if "points" in layout else len(layout))
@@ -55,6 +56,16 @@ def _locations(spec, layouts, names, groups, d):
     return query, sources
 
 
+def _source_points(sources):
+    """All spatial groups must have positions before choosing representative sites."""
+    points = []
+    for source in sources:
+        if source is None:
+            raise ValueError("case-specific sites require a fitted graph layout")
+        points.append(source[0])
+    return points
+
+
 def _bounds(sites):
     lo = torch.stack([p.amin(0) for p in sites]).amin(0)
     hi = torch.stack([p.amax(0) for p in sites]).amax(0)
@@ -70,10 +81,10 @@ def fit_graph(options, spec, training):
     d = _dimension(options, spec, layouts)
     query, sources = _locations(spec, layouts, names, groups, d)
     variable = [names[c[0]] for c in groups if names[c[0]] in first.signature["point_dimensions"]]
-    sites = [p for p, _ in sources]
+    sites = _source_points(sources)
     sites.extend(s.map_axes[k]["points"] for s, _ in training[1:] for k in variable)
     lo, span = _bounds([query, *sites])
-    frame = {"origin": lo.tolist(), "span": span.tolist()}
+    frame: dict[str, list | float] = {"origin": lo.tolist(), "span": span.tolist()}
     if options["kind"] == "gino":
         if (span <= 0).any():
             raise ValueError("gino needs a nonzero spatial extent along each latent axis")
@@ -94,20 +105,37 @@ def _physical_points(options, spec, layouts, names, groups, d):
         frame = options["graph_layout"]
         lo, span = (query.new_tensor(frame[k]) for k in ("origin", "span"))
     else:
-        lo, span = _bounds([query, *(p for p, _ in sources)])
+        lo, span = _bounds([query, *_source_points(sources)])
     scale = span.max()
     normalized = [None if s is None else ((s[0] - lo) / scale, s[1]) for s in sources]
     return (query - lo) / scale, normalized, span / scale
 
 
-def _regions(options, query, points):
-    # Canonical source order and a fixed permutation give the same nested sets on reload.
+def _region_sites(options, query, points):
     sites = np.unique(torch.cat(points).numpy(), axis=0)
     count = options.get("regions", min(len(sites), max(2, math.ceil(len(query) / 3))))
     if type(count) is not int or not 2 <= count <= len(sites):
         raise ValueError(f"rigno needs at least two distinct input sites and 2 <= regions <= {len(sites)}")
+    return sites, count
+
+
+def _regions(options, query, points):
+    # Canonical source order and a fixed permutation give the same nested sets on reload.
+    sites, count = _region_sites(options, query, points)
     select = np.random.RandomState(0).permutation(len(sites))[:count]
     return torch.from_numpy(sites[select]), 1 if count == len(sites) else 2 ** query.size(1)
+
+
+def default_regions(options, spec, layouts):
+    """Compare fixed sites or already matched training clouds, never a single variable cloud."""
+    if "graph_layout" in options:
+        return len(options["graph_layout"]["centers"])
+    names = options["features"]
+    groups = _columns(names, options["scalar_inputs"], layouts)
+    d = _dimension(options, spec, layouts)
+    query, sources, _ = _physical_points(options, spec, layouts, names, groups, d)
+    _, count = _region_sites({}, query, _source_points(sources))
+    return count
 
 
 def _columns(names, scalars, layouts):
@@ -148,7 +176,7 @@ def validate_graph(options, spec, layouts, scalars, dimensions=None):
             raise ValueError("rigno needs at least two regions")
     elif "regions" in options or all("points" in layouts.get(names[g[0]], {}) for g in groups):
         query, sources, _ = _physical_points(options, spec, layouts, names, groups, d)
-        _regions(options, query, [p for p, _ in sources])
+        _region_sites(options, query, _source_points(sources))
     return d
 
 
@@ -174,8 +202,9 @@ def _grid_links(points, extent, shape):
 
 def _neighbor_pairs(points, centers, count):
     """Sparse point-to-region links, with each point covered independently."""
-    from scipy.spatial import cKDTree
-    tree = cKDTree(centers.numpy())
+    from scipy.spatial import KDTree
+    # Use the same cKDTree partition as saved spatial operators.
+    tree = KDTree(centers.numpy(), leafsize=16)
     # Bound the temporary Python lists, including every tie on a symmetric grid.
     k = min(count, len(centers))
     lengths, indices = [], []
@@ -211,19 +240,25 @@ def _edges(source, target, send, receive, weights, scale):
 class _Integral(nn.Module):
     """Learn a channelwise kernel shared across all designs."""
 
+    _edge_names = ("send", "offsets", "geometry", "weight")
+
     def __init__(self, dimension, width, edges=None, layers=1):
         super().__init__()
         if edges is not None:
-            for name, value in zip(("send", "offsets", "geometry", "weight"), edges, strict=True):
+            for name, value in zip(self._edge_names, edges, strict=True):
                 self.register_buffer(name, value, persistent=False)
         self.kernels = nn.ModuleList(nn.Sequential(
             nn.Linear(2 * dimension + 2, width), nn.GELU(), nn.Linear(width, width)) for _ in range(layers))
 
+    def _fixed_edges(self):
+        return tuple(self.get_buffer(name) for name in self._edge_names)
+
     def shared_kernels(self, size):
         """Find inputs with no distinct nonzero path to any receiver."""
-        offsets = self.offsets.cpu().numpy()
-        send = self.send.cpu().numpy()
-        weight = self.weight.cpu().numpy().ravel()
+        send, offsets, geometry, weight = self._fixed_edges()
+        offsets = offsets.cpu().numpy()
+        send = send.cpu().numpy()
+        weight = weight.cpu().numpy().ravel()
         hidden = np.ones(size, dtype=bool)
         repeated, lengths = [], []
         # Bound sorting memory, keeping each receiver's edges in the same block.
@@ -232,8 +267,8 @@ class _Integral(nn.Module):
             stop = offsets[np.searchsorted(offsets, min(start + 262144, len(send)))]
             edges = np.flatnonzero(weight[start:stop]) + start
             receiver = np.searchsorted(offsets, edges, side="right")
-            geometry = self.geometry[start:stop].cpu().numpy()
-            rows, counts = coincident_rows(*geometry[edges - start].T, receiver)
+            block = geometry[start:stop].cpu().numpy()
+            rows, counts = coincident_rows(*block[edges - start].T, receiver)
             repeated.append(edges[rows])
             lengths.append(counts)
             unique = np.ones(len(edges), dtype=bool)
@@ -254,7 +289,7 @@ class _Integral(nn.Module):
 
     def forward(self, x, layer=0, *, edges=None):
         if edges is None:
-            edges = self.send, self.offsets, self.geometry, self.weight
+            edges = self._fixed_edges()
         send, offsets, geometry, weight = edges
         n = len(send)
 
@@ -269,7 +304,9 @@ class _Integral(nn.Module):
         if n <= block:
             return integrate(x, 0, n).transpose(0, 1)
         # Replay both the kernel and reduction, keeping no per-edge activations.
-        out = sum(recompute(integrate, x, start, min(start + block, n)) for start in range(0, n, block))
+        out = recompute(integrate, x, 0, block)
+        for start in range(block, n, block):
+            out = out + recompute(integrate, x, start, min(start + block, n))
         return out.transpose(0, 1)
 
 
@@ -310,6 +347,7 @@ class SpatialOperator(nn.Module):
 
     def __init__(self, options, spec, layouts, sizes, scalars, spatial, width, k, fourier=None):
         super().__init__()
+        self.options = options
         self.spatial, self.sizes = spatial, sizes
         names = options["features"]
         self.columns = _columns(names, scalars, layouts)
@@ -333,7 +371,7 @@ class SpatialOperator(nn.Module):
             if frame:
                 centers, neighbors = query.new_tensor(frame["centers"]), 2 ** d
             else:
-                centers, neighbors = _regions(options, query, [p for p, _ in sources])
+                centers, neighbors = _regions(options, query, _source_points(sources))
             self.processor = _Regional(centers, width)
 
             def links(p):
@@ -374,6 +412,7 @@ class SpatialOperator(nn.Module):
         groups = []
         for columns, encoder in zip(self.columns, self.encoders, strict=True):
             if self.sizes[columns[0]] and columns[0] not in self.local:
+                assert isinstance(encoder, _Integral)
                 group = encoder.shared_kernels(self.sizes[columns[0]])
                 if group is not None:
                     groups.append((columns, *group))
@@ -433,6 +472,8 @@ class SpatialOperator(nn.Module):
             if self.sizes[columns[0]]:
                 x = x + encode(lift(torch.stack([values[i] for i in columns], -1)))
             else:
+                if groups is None:
+                    raise ValueError("case-specific point inputs are missing")
                 layout, data, pos, edges = groups[self.options["features"][columns[0]]]
                 x = x + encode(lift(data[frames], layout, pos), edges=edges)
         if self.latent:
@@ -477,6 +518,7 @@ class PartIntegral(nn.Module):
 
     def __init__(self, options, spec, layouts, sizes, spatial, width, k):
         super().__init__()
+        self.options = options
         self.spatial, self.sizes = spatial, sizes
         frame = options["graph_layout"]
         self.d = len(frame["span"])

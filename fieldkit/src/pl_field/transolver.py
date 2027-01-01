@@ -88,6 +88,7 @@ class Transolver(nn.Module):
     def _train_tiles(self, parts):
         tiles = [recompute(self.embed, p) for p in parts]
         for block in self.blocks:
+            assert isinstance(block, StateBlock)
             state, routing = self._tile_state(block, tiles)
             tiles = [recompute(block.apply_state, p, state, *routing) for p in tiles]
         return torch.cat([recompute(self.decode, p) for p in tiles], 1)

@@ -4,11 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import training
-from .data import CaseBuffer, FilePath, check_keys, load, partitions, save, spec_from, staged_output
+from .data import CaseBuffer, FilePath, check_keys, load, save, spec_from, staged_output
 from .inference import Predictor, assessment_masks, assessment_reference, evaluation_inputs, validate_case
 from .metrics import averaging_groups, comparison_metrics
 from .observables import check_teachers
-from .table import read_task
+from .table import partitions, read_task
 
 
 def _task(config, assignment):
@@ -66,7 +66,7 @@ def _outer_cases(predictor, features, root, rows, quantities, buffer):
         if s.input_history != "new":
             raise ValueError(f"{s.id}: outer input is {s.input_history}, expected a new trajectory")
         output = s.at_outputs()
-        truth, active, refs, digest = assessment_reference(predictor.spec, output, row, root, regions, rules)
+        truth, active, refs, identity = assessment_reference(predictor.spec, output, row, root, regions, rules)
         observed, later, missing = training.validation_support(
             output, truth, active, selection.get("max_rmse", {}), predictor.spec.get("teachers", {}))
         if observed != quantities.keys():
@@ -76,7 +76,7 @@ def _outer_cases(predictor, features, root, rows, quantities, buffer):
             s.raw = buffer.keep({k: v for k, v in s.raw.items() if k in required})
             s.domains = buffer.keep(s.domains)
             truth, active = buffer.keep(truth), buffer.keep(active)
-        yield s, truth, active, refs, digest, later, missing
+        yield s, truth, active, refs, identity, later, missing
 
 
 def _assess(run, labels, features, root, rows, quantities):
@@ -92,7 +92,7 @@ def _assess(run, labels, features, root, rows, quantities):
                 data = list(data)
         rules = predictor.info["selection"].get("observations", {})
         cases = {}
-        for s, truth, active, refs, digest, later, missing in data:
+        for s, truth, active, refs, identity, later, missing in data:
             if index == 0:
                 forecasts.update(later)
                 incomplete.extend(missing)
@@ -100,7 +100,7 @@ def _assess(run, labels, features, root, rows, quantities):
                 s = predictor._view(s)
             entry = validate_case(predictor.model, s, predictor.spec, predictor.stats, truth, rules,
                                   regions=active, references=refs)
-            cases[s.id] = dict(entry, reference_digest=digest)
+            cases[s.id] = dict(entry, **identity)
         gaps = training.prediction_gaps(predictor.model.options, quantities, forecasts)
         del predictor
         yield name, cases, incomplete + gaps

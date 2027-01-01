@@ -55,6 +55,23 @@ class ModelComparison(unittest.TestCase):
     def validation(self, label):
         return json.loads((self.run_dir / label / "validation.json").read_bytes())
 
+    def test_transfer_compares_the_operator_at_the_fitted_dimension(self):
+        candidate = dict(kind="fno", width=4, epochs=1, modes=2)
+        explicit = dict(candidate, modes=[2, 2], padding=0, even_x=False, center_field=False)
+        self.job["models"] = {"source": explicit}
+        self.fit_job()
+        ref = dict(run="run", model="source")
+        self.job["models"] = {"short": dict(candidate, initialize_from=ref),
+                              "full": dict(explicit, initialize_from=ref)}
+        run = self.root / "transfer"
+        fit(self.write(self.job), run)
+        short, full = (Predictor(run, name).predict(self.row) for name in self.job["models"])
+        np.testing.assert_array_equal(short["fields"]["u"], full["fields"]["u"])
+        # A different extension changes the operator even with the same parameter shapes.
+        self.job["models"]["short"]["padding"] = 1
+        with self.assertRaisesRegex(ValueError, "incompatible model settings.*padding"):
+            audit(self.write(self.job))
+
     def test_fine_coarse_and_conditioned_models(self):
         uno = dict(kind="uno", modes=[2, 3], padding=1)
         self.job["models"] = {

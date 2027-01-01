@@ -21,7 +21,7 @@ from .design import saved_design
 from .grid import edges
 from .metrics import averaging_groups, compare_case, reference_metrics, reference_observations
 from .observables import check_observations, observation_fields, observe_fields, profile_labels, with_quadrature
-from .results import model_source, paired_case, reference_rows, stored_case
+from .results import load_prediction_index, model_source, paired_case, reference_rows, stored_case
 from .physics import evaluate_sample
 from .table import read_task
 
@@ -57,7 +57,7 @@ def measure(results: FilePath, source: FilePath, out: FilePath):
         spec = spec_from(idx)
         cropped = set()
     else:
-        idx = load(folder / "index.json")
+        idx = load_prediction_index(folder)
         spec = idx["spec"]
         cropped = {e["id"] for e in idx["cases"] if "physics_times" in e and e["physics_times"] != e["times"]}
     terms = physics_terms(spec, request["physics"]) if request.get("physics") else []
@@ -114,7 +114,7 @@ def measure(results: FilePath, source: FilePath, out: FilePath):
 def score(folder: FilePath, source: FilePath, out: FilePath):
     """Match later labels against predicted trajectories, not against row order."""
     root = Path(source).parent
-    index = load(Path(folder) / "index.json")
+    index = load_prediction_index(folder)
     obj = read_task(source)
     check_keys(obj, {"cases", "targets", "teachers", "observations", "provenance", "surface", "average"}, "reference")
     spec = index["spec"]
@@ -177,7 +177,7 @@ def plot(folder, field, case_id, frame, out, *, axis=None, at=None):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    index = load(Path(folder) / "index.json")
+    index = load_prediction_index(folder)
     spec = index["spec"]
     case = next((e for e in index["cases"] if e["id"] == case_id), None)
     if not case or field not in spec["targets"] or type(frame) is not int or not 0 <= frame < len(case["times"]):

@@ -198,7 +198,7 @@ def assembly_inputs(geometry):
             raise ValueError(f"{name}: unknown material {material}")
         if "gain" in part and "terminal" not in part:
             raise ValueError(f"{name}: gain requires a terminal")
-        if "angle_deg" in part and np.shape(part.get("center")) == (1,):
+        if "angle_deg" in part and "center" in part and np.shape(part["center"]) == (1,):
             raise ValueError(f"{name}: angle_deg requires at least two dimensions")
         parts[name] = {"angle_deg": 0, "gain": 1, "boundary": {}, **part}
     if not parts:
@@ -213,14 +213,15 @@ def assembly_inputs(geometry):
 
 def history_assembly(geometry):
     """Reset clearance checks on the resolved assembly for input history only."""
-    assembly = dict(geometry, min_gap=0, links=[])
-    assembly.pop("bounds", None)
+    links = []
     for link in geometry["links"]:
         # A pair can exist solely to constrain distance. Named couplings, even zero, describe a relation.
         if link["contact"] or link["weight"] or link["couplings"]:
             pair = dict(link, min_gap=0)
             pair.pop("max_gap", None)
-            assembly["links"].append(pair)
+            links.append(pair)
+    assembly = dict(geometry, min_gap=0, links=links)
+    assembly.pop("bounds", None)
     return geometry if assembly == geometry else assembly
 
 
@@ -485,7 +486,7 @@ def assembly_fields(spec, geom, axes, layouts, query, previous, selected, *, leg
     # Before world-space parts, geometry on a surface used local (u, v) coordinates.
     if surface and isinstance(geom.get("parts"), dict) and geom["parts"]:
         first = next(iter(geom["parts"].values()))
-        if isinstance(first, dict) and np.shape(first.get("center")) == (2,):
+        if isinstance(first, dict) and "center" in first and np.shape(first["center"]) == (2,):
             surface = None
     # One assembly at a time within a fixed problem. Commands and input maps are never reused.
     required = None
@@ -679,7 +680,7 @@ def _sample(fields, points, length, tol, bodies, geometry, props, roles, coeffic
                 np.minimum(target, sdf, out=target)
         if "geom_sdf" in fields:
             np.minimum(fields["geom_sdf"], sdf, out=fields["geom_sdf"])
-        if raw_props:
+        if masks is not None:
             masks += inside
             for k in raw_props:
                 fields["geom_" + k] += materials[part["material"]][k] * inside
@@ -707,10 +708,11 @@ def _sample(fields, points, length, tol, bodies, geometry, props, roles, coeffic
         if name in linked:
             weights[name] = influence
 
-    for k in raw_props:
-        raw = fields["geom_" + k]
-        raw /= np.maximum(masks, 1)
-        raw[masks == 0] = materials.get(geometry.get("background"), {}).get(k, 0)
+    if masks is not None:
+        for k in raw_props:
+            raw = fields["geom_" + k]
+            raw /= np.maximum(masks, 1)
+            raw[masks == 0] = materials.get(geometry.get("background"), {}).get(k, 0)
     if "geom_drive" in fields:
         for port in sorted(ports):
             fields["geom_drive"] += ports[port] * fields["geom_port_" + port]

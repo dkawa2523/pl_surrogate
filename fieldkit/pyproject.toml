@@ -41,21 +41,4 @@ extend-select = ["B007", "RUF100"]
 
 [tool.pyrefly]
 preset = "default"
-project-includes = [
-    "src/pl_field/__init__.py",
-    "src/pl_field/__main__.py",
-    "src/pl_field/cli.py",
-    "src/pl_field/data.py",
-    "src/pl_field/equations.py",
-    "src/pl_field/grid.py",
-    "src/pl_field/inference.py",
-    "src/pl_field/measurement.py",
-    "src/pl_field/metrics.py",
-    "src/pl_field/observables.py",
-    "src/pl_field/physics.py",
-    "src/pl_field/results.py",
-    "src/pl_field/signals.py",
-    "src/pl_field/table.py",
-    "src/pl_field/training.py",
-    "src/pl_field/validation.py",
-]
+project-includes = ["src"]

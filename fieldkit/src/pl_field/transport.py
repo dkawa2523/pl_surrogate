@@ -45,15 +45,25 @@ def _positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
-def check_integration(options):
-    if options.get("integration", "substep") not in ("split", "joint", "midpoint", "substep"):
+def _integration(options, *, fitting=False):
+    """A saved predictor without a scheme used substeps and nominal cell widths."""
+    scheme = options.get("integration", "split" if fitting else "substep")
+    geometry = options.get("cell_geometry", "faces" if fitting else "mean")
+    if scheme not in ("split", "joint", "midpoint", "substep"):
         raise ValueError("transport_reaction integration must be split, joint, midpoint or substep")
-    if options.get("cell_geometry", "mean") not in ("faces", "mean"):
+    if geometry not in ("faces", "mean"):
         raise ValueError("invalid saved transport cell geometry")
+    return scheme, geometry
+
+
+def inherit_integration(options, prior):
+    prior["integration"], prior["cell_geometry"] = _integration(prior)
+    options.setdefault("integration", prior["integration"])
+    options["cell_geometry"] = prior["cell_geometry"]
 
 
 def validate_transport(options, spec, ndim, *, built=False):
-    check_integration(options)
+    scheme, _ = _integration(options, fitting=not built)
     targets = list(spec["targets"])
     units = set(spec["targets"].values())
     if len(units) != 1:
@@ -136,7 +146,7 @@ def validate_transport(options, spec, ndim, *, built=False):
     if raw.intersection(drivers) or raw.intersection(options.get("log_features", ())):
         raise ValueError("learn_from and log_features cannot include initial fields or physical coefficients")
     if not any(_state_rate(r) for r in options.get("reactions", ())):
-        if options.get("integration") == "midpoint" and "electrostatic" not in options:
+        if scheme == "midpoint" and "electrostatic" not in options:
             raise ValueError("midpoint needs a state-dependent reaction or an electrostatic field")
         if not learned:
             raise ValueError("transport_reaction needs a learned diffusivity or conversion rate")
@@ -222,7 +232,7 @@ def _exchange(diffusion, velocity, spacing, fraction):
 def _balance(diffusion, velocities, inflow, cells, rates=None):
     """Freeze the face speeds, not the donor concentrations, across transport stages."""
     faces = []
-    loss = 0
+    loss = diffusion.new_zeros(())
     for i, ((width, spacing, fraction), speed) in enumerate(zip(cells, velocities)):
         dim = -1 - i
         v = diffusion.movedim(dim, -1)
@@ -379,12 +389,14 @@ class TransportReaction(nn.Module):
 
     options: dict
 
-    def __init__(self, options, spec, width, stats, history):
+    def __init__(self, options, spec, width, stats, *, fitting):
         super().__init__()
-        self.history = history
+        self.options = options
         self.width = width
         self.step = options["time_step"]
-        integration = options.get("integration", "substep")
+        integration, geometry = _integration(options, fitting=fitting)
+        if fitting:
+            options.update(integration=integration, cell_geometry=geometry)
         self.legacy = integration == "substep"
         self.midpoint = integration == "midpoint"
         self.joint = integration == "joint" or self.midpoint
@@ -394,7 +406,7 @@ class TransportReaction(nn.Module):
                              for a in "xyz" if a in grid)
         # Older predictors used nominal spacing throughout. New ones retain the
         # geometry of the accepted grid, including single-precision coordinates.
-        self.axes = "xyz"[:len(self.spacing)] if options.get("cell_geometry") == "faces" else ""
+        self.axes = "xyz"[:len(self.spacing)] if geometry == "faces" else ""
         for a in self.axes:
             self.register_buffer(a, cell_dimensions(grid, a), persistent=False)
         shape = (1, self.k, *([1] * len(self.spacing)))
@@ -455,6 +467,7 @@ class TransportReaction(nn.Module):
         return coupled
 
     def _rates(self, u, x, fields):
+        learned = iter(())
         if hasattr(self, "rates"):
             # Keep a finite derivative at zero and compress large background/variation ratios.
             inputs = [(u / self.scale).asinh(), *(x[k] for k in self.drives)]
@@ -489,8 +502,8 @@ class TransportReaction(nn.Module):
             rates.append(rate)
         return (torch.stack(rates, -1) @ self.columns).unflatten(-1, (self.k, self.k))
 
-    def forward(self, z, tau, previous=None):
-        return interval_frames(self._advance, z, tau, previous, self.k, self.width, self.history)
+    def forward(self, z, tau, previous=None, *, carry=None):
+        return interval_frames(self._advance, z, tau, previous, self.k, self.width, carry)
 
     def comparison_inputs(self, sample, actual, tau):
         """Exterior values are effective only on inflow. Drift may reverse within an interval."""
