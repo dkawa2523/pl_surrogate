@@ -7,10 +7,12 @@ import math
 import os
 import re
 from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from decimal import Context, Decimal
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
@@ -103,10 +105,20 @@ def save(path: FilePath, obj) -> None:
     )
 
 
-def output_dir(path: FilePath) -> Path:
+@contextmanager
+def staged_output(path: FilePath):
+    """Publish a new result directory only after all files have been written."""
     dest = Path(path)
-    dest.mkdir(parents=True, exist_ok=False)
-    return dest
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=dest.parent) as work:
+        folder = Path(work) / "result"
+        folder.mkdir()
+        yield folder
+        if dest.exists() or dest.is_symlink():
+            raise FileExistsError(dest)
+        folder.rename(dest)
 
 
 def vector(values, key, minimum=1):
@@ -129,18 +141,20 @@ def write_npz(file, values, *, compressed=False, comment=b""):
                 np.save(stream, value, allow_pickle=False)
 
 
-def read_npz(path, *, evaluation=False):
+@contextmanager
+def open_npz(path, *, evaluation=False):
     with np.load(path, allow_pickle=False) as z:
         comment = z.zip.comment
         tag = comment if comment.startswith(PREDICTION) else None
         if evaluation and tag is not None:
             raise ValueError(f"{path}: prediction NPZ cannot serve as validation or held-out truth")
-        return dict(z), tag
+        yield z, tag
 
 
 def arrays(value, root, *, evaluation=False):
     if isinstance(value, str):
-        value, _ = read_npz(Path(root) / value, evaluation=evaluation)
+        with open_npz(Path(root) / value, evaluation=evaluation) as (archive, _):
+            value = dict(archive)
     if not isinstance(value, dict):
         raise ValueError("expected name -> array or an NPZ path")
     for key, a in value.items():

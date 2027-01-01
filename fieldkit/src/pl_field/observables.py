@@ -152,6 +152,10 @@ def _named_rules(rules, *, selection=False):
         yield name, rule
 
 
+def observation_fields(rules):
+    return {name for _, rule in _named_rules(rules) for name in field_names(rule)}
+
+
 def observation_masks(rules, *, selection=False):
     return {r["mask"] for _, r in _named_rules(rules, selection=selection) if "mask" in r}
 

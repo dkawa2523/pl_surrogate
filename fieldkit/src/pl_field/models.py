@@ -51,7 +51,7 @@ _ARCHITECTURES = {
     "multi_deeponet": ("points", "Separate feature encoders with pairwise interactions and independent queries. 1D/2D/3D."),
     "cnn_deeponet": ("points", "Convolution on one fixed input grid, independent point queries. 1D/2D/3D."),
     "transport_reaction": ("history", "Nonnegative cell transport, variable diffusion, conversion and drift. Uniform 1D/2D/3D cells."),
-    "diffusion_reaction": ("history", "Known closed diffusion and a learned source rate. Uniform 1D/2D/3D cells."),
+    "diffusion_reaction": ("history", "Closed diffusion, optional known rates and one learned source. Uniform 1D/2D/3D cells."),
     "periodic_step": ("history", "Learn periodic field evolution from initial_features and interval drives. Uniform 1D/2D grid and time step."),
     "gru": ("history", "Convolution and causal GRU over the requested trajectory, reset per case. 1D/2D/3D."),
     "conv_rnn": ("history", "Causal recurrence exchanging state with grid neighbours at each step. 1D/2D/3D."),
@@ -116,7 +116,7 @@ def _option_names(options, method="field"):
             common.update({"velocity", "reactions", "boundaries", "electrostatic", "integration"})
             fitted.add("cell_geometry")
         else:
-            common.add("source_ratio")
+            common.update({"source_ratio", "known_rates"})
         training.add("one_step")
     if form == "dense" and "projected" not in options:
         fitted.add("scalar_inputs")

@@ -4,7 +4,6 @@ import math
 from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import torch
 
@@ -29,6 +28,7 @@ from .data import (
     save,
     spec_from,
     split_identity,
+    staged_output,
     training_groups,
     write_npz,
 )
@@ -764,17 +764,9 @@ def _fit_model(candidate, experiment, initial, folder):
 
 def fit(config_path: FilePath, out: FilePath):
     """Publish all fitted candidates and the evidence used to select them, if any."""
-    destination = Path(out)
-    if destination.exists():
-        raise FileExistsError(destination)
-    experiment = prepare_experiment(read_task(config_path), Path(config_path).parent)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=destination.parent) as work:
-        folder = Path(work) / "fit"
-        folder.mkdir()
-        summary = fit_experiment(config_path, experiment, folder)
-        folder.rename(destination)
-    return summary
+    with staged_output(out) as folder:
+        experiment = prepare_experiment(read_task(config_path), Path(config_path).parent)
+        return fit_experiment(config_path, experiment, folder)
 
 
 def fit_experiment(config_path, experiment, folder):

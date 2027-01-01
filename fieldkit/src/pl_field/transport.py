@@ -46,8 +46,8 @@ def _positive(value):
 
 
 def check_integration(options):
-    if options.get("integration", "substep") not in ("split", "joint", "substep"):
-        raise ValueError("transport_reaction integration must be split, joint or substep")
+    if options.get("integration", "substep") not in ("split", "joint", "midpoint", "substep"):
+        raise ValueError("transport_reaction integration must be split, joint, midpoint or substep")
     if options.get("cell_geometry", "mean") not in ("faces", "mean"):
         raise ValueError("invalid saved transport cell geometry")
 
@@ -136,6 +136,8 @@ def validate_transport(options, spec, ndim, *, built=False):
     if raw.intersection(drivers) or raw.intersection(options.get("log_features", ())):
         raise ValueError("learn_from and log_features cannot include initial fields or physical coefficients")
     if not any(_state_rate(r) for r in options.get("reactions", ())):
+        if options.get("integration") == "midpoint" and "electrostatic" not in options:
+            raise ValueError("midpoint needs a state-dependent reaction or an electrostatic field")
         if not learned:
             raise ValueError("transport_reaction needs a learned diffusivity or conversion rate")
         if extra := set(options["features"]) - raw - drivers:
@@ -287,6 +289,18 @@ def _exp4(v, p, p2, p4):
     return (9 * v + 8 * p + 6 * p2 + p4) / 24
 
 
+def _split_step(u, retained, dt, gain, transfer):
+    """Apply the same half transfer before and after the frozen flux update."""
+    if transfer is not None:
+        u = _transfer(u, transfer)
+    first = retained * u + dt * gain(u)
+    second = retained * first + dt * gain(first)
+    third = retained * second + dt * gain(second)
+    fourth = retained * third + dt * gain(third)
+    u = _exp4(u, first, second, fourth)
+    return _transfer(u, transfer) if transfer is not None else u
+
+
 def _joint_step(u, retained, dt, gain):
     """Eighth degree Taylor of exp(P-I), P the joint nonnegative Euler update.
 
@@ -302,6 +316,21 @@ def _joint_step(u, retained, dt, gain):
             total += weight
             result = torch.lerp(result, u, weight / total)
     return result
+
+
+def _midpoint(u, dt, gain, loss, coefficients):
+    """Predict all species at a common half time, independently per batch row."""
+    # A higher outgoing rate or conductivity at the midpoint can invalidate
+    # the start-state time step. Retry from u, never from a rejected state.
+    for _ in range(11):
+        half = dt * .5
+        state = _joint_step(u, 1 - half * loss, half, gain)
+        flux, decay, bound, _, _, velocity = coefficients(state)
+        accepted = (dt * bound.detach() <= .9).all(tuple(range(1, u.ndim)), keepdim=True)
+        if accepted.all():
+            return dt, flux, decay, velocity
+        dt = torch.where(accepted, dt, half)
+    raise ValueError("transport_reaction cannot bound the midpoint update; reduce time_step")
 
 
 def _transition(transfers, coupled):
@@ -348,12 +377,17 @@ def _transfer(state, step):
 class TransportReaction(nn.Module):
     """Resolve transport on shared faces and solve local transfers together."""
 
+    options: dict
+
     def __init__(self, options, spec, width, stats, history):
         super().__init__()
         self.history = history
         self.width = width
         self.step = options["time_step"]
-        self.integration = options.get("integration", "substep")
+        integration = options.get("integration", "substep")
+        self.legacy = integration == "substep"
+        self.midpoint = integration == "midpoint"
+        self.joint = integration == "joint" or self.midpoint
         self.k = len(options["initial_features"])
         grid = spec["grid"]
         self.spacing = tuple((grid[a + "_edges"][-1] - grid[a + "_edges"][0]) / len(grid[a])
@@ -513,53 +547,55 @@ class TransportReaction(nn.Module):
             mu = torch.cat([x[k] if k else torch.zeros_like(u[:, :1]) for k in self.field["mobility"]], 1)
             mobility = [_faces(mu * self.charge.sign(), -1-i, cell[2]) for i, cell in enumerate(cells)]
 
-        coupled = self.coupled
-        legacy = self.integration == "substep"
-        joint = self.integration == "joint"
-        # Old split predictors advanced until the remaining time rounded to zero.
-        fixed = not self.field and (joint or bool(self.axes))
-        rates = None
-        remaining = u.new_full((len(u), 1, *([1] * len(self.spacing))), self.step)
-        for iteration in range(1024):
+        def coefficients(state, rates=None):
             fields = ()
             velocity = flow or [None] * len(self.spacing)
             if self.field:
-                rho = (u * self.charge).sum(1, keepdim=True)
+                rho = (state * self.charge).sum(1, keepdim=True)
                 e = electric_faces(rho / self.field["permittivity"], self.spacing, self.axis, voltage, geometry)
                 fields = [v.movedim(-1-i, -1) for i, v in enumerate(e)]
                 velocity = [m * f + (flow[i] if flow else 0.) for i, (m, f) in enumerate(zip(mobility, fields))]
-            if used is not None:
-                used.update(self._entering(velocity, remaining))
-            if not legacy and self.conversions and iteration == 0:
-                # Rates see all species at the same physical time. Transfer
-                # partners share a clock even when their diffusivities differ.
-                rates = self._rates(u, x, fields)
-                coupled = self._coupling(rates)
-            if iteration == 0 or self.field:
-                gain, loss = _balance(diffusion, velocity, inflow, cells, rates if joint else None)
+            if not self.legacy and self.conversions and rates is None:
+                rates = self._rates(state, x, fields)
+            gain, loss = _balance(diffusion, velocity, inflow, cells, rates if self.joint else None)
             bound = loss
             if self.field:
                 # Resolve dielectric relaxation in addition to the outgoing flux bound.
-                sigma = (self.charge.abs() * mu * u).sum(1, keepdim=True)
+                sigma = (self.charge.abs() * mu * state).sum(1, keepdim=True)
                 gap = sigma / self.field["permittivity"]
-                if not legacy:
+                if not self.legacy:
                     gap = gap * (self.charge != 0)
-                if joint:
-                    gap = 2 * gap  # Retain the same dielectric relaxation bound as split.
+                if self.joint:
+                    gap = 2 * gap
                 bound = torch.maximum(bound, gap)
-            if legacy:
+            return gain, loss, bound, rates, fields, velocity
+
+        gain, loss, bound, rates, fields, velocity = coefficients(u)
+        remaining = u.new_full((len(u), 1, *([1] * len(self.spacing))), self.step)
+        # Only split/joint can advance disconnected groups at different speeds.
+        coupled = self._coupling(rates) if rates is not None and not self.midpoint else self.coupled
+        # Cache step limits only while the face speeds remain fixed.
+        cap = count = None
+        for iteration in range(1024):
+            if used is not None:
+                used.update(self._entering(velocity, remaining))
+            if self.legacy or self.midpoint:
                 maximum = bound.detach().amax(tuple(range(1, u.ndim)), keepdim=True)
                 parts = (remaining * maximum / .9).ceil().clamp_min(1)
                 if not (parts <= 1024).all():
                     break
                 dt = remaining / parts
+                if self.midpoint:
+                    dt, gain, loss, velocity = _midpoint(u, dt, gain, loss, coefficients)
+                    if used is not None:
+                        used.update(self._entering(velocity, remaining))
             else:
-                if iteration == 0 or self.field:
-                    limit = .9 if joint else .45
+                if cap is None or self.field:
+                    limit = .9 if self.joint else .45
                     peak = bound.flatten(2).amax(2)
                     peak = (peak[:, None] * coupled).amax(2).view(len(u), *self.scale.shape[1:])
                     cap = limit / peak.clamp_min(limit / self.step)
-                    if fixed:
+                    if not self.field and (self.joint or self.axes):
                         # Count full steps before subtracting rounded intervals.
                         count = peak.detach() / (limit / self.step)
                         if not (count <= 1024).all():
@@ -567,12 +603,12 @@ class TransportReaction(nn.Module):
                     elif (remaining * peak > limit * 1024).any():
                         break
                 dt = torch.minimum(remaining, cap)
-                if fixed:
+                if count is not None:
                     dt = torch.where(count <= iteration + 1, remaining, dt)
             retained = 1 - dt * loss
-            if joint:
+            if self.joint:
                 u = _joint_step(u, retained, dt, gain)
-            elif legacy:
+            elif self.legacy:
                 state = retained * u + dt * gain(u)
                 if not fields:
                     state = .5 * (u + retained * state + dt * gain(state))
@@ -581,20 +617,13 @@ class TransportReaction(nn.Module):
                     matrix = self._rates(state, x, fields)
                     u = _implicit_transfer(state.movedim(1, -1), dt.unsqueeze(-1) * matrix).movedim(-1, 1)
             else:
-                if self.conversions:
-                    transfer = _reaction_step(rates, dt, coupled)
-                    u = _transfer(u, transfer)
-                # Apply the same polynomial to the frozen flux without a dense spatial matrix.
-                state = retained * u + dt * gain(u)
-                second = retained * state + dt * gain(state)
-                third = retained * second + dt * gain(second)
-                fourth = retained * third + dt * gain(third)
-                u = _exp4(u, state, second, fourth)
-                if self.conversions:
-                    u = _transfer(u, transfer)
+                transfer = _reaction_step(rates, dt, coupled) if rates is not None else None
+                u = _split_step(u, retained, dt, gain, transfer)
             remaining = remaining - dt
             if not remaining.any():
                 if not torch.isfinite(u).all() or (u < 0).any():
                     raise FloatingPointError("transport_reaction lost nonnegativity or precision; reduce time_step")
                 return u / self.scale
+            if self.midpoint or self.field:
+                gain, loss, bound, rates, fields, velocity = coefficients(u, None if self.midpoint else rates)
         raise ValueError("transport_reaction exceeds 1024 substeps; check units or reduce the time step")

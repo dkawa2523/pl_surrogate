@@ -6,7 +6,7 @@ import torch
 from torch import nn
 
 from .blocks import interval_frames
-from .data import feature_names
+from .data import feature_names, input_unit
 from .grid import closed_laplacian, widths
 from .transforms import input_channel, normalize_fields, standardized_channel
 
@@ -60,6 +60,17 @@ def check_settings(options, spec, signature, ndim, built):
             or any(type(x) not in (float, int) or not math.isfinite(x) for x in ratio)
             or len({u for u, x in zip(targets.values(), ratio) if x}) != 1):
         raise ValueError("source_ratio needs one number per target and nonzero entries with a common unit")
+    if "known_rates" in options:
+        rates = options["known_rates"]
+        if not isinstance(rates, list) or len(rates) != len(targets) or not any(rates):
+            raise ValueError("known_rates needs one entry per target and at least one rate input")
+        waves = {key: {"unit": unit} for key, (unit, _) in signature["signals"].items()}
+        for (target, unit), key in zip(targets.items(), rates):
+            if key is None:
+                continue
+            if (not isinstance(key, str) or key not in options["features"] or key in initial or key in coeff
+                    or input_unit(spec, key, waves) != f"{unit}/s"):
+                raise ValueError(f"known_rates: select a separate drive in {unit}/s for {target}")
     if set(options.get("log_features", ())).intersection(initial + coeff):
         raise ValueError("log_features cannot transform initial states or diffusivity")
 
@@ -112,7 +123,8 @@ def frames(sample, stats, options):
     coeff = options["diffusivity"] if options["kind"] == "diffusion_reaction" else []
     drives = [i for i, k in enumerate(sample.names) if k not in initial and k not in coeff]
     k = len(initial)
-    z = sample.t.new_zeros((len(sample.t), k + len(drives), *sample.shape[1:]))
+    rates = options.get("known_rates", ())
+    z = sample.t.new_zeros((len(sample.t), k + len(drives) + len(rates), *sample.shape[1:]))
     if options["kind"] in CELL_STEPS:
         # Initial fields use the output scale. Physical coefficients retain their units.
         u = torch.stack([sample.raw[name][0] for name in initial])
@@ -124,6 +136,20 @@ def frames(sample, stats, options):
             z[0, j] = standardized_channel(sample, stats, options, sample.names.index(name), name)[0]
     for j, i in enumerate(drives, k):
         z[1:, j] = standardized_channel(sample, stats, options, i, sample.names[i])
+    # Keep the original drive as a feature. Only the direct increment bypasses centering.
+    for j, name in enumerate(rates):
+        if name is not None:
+            rate = input_channel(sample, name, options)
+            change = rate * options["time_step"] / stats["scale"][j]
+            if change.numel():
+                dtype = torch.float32 if options.get("precision") == "float32" else torch.float64
+                lo, hi = torch.aminmax(change)
+                peak = torch.maximum(hi, -lo)
+                # An entirely subnormal drive can disappear when the interval is subdivided.
+                limits = torch.finfo(dtype)
+                if peak > limits.max or (peak < limits.tiny and rate.any()):
+                    raise ValueError(f"{sample.id}: rescale {name} or use higher precision for its increment")
+            z[1:, k + len(drives) + j] = change
     return z, sample.t - sample.t[0]
 
 
@@ -181,6 +207,7 @@ class DiffusionReaction(nn.Module):
         self.width = width
         self.step = options["time_step"]
         self.k = len(options["initial_features"])
+        self.known = "known_rates" in options
         inputs = len(options["features"]) - len(set(options["diffusivity"]))
         self.rate = nn.Sequential(nn.Linear(inputs, width), nn.SiLU(), nn.Linear(width, width),
                                   nn.SiLU(), nn.Linear(width, 1))
@@ -206,6 +233,9 @@ class DiffusionReaction(nn.Module):
 
     def _advance(self, batch, steps):
         u, drive = batch[:, :self.k], batch[:, 2 * self.k:]
+        increment = drive[:, -self.k:] if self.known else None
+        if increment is not None:
+            drive = drive[:, :-self.k]
         diffusivity = batch[:, self.k:2 * self.k]
         factor = diffusivity * (self.step / steps)
 
@@ -215,6 +245,8 @@ class DiffusionReaction(nn.Module):
             features = torch.cat((state, drive), 1).movedim(1, -1)
             # The network predicts a rate in units of one reference change per fitted interval.
             source = (self.rate(features) * self.direction).movedim(-1, 1)
+            if increment is not None:
+                source = source + increment
             return factor * lap + source / steps
 
         for _ in range(steps):

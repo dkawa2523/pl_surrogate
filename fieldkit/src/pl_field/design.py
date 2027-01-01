@@ -10,9 +10,9 @@ import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
 from .data import (
-    FilePath, arrays, case_layout, check_keys, file_digest, input_times, load, output_dir,
+    FilePath, arrays, case_layout, check_keys, file_digest, input_times, load,
     partitions, physical_id, relative_point_weights, resolve_maps, resolved_inputs, save, spec_from,
-    split_identity, trajectory_inputs, vector,
+    split_identity, staged_output, trajectory_inputs, vector,
 )
 from .metrics import errors, reference_metrics
 from .observables import observation_frames, with_quadrature
@@ -522,5 +522,6 @@ def confirm(folder: FilePath, source: FilePath, out: FilePath):
         **reference_metrics(spec, discrepancies, provenance),
         errors={k: v["errors"] for k, v in discrepancies.items()},
     )
-    save(output_dir(out) / "summary.json", result)
+    with staged_output(out) as destination:
+        save(destination / "summary.json", result)
     return result

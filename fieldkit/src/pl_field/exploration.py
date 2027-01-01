@@ -12,8 +12,8 @@ import numpy as np
 from .criteria import assess, validate_criteria
 from .data import (
     FilePath,
-    arrays, check_keys, file_digest, geometry_controls, map_values, output_dir, resolve_maps,
-    rows, save, saved_inputs, write_npz,
+    arrays, check_keys, file_digest, geometry_controls, map_values, resolve_maps,
+    rows, save, saved_inputs, staged_output, write_npz,
 )
 from .design import (
     assess_prediction, changes_from_base, decision_frames, design_criteria, design_status,
@@ -287,12 +287,9 @@ def _store_frames(groups, store, inputs):
                     store.write(high)
 
 
-def _pack_frames(groups, store):
-    """Order only the endpoints needed to reproduce overlap at each load and time."""
-    for group in groups.values():
-        if len(group) == 1:
-            group[0][1:] = [[0], [0]]
-            continue
+def _pack_group(group, store):
+    """Keep endpoints only while computing overlap for one load, time and exact input."""
+    if len(group) > 1:
         bounds = np.empty((len(group), 2, group[0][2]), dtype=np.float64)
         for frame, row in zip(group, bounds):
             store.seek(frame[1])
@@ -301,17 +298,20 @@ def _pack_frames(groups, store):
         if columns:
             kept = bounds[:, :, columns]
             ranks = np.unique(kept, return_inverse=True)[1].reshape(kept.shape)
-        for i, frame in enumerate(group):
-            frame[1:] = ranks[i].tolist() if columns else [[0], [0]]
+            for frame, rank in zip(group, ranks):
+                frame[1:] = rank.tolist()
+            return
+    for frame in group:
+        frame[1:] = [[0], [0]]
 
 
 def search(run: FilePath, source: FilePath, out: FilePath, *, model: str | None = None):
     # Large map comparisons need only one frame group in memory at a time.
-    with SpooledTemporaryFile(max_size=8 * 1024**2) as store:
-        return _search(run, source, out, model, store)
+    with staged_output(out) as folder, SpooledTemporaryFile(max_size=8 * 1024**2) as store:
+        return _search(run, source, folder, model, store)
 
 
-def _search(run, source, out, model, store):
+def _search(run, source, folder, model, store):
     p = Predictor(run, model)
     plan = read_task(source)
     root = Path(source).resolve().parent
@@ -401,13 +401,13 @@ def _search(run, source, out, model, store):
             original_loads.update(result["loads"])
         for path in plan.get("variables", {}):
             _replace(dict(r), path, 0)
-    del sample, fields
-    folder = output_dir(out)
+        del sample, fields
     _bundle_maps(base, assemblies, root, folder, p.spec, layouts, p.signature)
     root = folder
     requests, entries, items = [], [], []
     comparisons = {}
-    for i, change in enumerate(_proposals(plan)):
+
+    def predict_candidate(i, change):
         label = f"d{i:06}"
         item = {"id": label, "changes": change}
         items.append(item)
@@ -421,7 +421,7 @@ def _search(run, source, out, model, store):
                 raise ValueError("design cannot change the specified pair clearance limits or required contact")
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             item.update(status="invalid_input", reason=str(exc))
-            continue
+            return
         try:
             keys, predictions = zip(*(load(r, s) for r, s in zip(trial, samples, strict=True)))
             samples = [s.at_outputs() for s in samples]
@@ -436,7 +436,7 @@ def _search(run, source, out, model, store):
             )
         except (ValueError, FloatingPointError, KeyError) as exc:
             item.update(status="unassessed", reason=str(exc))
-            continue
+            return
         comparisons[label] = comparison
         _store_frames(groups, store, comparison["inputs"])
         item["cases"] = [s.id for s in samples]
@@ -445,8 +445,12 @@ def _search(run, source, out, model, store):
             masks = extra_masks & s.raw.keys()
             entries.append(save_fields(folder, len(entries), f, meta, s, p.spec, r, masks))
             requests.append(r)
+
+    for i, change in enumerate(_proposals(plan)):
+        predict_candidate(i, change)
     timed = any(len(r.get("times", [])) > 1 for r in base)
-    _pack_frames(groups, store)
+    for group in groups.values():
+        _pack_group(group, store)
     evidence = input_decisions(comparisons, frames)
     for item in items:
         if item["id"] in evidence:

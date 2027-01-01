@@ -11,19 +11,19 @@ from .data import (
     check_keys,
     field_sample,
     load,
-    output_dir,
     physics_terms,
-    truth_fields,
     save,
     spec_from,
+    staged_output,
+    truth_fields,
 )
 from .design import saved_design
 from .grid import edges
 from .metrics import averaging_groups, compare_case, reference_metrics, reference_observations
-from .observables import check_observations, observe_fields, profile_labels, with_quadrature
+from .observables import check_observations, observation_fields, observe_fields, profile_labels, with_quadrature
 from .results import model_source, paired_case, reference_rows, stored_case
-from .table import read_task
 from .physics import evaluate_sample
+from .table import read_task
 
 
 def _external_case(folder, row, spec):
@@ -84,10 +84,13 @@ def measure(results: FilePath, source: FilePath, out: FilePath):
                 record(s, fields)
 
         request["criteria"], result["design"] = saved_design(folder, idx, request, measure_loads)
-    else:
-        read_case = _external_case if external else stored_case
+    elif external:
         for item in idx["cases"]:
-            record(*read_case(folder, item, spec))
+            record(*_external_case(folder, item, spec))
+    else:
+        keep = None if terms else observation_fields(rules)
+        for item in idx["cases"]:
+            record(*stored_case(folder, item, spec, keep=keep))
     if not cases:
         raise ValueError("no field cases")
     if grids:
@@ -103,7 +106,8 @@ def measure(results: FilePath, source: FilePath, out: FilePath):
     )
     if "surface" in spec:
         result["surface"] = spec["surface"]
-    save(output_dir(out) / "summary.json", result)
+    with staged_output(out) as destination:
+        save(destination / "summary.json", result)
     return result
 
 
@@ -129,7 +133,8 @@ def score(folder: FilePath, source: FilePath, out: FilePath):
     provenance = {}
     pairs = reference_rows(index, obj, root)
     groups = averaging_groups(obj["cases"], obj.get("average", "case"))
-    for pair in pairs.values():
+
+    def score_pair(pair):
         s, fields, truth, origin, active = paired_case(folder, spec, root, pair, masks=masks)
         labels = profile_labels(spec, s, truth, teachers)
         if teachers:
@@ -137,6 +142,9 @@ def score(folder: FilePath, source: FilePath, out: FilePath):
         provenance[s.id] = origin
         refs = reference_observations(spec, s, truth, rules)
         reports[s.id] = compare_case(spec, s, fields, labels, rules, references=refs, regions=active)
+
+    for pair in pairs.values():
+        score_pair(pair)
     result = {
         "stage": "paired",
         **model_source(index),
@@ -156,7 +164,8 @@ def score(folder: FilePath, source: FilePath, out: FilePath):
     if rules:
         result.update(observations=rules,
                       observation_cases={k: v["observation_errors"] for k, v in reports.items()})
-    save(output_dir(out) / "summary.json", result)
+    with staged_output(out) as destination:
+        save(destination / "summary.json", result)
     return result
 
 
@@ -173,7 +182,7 @@ def plot(folder, field, case_id, frame, out, *, axis=None, at=None):
     case = next((e for e in index["cases"] if e["id"] == case_id), None)
     if not case or field not in spec["targets"] or type(frame) is not int or not 0 <= frame < len(case["times"]):
         raise ValueError("select an existing case, field and zero-based frame")
-    sample, fields = stored_case(folder, case, spec)
+    sample, fields = stored_case(folder, case, spec, keep={field})
     values = fields[field][frame]
     if field in sample.domains:
         values = values.masked_fill(~sample.domains[field][frame], torch.nan)

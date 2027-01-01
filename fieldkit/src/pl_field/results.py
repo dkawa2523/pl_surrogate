@@ -9,9 +9,9 @@ import torch
 
 from .data import (
     PREDICTION, FilePath, array_digest, arrays, case_data, case_layout, case_rows, check_keys, field_sample,
-    file_digest, file_identities, input_times, legacy_id, map_values, named_units, output_dir,
-    physical_id, point_arrays, read_npz, require_names, resolve_maps, rows, save, saved_inputs,
-    spec_from, stream_digest, write_npz,
+    file_digest, file_identities, input_times, legacy_id, map_values, named_units, open_npz,
+    physical_id, point_arrays, require_names, resolve_maps, rows, save, saved_inputs,
+    spec_from, staged_output, stream_digest, write_npz,
 )
 from .geometry import surface_frame
 from .metrics import assessment_labels
@@ -35,24 +35,25 @@ def features(source: FilePath, out: FilePath):
     cases = case_rows(obj, root, inputs_only=True)
     spec = spec_from(obj, inputs_only=True)
     layout = case_layout(spec)
-    folder = output_dir(out)
-    entries = []
-    for i, row in enumerate(cases):
-        sample = case_data(spec, row, root, layout=layout)
-        if entries and entries[0].get("point_dimensions") != sample.signature.get("point_dimensions"):
-            raise ValueError(f"{sample.id}: changed point input dimensions")
-        name = f"features_{i:06}.npz"
-        # Keep the documented time-first shape, including broadcast static inputs.
-        write_npz(folder / name, {**sample.raw, **point_arrays(spec, sample)}, compressed=True)
-        entry = dict(id=sample.id, times=sample.t.tolist(), file=name,
-                     **layout_metadata(sample, spec), **sample.signature)
-        if sample.origin_time is not None:
-            entry["origin_time"] = sample.origin_time
-        entries.append(entry)
-    if "targets" not in obj:
-        del spec["targets"]
-    result = dict(spec=spec, cases=entries)
-    save(folder / "index.json", result)
+    with staged_output(out) as folder:
+        entries = []
+        for i, row in enumerate(cases):
+            sample = case_data(spec, row, root, layout=layout)
+            if entries and entries[0].get("point_dimensions") != sample.signature.get("point_dimensions"):
+                raise ValueError(f"{sample.id}: changed point input dimensions")
+            name = f"features_{i:06}.npz"
+            # Keep the documented time-first shape, including broadcast static inputs.
+            write_npz(folder / name, {**sample.raw, **point_arrays(spec, sample)}, compressed=True)
+            entry = dict(id=sample.id, times=sample.t.tolist(), file=name,
+                         **layout_metadata(sample, spec), **sample.signature)
+            if sample.origin_time is not None:
+                entry["origin_time"] = sample.origin_time
+            entries.append(entry)
+            del sample
+        if "targets" not in obj:
+            del spec["targets"]
+        result = dict(spec=spec, cases=entries)
+        save(folder / "index.json", result)
     return result
 
 
@@ -142,17 +143,28 @@ def _asset(folder, entry, key):
     return path
 
 
-def stored_fields(folder, entry, spec, sample):
-    values, tag = read_npz(_asset(folder, entry, "file"))
-    if (tag is not None or entry.get("pairing") == _PAIRING) and tag != _prediction_tag(entry, spec):
-        raise ValueError(f"{sample.id}: saved field and physical metadata disagree")
-    fields = {k: torch.from_numpy(values[k]) for k in spec["targets"]}
-    for k, value in fields.items():
-        if tuple(value.shape) != sample.shape or value.is_complex() or torch.isinf(value).any():
-            raise ValueError("invalid saved prediction")
-        missing = torch.isnan(value)
-        if missing.any() and (k not in sample.domains or not torch.equal(missing, ~sample.domains[k])):
-            raise ValueError("invalid saved prediction")
+def stored_fields(folder, entry, spec, sample, *, keep=None):
+    fields = {}
+    with open_npz(_asset(folder, entry, "file")) as (values, tag):
+        if (tag is not None or entry.get("pairing") == _PAIRING) and tag != _prediction_tag(entry, spec):
+            raise ValueError(f"{sample.id}: saved field and physical metadata disagree")
+        # Validate even unrequested quantities, releasing those arrays first.
+        names = spec["targets"]
+        for key in values.files:
+            if key not in names:
+                values[key]  # Check extra archive members without retaining them.
+        if keep is not None:
+            names = sorted(names, key=keep.__contains__)
+        for k in names:
+            value = torch.from_numpy(values[k])
+            if tuple(value.shape) != sample.shape or value.is_complex() or torch.isinf(value).any():
+                raise ValueError("invalid saved prediction")
+            missing = torch.isnan(value)
+            if missing.any() and (k not in sample.domains or not torch.equal(missing, ~sample.domains[k])):
+                raise ValueError("invalid saved prediction")
+            if keep is None or k in keep:
+                fields[k] = value
+            del value, missing
     return fields
 
 
@@ -164,9 +176,9 @@ def stored_sample(folder, entry, spec):
                         fingerprint=entry["input_id"])
 
 
-def stored_case(folder, entry, spec):
+def stored_case(folder, entry, spec, *, keep=None):
     sample = stored_sample(folder, entry, spec)
-    return sample, stored_fields(folder, entry, spec, sample)
+    return sample, stored_fields(folder, entry, spec, sample, keep=keep)
 
 
 def _provenance(entry, origin, surface_matched):
@@ -202,7 +214,8 @@ def _reference(pair, root, folder, fields, spec):
             canonical = True
             values = {k: v.numpy() for k, v in fields.items()}
         else:
-            values, tag = read_npz(path)
+            with open_npz(path) as (archive, tag):
+                values = dict(archive)
             if tag is not None:
                 if tag != _prediction_tag(entry, spec):
                     raise ValueError(f"{entry['id']}: prediction reference belongs to a different case or layout")

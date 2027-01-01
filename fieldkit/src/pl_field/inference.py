@@ -13,9 +13,9 @@ import torch
 
 from .data import (
     CASE, FilePath, array_digest, arrays, case_data, case_layout, check_keys, feature_names, label_paths,
-    loads, output_dir, partitions, physical_id, physics_terms, point_arrays, point_weights,
+    loads, partitions, physical_id, physics_terms, point_arrays, point_weights,
     require_names, resolve_maps, rows, save, saved_inputs,
-    spec_from, split_identity, stream_digest,
+    spec_from, split_identity, staged_output, stream_digest,
 )
 from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
                       new_input_metrics, reference_observations)
@@ -450,9 +450,8 @@ def run_prediction(run: FilePath, source: FilePath, out: FilePath, *, model: str
         terms = obj.get("physics")
     masks = assessment_masks(rules, regions)
     extras = evaluation_inputs(p.spec, masks, physics=terms)
-    folder = output_dir(out)
-    index = []
-    for i, r in enumerate(cases):
+
+    def predict_case(i, r):
         s = p.sample(r, root, share=True, extra_inputs=extras)
         fields, meta = p.forward(s, terms)
         s = s.at_outputs()
@@ -460,31 +459,34 @@ def run_prediction(run: FilePath, source: FilePath, out: FilePath, *, model: str
             truth, active, refs, digest = assessment_reference(p.spec, s, r, root, regions, rules)
             meta.update(compare_case(p.spec, s, fields, truth, rules, regions=active, references=refs),
                         reference_digest=digest)
-        index.append(save_fields(folder, i, fields, meta, s, p.spec, r, masks & s.raw.keys()))
-    result = dict(
-        stage="test" if test else "prediction",
-        **p.source,
-        features=p.signature["features"],
-        spec=p.spec,
-        cases=index,
-        source=Path(source).name,
-        terms=p.spec["physics"] if terms is None else terms,
-    )
-    if terms == []:
-        result["physics_skipped"] = True
-    if regions:
-        result["selection_masks"] = regions
-    if test:
-        quantities = check_teachers(p.spec)
-        result["average"] = selection.get("average", "case")
-        if groups:
-            result["groups"] = groups
-        reports = {m["id"]: m for m in index}
-        result.update(comparison_metrics(reports, quantities, groups=groups))
-        result["input_history"] = dict(Counter(m["input_history"] for m in index))
-        new = {k: m for k, m in reports.items() if m["input_history"] == "new"}
-        result.update(new_input_metrics(new, quantities, groups, masked=bool(regions)))
-        if rules:
-            result["observations"] = rules
-    save(folder / "index.json", result)
-    return result
+        return save_fields(folder, i, fields, meta, s, p.spec, r, masks & s.raw.keys())
+
+    with staged_output(out) as folder:
+        index = [predict_case(i, r) for i, r in enumerate(cases)]
+        result = dict(
+            stage="test" if test else "prediction",
+            **p.source,
+            features=p.signature["features"],
+            spec=p.spec,
+            cases=index,
+            source=Path(source).name,
+            terms=p.spec["physics"] if terms is None else terms,
+        )
+        if terms == []:
+            result["physics_skipped"] = True
+        if regions:
+            result["selection_masks"] = regions
+        if test:
+            quantities = check_teachers(p.spec)
+            result["average"] = selection.get("average", "case")
+            if groups:
+                result["groups"] = groups
+            reports = {m["id"]: m for m in index}
+            result.update(comparison_metrics(reports, quantities, groups=groups))
+            result["input_history"] = dict(Counter(m["input_history"] for m in index))
+            new = {k: m for k, m in reports.items() if m["input_history"] == "new"}
+            result.update(new_input_metrics(new, quantities, groups, masked=bool(regions)))
+            if rules:
+                result["observations"] = rules
+        save(folder / "index.json", result)
+        return result

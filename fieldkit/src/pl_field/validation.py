@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import training
-from .data import CaseBuffer, FilePath, check_keys, load, partitions, save, spec_from
+from .data import CaseBuffer, FilePath, check_keys, load, partitions, save, spec_from, staged_output
 from .inference import Predictor, assessment_masks, assessment_reference, evaluation_inputs, validate_case
 from .metrics import averaging_groups, comparison_metrics
 from .observables import check_teachers
@@ -171,14 +171,7 @@ def _run(source, plan, folder):
 
 def cross_validate(source: FilePath, plan: FilePath, out: FilePath):
     """Assess explicit folds without opening the original test labels or publishing a fitted model."""
-    destination = Path(out)
-    if destination.exists():
-        raise FileExistsError(destination)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=destination.parent) as tmp:
-        folder = Path(tmp) / "cv"
-        folder.mkdir()
+    with staged_output(out) as folder:
         summary = _run(source, load(plan), folder)
         save(folder / "summary.json", summary)
-        folder.rename(destination)
     return summary
