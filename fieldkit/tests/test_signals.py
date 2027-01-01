@@ -105,3 +105,13 @@ class TestSignals(unittest.TestCase):
                 config[limit] *= 1 - 1e-8
                 with self.assertRaisesRegex(ValueError, limit):
                     encode_signals({"p": record}, [end], options)
+
+    def test_equal_response_and_relaxation_times(self):
+        signals = dict(cmd=dict(time=[0, 1, 2], value=[1, 0, 0], unit="W"))
+        options = dict(channels=dict(cmd=dict(tau=1, initial=0)), relaxations=[1])
+
+        def response(t):
+            return 1 - (1 + t) * np.exp(-t)
+
+        result = encode_signals(signals, [0, 2], options)
+        self.assertAlmostEqual(result["cmd.memory_1s"][1], response(2) - response(1))

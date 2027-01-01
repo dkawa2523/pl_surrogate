@@ -1,4 +1,4 @@
-"""Persist physical fields and pair them with references independently of any predictor."""
+"""Export raw inputs, persist physical fields and pair references independently of any predictor."""
 
 import json
 from collections import defaultdict
@@ -8,12 +8,52 @@ from pathlib import Path
 import torch
 
 from .data import (
-    PREDICTION, array_digest, arrays, case_data, check_keys, field_sample, file_digest, file_identities,
-    input_times, legacy_id, map_values, named_units, physical_id, read_npz, rows, saved_inputs,
-    point_arrays, require_names, resolve_maps, stream_digest, write_npz,
+    PREDICTION, FilePath, array_digest, arrays, case_data, case_layout, case_rows, check_keys, field_sample,
+    file_digest, file_identities, input_times, legacy_id, map_values, named_units, output_dir,
+    physical_id, point_arrays, read_npz, require_names, resolve_maps, rows, save, saved_inputs,
+    spec_from, stream_digest, write_npz,
 )
 from .geometry import surface_frame
 from .metrics import assessment_labels
+from .table import read_task
+
+
+def layout_metadata(sample, spec):
+    """Describe the actual cases and canonical arrays alongside the default grid."""
+    layout = {}
+    if "order" in spec["grid"]:
+        layout["array_order"] = "".join(reversed(sample.axes))
+    if sample.query_grid is not None:
+        layout["grid"] = sample.query_grid
+    return layout
+
+
+def features(source: FilePath, out: FilePath):
+    """Inspect actual arrays without the model, teacher files or fitted statistics."""
+    obj = read_task(source)
+    root = Path(source).parent
+    cases = case_rows(obj, root, inputs_only=True)
+    spec = spec_from(obj, inputs_only=True)
+    layout = case_layout(spec)
+    folder = output_dir(out)
+    entries = []
+    for i, row in enumerate(cases):
+        sample = case_data(spec, row, root, layout=layout)
+        if entries and entries[0].get("point_dimensions") != sample.signature.get("point_dimensions"):
+            raise ValueError(f"{sample.id}: changed point input dimensions")
+        name = f"features_{i:06}.npz"
+        # Keep the documented time-first shape, including broadcast static inputs.
+        write_npz(folder / name, {**sample.raw, **point_arrays(spec, sample)}, compressed=True)
+        entry = dict(id=sample.id, times=sample.t.tolist(), file=name,
+                     **layout_metadata(sample, spec), **sample.signature)
+        if sample.origin_time is not None:
+            entry["origin_time"] = sample.origin_time
+        entries.append(entry)
+    if "targets" not in obj:
+        del spec["targets"]
+    result = dict(spec=spec, cases=entries)
+    save(folder / "index.json", result)
+    return result
 
 
 def fit_files(info, *, validation=False):
@@ -110,9 +150,9 @@ def stored_fields(folder, entry, spec, sample):
     for k, value in fields.items():
         if tuple(value.shape) != sample.shape or value.is_complex() or torch.isinf(value).any():
             raise ValueError("invalid saved prediction")
-        if torch.isnan(value).any():
-            if k not in sample.domains or not torch.equal(torch.isnan(value), ~sample.domains[k]):
-                raise ValueError("invalid saved prediction")
+        missing = torch.isnan(value)
+        if missing.any() and (k not in sample.domains or not torch.equal(missing, ~sample.domains[k])):
+            raise ValueError("invalid saved prediction")
     return fields
 
 
@@ -248,8 +288,9 @@ def paired_case(folder, spec, root, pair, loaded=None, *, masks=None):
         if entry.get("physics_times", entry["times"]) != times.tolist():
             raise ValueError(f"{row['id']}: changed physics times")
         for key, value in maps.items():
-            actual = map_values(spec, row, key, value, sample.axes, times, sample.map_axes)[requested]
-            if key not in sample.raw or not torch.equal(actual, sample.raw[key]):
+            actual = map_values(spec, row, key, value, sample.axes, times, sample.map_axes,
+                                check_only=key not in sample.raw)
+            if actual is None or not torch.equal(actual[requested], sample.raw[key]):
                 raise ValueError(f"{row['id']}: changed input map {key} or saved support")
     elif "pairing" not in entry:
         sample = case_data(spec, row, root, legacy_units=True)

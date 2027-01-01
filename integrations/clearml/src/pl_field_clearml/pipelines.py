@@ -11,7 +11,6 @@ from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 from . import assets, operations
-from .worker import VERSIONED_PACKAGES, _inputs
 
 FLOWS = ("fit-evaluate", "predict-score")
 
@@ -32,7 +31,7 @@ def _check_release(repo, commit, requirements):
     for line in requirements.splitlines():
         line = line.partition("#")[0].strip()
         match = re.match(r"[\w.-]+", line)
-        if not match or (name := canonicalize_name(match[0])) not in VERSIONED_PACKAGES:
+        if not match or (name := canonicalize_name(match[0])) not in operations.VERSIONED_PACKAGES:
             continue
         spec = line[match.end() :].strip()
         if name in pins or not spec.startswith("=="):
@@ -41,7 +40,7 @@ def _check_release(repo, commit, requirements):
             pins[name] = Version(spec[2:].strip())
         except InvalidVersion:
             raise ValueError(f"expected an exact pip version for {name}") from None
-    if missing := set(VERSIONED_PACKAGES) - pins.keys():
+    if missing := set(operations.VERSIONED_PACKAGES) - pins.keys():
         raise ValueError(f"missing pip version pins for {sorted(missing)}")
     return repo, commit.lower(), pins
 
@@ -58,7 +57,7 @@ def template(action, project, name, repo, commit, requirements):
         requirements_file=str(requirements),
         add_task_init_call=False,
     )
-    task.set_parameters_as_dict(_inputs(action, {}))
+    task.set_parameters_as_dict(operations.task_settings(action, {}))
     return {"template_id": task.id, "operation": action}
 
 
@@ -75,7 +74,7 @@ def _check_template(action, base):
 
 
 def submit(action, base, queue, settings, name, override=None):
-    config = _inputs(action, settings)
+    config = operations.task_settings(action, settings)
     operations.validate(action, config["Inputs"])
     if bool(override) != (config["Inputs"].get("training_config") == "TrainingJSON"):
         raise ValueError("use --training-json with training_config=TrainingJSON")

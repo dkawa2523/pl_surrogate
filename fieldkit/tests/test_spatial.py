@@ -69,9 +69,12 @@ class SpatialFields(unittest.TestCase):
         probe["geometry"]["parts"]["p"]["boundary"]["T"] = "invalid"
         with self.assertRaisesRegex(ValueError, "T must be a finite number"):
             predictor.predict(probe)
-        for bad in (dict(geometry_units={}), dict(units={"geom_sdf": "m"}),
-                    dict(map_grids={"body": dict(source, geometry=["geom_sdf"])})):
-            with self.assertRaises(ValueError):
+        for bad, reason in (
+            (dict(geometry_units={}), "geometry_units"),
+            (dict(units={"geom_sdf": "m"}), "distinct declared maps"),
+            (dict(map_grids={"body": dict(source, geometry=["geom_sdf"])}), "geom_port_P"),
+        ):
+            with self.assertRaisesRegex(ValueError, reason):
                 audit(self.write("bad", dict(config, **bad)))
 
     def test_changes_use_independent_base_and_matching_loads(self):
@@ -141,7 +144,7 @@ class SpatialFields(unittest.TestCase):
             score(saved, self.write("wrong", dict(cases=[ref])), self.root / "wrong")
         for kind in ("fno", "mlp"):
             job["models"] = {"net": dict(kind=kind)}
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "case grid"):
                 audit(self.write("unsupported", job))
 
     def test_one_signal_and_a_fixed_input_line_are_independent_of_output_resolution(self):
@@ -177,13 +180,15 @@ class SpatialFields(unittest.TestCase):
         # Radial control volumes at r=0, .5, 1 have weights 1:8:7.
         source = dict(grid=dict(x=[0, .5, 1], y=[0, 1]), maps=["Q"], measure="axisymmetric")
         cases = [dict(id=str(a), split=part, maps=dict(Q=[[0, a/2, a]]*2), truth=dict(T=[300, 300+a]))
-                 for a, part in [(1, "train"), (2, "train"), (1.5, "val")]]
+                 for a, part in [(1, "train"), (2, "train"), (4, "val")]]
         job = dict(grid=dict(x=[0, 1]), map_grids=dict(body=source), units={"Q": "W"}, targets={"T": "K"},
                    models=dict(net=dict(kind="coordinate", width=4, epochs=1, input_rank=1)), cases=cases)
         fit(self.write("train", job), self.root / "run")
         p = Predictor(self.root / "run")
         self.assertAlmostEqual(p.stats["in_mean"].item(), 1.5 * (8 * .5 + 7) / 16)
-        self.assertEqual(p.predict(dict(id="q", maps=cases[-1]["maps"]))["measure"], "cartesian")
+        result = p.predict(dict(id="q", maps=cases[-1]["maps"]))
+        self.assertEqual(result["measure"], "cartesian")
+        self.assertEqual(result["outside"], ["Q"])
         source["grid"]["x"][0] = -.1
         with self.assertRaisesRegex(ValueError, "radius"):
             audit(self.write("negative", job))
@@ -241,25 +246,30 @@ class SpatialFields(unittest.TestCase):
         np.testing.assert_array_equal(future["fields"]["T"], all_times["fields"]["T"][1:])
         error = all_times["fields"]["T"][0] - [3, 4]
         self.assertAlmostEqual(future["physics"]["start"]["rms"], np.sqrt(np.mean(error**2)))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "map_times"):
             p.predict(dict(probe, map_times={"Q": [.1, 1.]}))
         with self.assertRaisesRegex(ValueError, "origin_time"):
             p.predict(dict(probe, origin_time=.05))
 
         # A saved trajectory can lack the internal initial sample required by dt.
-        rate = dict(name="rate", expr="dt(T)", unit="K/s")
+        terms = [dict(name="rate", expr="dt(T)", unit="K/s", time=[.5, .5])]
+        config = self.write("check", dict(physics=terms))
         for tag, times in (("short", [.1, .5]), ("full", [0., .1, .5]), ("later", [.1, .3, .5])):
-            terms = [dict(rate, time=[.5, .5])]
             req = dict(cases=[dict(probe, times=times)], physics=terms)
             saved = self.root / tag
-            pred = run_prediction(run, self.write("probe", req), saved)
-            config = self.write("check", dict(physics=terms))
+            entry = run_prediction(run, self.write("probe", req), saved)["cases"][0]
+            rate = entry["physics"]["rate"]["rms"]
             if tag == "short":
                 with self.assertRaisesRegex(ValueError, "origin_time"):
                     measure(saved, config, self.root / "incomplete")
+                field, clock = all_times["fields"]["T"], all_times["times"]
             else:
                 obs = measure(saved, config, self.root / ("check_" + tag))
-                self.assertEqual(obs["physics"]["3"]["rate"]["rms"], pred["cases"][0]["physics"]["rate"]["rms"])
+                self.assertEqual(obs["physics"]["3"]["rate"]["rms"], rate)
+                with np.load(saved / entry["file"]) as values:
+                    field, clock = values["T"], times
+            slope = np.gradient(field, clock, axis=0, edge_order=2)[-1]
+            self.assertAlmostEqual(rate, np.sqrt(np.mean(slope**2)))
 
     def test_forecast_clock_is_independent_of_diagnostics(self):
         times = [.2, .7, 1.1]
@@ -361,9 +371,9 @@ class SpatialFields(unittest.TestCase):
         direct = Predictor(run, "direct")
         self.assertAlmostEqual(direct.query(row, [[0, 1]])["fields"]["T"][0, 0],
                                direct.predict(row)["fields"]["T"][0, 1, 0])
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "physical positions"):
             direct.query(row, points)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "outside grid"):
             via.query(row, [[0, 0, 1.1]])
         saved = self.root / "saved"
         run_prediction(run, self.write("new", dict(cases=[row])), saved, model="via")
@@ -380,5 +390,5 @@ class SpatialFields(unittest.TestCase):
         surface["origin"][2] = 2
         with self.assertRaisesRegex(ValueError, "surface"):
             score(saved, self.write("offset", dict(cases=[labels], surface=surface)), self.root / "wrong")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "outside grid"):
             audit(self.write("outside", job))

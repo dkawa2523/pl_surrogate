@@ -5,16 +5,17 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
+from itertools import repeat
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from .data import (
-    CASE, array_digest, arrays, case_data, case_layout, case_rows, check_keys, feature_names, label_paths,
+    CASE, FilePath, array_digest, arrays, case_data, case_layout, check_keys, feature_names, label_paths,
     loads, output_dir, partitions, physical_id, physics_terms, point_arrays, point_weights,
     require_names, resolve_maps, rows, save, saved_inputs,
-    spec_from, split_identity, stream_digest, write_npz,
+    spec_from, split_identity, stream_digest,
 )
 from .metrics import (assessment_labels, averaging_groups, compare_case, comparison_metrics,
                       new_input_metrics, reference_observations)
@@ -22,7 +23,7 @@ from .models import build, check_query, model_inputs, needs_coordinates, predict
 from .observables import check_teachers, observation_masks, observe_fields, teacher_labels, with_quadrature
 from .point_inputs import part_amount, part_measure, source_positions
 from .physics import evaluate_sample, physics_inputs, validate_physics
-from .results import match_surface, save_fields
+from .results import features as features, layout_metadata, match_surface, save_fields
 from .table import read_task
 from .transforms import range_flags
 
@@ -50,7 +51,7 @@ def _frame_keys(arrays, sample, form, *, prefix=b""):
         for array in arrays:
             a = array if form == "fixed" else array[i]
             digest.update(f"{a.dtype}:{a.shape}|".encode())
-            digest.update(np.ascontiguousarray(np.where(a == 0, 0, a)))
+            digest.update(np.ascontiguousarray(np.where(a == 0, 0, a)).data)
         if i >= first:
             yield digest.digest()
         if not history:
@@ -91,7 +92,7 @@ def _point_keys(options, clouds, first):
                 v = np.log(mass.astype(float))
                 if total is not None:
                     v = np.r_[total[j], v]
-                pieces.setdefault(sha256(sites).digest(), []).append(v)
+                pieces.setdefault(sha256(sites.data).digest(), []).append(v)
             digest.update(len(pieces).to_bytes(8, "little"))
             for label, parts in sorted(pieces.items()):
                 digest.update(label)
@@ -101,50 +102,53 @@ def _point_keys(options, clouds, first):
                 measures.append(parts[0] if len(parts) == 1 else np.sort(parts, axis=0).ravel())
         # Keep a few rounding units around each log ratio. A change in the
         # common scale of relative weights must not count as a new design.
-        yield digest.digest(), np.concatenate(measures), 4 * np.finfo(rows.dtype).eps
+        yield digest.digest(), (np.concatenate(measures), 4 * np.finfo(rows.dtype).eps)
 
 
 def _record_inputs(frames, args, model, sample, resolution):
     """Fingerprint what each requested output can see, after projection and casting."""
+    first = sample.requested.start or 0
+    intervals = repeat((None, None))
     if resolution:
         (direct, values, radius), = resolution
         args = (direct, *args[1:]) if direct is not None else args[1:]
         values = values.detach().double().cpu().numpy()
         radius = radius.detach().double().cpu().numpy()
-    first = sample.requested.start or 0
+        intervals = ((None, (values[i], radius[i])) for i in range(first, len(sample.t)))
     if model.point_groups:
         fixed, clouds = args
         args = (fixed,)
-        points = _point_keys(model.options, clouds, first)
+        intervals = _point_keys(model.options, clouds, first)
     arrays = [x.detach().cpu().numpy() for x in args]
     grouped = model.comparison_inputs(sample, *arrays) if hasattr(model, "comparison_inputs") else None
     if grouped is not None:
         arrays = [grouped[0]]
     # Only the network carries history. The direct path restores the current frame.
     bases = [sample.raw[k].numpy() for k in model.options.get("residual_from", {}).values()]
-    if bases:
-        direct_keys = _frame_keys(bases, sample, "grid")
+    direct_keys = _frame_keys(bases, sample, "grid") if bases else None
     for i, key in enumerate(_frame_keys(arrays, sample, model.input_form), first):
-        if bases:
+        if direct_keys is not None:
             key = sha256(key + next(direct_keys)).digest()
-        if model.point_groups:
-            sites, v, r = next(points)
+        sites, interval = next(intervals)
+        if sites is not None:
             key = sha256(key + sites).digest()
-        elif resolution:
-            v, r = values[i], radius[i]
         if grouped is not None:
             parts = grouped[1][i]
             if any(len(p) > 1 for p in parts):
                 choices = [(key,), *parts]
-                if model.point_groups:
-                    # Fixed coincident kernels already compare alternatives. Adjacent
-                    # bins represent overlapping measure intervals in the same frame.
+                if sites is not None and interval is not None:
+                    # Adjacent bins represent overlapping point-measure intervals.
+                    v, r = interval
                     bins = np.floor(v / (2 * r))
                     choices.extend(zip(bins, bins + 1))
                 frames.append({"parts": choices})
                 continue
             key = sha256(key + repr(parts).encode()).digest()
-        frames.append((key, v - r, v + r) if model.point_groups or resolution else key)
+        if interval is None:
+            frames.append(key)
+        else:
+            v, r = interval
+            frames.append((key, v - r, v + r))
 
 
 def _prediction_inputs(model, sample, stats, comparison, derivatives=False):
@@ -186,19 +190,7 @@ def validate_case(model, sample, spec, stats, truth, rules, *, regions, referenc
     fields, physics = evaluate_case(model, sample, spec, stats, spec["physics"])
     result = compare_case(spec, sample.at_outputs(), fields, truth, rules,
                           references=references, regions=regions)
-    result["physics"] = physics
-    result.update(sample.forecast_metadata())
-    return result
-
-
-def _layout_metadata(sample, spec):
-    """Describe the actual cases and canonical arrays alongside the default grid."""
-    layout = {}
-    if "order" in spec["grid"]:
-        layout["array_order"] = "".join(reversed(sample.axes))
-    if sample.query_grid is not None:
-        layout["grid"] = sample.query_grid
-    return layout
+    return {**result, "physics": physics, **sample.forecast_metadata()}
 
 
 def saved_candidate(run, model):
@@ -245,7 +237,7 @@ def weight_archive(run, source):
 
 
 class Predictor:
-    def __init__(self, run, model=None):
+    def __init__(self, run: FilePath, model: str | None = None):
         self.folder = Path(run)
         info, layout, source = saved_candidate(run, model)
         self.info = info
@@ -339,7 +331,7 @@ class Predictor:
             "outside": range_flags(s, self.stats, history=self.model.input_form == "history",
                                    options=self.model.options, spec=self.spec),
             "physics": report,
-            **_layout_metadata(s, self.spec),
+            **layout_metadata(s, self.spec),
             **s.forecast_metadata(),
         }
         if physics is not None and not terms:
@@ -365,7 +357,7 @@ class Predictor:
                     fields={k: physical[k].numpy() for k in self.spec["targets"]},
                     outside=range_flags(s, self.stats), **s.forecast_metadata())
 
-    def predict(self, case, *, root=".", physics=None, observations=None):
+    def predict(self, case, *, root: FilePath = ".", physics=None, observations=None):
         """Return physical fields and optional measurements using the same rules as measure."""
         check_keys(case, CASE, "prediction case")
         extras = evaluation_inputs(self.spec, observation_masks(observations or {}), physics=physics, save=False)
@@ -408,13 +400,14 @@ def assessment_reference(spec, sample, row, root, regions, rules, *, identify=Tr
     return labels, active, refs, array_digest(source) if identify else None
 
 
-def run_prediction(run, source, out, *, model=None, test=False):
+def run_prediction(run: FilePath, source: FilePath, out: FilePath, *, model: str | None = None, test: bool = False):
     p = Predictor(run, model)
     obj = read_task(source)
     root = Path(source).resolve().parent
     rules = {}
     selection = p.info.get("selection", {})
     regions = selection.get("masks", {})
+    groups = None
     if test:
         if p.label != p.info["selected"]:
             raise ValueError("held-out evaluation requires the validation winner")
@@ -474,33 +467,5 @@ def run_prediction(run, source, out, *, model=None, test=False):
         result.update(new_input_metrics(new, quantities, groups, masked=bool(regions)))
         if rules:
             result["observations"] = rules
-    save(folder / "index.json", result)
-    return result
-
-
-def features(source, out):
-    """Inspect actual arrays without the model, teacher files or fitted statistics."""
-    obj = read_task(source)
-    root = Path(source).parent
-    cases = case_rows(obj, root, inputs_only=True)
-    spec = spec_from(obj, inputs_only=True)
-    layout = case_layout(spec)
-    folder = output_dir(out)
-    entries = []
-    for i, row in enumerate(cases):
-        sample = case_data(spec, row, root, layout=layout)
-        if entries and entries[0].get("point_dimensions") != sample.signature.get("point_dimensions"):
-            raise ValueError(f"{sample.id}: changed point input dimensions")
-        name = f"features_{i:06}.npz"
-        # Keep the documented time-first shape, including broadcast static inputs.
-        write_npz(folder / name, {**sample.raw, **point_arrays(spec, sample)}, compressed=True)
-        entry = dict(id=sample.id, times=sample.t.tolist(), file=name,
-                     **_layout_metadata(sample, spec), **sample.signature)
-        if sample.origin_time is not None:
-            entry["origin_time"] = sample.origin_time
-        entries.append(entry)
-    if "targets" not in obj:
-        del spec["targets"]
-    result = dict(spec=spec, cases=entries)
     save(folder / "index.json", result)
     return result

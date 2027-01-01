@@ -11,7 +11,7 @@ from . import evolution
 from .blocks import frame_block, independent_frames, recompute
 from .cell import CellCNN, prepare_cell, validate_cell
 from .cno import CNO
-from .data import (check_keys, check_scales, map_channels, map_layouts, map_shape, point_layout, point_weights,
+from .data import (check_keys, check_scales, map_channels, map_shape, point_layout, point_weights,
                    require_names, vector)
 from .grid import brackets, check_extent, interpolate_nodes, interpolation_nodes, section_grid, space_widths, tensor_weights
 from .point_inputs import fit_points, point_groups, scaled_layout
@@ -91,12 +91,11 @@ def input_form(options, method="field"):
 
 def _option_names(options, method="field"):
     """Return the accepted training keys and the keys needed to reconstruct the predictor."""
+    kind = options["kind"]
     family = _family(options)
+    form = input_form(options, method)
     common = {"kind", "features", "log_features", "log_targets"}
     fitted = set()
-    if options["kind"] in _EVOLUTION:
-        common.add("initial_features")
-        fitted.update({"time_step", "max_frames"})
     if family == "rbf":
         common.update({"rank", "length_scale", "affine_input"})
         fitted.update({"matrix_shape", "spatial"})
@@ -105,29 +104,31 @@ def _option_names(options, method="field"):
         return common | {"weighted", "ridge", "physics_weights"}, common | fitted
     common.update({"width", "asinh_targets", "precision", "internal_targets"})
     training = UPDATE_OPTIONS | {"internal_physics"}
-    if options["kind"] in evolution.CELL_STEPS:
+    if kind in _EVOLUTION:
+        common.add("initial_features")
+        fitted.update({"time_step", "max_frames"})
+    elif form in {"grid", "dense", "history"} and family not in {"cell", "pod"} and kind != "part_integral":
+        common.add("residual_from")
+    if kind in evolution.CELL_STEPS:
         common -= {"log_targets", "asinh_targets", "internal_targets"}
         common.add("diffusivity")
-        if options["kind"] == "transport_reaction":
+        if kind == "transport_reaction":
             common.update({"velocity", "reactions", "boundaries", "electrostatic", "integration"})
             fitted.add("cell_geometry")
         else:
             common.add("source_ratio")
         training.add("one_step")
-    if (input_form(options, method) in {"grid", "dense", "history"} and family not in {"cell", "pod"}
-            and options["kind"] not in _EVOLUTION and options["kind"] != "part_integral"):
-        common.add("residual_from")
-    if input_form(options, method) == "dense" and "projected" not in options:
+    if form == "dense" and "projected" not in options:
         fitted.add("scalar_inputs")
-    if options["kind"] in _POINT_SETS:
+    if kind in _POINT_SETS:
         fitted.add("point_frames")
-        if options["kind"] != "gnot":
-            fitted.add("graph_layout")
-    if options["kind"] == "gino":
+    if kind in _SPATIAL:
+        fitted.add("graph_layout")
+    if kind == "gino":
         common.update({"latent_grid", "modes"})
-    elif options["kind"] == "rigno":
+    elif kind == "rigno":
         common.add("regions")
-    elif options["kind"] == "transolver3":
+    elif kind == "transolver3":
         common.add("slices")
     elif family == "pod":
         common.update({"rank", "linear_axis", "feature_weights", "profile_step"})
@@ -138,25 +139,26 @@ def _option_names(options, method="field"):
         training.add("unscaled")
     elif family == "fourier":
         common.update({"modes", "center_field", "latent_grid"})
-        if options["kind"] == "cell_fno":
+        if kind == "cell_fno":
             return common | training, common
         common.update({"padding", "even_x"})
-        if options["kind"] == "fno":
+        if kind == "fno":
             common.add("tucker_rank_fraction")
     elif family == "conditioned":
         common.add("condition")
     elif family == "points":
         common.add("volume_grid")
-        if options["kind"] in {"cnn_deeponet", "multi_deeponet", "mionet"}:
+        if kind in {"cnn_deeponet", "multi_deeponet", "mionet"}:
             return common | training, common
         common.add("compact")
-    if options["kind"] == "mlp" or family in {"points", "local", "fourier", "pod"}:
+    if kind == "mlp" or family in {"points", "local", "fourier", "pod"}:
         common.add("input_rank")
-        if options.get("input_basis") in ("response", "variance"):
+        basis = options.get("input_basis")
+        if basis in ("response", "variance"):
             training.add("input_basis")
         else:
             common.add("input_basis")
-        if options.get("input_basis") == "interaction":
+        if basis == "interaction":
             fitted.update({"map_rank", "interacting"})
         if family != "pod" and "input_rank" in options:
             fitted.add("projected")
@@ -262,14 +264,11 @@ def _volume_output(options, spec):
     return axes, brackets(axes, points)
 
 
-def validate(options, spec, layouts, signature, *, built=False, validation=()):
-    """Also used on restoration; reject unsupported domains rather than resampling."""
+def _validate_sources(options, family, spec, layouts, signature):
+    """Check which spatial features can share the encoder's grid or point set."""
     kind = options["kind"]
-    if not built and kind not in MODELS:
-        raise ValueError(f"select model kind from {list(MODELS)}")
-    family = _family(options)
-    ndim = sum(k in spec["grid"] for k in "xyz")
-    external = set(options["features"]) & layouts.keys()
+    names = set(options["features"])
+    external = names & layouts.keys()
     variable = point_groups(options["features"], layouts)
     if variable and kind not in _POINT_SETS:
         raise ValueError(f"{kind}: case-specific point inputs require gino, rigno, gnot or part_integral")
@@ -278,7 +277,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     if kind in {"multi_deeponet", "mionet"} and len(options["features"]) < 2:
         raise ValueError(f"{kind} requires at least two input features")
     if kind == "cnn_deeponet":
-        maps = set(options["features"]) - _scalar_names(signature)
+        maps = names - _scalar_names(signature)
         if not maps:
             raise ValueError("cnn_deeponet requires at least one spatial map")
         if external and not any(
@@ -286,13 +285,59 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
             for group in spec["map_grids"].values()
         ):
             raise ValueError("cnn_deeponet requires all spatial features on one input grid, not point lists")
+    return variable
+
+
+def _validate_fourier(options, grid, ndim):
+    """The latent grid can be smaller than the data grid, before extension and padding."""
+    kind = options["kind"]
+    axes = "xyz"[:ndim][::-1]
+    shape = [len(grid[a]) for a in axes]
+    size = options.get("latent_grid")
+    if "latent_grid" in options and not (
+        isinstance(size, list) and len(size) == ndim
+        and all(type(n) is int and 2 <= n <= limit for n, limit in zip(size, shape))
+    ):
+        raise ValueError(f"latent_grid needs sizes in {axes} order within the original grid")
+    if kind == "cell_fno" and (not size or size == shape or any(n % m for n, m in zip(shape, size))):
+        raise ValueError("cell_fno needs latent_grid to divide each axis and reduce at least one")
+    even = options.get("even_x", False)
+    if type(even) is not bool:
+        raise ValueError("even_x must be boolean")
+    if (size or even or kind == "local_fno") and "x_edges" not in grid:
+        raise ValueError("local_fno, latent_grid and even_x require uniform cell centers and explicit faces")
+    if not isinstance(options.get("center_field", False), (bool, list)):
+        raise ValueError("center_field must be boolean or a list of scalar features")
+    if kind == "ffno" and ndim == 1:
+        raise ValueError("ffno requires a 2D or 3D grid")
+    padding = options.get("padding", 0)
+    if type(padding) is not int or padding < 0:
+        raise ValueError("padding must be a nonnegative integer")
+    if "tucker_rank_fraction" in options:
+        fraction = options["tucker_rank_fraction"]
+        if type(fraction) not in (int, float) or not 0 < fraction < 1:
+            raise ValueError("tucker_rank_fraction must be a number between 0 and 1, exclusive")
+        # Audit the actual retained band, including reflection and padding.
+        size, modes = _fourier_grid(options, shape)
+        _tucker_ranks(options.get("width", _WIDTH), _joint_modes(modes, size), fraction)
+
+
+def validate(options, spec, layouts, signature, *, built=False, validation=()):
+    """Check fitting or restoration constraints and return the selected variable point groups."""
+    kind = options["kind"]
+    if not built and kind not in MODELS:
+        raise ValueError(f"select model kind from {list(MODELS)}")
+    family = _family(options)
+    ndim = sum(k in spec["grid"] for k in "xyz")
+    groups = _validate_sources(options, family, spec, layouts, signature)
     if not built:
         training, _ = _option_names(options)
         check_keys(options, training, "model")
         if "volume_grid" in options:
             _volume_output(options, spec)
     for k in ("width", "rank", "input_rank"):
-        if type(options.get(k, 1)) is not int or options.get(k, 1) <= 0:
+        value = options.get(k, 1)
+        if type(value) is not int or value <= 0:
             raise ValueError(f"{k}: positive integer required")
     if kind in {"gnot", "transolver3"}:
         width = options.get("width", _WIDTH)
@@ -315,16 +360,11 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
         from .graph import validate_graph
         ndim = validate_graph(options, spec, layouts, _scalar_names(signature), signature.get("point_dimensions", {}))
     if family == "fourier" or kind == "gino":
-        axes = "xyz"[:ndim][::-1]
         modes = options.get("modes", _MODES)
-        if not (
-            type(modes) is int
-            and modes > 0
-            or isinstance(modes, list)
-            and len(modes) == ndim
-            and all(type(m) is int and m > 0 for m in modes)
-        ):
-            raise ValueError(f"modes needs a positive integer or positive integers in {axes} order")
+        if type(modes) is int:
+            modes = [modes] * ndim
+        if not (isinstance(modes, list) and len(modes) == ndim and all(type(m) is int and m > 0 for m in modes)):
+            raise ValueError(f"modes needs a positive integer or positive integers in {'xyz'[:ndim][::-1]} order")
     transformed = validate_transforms(options, spec["targets"], validation)
     if kind in _EVOLUTION:
         evolution.check_settings(options, spec, signature, ndim, built)
@@ -340,36 +380,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     elif family == "cell":
         validate_cell(options, spec, transformed)
     elif family == "fourier":
-        axes = "xyz"[:ndim][::-1]
-        size = options.get("latent_grid")
-        if "latent_grid" in options and not (
-            isinstance(size, list) and len(size) == ndim and all(
-                type(n) is int and 2 <= n <= len(spec["grid"][axis]) for n, axis in zip(size, axes)
-            )
-        ):
-            raise ValueError(f"latent_grid needs sizes in {axes} order within the original grid")
-        if kind == "cell_fno":
-            shape = [len(spec["grid"][a]) for a in axes]
-            if not size or size == shape or any(n % m for n, m in zip(shape, size)):
-                raise ValueError("cell_fno needs latent_grid to divide each axis and reduce at least one")
-        if type(options.get("even_x", False)) is not bool:
-            raise ValueError("even_x must be boolean")
-        if (size or options.get("even_x") or kind == "local_fno") and "x_edges" not in spec["grid"]:
-            raise ValueError("local_fno, latent_grid and even_x require uniform cell centers and explicit faces")
-        if not isinstance(options.get("center_field", False), (bool, list)):
-            raise ValueError("center_field must be boolean or a list of scalar features")
-        if kind == "ffno" and ndim == 1:
-            raise ValueError("ffno requires a 2D or 3D grid")
-        p = options.get("padding", 0)
-        if type(p) is not int or p < 0:
-            raise ValueError("padding must be a nonnegative integer")
-        if "tucker_rank_fraction" in options:
-            fraction = options["tucker_rank_fraction"]
-            if type(fraction) not in (int, float) or not 0 < fraction < 1:
-                raise ValueError("tucker_rank_fraction must be a number between 0 and 1, exclusive")
-            # Check the actual retained band, including reflection and padding, during audit.
-            size, modes = _fourier_grid(options, [len(spec["grid"][a]) for a in axes])
-            _tucker_ranks(options.get("width", _WIDTH), _joint_modes(modes, size), fraction)
+        _validate_fourier(options, spec["grid"], ndim)
     elif family == "pod":
         validate_pod(options, spec)
     if type(options.get("compact", False)) is not bool:
@@ -382,7 +393,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
     if options.get("compact") and "input_rank" in options:
         raise ValueError("compact input cannot project maps")
     if family == "conditioned" or isinstance(options.get("center_field"), list):
-        names = options.get("condition") if family == "conditioned" else options["center_field"]
+        names = _condition_names(options, "grid")
         if (
             not isinstance(names, list)
             or not names
@@ -394,6 +405,7 @@ def validate(options, spec, layouts, signature, *, built=False, validation=()):
             raise ValueError("condition must be among selected features")
     if type(options.get("weighted", False)) is not bool:
         raise ValueError("weighted must be a boolean")
+    return groups
 
 
 def _scalar_names(signature):
@@ -422,9 +434,9 @@ def scalar_inputs(options, form, signature, ndim, layouts):
 
 
 def check_query(options, sample, scalars):
+    dtype = torch.float32 if options.get("precision") == "float32" else torch.float64
     for key in options.get("point_frames", {}):
         w = point_weights(sample.map_axes[key])
-        dtype = torch.float32 if options.get("precision") == "float32" else torch.float64
         if ((w / w.sum()).to(dtype) == 0).any():
             raise ValueError(f"{key}: point weight vanishes at the model precision")
     if options["kind"] in _EVOLUTION:
@@ -435,9 +447,9 @@ def check_query(options, sample, scalars):
     if options["kind"] == "unet" and "input_rank" not in options:
         return
     # A fixed encoder grid is fine if it is independent of the requested grid.
-    if family == "points" and "volume_grid" not in options and scalars is not None:
-        if set(options["features"]) <= set(scalars) | sample.map_axes.keys():
-            return
+    if (family == "points" and "volume_grid" not in options and scalars is not None
+            and set(options["features"]) <= set(scalars) | sample.map_axes.keys()):
+        return
     raise ValueError(f"{sample.id}: use unprojected unet or grid-independent coordinate inputs for a case grid")
 
 
@@ -456,20 +468,20 @@ def _check_constant(sample, names):
             raise ValueError(f"{sample.id}: {k} must be spatially constant")
 
 
-def prepare_options(options, data, spec, *, validation):
+def prepare_options(options, data, spec, *, layouts, validation):
     """Resolve how to fit a candidate independently of its input layout."""
     sample = data["train"][0][0]
     features = options["features"]
-    layouts = map_layouts(spec) if "point_dimensions" in sample.signature else sample.map_axes
-    validate(options, spec, layouts, sample.signature, validation=validation)
+    groups = validate(options, spec, layouts, sample.signature, validation=validation)
     family = _family(options)
     method = "field"
-    if options.get("input_basis", "variance") != "variance":
+    basis = options.get("input_basis")
+    if basis in ("response", "interaction"):
         if sample.signature["timed"] or any(y.keys() != spec["targets"].keys() for _, y in data["train"]):
             raise ValueError("response projection needs steady cases with each training target")
         if any(s.query_grid is not None for s, _ in data["train"]):
             raise ValueError("response projection needs a common training target grid")
-    if options.get("input_basis") == "interaction":
+    if basis == "interaction":
         options["interacting"] = [j for j, k in enumerate(features) if k in sample.signature["conditions"]]
         if not options["interacting"] or "linear_axis" in options or options.get("feature_weights"):
             raise ValueError("interaction requires scalar conditions and no linear_axis or feature_weights")
@@ -490,11 +502,13 @@ def prepare_options(options, data, spec, *, validation):
             names = [k for k in names if any(
                 not torch.equal(s.raw[k], sample.raw[k][:1].expand_as(s.raw[k])) for s, _ in data["train"]
             )]
-        options["projected"] = names
-        if not options["projected"]:
+        if not names:
             raise ValueError("input_rank requires a varying input map")
-    trend = options.get("center_field")
-    if trend:
+        options["projected"] = names
+    elif form == "dense":
+        scalar = _scalar_names(sample.signature)
+        options["scalar_inputs"] = [k for k in features if k in scalar]
+    if options.get("center_field"):
         for key in spec["targets"]:
             if not any(key in y and torch.isfinite(y[key]).any() for _, y in data["train"]):
                 raise ValueError(f"{key}: center_field needs grid observations")
@@ -506,10 +520,6 @@ def prepare_options(options, data, spec, *, validation):
         if options["kind"] in evolution.CELL_STEPS and any(len(s.t) < 2 for s, _ in data["train"]):
             raise ValueError(f"{options['kind']} needs an interval in each training trajectory")
         evolution.fit_clock(options, data["train"])
-    if form == "dense" and "projected" not in options:
-        scalar = _scalar_names(sample.signature)
-        options["scalar_inputs"] = [k for k in features if k in scalar]
-    groups = point_groups(features, layouts)
     if groups:
         fit_points(options, data["train"], groups)
         if options["kind"] in _SPATIAL:
@@ -549,7 +559,7 @@ def fit_statistics(training, physical, *, options, spec):
 
 
 class FullGrid(nn.Module):
-    def __init__(self, inputs, k, spatial, width, rank):
+    def __init__(self, inputs, k, spatial, width, rank=0, *, fitted=None):
         super().__init__()
         self.shape = (k, *spatial)
         d = math.prod(self.shape)
@@ -559,8 +569,10 @@ class FullGrid(nn.Module):
             nn.Tanh(),
             nn.Linear(width, rank or d),
         )
-        self.register_buffer("basis", torch.zeros(rank, d))
-        self.register_buffer("center", torch.zeros(d))
+        # Reuse the fitted POD buffers. Only restoration needs empty placeholders.
+        center, basis = fitted if fitted is not None else (torch.zeros(d), torch.zeros(rank, d))
+        self.register_buffer("basis", basis)
+        self.register_buffer("center", center)
 
     def forward(self, z):
         result = self.fit(z)
@@ -1158,162 +1170,181 @@ def _map_projection(options, spec, training, stats, indices, pixels):
     return map_modes(maps, training, options, spec, stats, pixels, weighted=weighted, measure=space)
 
 
-def build(options, shape, *, spec, signature, layouts, training=None, stats=None, method=None):
-    """Restoration uses saved construction options and weights without training fields."""
-    spec = dict(spec, targets=output_units(spec, options, fitting=training is not None))
-    family = _family(options)
-    if training is None:  # Fitting already checked user options in prepare_options.
-        # Only saved POD decoders need the fitted support to distinguish their input.
-        if family == "pod" and "spatial" in options:
-            method = "coefficients"
-        options = restoration_options(options, method)
-        validate(options, spec, layouts, signature, built=True)
+def _build_grid(options, shape, spec, training, stats):
+    """Construct a spatial or history operator. Ordinary grids include the position channels."""
     c, k, *spatial = shape
     ndim = len(spatial)
+    channels = c + ndim
+    if "projected" in options:
+        channels += options["input_rank"]
     width = options.get("width", _WIDTH)
     kind = options["kind"]
-    form = input_form(options, method)
-    if training is not None and "point_dimensions" in signature:
-        layouts = map_layouts(spec)
-    scalar_names = scalar_inputs(options, form, signature, ndim, layouts)
-    inputs = c if form == "vector" else c * math.prod(spatial)
-    order = range(c)
+    if kind == "transolver3":
+        from .transolver import Transolver
+        return Transolver(channels, k, width, options.get("slices", 32))
+    if kind == "unet":
+        return UNet(channels, k, width, ndim)
+    if kind == "cno":
+        return CNO(channels, k, width, spatial, "x_edges" in spec["grid"])
+    if kind == "cell_cnn":
+        return CellCNN(channels, k, width, options, spec, stats)
+    if kind == "film_unet":
+        controls = [options["features"].index(name) for name in options["condition"]]
+        return FiLMUNet(channels, k, width, controls, ndim)
+    if kind == "periodic_step":
+        return evolution.PeriodicStep(options["features"], options["initial_features"], k, width,
+                                      spatial, _CONV[ndim - 1], _history)
+    if kind == "transport_reaction":
+        from .transport import TransportReaction
+        if training is not None:
+            options.setdefault("integration", "split")
+            options.setdefault("cell_geometry", "faces")
+        return TransportReaction(options, spec, width, stats, _history)
+    if kind == "diffusion_reaction":
+        return evolution.DiffusionReaction(options, spec["grid"], width, stats, _history)
+    if kind == "gru":
+        return GridGRU(channels, k, width, ndim)
+    if kind == "conv_rnn":
+        return ConvRNN(channels, k, width, ndim)
+    if _family(options) != "fourier":
+        raise ValueError(f"missing predictor construction for {kind!r}")
+
+    size, modes = _fourier_grid(options, spatial)
+    basis = _local_basis(spec["grid"], options.get("latent_grid", spatial)) if kind == "local_fno" else None
+
+    def layer(resolution):
+        if kind == "ffno":
+            return AxialFourierLayer(width, modes, resolution)
+        return FourierLayer(width, modes, resolution, basis, options.get("tucker_rank_fraction"))
+
+    if kind == "cell_fno":
+        # This operator receives fine cells and owns its coarse path.
+        return CellFNO(channels, k, width, spatial, size, layer, spec)
+    if kind == "uno":
+        model = UNO(channels, k, width, size, layer)
+    elif kind in {"fno", "local_fno", "ffno"}:
+        conv = _CONV[ndim - 1]
+        model = nn.Sequential(conv(channels, width, 1), layer(size), layer(size), conv(width, k, 1))
+    else:
+        raise ValueError(f"unsupported Fourier model {kind!r}")
+    model.fourier_shape = size
+    if "latent_grid" in options:
+        model.output_size = tuple(spatial)
+    return model
+
+
+def _build_encoder(options, shape, spec, signature, layouts, scalars, maps, training, stats):
+    """Size each input on its own support before choosing a field or independent point decoder."""
+    c, k, *spatial = shape
+    width = options.get("width", _WIDTH)
+    kind = options["kind"]
+    names = options["features"]
+    if kind == "vector":
+        return FullGrid(c, k, spatial, width)
     if "projected" in options:
-        indices = [options["features"].index(k) for k in options["projected"]]
-        size = options.get("latent_grid", spatial)
-        pixels = sum(_map_size(layouts.get(k), size) for k in options["projected"])
-        mean, map_basis, coupling = _map_projection(options, spec, training, stats, indices, pixels)
-        if scalar_names is not None:
-            scalars = [i for i in range(c) if i not in indices]
-            order = scalars + indices
-            inputs = len(scalars) + options["input_rank"]
-        else:
-            c += options["input_rank"]
-    elif scalar_names is not None:
-        names = options["features"]
-        sizes = [1 if name in scalar_names else _map_size(layouts.get(name), spatial) for name in names]
+        sizes = [1] * (c - len(maps)) + [options["input_rank"]]
+    elif scalars is None:
+        # Older archives stored the entire frame, including broadcast scalars.
+        sizes = [math.prod(spatial)] * c
+    else:
+        sizes = [1 if name in scalars else _map_size(layouts.get(name), spatial) for name in names]
         sizes.extend([1] * (c - len(names)))  # The clock and optional elapsed time.
-        inputs = sum(sizes)
-    center = options.get("center_field")
-    if center:
-        reference = fit_reference(options, spec, shape[1:], training, stats)
-    if kind == "pod" and method == "coefficients":
-        model = build_branch(options, shape, spec, training, stats)
-    elif kind == "part_integral":
+
+    if kind == "part_integral":
         from .graph import PartIntegral
-        model = PartIntegral(options, spec, layouts, sizes, spatial, width, k)
-    elif kind in {"gino", "rigno"}:
+        return PartIntegral(options, spec, layouts, sizes, spatial, width, k)
+    if kind in {"gino", "rigno"}:
         from .graph import SpatialOperator
         fourier = None
         if kind == "gino":
             size, modes = _fourier_grid(options, spatial)
             fourier = size, nn.Sequential(FourierLayer(width, modes, size), FourierLayer(width, modes, size))
-        model = SpatialOperator(options, spec, layouts, sizes, scalar_names, spatial, width, k, fourier)
-    elif kind == "gnot":
+        return SpatialOperator(options, spec, layouts, sizes, scalars, spatial, width, k, fourier)
+    if kind == "gnot":
         from .gnot import GNOT
-        model = GNOT(width, k, spatial, spec, layouts, options, sizes, scalar_names,
-                     signature.get("point_dimensions", {}))
-    elif kind == "transolver3":
-        from .transolver import Transolver
-        model = Transolver(c + ndim, k, width, options.get("slices", 32))
-    elif kind in {"mlp", "vector", "pod"}:
+        return GNOT(width, k, spatial, spec, layouts, options, sizes, scalars, signature.get("point_dimensions", {}))
+    if kind in {"mlp", "pod"}:
         rank = options.get("rank", 0)
-        fitting_basis = family == "pod" and training is not None
-        if fitting_basis:
-            field_center, basis = field_basis(training, spec, stats, options.get("weighted", False), rank)
-            rank = options["rank"] = len(basis)
-        model = FullGrid(inputs, k, spatial, width, rank)
-        if fitting_basis:
-            model.center = field_center
-            model.basis = basis
-    elif kind == "rbf":
-        model = RBF(options, shape, spec, layouts)
-    elif family == "points":
-        dimension = 3 if "volume_grid" in options else ndim
-        if kind == "coordinate":
-            model = Coordinate(inputs, k, dimension, width)
-        else:
-            if kind == "mionet":
-                branch = ProductBranch(sizes, k, width)
-            elif kind == "multi_deeponet":
-                encoder = BranchFusion(sizes, width)
-                branch = nn.Sequential(encoder, nn.Linear(encoder.size, k * width), nn.Unflatten(1, (k, width)))
-            elif kind in {"deeponet", "cnn_deeponet"}:
-                encoder = nn.Flatten()
-                if kind == "cnn_deeponet":
-                    maps = [i for i, name in enumerate(options["features"]) if name not in scalar_names]
-                    # Trailing time columns are scalars too. Keep the fitted order within each group.
-                    order = [i for i in range(c) if i not in maps] + maps
-                    axes = layouts.get(options["features"][maps[0]])
-                    source = map_shape(axes) if axes else spatial
-                    encoder = ConvEncoder(c - len(maps), len(maps), source, width)
-                    inputs = encoder.size
-                branch = _dense_branch(encoder, inputs, k, width)
-            else:
-                raise ValueError(f"unknown point decoder {kind}")
-            model = DeepONet(branch, k, dimension, width)
-    elif kind == "unet":
-        model = UNet(c + ndim, k, width, ndim)
-    elif kind == "cno":
-        model = CNO(c + ndim, k, width, spatial, "x_edges" in spec["grid"])
-    elif kind == "cell_cnn":
-        model = CellCNN(c + 2, k, width, options, spec, stats)
-    elif kind == "film_unet":
-        controls = [options["features"].index(name) for name in options["condition"]]
-        model = FiLMUNet(c + ndim, k, width, controls, ndim)
-    elif kind == "periodic_step":
-        model = evolution.PeriodicStep(options["features"], options["initial_features"], k, width,
-                                      spatial, _CONV[ndim - 1], _history)
-    elif kind == "transport_reaction":
-        from .transport import TransportReaction
-        if training is not None:
-            options.setdefault("integration", "split")
-            options.setdefault("cell_geometry", "faces")
-        model = TransportReaction(options, spec, width, stats, _history)
-    elif kind == "diffusion_reaction":
-        model = evolution.DiffusionReaction(options, spec["grid"], width, stats, _history)
-    elif kind == "gru":
-        model = GridGRU(c + ndim, k, width, ndim)
-    elif kind == "conv_rnn":
-        model = ConvRNN(c + ndim, k, width, ndim)
-    elif family == "fourier":
-        conv = _CONV[ndim - 1]
-        size, modes = _fourier_grid(options, spatial)
-        basis = _local_basis(spec["grid"], options.get("latent_grid", spatial)) if kind == "local_fno" else None
+        fitted = None
+        if kind == "pod" and training is not None:
+            fitted = field_basis(training, spec, stats, options.get("weighted", False), rank)
+            rank = options["rank"] = len(fitted[1])
+        return FullGrid(sum(sizes), k, spatial, width, rank, fitted=fitted)
 
-        def layer(resolution):
-            if kind == "ffno":
-                return AxialFourierLayer(width, modes, resolution)
-            return FourierLayer(width, modes, resolution, basis, options.get("tucker_rank_fraction"))
-
-        if kind in {"fno", "local_fno", "ffno"}:
-            model = nn.Sequential(
-                conv(c + ndim, width, 1), layer(size), layer(size), conv(width, k, 1),
-            )
-        elif kind == "cell_fno":
-            model = CellFNO(c + ndim, k, width, spatial, size, layer, spec)
-        elif kind == "uno":
-            model = UNO(c + ndim, k, width, size, layer)
-        else:
-            raise ValueError(f"unsupported Fourier model {kind!r}")
-        if kind != "cell_fno":
-            model.fourier_shape = size
-            if "latent_grid" in options:
-                model.output_size = tuple(spatial)
+    dimension = 3 if "volume_grid" in options else len(spatial)
+    if kind == "coordinate":
+        return Coordinate(sum(sizes), k, dimension, width)
+    if kind == "mionet":
+        branch = ProductBranch(sizes, k, width)
+    elif kind == "multi_deeponet":
+        encoder = BranchFusion(sizes, width)
+        branch = nn.Sequential(encoder, nn.Linear(encoder.size, k * width), nn.Unflatten(1, (k, width)))
+    elif kind == "cnn_deeponet":
+        axes = layouts.get(names[maps[0]])
+        source = map_shape(axes) if axes else spatial
+        encoder = ConvEncoder(c - len(maps), len(maps), source, width)
+        branch = _dense_branch(encoder, encoder.size, k, width)
+    elif kind == "deeponet":
+        branch = _dense_branch(nn.Flatten(), sum(sizes), k, width)
     else:
-        raise ValueError(f"missing predictor construction for {kind!r}")
+        raise ValueError(f"unknown point decoder {kind}")
+    return DeepONet(branch, k, dimension, width)
+
+
+def build(options, shape, *, spec, signature, layouts, training=None, stats=None, method=None):
+    """Restoration uses saved construction options and weights without training fields."""
+    spec = dict(spec, targets=output_units(spec, options, fitting=training is not None))
+    family = _family(options)
+    if training is None:
+        # Only saved POD decoders need the fitted support to distinguish their input.
+        if family == "pod" and "spatial" in options:
+            method = "coefficients"
+        options = restoration_options(options, method)
+        groups = validate(options, spec, layouts, signature, built=True)
+    else:
+        groups = point_groups(options["features"], layouts)
+
+    form = input_form(options, method)
+    c, _, *spatial = shape
+    names = options["features"]
+    scalars = scalar_inputs(options, form, signature, len(spatial), layouts)
+    maps = []
+    projection = None
     if "projected" in options:
-        model.map_indices = indices
-        if scalar_names is not None:
-            model.scalar_count = len(scalars)
-            model.controls = [scalars.index(i) for i in options.get("interacting", ())]
-        model.register_buffer("map_mean", mean)
-        model.register_buffer("projection", map_basis)
-        model.register_buffer("coupling", coupling)
-    model.point_groups = point_groups(options["features"], layouts)
+        maps = [names.index(key) for key in options["projected"]]
+        size = options.get("latent_grid", spatial)
+        pixels = sum(_map_size(layouts.get(key), size) for key in options["projected"])
+        projection = _map_projection(options, spec, training, stats, maps, pixels)
+    elif options["kind"] == "cnn_deeponet":
+        maps = [i for i, key in enumerate(names) if key not in scalars]
+    center = options.get("center_field")
+    reference = fit_reference(options, spec, shape[1:], training, stats) if center else {}
+
+    if family == "rbf":
+        model = RBF(options, shape, spec, layouts)
+    elif form == "fixed":
+        model = build_branch(options, shape, spec, training, stats)
+    elif form in {"grid", "history"}:
+        model = _build_grid(options, shape, spec, training, stats)
+    else:
+        model = _build_encoder(options, shape, spec, signature, layouts, scalars, maps, training, stats)
+
+    order = range(c)
+    if scalars is not None and (maps or projection is not None):
+        # Both projected and convolutional encoders put clocks before the spatial maps.
+        direct = [i for i in range(c) if i not in maps]
+        order = direct + maps
+        if projection is not None:
+            model.scalar_count = len(direct)
+            model.controls = [direct.index(i) for i in options.get("interacting", ())]
+    if projection is not None:
+        model.map_indices = maps
+        for key, value in zip(("map_mean", "projection", "coupling"), projection, strict=True):
+            model.register_buffer(key, value)
+    model.point_groups = groups
     model.output_units = spec["targets"]
     model.input_form = form
-    model.scalar_inputs = scalar_names
+    model.scalar_inputs = scalars
     model.frame_order = order
     if "volume_grid" in options:
         model.volume_axes, pairs = _volume_output(options, spec)
@@ -1321,11 +1352,11 @@ def build(options, shape, *, spec, signature, layouts, training=None, stats=None
     model.options = options
     model.condition_names = _condition_names(options, form)
     model = model.float() if options.get("precision") == "float32" else model.double()
-    if center:
-        for key, value in reference.items():
-            model.register_buffer(key, value)
-        if isinstance(center, list):
-            model.controls = [options["features"].index(key) for key in center]
+    # Register the double precision reference after casting the network.
+    for key, value in reference.items():
+        model.register_buffer(key, value)
+    if isinstance(center, list):
+        model.controls = [names.index(key) for key in center]
     return model
 
 

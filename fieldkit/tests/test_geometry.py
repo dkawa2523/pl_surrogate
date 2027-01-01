@@ -170,3 +170,13 @@ class AssemblyTests(unittest.TestCase):
         parts["a"]["terminal"] = "P"
         with self.assertRaisesRegex(ValueError, "not connected"):
             encode_geometry(g, x, y)
+
+    def test_role_distance_and_independent_contact_channels(self):
+        assembly = dict(
+            parts={"a": circle(1, 1, .5, role="wall"), "b": circle(2, 1, .5, role="source")},
+            links=[dict(a="a", b="b", couplings=dict(thermal=2, electric=0))],
+        )
+        fields = encode_geometry(assembly, [1, 1.5, 2], [0, 1])
+        self.assertAlmostEqual(fields["geom_sdf_wall"][1, 2], 0.5)
+        self.assertAlmostEqual(fields["geom_link_thermal"][1, 1], 2)
+        self.assertFalse(fields["geom_link_electric"].any())

@@ -11,12 +11,16 @@ from pl_field import Predictor, audit, fit, run_prediction, search
 
 
 class ModelComparison(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        cls.addClassCleanup(torch.set_num_threads, torch.get_num_threads())
         torch.set_num_threads(1)
+
+    def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.run = self.root / "run"
+        self.run_dir = self.root / "run"
         x = np.linspace(0, 1, 7)
         self.row = {
             "id": "probe",
@@ -45,42 +49,42 @@ class ModelComparison(unittest.TestCase):
         p.write_text(json.dumps(obj))
         return p
 
+    def fit_job(self):
+        return fit(self.write(self.job), self.run_dir)
+
+    def validation(self, label):
+        return json.loads((self.run_dir / label / "validation.json").read_bytes())
+
     def test_fine_coarse_and_conditioned_models(self):
+        uno = dict(kind="uno", modes=[2, 3], padding=1)
         self.job["models"] = {
             "table": {"kind": "vector", "features": ["V"]},
             "local": {"kind": "film_unet", "condition": ["V"]},
             "operator": {"kind": "fno", "modes": [2, 3]},
-            "data": {
-                "kind": "uno",
-                "modes": [2, 3],
-                "padding": 1,
-                "physics_weights": {},
-            },
-            "physics": {
-                "kind": "uno",
-                "modes": [2, 3],
-                "padding": 1,
-                "physics_weights": {"right": 2.0},
-            },
+            "data": dict(uno, physics_weights={}),
+            "physics": dict(uno, physics_weights={"right": 2.0}),
         }
         for options in self.job["models"].values():
             options.update(width=4, epochs=2)
         self.job["selection"] = {"masks": {"u": "strip"}, "scales": {"u": 2.0}}
         src = self.write(self.job)
         self.assertEqual(audit(src)["models"]["table"]["training_max"], [5.0])
-        report = fit(src, self.run)
+        report = fit(src, self.run_dir)
         # The validation-only region is not a required predictor input.
         probe = dict(id="bare", conditions=self.row["conditions"])
-        table = Predictor(self.run, "table")
-        np.testing.assert_array_equal(table.predict(probe)["fields"]["u"], table.predict(self.row)["fields"]["u"])
+        models = {label: Predictor(self.run_dir, label) for label in report["models"]}
+        self.assertEqual(set(models), set(self.job["models"]))
+        bare = models["table"].predict(probe)["fields"]["u"]
         with self.assertRaises(ValueError):
-            Predictor(self.run, "operator").predict(probe)
+            models["operator"].predict(probe)
         with self.assertRaisesRegex(ValueError, "strip"):
-            table.predict(probe, physics=[dict(name="coefficient", expr="strip*u", unit="V")])
+            models["table"].predict(probe, physics=[dict(name="coefficient", expr="strip*u", unit="V")])
+
         request = self.write({"cases": [self.row]})
+        val = self.job["cases"][-1]
         predictions = {}
-        for label, result in report["models"].items():
-            model = Predictor(self.run, model=label)
+        for label, model in models.items():
+            result = report["models"][label]
             pred = model.predict(self.row)
             self.assertEqual(result["selection_scales"], {"u": 2.0})
             self.assertEqual(pred["selected"], report["selected"])
@@ -95,24 +99,25 @@ class ModelComparison(unittest.TestCase):
             np.testing.assert_array_equal(again["fields"]["u"], a)
             self.assertEqual(a.shape, (1, 5, 7))
             self.assertAlmostEqual(pred["physics"]["right"]["max_abs"], abs(a[:, :, -1] - 3).max())
-            val = self.job["cases"][-1]
             u = model.predict({**self.row, "conditions": val["conditions"]})["fields"]["u"]
             # The strip contains two interior columns. The two y endpoints have half weight.
             sq = (u - np.array(val["truth"]["u"])) ** 2
             mse = np.average(sq[:, :, 2:4].mean(2)[0], weights=[1, 2, 2, 2, 1])
             self.assertAlmostEqual(result["score"], np.sqrt(mse) / 2)
             folder = self.root / label
-            batch = run_prediction(self.run, request, folder, model=label)
+            batch = run_prediction(self.run_dir, request, folder, model=label)
             self.assertEqual(batch["model_digest"], pred["model_digest"])
             with np.load(folder / batch["cases"][0]["file"]) as z:
                 np.testing.assert_allclose(z["u"], a)
             predictions[label] = a
+        np.testing.assert_array_equal(bare, predictions["table"])
         self.assertGreater(abs(predictions["physics"] - predictions["data"]).max(), 1e-8)
 
     def test_unit_multipliers_preserve_extrapolation_and_constant_log_field(self):
         common = dict(kind="vector", epochs=1, log_targets=["p"])
-        self.job.update(physics=[], models={"linear": common, "log": dict(common, log_features=["C"])})
-        values = {name: [] for name in self.job["models"]}
+        models = {"linear": common, "log": dict(common, log_features=["C"])}
+        self.job.update(physics=[], models=models)
+        values = {name: [] for name in models}
         for unit, c, pressure, p in [("F", 1e-12, "Pa", 1.), ("pF", 1., "kPa", .001)]:
             self.job.update(units={"V": "V", "C": unit}, targets={"p": pressure},
                             physical_scales={"p": p})
@@ -164,29 +169,32 @@ class ModelComparison(unittest.TestCase):
             "together": dict(opts, batch_size=3, microbatch=2),
             "short": dict(opts, batch_size=2, precision="float32", schedule="cosine"),
         }
-        fit(self.write(self.job), self.run)
+        self.fit_job()
 
-        def prediction(label):
-            return Predictor(self.run, label).predict(self.row)["fields"]["u"]
+        def replay(label, updates):
+            history = self.validation(label)["history"]
+            self.assertEqual([entry["updates"] for entry in history], updates)
+            u = Predictor(self.run_dir, label).predict(self.row)["fields"]["u"]
+            return u, [entry["loss"] for entry in history]
 
-        np.testing.assert_allclose(prediction("original"), prediction("together"), atol=1e-12)
-        self.assertTrue(np.isfinite(prediction("short")).all())
-        for label, updates in (("original", 2), ("together", 2), ("short", 4)):
-            history = json.loads((self.run / label / "validation.json").read_text())["history"]
-            self.assertEqual(history[-1]["updates"], updates)
+        original, losses = replay("original", [1, 2])
+        together, batched = replay("together", [1, 2])
+        short, _ = replay("short", [2, 4])
+        np.testing.assert_allclose(original, together, rtol=1e-12, atol=1e-12, equal_nan=False)
+        np.testing.assert_allclose(batched, losses, rtol=1e-12, atol=1e-12, equal_nan=False)
+        self.assertTrue(np.isfinite(short).all())
 
     def test_no_winner_when_required_physics_is_unmet(self):
         self.job["models"] = {"m": {"kind": "mlp", "epochs": 1}}
         self.job["physics"] = [{"name": "offset", "expr": "u-u+1", "unit": "V"}]
         self.job["selection"] = {"max_residual": {"offset": 0.5}}
-        self.assertIsNone(fit(self.write(self.job), self.run)["selected"])
+        source = self.write(self.job)
+        self.assertIsNone(fit(source, self.run_dir)["selected"])
         with self.assertRaises(ValueError):
-            Predictor(self.run)
+            Predictor(self.run_dir)
         with self.assertRaisesRegex(ValueError, "validation winner"):
-            run_prediction(
-                self.run, self.write(self.job), self.root / "holdout", model="m", test=True
-            )
-        result = Predictor(self.run, "m").predict(self.row)
+            run_prediction(self.run_dir, source, self.root / "holdout", model="m", test=True)
+        result = Predictor(self.run_dir, "m").predict(self.row)
         self.assertIsNone(result["selected"])
         self.assertEqual(result["physics"]["offset"]["max_abs"], 1.0)
 
@@ -198,8 +206,8 @@ class ModelComparison(unittest.TestCase):
             gradient_length={"u": .3})})
         for row in self.job["cases"]:
             row["truth"]["u"] = [[1, 3, None, 8, None, None, 9]] * 5
-        fit(self.write(self.job), self.run)
-        p = Predictor(self.run)
+        self.fit_job()
+        p = Predictor(self.run_dir)
         expected = []
         for row in self.job["cases"][:2]:
             u = p.predict({**self.row, "conditions": row["conditions"]})["fields"]["u"][0]
@@ -210,8 +218,7 @@ class ModelComparison(unittest.TestCase):
             v = np.average(r**2, axis=1, weights=wx) + dx**2
             expected.append(np.average(v, weights=[1, 2, 2, 2, 1])
                             + np.average((dy**2).mean(0), weights=wx))
-        history = json.loads((self.run / "m/validation.json").read_text())["history"]
-        self.assertAlmostEqual(history[0]["loss"], np.mean(expected))
+        self.assertAlmostEqual(self.validation("m")["history"][0]["loss"], np.mean(expected))
 
     def test_same_training_fields_give_same_fit_with_other_input_and_validation_layouts(self):
         grid = dict(x=[0, .1, 1], y=[0, 1])
@@ -221,8 +228,8 @@ class ModelComparison(unittest.TestCase):
                    models={"net": dict(kind="coordinate", features=["p"], epochs=1)})
         probe = dict(id="q", conditions={"p": 1})
         state = torch.get_rng_state()
-        fit(self.write(job), self.run)
-        before = Predictor(self.run).predict(probe)["fields"]["T"]
+        fit(self.write(job), self.run_dir)
+        before = Predictor(self.run_dir).predict(probe)["fields"]["T"]
         self.assertTrue(torch.equal(state, torch.get_rng_state()))
         job["units"]["Q"] = "K/s"
         job["map_grids"] = {"feed": dict(grid={"x": [0, 1]}, maps=["Q"])}
@@ -249,22 +256,23 @@ class ModelComparison(unittest.TestCase):
             v = row["conditions"]["V"]
             row["truth"]["u"] = (np.array(row["truth"]["u"]) - 4).tolist()
             row["truth"]["T"] = (np.array(row["maps"]["strip"]) * np.exp(v)).tolist()
-        report = fit(self.write(self.job), self.run)["models"]["smooth"]
+        report = self.fit_job()["models"]["smooth"]
         self.assertNotIn("epoch", report)
-        record = json.loads((self.run / "smooth/validation.json").read_text())
+        record = self.validation("smooth")
         self.assertEqual(record["options"]["ridge"], .1)
         self.assertNotIn("updates", record["history"][0])
         self.assertNotIn("epoch", record["history"][0])
-        p = Predictor(self.run)
+        p = Predictor(self.run_dir)
         self.assertNotIn("ridge", p.options)
-        outputs = p.predict({**self.row, "conditions": {"V": 4}})["fields"]
+        probe = {**self.row, "conditions": {"V": 4}}
+        outputs = p.predict(probe)["fields"]
         # Two standardized training values -1,+1, query at 0.5. Both centered targets
         # have direction [-2,+2] with kernel eigenvalue 1-exp(-0.5).
         value = 3 + 2 * (np.exp(-0.5**2 / 8) - np.exp(-1.5**2 / 8)) / (1.1 - np.exp(-0.5))
         np.testing.assert_allclose(outputs["u"][0, :, -1], value - 4)
         np.testing.assert_allclose(outputs["T"][0, :, 2:4], np.exp(value))
         # These two training cases span exactly one centred direction.
-        reduced = Predictor(self.run, "reduced").predict({**self.row, "conditions": {"V": 4}})
+        reduced = Predictor(self.run_dir, "reduced").predict(probe)
         for key in outputs:
             np.testing.assert_allclose(outputs[key], reduced["fields"][key], atol=1e-12, rtol=0)
         self.assertTrue(np.isnan(outputs["T"][0, :, -1]).all())
@@ -289,8 +297,8 @@ class ModelComparison(unittest.TestCase):
         probe = row("val", .5, "val")
         self.job["cases"] = [row(i, v, "train") for i, v in enumerate(x)] + [probe]
         self.job["models"] = {"map": dict(kind="rbf", log_features=["V"])}
-        fit(self.write(self.job), self.run)
-        p = Predictor(self.run)
+        self.fit_job()
+        p = Predictor(self.run_dir)
         value = p.predict({**self.row, "maps": probe["maps"]})
         gram = np.exp(-.5 * ((x - x[:, None]) / x.std())**2) + 1e-6 * np.eye(len(x))
         expected = np.exp(-.5 * ((x - .5) / x.std())**2) @ np.linalg.solve(gram, x)
@@ -310,8 +318,8 @@ class ModelComparison(unittest.TestCase):
         for case in self.job["cases"]:
             t = np.full((5, 7), case["conditions"]["V"])
             case["truth"] = {"a": t.tolist(), "b": (2 * t).tolist()}
-        fit(self.write(self.job), self.run)
-        p = Predictor(self.run)
+        self.fit_job()
+        p = Predictor(self.run_dir)
         fields = p.predict(self.row)["fields"]
         self.assertGreater(min(v.min() for v in fields.values()), 0)
         # Prescribe an amplitude independent of how the network estimates it.
@@ -342,8 +350,8 @@ class ModelComparison(unittest.TestCase):
                 "truth": {"density": (load * v**x).tolist(),
                           "bias": (2 * np.sinh(np.log(v) * x - load)).tolist()},
             })
-        fit(self.write(self.job), self.run)
-        predictor = Predictor(self.run)
+        self.fit_job()
+        predictor = Predictor(self.run_dir)
         for v in [.5, 2., 6.]:
             case = {**self.row, "conditions": {"V": v, "load": 2}}
             result = predictor.predict(case)
@@ -366,7 +374,8 @@ class ModelComparison(unittest.TestCase):
                          log_targets=["u"], ridge=1e-10, epochs=3, weighted=True,
                        profile_step={"field": "u", "axis": "x", "side": "high"})
         deviation = dict(options, profile_step=dict(options["profile_step"], position_term="deviation"))
-        self.job.update(physics=[], masks={"u": "strip"}, models={"step": options, "amplitude": deviation}, cases=[])
+        models = {"step": options, "amplitude": deviation}
+        self.job.update(physics=[], masks={"u": "strip"}, models=models, cases=[])
         self.job["units"]["load"] = "W"
         for v, load in [(1, 1), (2, 1), (1, 2), (2, 2), (1, 4), (2, 4), (4, 1)]:
             self.job["cases"].append({
@@ -374,9 +383,9 @@ class ModelComparison(unittest.TestCase):
                 "maps": {"strip": mask.tolist()}, "split": "val" if v == 4 else "train",
                 "truth": {"u": np.tile(np.exp(base + v * load * slope), (5, 1)).tolist()},
             })
-        fit(self.write(self.job), self.run)
-        for name in self.job["models"]:
-            model = Predictor(self.run, model=name)
+        self.fit_job()
+        for name in models:
+            model = Predictor(self.run_dir, model=name)
             for power in (2, 4, 8):
                 u = model.predict(dict(id="new", conditions=dict(V=power, load=1),
                                        maps={"strip": mask.tolist()}))["fields"]["u"][0]
@@ -397,8 +406,8 @@ class ModelComparison(unittest.TestCase):
             row["maps"] = {"strip": np.roll(self.row["maps"]["strip"], j, axis=1).tolist()}
         source = self.write(self.job)
         self.assertEqual(audit(source)["models"]["shape"]["projected"], ["strip"])
-        fit(source, self.run)
-        predictor = Predictor(self.run)
+        fit(source, self.run_dir)
+        predictor = Predictor(self.run_dir)
         for row in self.job["cases"][:2]:
             result = predictor.predict({**self.row, "maps": row["maps"]})
             np.testing.assert_allclose(result["fields"]["u"][0], row["truth"]["u"], atol=1e-7)
@@ -438,14 +447,15 @@ class ModelComparison(unittest.TestCase):
         self.job.update(units={"m": "1", "V": "V"}, physics=[], cases=rows,
                         models={"net": dict(kind="mlp", input_rank=1, input_basis="response",
                                             width=4, epochs=2, batch_size=8)})
-        fit(self.write(self.job), self.run)
-        p = Predictor(self.run)
+        self.fit_job()
+        p = Predictor(self.run_dir)
         # With V held fixed the selected direction recovers a, cancelling b.
         def predict(r):
             return p.predict({k: r[k] for k in ("id", "maps", "conditions")})["fields"]["u"]
 
-        np.testing.assert_allclose(predict(rows[0]), predict(rows[2]), atol=1e-10)
-        self.assertFalse(np.allclose(predict(rows[0]), predict(rows[4])))
+        baseline = predict(rows[0])
+        np.testing.assert_allclose(baseline, predict(rows[2]), atol=1e-10)
+        self.assertFalse(np.allclose(baseline, predict(rows[4])))
         probe = dict(id="load", conditions={"V": 0}, maps=rows[-1]["maps"])
         variants = {}
         for i in (0, 1):
@@ -454,7 +464,7 @@ class ModelComparison(unittest.TestCase):
             variants[str(i)] = dict(geometry={}, maps={"load": {"m": m.tolist()}})
         plan = dict(cases=[probe], assemblies=variants, allow_outside=True,
                     objectives=[dict(field="u", unit="V", goal="min", spatial="mean")])
-        result = search(self.run, self.write(plan), self.root / "design")
+        result = search(self.run_dir, self.write(plan), self.root / "design")
         self.assertEqual(result["counts"], {"indistinguishable": 2})
 
         # A validation-only response must not make a direction learnable.
@@ -472,8 +482,8 @@ class ModelComparison(unittest.TestCase):
                              truth={"u": np.full((5, 7), v*a).tolist()}))
         self.job.update(physics=[], cases=rows, models={"net": dict(
             kind="mlp", width=2, epochs=1, input_basis="interaction", input_rank=1)})
-        fit(self.write(self.job), self.run)
-        p = Predictor(self.run)
+        self.fit_job()
+        p = Predictor(self.run_dir)
         # Compare geometry in the predictor's input space up to rotations and signs.
         codes = []
         # Observe the tensor that actually reaches the learned layer.
@@ -525,9 +535,9 @@ class ModelComparison(unittest.TestCase):
             v = row["conditions"]["V"]
             row["truth"]["u"] = (v + np.array(row["truth"]["u"])).tolist()
             row["maps"] = {"strip": np.roll(self.row["maps"]["strip"], shift, axis=1).tolist()}
-        report = fit(self.write(self.job), self.run)
+        report = self.fit_job()
         val = self.job["cases"][-1]
-        predictor = Predictor(self.run)
+        predictor = Predictor(self.run_dir)
         # Two training maps span one centered mode. The shifted validation
         # map would add a second independent direction if it leaked in.
         self.assertEqual(predictor.options["input_rank"], 1)
@@ -557,16 +567,17 @@ class ModelComparison(unittest.TestCase):
         options = dict(kind="uno", width=3, modes=2, epochs=2, log_targets=["u"],
                        center_field=True, loss_measure="points")
         self.job["models"] = {"single": options, "batch": dict(options, batch_size=2)}
-        result = fit(self.write(self.job), self.run)
-        scalar = Predictor(self.run, "single").predict(self.row)
-        batch = Predictor(self.run, "batch").predict(self.row)
+        result = self.fit_job()
+        scalar = Predictor(self.run_dir, "single").predict(self.row)
+        model = Predictor(self.run_dir, "batch")
+        batch = model.predict(self.row)
         u = batch["fields"]["u"]
         np.testing.assert_allclose(u, scalar["fields"]["u"], atol=1e-10)
         self.assertGreater(u.min(), 0)
         self.assertAlmostEqual(batch["physics"]["right"]["max_abs"], np.max(np.abs(u[0, :, -1] - 3)))
         # The supervised measure must not change the physical validation integral.
         row = self.job["cases"][-1]
-        val = Predictor(self.run, "batch").predict({**self.row, "conditions": row["conditions"]})
+        val = model.predict({**self.row, "conditions": row["conditions"]})
         square = (val["fields"]["u"][0] - row["truth"]["u"])**2
         annuli = np.diff(np.r_[0, (np.arange(6) + .5) / 6, 1]**2)
         rmse = np.sqrt(np.average(square @ annuli, weights=[1, 2, 2, 2, 1]))
@@ -613,23 +624,23 @@ class ModelComparison(unittest.TestCase):
         self.job["models"] = {"basis": {"kind": "pod", "epochs": 2, "loss": "mae", "feature_weights": {}}}
         for row in self.job["cases"]:
             row["truth"]["T"] = np.full((5, 7), 300 + row["conditions"]["V"]).tolist()
-        fit(self.write(self.job), self.run)
-        first = Predictor(self.run).predict(self.row)["fields"]
+        self.fit_job()
+        first = Predictor(self.run_dir).predict(self.row)["fields"]
         self.assertAlmostEqual(float(np.ptp(first["T"])), 0)
-        meta = self.run / "model.json"
+        meta = self.run_dir / "model.json"
         saved = json.loads(meta.read_text())
         self.assertNotIn("loss", saved["models"]["basis"])
         self.assertNotIn("epochs", saved["models"]["basis"])
         # A training loss can be retired without changing the predictor.
         saved["models"]["basis"]["loss"] = "retired"
         meta.write_text(json.dumps(saved, sort_keys=True))
-        other = Predictor(self.run).predict(self.row)["fields"]
+        other = Predictor(self.run_dir).predict(self.row)["fields"]
         for key in first:
             np.testing.assert_array_equal(first[key], other[key])
         saved["models"]["basis"]["features"].reverse()
         meta.write_text(json.dumps(saved))
         with self.assertRaisesRegex(ValueError, "feature order"):
-            Predictor(self.run)
+            Predictor(self.run_dir)
         self.job["models"]["basis"]["loss"] = "retired"
         with self.assertRaisesRegex(ValueError, "unknown loss"):
             audit(self.write(self.job))
@@ -691,4 +702,4 @@ class ModelComparison(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "uniform"):
             audit(src)
         with self.assertRaisesRegex(ValueError, "uniform"):
-            fit(src, self.run)
+            fit(src, self.run_dir)

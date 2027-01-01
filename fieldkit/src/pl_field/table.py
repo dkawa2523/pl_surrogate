@@ -4,24 +4,37 @@ import csv
 from math import isfinite
 from pathlib import Path
 
-from .data import LABELS, initialization_files, load
+from .data import LABELS, FilePath, initialization_files, load
 
 
-def check_training_override(source, replacement):
+def check_training_override(source: FilePath, replacement: FilePath) -> None:
     """Keep the physical problem and data bindings fixed when varying a training recipe.
 
     Both JSON documents are interpreted beside the original data. A CSV reference
     must retain its path, so neither the table nor teacher files need opening here.
     """
-    editable = {"models", "seed", "selection", "physics", "physical_scales",
-                "features", "differences", "reciprocals", "save_inputs"}
+    editable = {
+        "models",
+        "seed",
+        "selection",
+        "physics",
+        "physical_scales",
+        "features",
+        "differences",
+        "reciprocals",
+        "save_inputs",
+    }
     original, proposed = load(source), load(replacement)
     if set(initialization_files(proposed)) - set(initialization_files(original)):
         raise ValueError("training override requires unregistered initialization files")
     for key in (original.keys() | proposed.keys()) - editable:
         # Target insertion order binds output channels, even with identical units.
-        if (key not in original or key not in proposed or original[key] != proposed[key]
-                or (key == "targets" and list(original[key]) != list(proposed[key]))):
+        if (
+            key not in original
+            or key not in proposed
+            or original[key] != proposed[key]
+            or (key == "targets" and list(original[key]) != list(proposed[key]))
+        ):
             raise ValueError(f"training override changed {key}, use a separate dataset")
 
 
@@ -54,7 +67,7 @@ def _case(header, values):
     return case
 
 
-def read_task(path) -> dict:
+def read_task(path: FilePath) -> dict:
     """Read a JSON task. CSV and NPZ paths are relative to the JSON document."""
     task = load(path)
     if not isinstance(task.get("cases"), str):

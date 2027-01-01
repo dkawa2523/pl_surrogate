@@ -617,20 +617,22 @@ pl-field predict work/run work/plate/request.json --model operator -o work/pino
 
 ## 担当範囲と拡張
 
+開発時は [環境構築と標準コマンド](../docs/surrogate_platform_design.md#quality-phase1)と[最終比較・検証範囲](../docs/surrogate_platform_design.md#quality-phase4)を参照してください。通常の学習や推論に開発ツールや ClearML は不要です。
+
 大きい入力を扱うとき、`blocks.py` は独立なフレームの分割と勾配計算時の再計算を共有します。どこで区切れるかは各演算が決めます。履歴の状態、グラフの受信先ごとの和、注意機構の全点の集計を分割境界でリセットしません。
 
 | 処理 | コードと変更する理由 |
 |---|---|
 | 入力・状態 | `table.py` は行の変換、`data.py` は座標、対象、適合前の入力、教師と分割を担当。`geometry.py` と `signals.py` は実体化と特徴化。`data.case_data` でのみ端子と波形を結合 |
 | 表現・復元 | `transforms.py` は訓練統計・基準場と物理単位への復元。`projection.py` は入力マップの射影。`point_inputs.py` は案別点群の同一点と部品内の結合。`models.py` は予測器の構築と入出力、枝の融合やセルの粗視化などの学習可能な表現。`graph.py` は配置間の局所積分、領域間の伝播、部品別の応答積分。`gnot.py` は配置別の入力と出力点の注意。`transolver.py` は全点で共有する状態と分割計算。`cno.py` は CNO 内の再標本化と畳み込み。`evolution.py` は起点と駆動を配置し、周期更新または[既知の拡散と未知の生成・消滅](models.md#diffusion-reaction)で場を進める。`transport.py` は[非負の輸送と複数反応](models.md#transport-reaction)の物性・流束・反応を担当し、`grid.py` から面電場を得る。両セル方式で訓練時と推論時の区間処理を共有する。`pod.py` は出力基底と係数学習 |
-| 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。場の学習と共通の検証選定・保存は `training.py`、直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込。`results.py` は予測資産の一覧、保存場と参照の対応 |
+| 学習・再利用 | `losses.py` は点別の罰則と教師損失。`optimization.py` は勾配更新。候補の準備・学習・検証選定・保存は `training.py`。`validation.py` は同じ選定処理を使い、分割と外側の採点を担当。直接解は `rbf.py`、係数の学習と全量再適合は `pod.py`。`inference.py` は検証と推論に共通の予測・物理評価、重みの読込。`results.py` は学習不要の特徴量出力、予測資産の一覧、保存場と参照の対応 |
 | 物理と採点 | `grid.py` は測度と差分。`equations.py` は微分・方程式と引数ごとの必要点。`physics.py` は式の解釈・適用域・集計。`observables.py` は断面・積算などの算出、`measurement.py` は保存場と外部場の読出し。`metrics.py` は対応する教師との誤差。`criteria.py` は物理量から設計の合否と順位を決定。`exploration.py` は候補生成と予測の呼出し、`design.py` は保存案の再採点・独立確認を担当 |
 | 利用入口 | `cli.py` は引数と呼出しだけ。`advisory.py` は集計の読取と任意の相談。相談機能を減らす場合は同ファイルと公開名、`brief`、対応説明と確認だけを外せる |
 
-**同じ区分への追加**　例として残差畳み込みを追加する場合、`models.py` の `_ARCHITECTURES` で入力準備・格子条件を共有できる区分を選び、説明と `build` の固有計算を追加します。固有引数があれば `_option_names` と `validate` で扱います。格子入力でも U-Net と Fourier 演算では必要条件が違います。[モデルの追加方法](models.md)を参照し、非既定の幅での復元と物性マップの一括予測を確かめます。学習・探索でモデル名を再判定しません。
+**同じ区分への追加**　例として残差畳み込みを追加する場合、`models.py` の `_ARCHITECTURES` で入力準備・格子条件を共有できる区分を選び、説明と `_build_grid` の固有計算を追加します。固有引数があれば `_option_names` と `validate` で扱います。格子入力でも U-Net と Fourier 演算では必要条件が違います。[モデルの追加方法](models.md)を参照し、非既定の幅での復元と物性マップの一括予測を確かめます。学習・探索でモデル名を再判定しません。
 
 **用途が異なる機能の追加**　外部正解を後日受け取る `confirm` は、モデル登録を増やさず実装しました。設計の入力 ID と照合し、負荷が欠けた候補は未確認とします。予測と参照計算の両方で `criteria.assess` を使い、モデルを復元せずに候補を再採点できます。新たな目的を加えるときも、必要な入力と結果の違いから共有範囲を決めます。
 
 **依存を外すとき**　新規の学習受付を終了する方式は説明を外し、保存済みの構築処理と入力形式を残します。既存の変換、重み、入力順で再現できることを先に確かめます。ClearML の導入単位は `integrations/clearml` です。外すときは必要な重みを `export-model`、結果を `export-result` で退避し、ローカルで照合してから配布とキュー運用を終了できます。本体は SDK を参照しません。
 
-配布の確認は `python -m pip wheel . --no-deps -w dist` で作った wheel を別環境へ入れ、`python -m unittest discover -s tests` と上記の利用例を実行します。現時点で実装した範囲、確認結果、外部条件は[設計記録の引継ぎ](../docs/surrogate_platform_design.md#delivery)を参照してください。
+配布の確認は `python -m pip wheel . --no-deps -w dist` で作った wheel を別環境へ入れ、上記の利用例を実行します。テストを実行する環境には追加で `python -m pip install "hypothesis>=6.168.5"` を実行し、`python -m unittest discover -s tests` で確認します。現時点で実装した範囲、確認結果、外部条件は[設計記録の引継ぎ](../docs/surrogate_platform_design.md#delivery)を参照してください。

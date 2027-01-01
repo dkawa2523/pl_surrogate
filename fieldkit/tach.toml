@@ -1,0 +1,17 @@
+source_roots = ["src"]
+
+[[modules]]
+paths = [
+    "pl_field.data", "pl_field.table", "pl_field.geometry", "pl_field.signals", "pl_field.units",
+    "pl_field.observables", "pl_field.physics", "pl_field.equations", "pl_field.grid", "pl_field.losses",
+    "pl_field.results", "pl_field.measurement", "pl_field.metrics", "pl_field.criteria", "pl_field.design",
+    "pl_field.advisory", "pl_field.transforms",
+]
+cannot_depend_on = ["pl_field.inference", "pl_field.models", "pl_field.training", "pl_field.validation"]
+
+[[modules]]
+paths = ["pl_field.inference", "pl_field.models"]
+cannot_depend_on = ["pl_field.training", "pl_field.validation"]
+
+[[modules]]
+paths = ["pl_field.training", "pl_field.validation"]

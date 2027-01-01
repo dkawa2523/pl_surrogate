@@ -12,8 +12,12 @@ from pl_field import Predictor, audit, confirm, cross_validate, fit, measure, ru
 
 
 class PublicWorkflow(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        cls.addClassCleanup(torch.set_num_threads, torch.get_num_threads())
         torch.set_num_threads(1)
+
+    def setUp(self):
         d = TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
@@ -30,17 +34,21 @@ class PublicWorkflow(unittest.TestCase):
 
     def test_cv_keeps_test_sealed_and_does_not_score_a_partial_procedure(self):
         # Both training fields are constant 1 K. Group mean squared errors are 1, 5 and 25.
-        rows = [dict(id=str(i), split="train", group=g, conditions={"p": i}, truth={"T": [t, t]})
+        rows = [dict(id=str(i), split="train", group=g, conditions={"p": i, "q": i**2}, truth={"T": [t, t]})
                 for i, (g, t) in enumerate(zip("abCDDE", [1, 1, 2, 2, 4, 6]))]
-        rows.append(dict(id="held", split="test", conditions={"p": 6}, truth="unopened.npz"))
-        task = dict(self.job, grid={"x": [0, 1]}, units={"p": "W"}, cases=rows, models={"r": dict(kind="rbf")})
+        rows.append(dict(id="held", split="test", conditions={"p": 6, "q": 36}, truth="unopened.npz"))
+        # The second candidate needs a different input view of the same outer cases.
+        models = dict(pair=dict(kind="rbf", features=["q", "p"]), r=dict(kind="rbf", features=["p"]))
+        task = dict(self.job, grid={"x": [0, 1]}, units={"p": "W", "q": "1"}, cases=rows, models=models)
         folds = [dict(val=["5"], outer=["2", "3", "4"]), dict(val=["2", "3", "4"], outer=["5"])]
         plan = dict(mode="compare", average="group", folds=folds)
         result = cross_validate(self.write("data", task), self.write("plan", plan), self.root / "cv")
-        self.assertEqual(result["recommended"], "r")
-        self.assertAlmostEqual(result["results"]["r"]["score"], np.sqrt(31 / 3))
+        self.assertEqual(result["recommended"], "pair")
         first = json.loads((self.root / "cv/fold-1.json").read_text())
-        self.assertAlmostEqual(first["outer"]["r"]["metrics"]["T"]["rmse"], np.sqrt(3))
+        for label in models:
+            self.assertAlmostEqual(result["results"][label]["score"], np.sqrt(31 / 3))
+            self.assertAlmostEqual(first["outer"][label]["metrics"]["T"]["rmse"], np.sqrt(3))
+        task["models"] = {"r": models["r"]}
         task["selection"] = {"max_rmse": {"T": 2}}
         plan["mode"] = "procedure"
         result = cross_validate(self.write("data", task), self.write("plan", plan), self.root / "procedure")
@@ -101,49 +109,51 @@ class PublicWorkflow(unittest.TestCase):
         self.assertEqual(result["observation_errors"], paired["observation_errors"])
         self.assertEqual(paired["independent_observation_errors"], {})
         self.assertEqual(paired["observation_errors"]["peak"]["unit"], "K")
-        for wrong in ("./0.npz", "other.npz"):
+        for wrong, reason in (("./0.npz", "shared label"), ("other.npz", "original label paths")):
             rows[-1]["truth"] = wrong
-            with self.assertRaisesRegex(ValueError, "label"):
+            with self.assertRaisesRegex(ValueError, reason):
                 run_prediction(run, self.write("wrong.json", self.job), self.root / "bad", test=True)
         rows[-1]["truth"] = "3.npz"
         rows[-1]["maps"]["k"][0][0] = 999
         with self.assertRaisesRegex(ValueError, "split"):
             run_prediction(run, self.write("altered.json", self.job), self.root / "bad", test=True)
-        p = Predictor(run)
-        req = [dict(id="a", maps=rows[0]["maps"]), dict(id="b", maps=rows[1]["maps"])]
-        pred = p.predict(req[0])["fields"]["T"]
+        first = dict(id="a", maps=rows[0]["maps"])
+        second = dict(id="b", maps=rows[1]["maps"])
+        pred = predictor.predict(first)["fields"]["T"]
         self.assertEqual(pred.shape, (1, 3, 3))
         folder = self.root / "new"
-        report = run_prediction(run, self.write("req.json", {"cases": req[::-1]}), folder)
-        with np.load(folder / report["cases"][1]["file"]) as z:
-            np.testing.assert_allclose(pred, z["T"])
-        labels = dict(req[0], truth={"T": (pred + 2).tolist()})
+        report = run_prediction(run, self.write("req.json", {"cases": [second, first]}), folder)
+        b, a = report["cases"]
+        self.assertEqual((b["id"], a["id"]), ("b", "a"))
+        with np.load(folder / a["file"]) as z:
+            np.testing.assert_array_equal(pred, z["T"])
+        labels = dict(first, truth={"T": (pred + 2).tolist()})
         paired = score(folder, self.write("truth.json", {"cases": [labels]}), self.root / "metrics")
         self.assertAlmostEqual(paired["metrics"]["T"]["rmse"], 2)
         self.assertEqual(paired["unmatched"], ["b"])
         self.assertEqual(paired["provenance"]["a"]["status"], "unknown")
         self.assertFalse(paired["independent_metrics"])
-        support = folder / report["cases"][1]["support"]
+        support = folder / a["support"]
         original = support.read_bytes()
-        np.savez(support, k=req[1]["maps"]["k"])
+        np.savez(support, k=second["maps"]["k"])
         with self.assertRaisesRegex(ValueError, "saved support"):
             score(folder, self.root / "truth.json", self.root / "swapped")
         rules = self.write("measure.json", dict(observations={"peak": peak}))
         with self.assertRaisesRegex(ValueError, "saved support"):
             measure(folder, rules, self.root / "bad-support")
         support.write_bytes(original)
-        field = folder / report["cases"][1]["file"]
+        field = folder / a["file"]
         original = field.read_bytes()
-        field.write_bytes((folder / report["cases"][0]["file"]).read_bytes())
+        field.write_bytes((folder / b["file"]).read_bytes())
         with self.assertRaisesRegex(ValueError, "saved file"):
             measure(folder, rules, self.root / "bad-field")
         field.write_bytes(original)
-        labels["maps"] = req[1]["maps"]
+        labels["maps"] = second["maps"]
         with self.assertRaisesRegex(ValueError, "changed"):
             score(folder, self.write("wrong.json", {"cases": [labels]}), self.root / "wrong")
-        np.savez(self.root / "complex.npz", k=np.array(req[0]["maps"]["k"]) + 1j)
+        np.savez(self.root / "complex.npz", k=np.array(first["maps"]["k"]) + 1j)
         with self.assertRaisesRegex(ValueError, "real"):
-            p.predict({"id": "a", "maps": "complex.npz"}, root=self.root)
+            predictor.predict({"id": "a", "maps": "complex.npz"}, root=self.root)
 
     def test_history_matches_undirected_links_and_detects_wrong_split(self):
         def row(d):
@@ -454,7 +464,7 @@ class PublicWorkflow(unittest.TestCase):
         search(self.root / "compare", self.root / "plan.json", self.root / "cmd", model="commands")
         confirmed = confirm(self.root / "cmd", self.root / "verify.json", self.root / "recheck")
         self.assertIsNone(confirmed["best"])
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "sensor[.]value"):
             Predictor(self.root / "compare", "sensor").predict(case(1))
 
     def test_pinn_without_training_labels_and_fixed_evaluation(self):

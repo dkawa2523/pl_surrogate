@@ -1,6 +1,7 @@
 """Physical observations of stored or external fields, independent of decision limits."""
 
 import math
+from collections.abc import Mapping
 
 import torch
 
@@ -25,7 +26,8 @@ OBSERVATION_KEYS = {
     "times",
     "derivative",
 }
-_SAMPLE_REDUCTIONS = {"profile", "max", "max_abs", "min"}
+_EXTREMUM_BOUNDS = {"max": "lower", "max_abs": "lower", "min": "upper"}
+_SAMPLE_REDUCTIONS = {"profile", *_EXTREMUM_BOUNDS}
 
 
 def _nodal_line(spec, rule):
@@ -54,8 +56,35 @@ def field_names(rule):
     return names
 
 
-def _definition(spec, rule):
-    names = field_names(rule)
+def _section_axes(spec, rule, axes):
+    """Resolve the integration dimension and any local derivative axes."""
+    section = rule["section"]
+    if isinstance(section, dict) and "axis" in section:
+        check_keys(section, {"axis", "at", "span", "normal", "quadrature"}, "section")
+        if (section["axis"] not in axes or type(section.get("at")) not in (int, float)
+                or not math.isfinite(section["at"]) or len(axes) != 2):
+            raise ValueError("axis/at requires a 2D grid and numeric at [m]")
+        dimension, local = 1, []
+    else:
+        check_keys(section, {"origin", "basis", "u", "v", "unit", "normal", "quadrature"}, "section")
+        local = [k for k in "uv" if k in section]
+        dimension = len(local)
+        if ("u" not in local or dimension > len(axes)
+                or spec.get("measure") == "axisymmetric" or "x_edges" in spec["grid"]):
+            raise ValueError("line/plane requires compatible Cartesian nodal axes")
+        if section.get("unit", "m") != "m":
+            raise ValueError("section coordinates require length unit m")
+    if "quadrature" in section and (not _nodal_line(spec, rule)
+            or section["quadrature"] not in ("continuous", "sampled")):
+        raise ValueError("quadrature requires continuous or sampled on a Cartesian nodal line aggregate")
+    if "normal" in section and (type(section["normal"]) not in (int, float)
+            or section["normal"] not in (-1, 1) or rule["spatial"] != "integral"
+            or dimension != len(axes) - 1):
+        raise ValueError("normal must be +1 or -1 for a codimension-one section integral")
+    return dimension, local
+
+
+def _unit(spec, rule, names):
     if "mask" in rule:
         check_mask_unit(spec, rule["mask"])
     units = []
@@ -64,24 +93,12 @@ def _definition(spec, rule):
             raise ValueError(f"unknown field {name}")
         units.append(spec["targets"][name])
     spatial = rule.get("spatial")
-    if spatial not in {
-        "mean",
-        "rms",
-        "min",
-        "max",
-        "max_abs",
-        "std",
-        "cv",
-        "integral",
-        "profile",
-    }:
+    if spatial not in {"mean", "rms", "std", "cv", "integral", *_SAMPLE_REDUCTIONS}:
         raise ValueError("unknown spatial reduction")
     mode = rule.get("time", "all")
     if mode not in {"all", "final", "max", "min", "mean", "integral"}:
         raise ValueError("unknown time reduction")
     axes = [k for k in "xyz" if k in spec["grid"]]
-    dimension = len(axes)
-    local = []
     if "weights" in rule and "points" not in rule:
         raise ValueError("weights require explicit points")
     if "points" in rule:
@@ -91,30 +108,7 @@ def _definition(spec, rule):
             raise ValueError("point weights alone cannot specify a physical integral")
         if spatial != "profile" and "weights" not in rule:
             raise ValueError("point aggregates require explicit weights")
-    if "section" in rule:
-        section = rule["section"]
-        if isinstance(section, dict) and "axis" in section:
-            check_keys(section, {"axis", "at", "span", "normal", "quadrature"}, "section")
-            if (section["axis"] not in axes or type(section.get("at")) not in (int, float)
-                    or not math.isfinite(section["at"]) or dimension != 2):
-                raise ValueError("axis/at requires a 2D grid and numeric at [m]")
-            dimension -= 1
-        else:
-            check_keys(section, {"origin", "basis", "u", "v", "unit", "normal", "quadrature"}, "section")
-            local = [k for k in "uv" if k in section]
-            dimension = len(local)
-            if ("u" not in local or dimension > len(axes)
-                    or spec.get("measure") == "axisymmetric" or "x_edges" in spec["grid"]):
-                raise ValueError("line/plane requires compatible Cartesian nodal axes")
-            if section.get("unit", "m") != "m":
-                raise ValueError("section coordinates require length unit m")
-        if "quadrature" in section and (not _nodal_line(spec, rule)
-                or section["quadrature"] not in ("continuous", "sampled")):
-            raise ValueError("quadrature requires continuous or sampled on a Cartesian nodal line aggregate")
-        if "normal" in section and (type(section["normal"]) not in (int, float)
-                or section["normal"] not in (-1, 1) or spatial != "integral"
-                or dimension != len(axes) - 1):
-            raise ValueError("normal must be +1 or -1 for a codimension-one section integral")
+    dimension, local = _section_axes(spec, rule, axes) if "section" in rule else (len(axes), [])
     if spatial == "profile" and (("section" not in rule and "points" not in rule and dimension != 1)
                                  or mode not in ("all", "final")):
         raise ValueError("profile requires points, a section or a 1D field and time=all or final")
@@ -140,11 +134,11 @@ def _definition(spec, rule):
         if unit is None:
             raise ValueError(f"{rule['field']}: declare source units in targets before checking unit")
         raise ValueError(f"{rule['field']}: expected {unit}, got {rule['unit']}")
-    return names, unit
+    return unit
 
 
 def observation_unit(spec, rule):
-    return _definition(spec, rule)[1]
+    return _unit(spec, rule, field_names(rule))
 
 
 def _named_rules(rules, *, selection=False):
@@ -424,7 +418,7 @@ def _sampled(spec, sample, fields, rule, names):
 
 
 def _reduce(z, w, mode):
-    if mode in ("max", "min", "max_abs"):
+    if mode in _EXTREMUM_BOUNDS:
         v = z.abs() if mode == "max_abs" else z
         i = v.argmin() if mode == "min" else v.argmax()
         return v[i], i
@@ -446,112 +440,120 @@ def _reduce(z, w, mode):
     return (w * z).sum(), None
 
 
-def _calculate(spec, s, fields, rule):
-    """Keep the graph through spatial and temporal aggregation."""
-    names, unit = _definition(spec, rule)
+def _time_reduction(points, times, mode, missing, spatial_bound):
+    """Propagate only bounds justified by the available spatial observations."""
+    if mode in ("all", "final"):
+        return points
+    if mode in ("max", "min"):
+        select = max if mode == "max" else min
+        if not missing:
+            return [select(points, key=lambda p: p["value"])]
+        # One sample can bound a maximum from below (minimum from above).
+        # The opposite bound needs evidence at every requested time.
+        values = []
+        for bound in ("lower", "upper"):
+            eligible = [p for p in points if p.get("bound", bound) == bound]
+            if eligible and (bound == _EXTREMUM_BOUNDS[mode] or len(eligible) == len(times)):
+                winner = select(eligible, key=lambda p: p["value"])
+                values.append(dict(winner, bound=bound))
+        return values
+    if len(points) != len(times):
+        return []
+    weights = widths(times)
+    value = (weights * torch.stack([p["value"] for p in points])).sum()
+    if mode == "mean":
+        value = value / weights.sum()
+    if not torch.isfinite(value):
+        raise ValueError("nonfinite temporal statistic")
+    point = {"value": value, "sample_span": [times[0], times[-1]]}
+    if missing:  # Positive quadrature weights preserve spatial extrema bounds.
+        point["bound"] = spatial_bound
+    return [point]
+
+
+def _extremum_position(axes, section, position, index):
+    """Map a spatial index to world coordinates on points, a cut or the full grid."""
+    if position is not None and position.ndim > 1:
+        return dict(zip(axes, position[tuple(index)]))
+    if section and position is not None:
+        across = section["axis"]
+        along = "y" if across == "x" else "x"
+        return {across: section["at"], along: position[index[0]]}
+    return {k: axis[j] for (k, axis), j in zip(axes.items(), index.flip(0))}
+
+
+def _calculate(spec, s, fields, rule, names):
+    """Keep the graph through both reductions. Return values, gaps and report metadata."""
+    unit = _unit(spec, rule, names)
+    how = rule["spatial"]
+    mode = rule.get("time", "all")
+    spatial_bound = _EXTREMUM_BOUNDS.get(how)
+    show_partial = how == "integral" and mode in ("all", "final")
     rule = with_quadrature(spec, rule)
     for name in names:
         if name not in fields:
             raise ValueError(f"missing field {name}")
-    mode = rule.get("time", "all")
-    how = rule["spatial"]
     z, valid, weights, position, times = _sampled(spec, s, fields, rule, names)
-    section = rule.get("section")
-    embedded = "points" in rule or section and "axis" not in section and section.get("quadrature") != "continuous"
-    measured = "points" not in rule and (embedded or how not in _SAMPLE_REDUCTIONS)
-    masked = "mask" in rule or (not section and not embedded and any(k in s.domains for k in names))
-    result = dict(unit=unit)
-    if section and "quadrature" in section:
-        result["quadrature"] = section["quadrature"]
+    section = rule.get("section", {})
+    points = "points" in rule
+    embedded = points or ("u" in section and section.get("quadrature") != "continuous")
+    masked = "mask" in rule or (not section and not points and any(k in s.domains for k in names))
+    quantity = "weight" if points else "measure"
+    track_coverage = embedded or how not in _SAMPLE_REDUCTIONS
+    metadata = dict(unit=unit)
+    if "quadrature" in section:
+        metadata["quadrature"] = section["quadrature"]
     if embedded:
-        result["shape"] = list(weights.shape)
+        metadata["shape"] = list(weights.shape)
         if "weights" in rule:
-            result["weights"] = weights
+            metadata["weights"] = weights
         if how == "profile":
-            result.update(position=position, position_unit="m")
-    values, missing = [], []
-    spatial_bound = "upper" if how == "min" else "lower"
-    for i, time in enumerate(times):
-        loc = {"time": time}
-        use = valid[i]
-        ok = use & torch.isfinite(z[i])
-        loc.update(count=ok.sum(), expected=use.sum())
-        present = bool(ok.any())
-        complete = present and torch.equal(ok, use)
-        if (measured or "points" in rule) and (masked or not complete):
-            quantity = "weight" if "points" in rule else "measure"
+            metadata.update(position=position, position_unit="m")
+    values, missing, partial = [], [], []
+    for time, frame, use in zip(times, z, valid, strict=True):
+        ok = use & torch.isfinite(frame)
+        loc = dict(time=time, count=ok.sum(), expected=use.sum())
+        # Finite samples are a subset of the requested support, so counts suffice.
+        present = bool(loc["count"])
+        complete = present and bool(loc["count"] == loc["expected"])
+        if track_coverage and (masked or not complete):
             loc["selected_" + quantity] = weights[use].sum()
             if not complete:
                 loc["covered_" + quantity] = weights[ok].sum()
         if not complete:
-            missing.append(loc["time"])
+            missing.append(time)
         if how == "profile":
             if embedded:
-                loc["value"] = z[i].masked_fill(~use, torch.nan)
+                loc["value"] = frame.masked_fill(~use, torch.nan)
             else:
-                loc.update(position=position[use], value=z[i][use])
+                loc.update(position=position[use], value=frame[use])
             values.append(loc)
             continue
-        if not present or not complete and how not in _SAMPLE_REDUCTIONS:
+        if not complete and (not present or spatial_bound is None):
             # Preserve the partial quadrature for inspection only. Never mix
             # it into the series used by decision limits or time reductions.
-            if how == "integral" and mode in ("all", "final") and present:
-                loc["partial_integral"], _ = _reduce(z[i][ok], weights[ok], how)
-            result.setdefault("partial", []).append(loc)
+            if present and show_partial:
+                loc["partial_integral"], _ = _reduce(frame[ok], weights[ok], how)
+            partial.append(loc)
             continue
-        value, index = _reduce(z[i][ok], weights[ok], how)
+        value, index = _reduce(frame[ok], weights[ok], how)
         if value is None:  # undefined CV at this frame only
-            missing.append(loc["time"])
+            missing.append(time)
             continue
         if not torch.isfinite(value):
             raise ValueError("nonfinite spatial statistic")
         if index is not None:
-            pos = ok.nonzero()[index]
-            if embedded:
-                loc.update(zip(s.axes, position[tuple(pos)]))
-            elif section:
-                across = section["axis"]
-                loc[across] = section["at"]
-                loc["y" if across == "x" else "x"] = position[pos[0]]
-            else:
-                loc.update((k, axis[j]) for (k, axis), j in zip(s.axes.items(), pos.flip(0)))
+            loc.update(_extremum_position(s.axes, section, position, ok.nonzero()[index]))
         if not complete:
             loc["bound"] = spatial_bound
         values.append(dict(loc, value=value))
 
-    if measured and (section or masked or missing):
+    if partial:
+        metadata["partial"] = partial
+    if track_coverage and not points and (section or masked or missing):
         dimension = weights.ndim + (spec.get("measure") == "axisymmetric")
-        result.update(measure_total=weights.sum(), measure_unit=measure_unit(dimension))
-    if mode in ("max", "min"):
-        reduce = max if mode == "max" else min
-        # One sample can bound a maximum from below (minimum from above).
-        # The opposite bound needs evidence at every requested time.
-        points, values = values, []
-        partial_bound = "lower" if mode == "max" else "upper"
-        for bound in ("lower", "upper"):
-            eligible = [p for p in points if p.get("bound", bound) == bound]
-            if eligible and (bound == partial_bound or len(eligible) == len(times)):
-                winner = reduce(eligible, key=lambda p: p["value"])
-                values.append(dict(winner, bound=bound) if missing else winner)
-                if not missing:
-                    break
-    if mode in ("mean", "integral"):
-        if len(values) != len(times):
-            values = []
-        else:
-            w = widths(times)
-            v = torch.stack([p["value"] for p in values])
-            value = (w * v).sum()
-            if mode == "mean":
-                value = value / w.sum()
-            if not torch.isfinite(value):
-                raise ValueError("nonfinite temporal statistic")
-            point = {"value": value, "sample_span": [times[0], times[-1]]}
-            if missing:  # positive quadrature weights preserve spatial extrema bounds
-                point["bound"] = spatial_bound
-            values = [point]
-    result.update(values=values, complete=not missing, incomplete_times=missing)
-    return result
+        metadata.update(measure_total=weights.sum(), measure_unit=measure_unit(dimension))
+    return _time_reduction(values, times, mode, missing, spatial_bound), missing, metadata
 
 
 def _report(value):
@@ -569,14 +571,18 @@ def _report(value):
 
 def observe(spec, s, fields, rule):
     """Scalar series, profiles and one-sided bounds. No thresholds or model access."""
-    return _report(_calculate(spec, s, fields, rule))
+    values, missing, metadata = _calculate(spec, s, fields, rule, field_names(rule))
+    return _report(dict(metadata, values=values, complete=not missing, incomplete_times=missing))
 
 
-def observe_tensor(fields, rule, *, grid, targets, times=None, maps=None, masks=None, measure="cartesian"):
+def observe_tensor(
+    fields: Mapping[str, torch.Tensor], rule, *, grid, targets, times=None, maps=None, masks=None, measure="cartesian"
+) -> torch.Tensor:
     """Observe physical tensors without detaching. The first output axis indexes frames.
 
-    A spatial field may omit its leading time dimension when steady. Coordinates
-    and masks are fixed. Incomplete observations cannot be used as training targets.
+    Floating tensors follow grid order (default x, yx or zyx). Only steady
+    fields may omit the leading time axis. Coordinates and masks are fixed. Incomplete
+    observations cannot be used as training targets.
     """
     check_keys(rule, OBSERVATION_KEYS, "observation")
     spec = spec_from(dict(grid=grid, targets=targets, measure=measure, masks=masks or {}))
@@ -597,10 +603,9 @@ def observe_tensor(fields, rule, *, grid, targets, times=None, maps=None, masks=
         row["times"] = times
     sample = field_sample(spec, row, maps or {}, timed=times is not None,
                           device=device, external_fields=values)
-    result = _calculate(spec, sample, truth_fields(sample, spec, values), rule)
-    if not result["complete"]:
+    points, missing, _ = _calculate(spec, sample, truth_fields(sample, spec, values), rule, names)
+    if missing:
         raise ValueError("incomplete observation cannot be used as a tensor")
-    points = result["values"]
     if "position" in points[0] and any(
         not torch.equal(p["position"], points[0]["position"]) for p in points[1:]
     ):

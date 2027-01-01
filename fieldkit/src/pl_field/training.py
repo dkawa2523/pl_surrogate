@@ -10,6 +10,7 @@ import torch
 
 from .data import (
     CaseBuffer,
+    FilePath,
     arrays,
     case_data,
     case_layout,
@@ -53,8 +54,8 @@ class _Experiment:
     spec: dict
     split: dict
     data: dict
+    layouts: dict
     history: dict[str, float | None]
-    initial: dict
     training_groups: dict
     scoring: dict
     physical: dict
@@ -86,14 +87,14 @@ def _after_origin(sample, teachers, name):
     return slice(1, None) if float(sample.origin_time) == float(clock[0]) else slice(None)
 
 
-def _prediction_gaps(options, quantities, forecasts):
+def prediction_gaps(options, quantities, forecasts):
     """Copied initial data can be checked but cannot establish forecast skill."""
     if not trainable_frames(options).start:
         return []
     return [f"no forecast reference after origin for {k}" for k in sorted(quantities.keys() - forecasts)]
 
 
-def _validation_support(sample, truth, regions, limits, teachers):
+def validation_support(sample, truth, regions, limits, teachers):
     """Assess required coverage once, before selecting any candidate or epoch."""
     observed, forecasts, incomplete = set(), set(), []
     for name, region in regions.items():
@@ -140,7 +141,7 @@ def _initializations(config, root, spec, split, history):
     return sources, training_groups(config, split, inherited)
 
 
-def _prepare_experiment(config, root, *, groups=None):
+def prepare_experiment(config, root, *, groups=None):
     if not isinstance(config.get("models"), dict):
         raise TypeError("models must map labels to model options")
     if type(config.get("seed", 0)) is not int:
@@ -204,7 +205,7 @@ def _prepare_experiment(config, root, *, groups=None):
             output = s.at_outputs()
             if part == "val":
                 truth, active, refs, _ = assessment_reference(spec, output, row, root, masks, rules, identify=False)
-                observed, later, missing = _validation_support(
+                observed, later, missing = validation_support(
                     output, truth, active, selection.get("max_rmse", {}), spec.get("teachers", {}))
                 covered.update(observed)
                 if s.input_history == "known":
@@ -227,22 +228,14 @@ def _prepare_experiment(config, root, *, groups=None):
         data[part] = examples
     if not train_only and covered != quantities.keys():
         raise ValueError("validation must cover all selection targets")
-    plans, initial = {}, {}
+    # Model construction uses the declared source layouts, never a particular case's point cloud.
+    _, layouts, _ = layout
+    plans = {}
     for name, opt in config["models"].items():
         try:
-            plans[name] = _candidate(opt, data, spec, train_only=train_only)
-            if name in sources:
-                run, source, layout, saved = sources[name]
-                options, expected, method, _ = plans[name]
-                preserve = opt["initialize_from"].get("preserve_mapping", False)
-                check_initialization(options, method, saved, data, preserve_mapping=preserve)
-                if expected != layout["signature"]:
-                    raise ValueError("initialize_from requires the same input channels and time representation")
-                if preserve:
-                    if not isinstance(layout.get("stats"), dict):
-                        raise ValueError("initialize_from: missing saved transforms")
-                    source["preserve_mapping"] = True
-                initial[name] = run, source, layout["stats"] if preserve else None
+            plan = _candidate(opt, data, spec, layouts, train_only=train_only)
+            initial = _warm_start(sources[name], plan, data, opt["initialize_from"]) if name in sources else None
+            plans[name] = plan, initial
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"model {name!r}: {exc}") from exc
     physical, observed = target_statistics(data["train"], spec)
@@ -254,8 +247,26 @@ def _prepare_experiment(config, root, *, groups=None):
     # Narrow the score only in a mixed validation set with evidence for every
     # quantity. A withheld fit still saves a diagnostic checkpoint on all cases.
     selection_ids = new_ids if repeated and not withheld else None
-    return _Experiment(config, spec, split, data, history, initial, used_groups, scoring, physical, scales, plans, incomplete, groups,
-                       repeated, selection_ids, withheld, forecasts)
+    return _Experiment(
+        config=config, spec=spec, split=split, data=data, history=history, training_groups=used_groups,
+        scoring=scoring, physical=physical, comparison=scales, plans=plans, incomplete=incomplete, layouts=layouts,
+        groups=groups, repeated=repeated, selection_ids=selection_ids, withheld=withheld, forecasts=forecasts,
+    )
+
+
+def _warm_start(source_data, plan, data, initialization):
+    """Bind compatible weights and, when requested, the fitted mapping to this candidate."""
+    run, source, layout, saved = source_data
+    options, expected, method, _ = plan
+    preserve = initialization.get("preserve_mapping", False)
+    check_initialization(options, method, saved, data, preserve_mapping=preserve)
+    if expected != layout["signature"]:
+        raise ValueError("initialize_from requires the same input channels and time representation")
+    if not preserve:
+        return run, source, None
+    if not isinstance(layout.get("stats"), dict):
+        raise ValueError("initialize_from: missing saved transforms")
+    return run, dict(source, preserve_mapping=True), layout["stats"]
 
 
 def _comparison_scales(spec, quantities, observed, specified):
@@ -334,7 +345,7 @@ def _training_terms(options, method, spec, sample):
     return active
 
 
-def _candidate(opt, data, spec, *, train_only):
+def _candidate(opt, data, spec, layouts, *, train_only):
     if not isinstance(opt, dict):
         raise TypeError("model options must be an object")
     local = dict(spec, targets=output_units(spec, opt))
@@ -356,7 +367,7 @@ def _candidate(opt, data, spec, *, train_only):
             signature["elapsed"] = True
     # Projections share raw arrays with the original case. No feature is recomputed.
     for pairs in data.values():
-        for s, y in pairs:
+        for s, _ in pairs:
             if "features" not in opt and s.names != names:
                 raise ValueError(f"{s.id}: different generated columns, select common features")
             if missing := set(names) - s.raw.keys():
@@ -368,7 +379,7 @@ def _candidate(opt, data, spec, *, train_only):
     options.pop("initialize_from", None)
     form = input_form(options)
     validation = ((model_sample(s, form, spec["physics"], spec), y) for s, y in data["val"])
-    method = prepare_options(options, data, local, validation=validation)
+    method = prepare_options(options, data, local, layouts=layouts, validation=validation)
     if train_only and method != "field":
         raise ValueError("train_only requires a candidate that trains on fields")
     if method != "direct":
@@ -392,8 +403,10 @@ def _trainable_labels(sample, truth, learned, teachers):
 def _materialize(plan, data, spec, physical):
     """Only the current candidate owns fitted statistics and transformed training labels."""
     options, signature, method, terms = plan
-    view = {part: [(replace(s, names=signature["features"], signature=signature), y) for s, y in pairs]
-            for part, pairs in data.items()}
+    def inputs(part):
+        for sample, labels in data[part]:
+            yield replace(sample, names=signature["features"], signature=signature), labels
+
     moments = dict(physical)
     for k, entry in sorted(options.get("internal_targets", {}).items()):
         moments[k] = (0., entry["scale"])
@@ -401,7 +414,8 @@ def _materialize(plan, data, spec, physical):
     local = dict(spec, targets=output_units(spec, options)) if options.get("internal_targets") else spec
     support = Counter()
     learned = trainable_frames(options)
-    for i, (s, truth) in enumerate(view["train"]):
+    training = []
+    for s, truth in inputs("train"):
         frames = model_sample(s, form, terms, local)
         if frames is not s:
             truth = field_view(truth, s.requested, preserve=spec.get("teachers", ()))
@@ -421,39 +435,40 @@ def _materialize(plan, data, spec, physical):
             ):
                 raise ValueError(f"{s.id}: one_step needs complete grid targets after the origin "
                                  "without observation labels or physics losses")
-        view["train"][i] = frames, truth
+        training.append((frames, truth))
     if method == "field":
-        check_teacher_support(view["train"], spec.get("teachers", {}), options)
+        check_teacher_support(training, spec.get("teachers", {}), options)
     for term in terms:
         if not support[term["name"]]:
             raise ValueError(f"{term['name']}: weighted physics term has no applicable training cases")
     if terms and options.get("loss_average") == "term":
         # Only training sees the adjusted weights. Validation and saved equations retain their scale.
-        terms = [dict(t, weight=t["weight"] * (len(view["train"]) / support[t["name"]]))
-                 if support[t["name"]] < len(view["train"]) else t for t in terms]
-    stats = fit_statistics(view["train"], moments, options=options, spec=spec)
-    view["train"], view["basis"] = transform_training(
-        view["train"], options, moments, stats, spec, fit_basis=needs_basis_labels(options)
+        terms = [dict(t, weight=t["weight"] * (len(training) / support[t["name"]]))
+                 if support[t["name"]] < len(training) else t for t in terms]
+    stats = fit_statistics(training, moments, options=options, spec=spec)
+    training, basis = transform_training(
+        training, options, moments, stats, spec, fit_basis=needs_basis_labels(options)
     )
+    view = {"train": training, "basis": basis, "val": list(inputs("val"))}
     return options, view, stats, method, terms
 
 
 def _prepared(experiment):
-    for name, plan in experiment.plans.items():
+    for name, (plan, initial) in experiment.plans.items():
         try:
-            yield name, _materialize(plan, experiment.data, experiment.spec, experiment.physical)
+            yield name, _materialize(plan, experiment.data, experiment.spec, experiment.physical), initial
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"model {name!r}: {exc}") from exc
 
 
-def audit(config_path):
-    experiment = _prepare_experiment(read_task(config_path), Path(config_path).parent)
+def audit(config_path: FilePath):
+    experiment = prepare_experiment(read_task(config_path), Path(config_path).parent)
     reports = {}
-    for name, candidate in _prepared(experiment):
+    for name, candidate, initial in _prepared(experiment):
         options, view, stats, method, _ = candidate
         sample = view["train"][0][0]
         form = input_form(options, method)
-        scalars = scalar_inputs(options, form, sample.signature, len(sample.axes), sample.map_axes)
+        scalars = scalar_inputs(options, form, sample.signature, len(sample.axes), experiment.layouts)
         reports[name] = {
             "kind": options["kind"],
             "signature": sample.signature,
@@ -466,13 +481,14 @@ def audit(config_path):
             "training_min": stats["low"].tolist(),
             "training_max": stats["high"].tolist(),
         }
-        if experiment.comparison and (gaps := _prediction_gaps(options, experiment.comparison, experiment.forecasts)):
+        if experiment.comparison and (gaps := prediction_gaps(options, experiment.comparison, experiment.forecasts)):
             reports[name]["unmet"] = gaps
-        if name in experiment.initial:
+        if initial:
             with torch.random.fork_rng(devices=[]):
-                _build_candidate(candidate, experiment.spec, experiment.initial[name])
-            reports[name]["initialized_from"] = experiment.initial[name][1]
+                _build_candidate(candidate, experiment, initial)
+            reports[name]["initialized_from"] = initial[1]
         del candidate, view
+    sample = experiment.data["train"][0][0]
     return {
         **experiment.split_summary(),
         "targets": experiment.spec["targets"],
@@ -584,11 +600,14 @@ def _validation(model, data, stats, experiment, incomplete):
         active, refs = experiment.scoring[s.id]
         per_case[s.id] = validate_case(model, s, experiment.spec, stats, truth, selection.get("observations"),
                                       regions=active, references=refs)
-    return _selection(per_case, experiment.comparison, selection, incomplete,
-                      groups=experiment.groups, selection_ids=experiment.selection_ids), per_case
+    result = selection_result(
+        per_case, experiment.comparison, selection, incomplete,
+        groups=experiment.groups, selection_ids=experiment.selection_ids,
+    )
+    return result, per_case
 
 
-def _selection(per_case, comparison, selection, incomplete, *, groups=None, expected_cases=None, selection_ids=None):
+def selection_result(per_case, comparison, selection, incomplete, *, groups=None, expected_cases=None, selection_ids=None):
     """Apply eligibility limits independently of the field score used to rank candidates."""
     unmet = incomplete.copy()
     for case, entry in per_case.items():
@@ -615,7 +634,7 @@ def _selection(per_case, comparison, selection, incomplete, *, groups=None, expe
     return dict(result, score=score, selection_scales=comparison, unmet=unmet)
 
 
-def _rank(validation):
+def selection_rank(validation):
     return bool(validation["unmet"]), validation["score"]
 
 
@@ -676,11 +695,11 @@ def _checkpoints(model, method, training, stats, spec, terms, label_stats):
             yield progress
 
 
-def _build_candidate(candidate, spec, initial):
+def _build_candidate(candidate, experiment, initial):
     options, data, stats, method, _ = candidate
     sample = data["train"][0][0]
     shape = [len(stats["in_mean"]), len(stats["scale"]), *sample.shape[1:]]
-    model = build(options, shape, spec=spec, signature=sample.signature, layouts=sample.map_axes,
+    model = build(options, shape, spec=experiment.spec, signature=sample.signature, layouts=experiment.layouts,
                   training=data.pop("basis"), stats=stats, method=method)
     label_stats = stats
     if initial:
@@ -703,7 +722,7 @@ def _build_candidate(candidate, spec, initial):
 
 def _fit_model(candidate, experiment, initial, folder):
     options, data, stats, method, terms = candidate
-    model, shape, label_stats = _build_candidate(candidate, experiment.spec, initial)
+    model, shape, label_stats = _build_candidate(candidate, experiment, initial)
     spec = experiment.spec
     checkpoints = _checkpoints(model, method, data["train"], stats, spec, terms, label_stats)
     result = dict(kind=options["kind"], features=options["features"], training=method)
@@ -722,17 +741,19 @@ def _fit_model(candidate, experiment, initial, folder):
         record = dict(options=options, history=history)
     else:
         history, best = [], None
-        incomplete = experiment.incomplete + _prediction_gaps(options, experiment.comparison, experiment.forecasts)
+        incomplete = experiment.incomplete + prediction_gaps(options, experiment.comparison, experiment.forecasts)
         for progress in checkpoints:
             validation, cases = _validation(model, data["val"], stats, experiment, incomplete)
             history.append(dict(progress, score=validation["score"], eligible=not validation["unmet"]))
-            if best is None or _rank(validation) < _rank(best):
-                best = validation
+            if best is None or selection_rank(validation) < selection_rank(best[0]):
+                snapshot = {k: v.to("cpu", copy=True) for k, v in model.state_dict().items()}
+                best = validation, cases, snapshot
                 if "epoch" in progress:
                     result["epoch"] = progress["epoch"]
-                weights = {k: v.to("cpu", copy=True) for k, v in model.state_dict().items()}
-                selected_cases = cases
-        result.update(best)
+        if best is None:
+            raise RuntimeError("training produced no checkpoints")
+        validation, selected_cases, weights = best
+        result = {**result, **validation}
         detail = "validation.json"
         record = dict(options=options, history=history, cases=selected_cases)
     folder.mkdir()
@@ -741,28 +762,28 @@ def _fit_model(candidate, experiment, initial, folder):
     return result, shape
 
 
-def fit(config_path, out):
+def fit(config_path: FilePath, out: FilePath):
     """Publish all fitted candidates and the evidence used to select them, if any."""
     destination = Path(out)
     if destination.exists():
         raise FileExistsError(destination)
-    experiment = _prepare_experiment(read_task(config_path), Path(config_path).parent)
+    experiment = prepare_experiment(read_task(config_path), Path(config_path).parent)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as work:
         folder = Path(work) / "fit"
         folder.mkdir()
-        summary = _fit_experiment(config_path, experiment, folder)
+        summary = fit_experiment(config_path, experiment, folder)
         folder.rename(destination)
     return summary
 
 
-def _fit_experiment(config_path, experiment, folder):
+def fit_experiment(config_path, experiment, folder):
     cfg, spec, split = experiment.config, experiment.spec, experiment.split
     identity = split_identity(cfg, Path(config_path).parent)
     selection = cfg.get("selection", {})
     seed = cfg.get("seed", 0)
     results, params, inputs = {}, {}, {}
-    for name, candidate in _prepared(experiment):
+    for name, candidate, initial in _prepared(experiment):
         options, data, stats, method, _ = candidate
         sample = data["train"][0][0]
         try:
@@ -772,7 +793,7 @@ def _fit_experiment(config_path, experiment, folder):
                 torch.default_generator.manual_seed(seed)
                 if devices:
                     torch.cuda.manual_seed(seed)
-                results[name], shape = _fit_model(candidate, experiment, experiment.initial.get(name), folder / name)
+                results[name], shape = _fit_model(candidate, experiment, initial, folder / name)
         except FloatingPointError as exc:
             raise FloatingPointError(f"{name}: {exc}") from exc
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
@@ -789,7 +810,7 @@ def _fit_experiment(config_path, experiment, folder):
         decision = dict(train_only=True, selected=None, reference=None)
         summary.update(stage="training")
     else:
-        reference = min(results, key=lambda k: _rank(results[k]))
+        reference = min(results, key=lambda k: selection_rank(results[k]))
         selected = None if results[reference]["unmet"] or experiment.withheld else reference
         decision = dict(selected=selected, reference=reference, selection=selection)
         summary.update(stage="validation", features=results[reference]["features"])
@@ -814,8 +835,9 @@ def _fit_experiment(config_path, experiment, folder):
     }
     if experiment.training_groups:
         state["training_groups"] = experiment.training_groups
-    if experiment.initial:
-        state["initializations"] = {name: ref for name, (_, ref, _) in experiment.initial.items()}
+    initializations = {name: r["initialized_from"] for name, r in results.items() if "initialized_from" in r}
+    if initializations:
+        state["initializations"] = initializations
     save(folder / "summary.json", summary)
     save(folder / "model.json", state)
     return summary

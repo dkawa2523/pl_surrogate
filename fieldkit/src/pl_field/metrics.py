@@ -48,12 +48,13 @@ def reference_observations(spec, sample, truth, rules):
 
 def compare_case(spec, sample, fields, truth, rules, *, references, regions):
     """Compare an already matched pair. Validation can reuse precomputed observations."""
-    report = {"errors": errors(spec, sample, fields, truth)}
-    if not any(row["count"] for row in report["errors"].values()):
+    full = errors(spec, sample, fields, truth)
+    if not any(row["count"] for row in full.values()):
         raise ValueError(f"{sample.id}: no observations")
+    report: dict[str, dict | list] = {"errors": full}
     if regions:
         active = {k: mask for k, mask in regions.items() if mask is not None and k in truth}
-        chosen = {k: v for k, v in report["errors"].items() if k not in regions}
+        chosen = {k: v for k, v in full.items() if k not in regions}
         chosen.update(errors(spec, sample, fields, truth, regions=active))
         report["selection_errors"] = chosen
         missing = [k for k in regions if k not in chosen or not chosen[k]["count"]]
@@ -118,18 +119,20 @@ def reference_metrics(spec, reports, provenance, *, groups=None):
     """Use the same case reports for all matched and independently confirmed references."""
     independent = {k: r for k, r in reports.items() if provenance[k]["status"] == "independent"}
     quantities = check_teachers(spec)
-    result = comparison_metrics(reports, quantities, groups=groups)
-    verified = comparison_metrics(independent, quantities, groups=groups)
-    result.update({"independent_" + k: verified.get(k, {}) for k in result})
     new = {k: r for k, r in independent.items() if provenance[k]["input_history"] == "new"}
-    result.update(new_input_metrics(new, quantities, groups, masked="selection_metrics" in result))
-    result.update(average="group" if groups else "case",
-                  matched_cases=len(reports), independent_cases=len(independent),
-                  units_checked=all(p["units_checked"] for p in provenance.values()),
-                  independent_input_history=dict(Counter(provenance[k]["input_history"] for k in independent)))
-    if groups:
-        result["groups"] = groups
-    return result
+    all_metrics = comparison_metrics(reports, quantities, groups=groups)
+    verified = comparison_metrics(independent, quantities, groups=groups)
+    return {
+        **all_metrics,
+        **{"independent_" + k: verified.get(k, {}) for k in all_metrics},
+        **new_input_metrics(new, quantities, groups, masked="selection_metrics" in all_metrics),
+        "average": "group" if groups else "case",
+        "matched_cases": len(reports),
+        "independent_cases": len(independent),
+        "units_checked": all(p["units_checked"] for p in provenance.values()),
+        "independent_input_history": dict(Counter(provenance[k]["input_history"] for k in independent)),
+        **({"groups": groups} if groups else {}),
+    }
 
 
 def errors(spec, sample, fields, truth, *, regions=None):
@@ -220,7 +223,9 @@ def summarize(cases, quantities=None, *, groups=None, field="errors"):
     """Keep absent quantities distinct from supplied but entirely missing data."""
     result = {}
     grouped = _by_name(cases, field)
-    if cases and quantities:
+    if quantities is None:
+        quantities = {}
+    if cases:
         for key in quantities:
             grouped.setdefault(key, {})
     for k, vs in grouped.items():

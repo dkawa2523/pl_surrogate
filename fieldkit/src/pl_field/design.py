@@ -10,7 +10,7 @@ import numpy as np
 
 from .criteria import assess, ranking, validate_criteria
 from .data import (
-    arrays, case_layout, check_keys, file_digest, input_times, load, output_dir,
+    FilePath, arrays, case_layout, check_keys, file_digest, input_times, load, output_dir,
     partitions, physical_id, relative_point_weights, resolve_maps, resolved_inputs, save, spec_from,
     split_identity, trajectory_inputs, vector,
 )
@@ -171,19 +171,19 @@ def input_decisions(comparisons, frames):
             if not changes:
                 return None  # No physical change.
             seen = False
-            for load, change in changes.items():
-                window, supports = frames[load]
+            for load_id, change in changes.items():
+                window, supports = frames[load_id]
                 # Older searches and single frames have only whole-window evidence.
                 trials = change["effective"] if isinstance(change, dict) else change
                 if any(map(window.isdisjoint, trials)):
-                    hidden.add(load)
+                    hidden.add(load_id)
                     continue
                 seen = True
                 if isinstance(change, dict) and any(
                     not part.isdisjoint(change["source"]) and any(map(part.isdisjoint, trials))
                     for part in supports
                 ):
-                    hidden.add(load)
+                    hidden.add(load_id)
             return seen
 
         changed = visible(data["base"])
@@ -199,12 +199,12 @@ def input_decisions(comparisons, frames):
             result["joint_input_changed"] = visible(data.get("joint"))
             result["identifiable"] = result["joint_input_changed"] is True
         results[label] = result
-    for load, (window, supports) in frames.items():
+    for load_id, (window, supports) in frames.items():
         for part in (window, *supports):
-            for label, peer in _observation_peers(comparisons, load, part, whole=part == window):
+            for label, peer in _observation_peers(comparisons, load_id, part, whole=part == window):
                 result = results[label]
                 result["same_input_as"] = peer
-                result["indistinguishable_loads"].add(load)
+                result["indistinguishable_loads"].add(load_id)
     for result in results.values():
         if hidden := result.pop("indistinguishable_loads"):
             result.update(identifiable=False, indistinguishable_loads=sorted(hidden))
@@ -433,15 +433,15 @@ def _independent_feasibility(item, provenance):
     """One independent violation suffices, even among mixed or incomplete loads."""
     if item["confirmation"] == "complete":
         return item["feasibility"]
-    for key, load in item.get("loads", {}).items():
+    for key, points in item.get("loads", {}).items():
         if provenance[key]["status"] == "independent":
-            for point in load.values():
+            for point in points.values():
                 if point.get("margin", point.get("margin_upper_bound", 0)) < 0:
                     return "infeasible"
     return "unknown"
 
 
-def confirm(folder, source, out):
+def confirm(folder: FilePath, source: FilePath, out: FilePath):
     """Rescore matched references and distinguish independent design evidence."""
     folder = Path(folder)
     root = Path(source).parent

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from .units import valid_unit
 
@@ -146,7 +147,7 @@ def _samples(record):
     raw = np.asarray(record.get("value"))
     if raw.shape != t.shape:
         raise ValueError("one value required per time")
-    samples = dict(record, kind=kind)
+    samples = {**record, "kind": kind}
     if kind == "observed":
         arrival = _vector(record.get("arrival", t), "arrival")
         if arrival.shape != t.shape or np.any(arrival < t):
@@ -407,7 +408,7 @@ def _knots(traces):
     }
 
 
-def encode_signals(signals: dict, times: np.ndarray, options: dict) -> dict[str, np.ndarray]:
+def encode_signals(signals: dict, times: ArrayLike, options: dict) -> dict[str, np.ndarray]:
     """Evaluate causal inputs at the requested physical times, retaining channel names."""
     traces = _traces(waveform_inputs(declared_signals(signals, options)), options)
     features, _ = _features(traces, times, options)
@@ -446,7 +447,8 @@ def known_waveforms(spec, row):
 def signal_data(signals, times, options, *, omitted=(), selected=None):
     if omitted:
         # Only absent observations may be omitted. Never relax command constraints.
-        options = dict(options, channels={k: v for k, v in options.get("channels", {}).items() if k not in omitted})
+        channels = {k: v for k, v in options.get("channels", {}).items() if k not in omitted}
+        options = {**options, "channels": channels}
         for key in ("products", "product_integrals"):
             options[key] = [p for p in options.get(key, []) if omitted.isdisjoint(p)]
     traces = _traces(signals, options)

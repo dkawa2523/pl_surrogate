@@ -7,54 +7,13 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import torch
-from pl_field import (
-    Predictor, confirm, encode_geometry, encode_signals, fit, measure, observe_tensor,
-    run_prediction, search,
-)
+from hypothesis import example, given, settings, strategies as st
+
+import pl_field
+from pl_field import confirm, measure, observe_tensor
 
 
-class PhysicalCases(unittest.TestCase):
-    def setUp(self):
-        directory = TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.base = Path(directory.name)
-
-    def write(self, name, data):
-        path = self.base / name
-        path.write_text(json.dumps(data))
-        return path
-
-    def test_volume_plane_and_line_in_world_coordinates(self):
-        x, y, z = [0, .2, 1], [0, 1], [0, .35, .6, 1]
-        grid = dict(x=x, y=y, z=z, order="xyz")
-        X, Y, Z = np.meshgrid(x, y, z, indexing="ij")
-        field = 300 + 2 * X + 3 * Y + 5 * Z
-        plane = dict(origin=[0, 0, .25], basis=[[1, 0, .25], [0, 1, .5]], u=[0, .3, 1], v=[0, 1])
-        line = dict(origin=[0, .5, .5], basis=[[1, 0, .25]], u=plane["u"])
-        rule = dict(field="T", spatial="mean", section=plane)
-        self.write("fields.json", dict(grid=grid, targets={"T": "K"},
-                   cases=[dict(id="cube", fields={"T": field.tolist()})]))
-        rules = dict(plane=rule, line=dict(rule, section=line, spatial="profile"),
-                     flux=dict(rule, spatial="integral"),
-                     reverse=dict(rule, spatial="integral", section=dict(plane, normal=-1)),
-                     tangent=dict(rule, derivative="du"), volume=dict(rule, derivative="dz"))
-        source = self.write("request.json", dict(observations=rules))
-        obs = measure(self.base, source, self.base / "out")["cases"]["cube"]
-        self.assertAlmostEqual(obs["plane"]["values"][0]["value"], 305.625)
-        self.assertAlmostEqual(obs["flux"]["measure_total"], np.sqrt(21) / 4)
-        self.assertEqual(obs["flux"]["unit"], "(K)*m2")
-        self.assertAlmostEqual(obs["flux"]["values"][0]["value"], 305.625 * np.sqrt(21) / 4)
-        self.assertEqual(obs["reverse"]["values"][0]["value"], -obs["flux"]["values"][0]["value"])
-        self.assertEqual(obs["line"]["position"][1], [.3, .5, .575])
-        np.testing.assert_allclose(obs["line"]["values"][0]["value"], 304 + 3.25 * np.array(plane["u"]))
-        self.assertAlmostEqual(obs["tangent"]["values"][0]["value"], 13 / np.sqrt(17))
-        self.assertAlmostEqual(obs["volume"]["values"][0]["value"], 5)
-        a = torch.tensor(2., dtype=torch.float64, requires_grad=True)
-        T = torch.from_numpy(field) + (a - 2) * torch.from_numpy(X)
-        mean = observe_tensor({"T": T}, rule, grid=grid, targets={"T": "K"})
-        (mean - 304.625).square().backward()
-        self.assertAlmostEqual(a.grad.item(), 1.)
-
+class TensorObservations(unittest.TestCase):
     def test_required_neighbours_and_invalid_sections(self):
         grid = dict(x=[0, 1], y=[0, 1], z=[0, .5, 1])
         field = torch.ones(3, 2, 2, dtype=torch.float64)
@@ -167,7 +126,7 @@ class PhysicalCases(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             read([0, 0], [.3, 1.5 - 1e-10])
 
-    def test_line_time_quadrature_keeps_the_graph(self):
+    def test_mean_of_reconstructed_values_preserves_the_gradient(self):
         logs = torch.tensor([1., 9.], dtype=torch.float64).log().requires_grad_()
         T = logs.exp()
         params = dict(grid={"x": [0, 2]}, targets={"T": "K"})
@@ -176,14 +135,97 @@ class PhysicalCases(unittest.TestCase):
         self.assertAlmostEqual(logs.mean().exp().item(), 3.)
         (mean - 4).square().backward()
         np.testing.assert_allclose(logs.grad.numpy(), [1, 9])
+
+    @settings(max_examples=24, derandomize=True)
+    @example(steps=[[8]], clock=[1, 7], slope=0)  # T = 2t, integral 8, derivative 4
+    @example(steps=[[1, 3], [6, 1], [1, 2, 5]], clock=[3, 1], slope=-2)
+    @given(
+        steps=st.lists(st.lists(st.integers(1, 8), min_size=1, max_size=4), min_size=1, max_size=3),
+        clock=st.lists(st.integers(1, 8), min_size=1, max_size=4),
+        slope=st.integers(-3, 3),
+    )
+    def test_affine_integral_and_sensitivity_on_nonuniform_grids(self, steps, clock, slope):
+        # Dyadic spacings isolate quadrature from endpoint rounding. Tensor order is t,[z,y,]x.
+        times, *axes = [np.cumsum([0, *widths]) / 4 for widths in [clock, *steps]]
+        grid = {name: axis.tolist() for name, axis in zip("xyz", axes)}
+        coords = [torch.from_numpy(axis) for axis in [times, *reversed(axes)]]
+        rate = torch.tensor(2., dtype=torch.float64, requires_grad=True)
+        field, *space = torch.meshgrid(rate * coords[0], *coords[1:], indexing="ij")
+        if slope:  # Keep the expanded, zero-stride field when spatially constant.
+            field = field + slope * sum(i * x for i, x in enumerate(reversed(space), 1))
+        unit = ("m", "m2", "m3")[len(axes) - 1]
+        rule = dict(field="T", spatial="integral", time="integral", unit=f"((K)*{unit})*s")
+        result = observe_tensor({"T": field}, rule, grid=grid, times=coords[0], targets={"T": "K"})
+
+        # The mean of an affine field over a box is its value at the centroid.
+        spans = np.array([axis[-1] for axis in axes])
+        volume = times[-1] * spans.prod()
+        center = times[-1] + slope * np.dot(spans, np.arange(1, len(axes) + 1)) / 2
+        self.assertAlmostEqual(result.item(), volume * center, places=9)
+        result.backward()
+        self.assertAlmostEqual(rate.grad.item(), volume * times[-1] / 2, places=9)
+
+    def test_nodal_roundoff_and_temporal_support(self):
+        grid = dict(x=[0, .1, .3, 1], y=[0, 1])
+        field = torch.tensor([[0., 1., 3., torch.nan]] * 2)
+        line = dict(origin=[.1, .5], basis=[[1, 0]], u=[0, .2])
+        profile = dict(field="T", section=line, spatial="profile")
+        actual = observe_tensor({"T": field}, profile, grid=grid, targets={"T": "K"})
+        np.testing.assert_array_equal(actual.numpy(), [[1, 3]])
+        with self.assertRaisesRegex(ValueError, "positions vary"):
+            observe_tensor({"T": torch.ones(2, 3)}, dict(field="T", spatial="profile", mask="area"),
+                           grid={"x": [0, 1, 2]}, targets={"T": "K"}, times=[0, 1],
+                           maps={"area": [[1, 1, 0], [0, 1, 1]]})
+        for mode, level in (("cv", 1.), ("rms", 0.)):
+            values = torch.full((2,), level, requires_grad=True)
+            stat = observe_tensor({"T": values}, dict(field="T", spatial=mode),
+                                  grid={"x": [0, 1]}, targets={"T": "K", "U": "V"},
+                                  masks={"U": "other"}, maps={"other": torch.ones(2, 3, 4)})
+            stat.backward()
+            self.assertTrue(torch.isfinite(values.grad).all())
+
+
+class SavedFieldsAndDesign(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.base = Path(directory.name)
+
+    def write(self, name, data):
+        path = self.base / name
+        path.write_text(json.dumps(data))
+        return path
+
+    def test_volume_plane_and_line_in_world_coordinates(self):
+        x, y, z = [0, .2, 1], [0, 1], [0, .35, .6, 1]
+        grid = dict(x=x, y=y, z=z, order="xyz")
+        X, Y, Z = np.meshgrid(x, y, z, indexing="ij")
+        field = 300 + 2 * X + 3 * Y + 5 * Z
+        plane = dict(origin=[0, 0, .25], basis=[[1, 0, .25], [0, 1, .5]], u=[0, .3, 1], v=[0, 1])
+        line = dict(origin=[0, .5, .5], basis=[[1, 0, .25]], u=plane["u"])
+        rule = dict(field="T", spatial="mean", section=plane)
+        self.write("fields.json", dict(grid=grid, targets={"T": "K"},
+                   cases=[dict(id="cube", fields={"T": field.tolist()})]))
+        rules = dict(plane=rule, line=dict(rule, section=line, spatial="profile"),
+                     flux=dict(rule, spatial="integral"),
+                     reverse=dict(rule, spatial="integral", section=dict(plane, normal=-1)),
+                     tangent=dict(rule, derivative="du"), volume=dict(rule, derivative="dz"))
+        source = self.write("request.json", dict(observations=rules))
+        obs = measure(self.base, source, self.base / "out")["cases"]["cube"]
+        self.assertAlmostEqual(obs["plane"]["values"][0]["value"], 305.625)
+        self.assertAlmostEqual(obs["flux"]["measure_total"], np.sqrt(21) / 4)
+        self.assertEqual(obs["flux"]["unit"], "(K)*m2")
+        self.assertAlmostEqual(obs["flux"]["values"][0]["value"], 305.625 * np.sqrt(21) / 4)
+        self.assertEqual(obs["reverse"]["values"][0]["value"], -obs["flux"]["values"][0]["value"])
+        self.assertEqual(obs["line"]["position"][1], [.3, .5, .575])
+        np.testing.assert_allclose(obs["line"]["values"][0]["value"], 304 + 3.25 * np.array(plane["u"]))
+        self.assertAlmostEqual(obs["tangent"]["values"][0]["value"], 13 / np.sqrt(17))
+        self.assertAlmostEqual(obs["volume"]["values"][0]["value"], 5)
         a = torch.tensor(2., dtype=torch.float64, requires_grad=True)
-        t = torch.tensor([0., .25, 2.], dtype=torch.float64)
-        trajectory = (a * t[:, None]).expand(-1, 2)
-        integral = observe_tensor({"T": trajectory}, dict(field="T", spatial="integral",
-                                  time="integral", unit="((K)*m)*s"), times=t, **params)
-        self.assertAlmostEqual(integral.item(), 8.)
-        integral.backward()
-        self.assertAlmostEqual(a.grad.item(), 4.)
+        T = torch.from_numpy(field) + (a - 2) * torch.from_numpy(X)
+        mean = observe_tensor({"T": T}, rule, grid=grid, targets={"T": "K"})
+        (mean - 304.625).square().backward()
+        self.assertAlmostEqual(a.grad.item(), 1.)
 
     def test_transient_external_grid_and_only_required_inputs(self):
         x, y = [0, 1, 2], [0, 1]
@@ -209,25 +251,6 @@ class PhysicalCases(unittest.TestCase):
         request = self.write("bad.json", dict(physics=[dict(term, expr="sensor-T")]))
         with self.assertRaisesRegex(ValueError, "sensor"):
             measure(self.base, request, self.base / "invalid")
-
-    def test_nodal_roundoff_and_temporal_support(self):
-        grid = dict(x=[0, .1, .3, 1], y=[0, 1])
-        field = torch.tensor([[0., 1., 3., torch.nan]] * 2)
-        line = dict(origin=[.1, .5], basis=[[1, 0]], u=[0, .2])
-        profile = dict(field="T", section=line, spatial="profile")
-        actual = observe_tensor({"T": field}, profile, grid=grid, targets={"T": "K"})
-        np.testing.assert_array_equal(actual.numpy(), [[1, 3]])
-        with self.assertRaisesRegex(ValueError, "positions vary"):
-            observe_tensor({"T": torch.ones(2, 3)}, dict(field="T", spatial="profile", mask="area"),
-                           grid={"x": [0, 1, 2]}, targets={"T": "K"}, times=[0, 1],
-                           maps={"area": [[1, 1, 0], [0, 1, 1]]})
-        for mode, level in (("cv", 1.), ("rms", 0.)):
-            values = torch.full((2,), level, requires_grad=True)
-            stat = observe_tensor({"T": values}, dict(field="T", spatial=mode),
-                                  grid={"x": [0, 1]}, targets={"T": "K", "U": "V"},
-                                  masks={"U": "other"}, maps={"other": torch.ones(2, 3, 4)})
-            stat.backward()
-            self.assertTrue(torch.isfinite(values.grad).all())
 
     def test_surface_flux_gradient_and_balance(self):
         x = [0, 0.25, 1]
@@ -284,13 +307,13 @@ class PhysicalCases(unittest.TestCase):
         task = dict(layout, units=dict(units, bias="V"), cases=rows,
                     models={"m": dict(kind="rbf", features=["bias"])})
         run, saved = self.base / "run", self.base / "pred"
-        fit(self.write("train.json", task), run)
+        pl_field.fit(self.write("train.json", task), run)
         row = dict(id="one", conditions={"bias": 0.5}, maps="regions.npz")
         cut = dict(axis="y", at=0.5)
         rules = dict(disk=dict(field="phi", spatial="integral", section=cut, mask="inside"),
                      slope=dict(field="phi", spatial="mean", derivative="-dx", mask="probe"),
                      line=dict(field="phi", spatial="profile", derivative="-dx", section=cut, mask="inside"))
-        predictor = Predictor(run)
+        predictor = pl_field.Predictor(run)
         with self.assertRaisesRegex(ValueError, "probe: unknown spatial reduction"):
             predictor.predict(row, root=self.base, observations={"probe": {"field": "phi"}})
         single = predictor.predict(row, root=self.base, observations=rules)
@@ -308,7 +331,7 @@ class PhysicalCases(unittest.TestCase):
         self.assertEqual(obs["line"]["values"][0]["position"], [0, 1, 2])
         self.assertIsNone(obs["line"]["values"][0]["value"][-1])
 
-        run_prediction(run, self.write("predict.json", dict(cases=[row])), saved)
+        pl_field.run_prediction(run, self.write("predict.json", dict(cases=[row])), saved)
         run.rename(self.base / "unavailable")
         (self.base / "regions.npz").unlink()
         request = self.write("read.json", dict(observations=rules))
@@ -334,11 +357,11 @@ class PhysicalCases(unittest.TestCase):
                    cases=[dict(row, id=str(i), conditions={"p": i}, truth={"T": [[300]*3]*5}, split=part)
                           for i, part in enumerate(["train", "train", "val"])])
         run = self.base / "run"
-        fit(self.write("train.json", job), run)
+        pl_field.fit(self.write("train.json", job), run)
         for name, section in dict(axis=dict(axis="x", at=.25),
                                   line=dict(origin=[.25, 0], basis=[[0, 1]], u=[0, 1])).items():
             rule = dict(field="T", section=section, spatial="integral", unit="(K)*m")
-            obs = Predictor(run).predict(row, observations=dict(full=rule, part=dict(rule, mask="inside")))
+            obs = pl_field.Predictor(run).predict(row, observations=dict(full=rule, part=dict(rule, mask="inside")))
             full, part = (obs["observations"][k] for k in ("full", "part"))
             self.assertFalse(full["complete"])
             self.assertEqual(full["values"], [])
@@ -351,7 +374,7 @@ class PhysicalCases(unittest.TestCase):
             self.assertAlmostEqual(part["values"][0]["value"], 150)
             plan = dict(cases=[row], fixed_maps=True, constraints=[dict(rule, upper=200)],
                         objectives=[dict(field="T", unit="K", spatial="mean", goal="min")])
-            result = search(run, self.write("plan.json", plan), self.base / name)
+            result = pl_field.search(run, self.write("plan.json", plan), self.base / name)
             self.assertEqual(result["counts"], {"unassessed": 1})
             self.assertIsNone(result["best"])
 
@@ -422,27 +445,6 @@ class PhysicalCases(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "x_edges"):
             measure(self.base, request, self.base / "invalid")
 
-    def test_role_contacts_and_response_at_equal_time_constants(self):
-        def disk(x, role):
-            return dict(shape="circle", role=role, center=[x, 1], radius=0.5)
-
-        assembly = dict(
-            parts={"a": disk(1, "wall"), "b": disk(2, "source")},
-            links=[dict(a="a", b="b", couplings=dict(thermal=2, electric=0))],
-        )
-        fields = encode_geometry(assembly, [1, 1.5, 2], [0, 1])
-        self.assertAlmostEqual(fields["geom_sdf_wall"][1, 2], 0.5)
-        self.assertAlmostEqual(fields["geom_link_thermal"][1, 1], 2)
-        self.assertFalse(fields["geom_link_electric"].any())
-        signals = dict(cmd=dict(time=[0, 1, 2], value=[1, 0, 0], unit="W"))
-        options = dict(channels=dict(cmd=dict(tau=1, initial=0)), relaxations=[1])
-
-        def response(t):
-            return 1 - (1 + t) * np.exp(-t)
-
-        result = encode_signals(signals, [0, 2], options)
-        self.assertAlmostEqual(result["cmd.memory_1s"][1], response(2) - response(1))
-
     def test_linked_shift_distinguishes_blocked_controls_from_unchanged_input(self):
         def assembly(dx):
             parts = {key: dict(shape="box", size=[.5, 1], center=[x + dx, .5])
@@ -463,8 +465,8 @@ class PhysicalCases(unittest.TestCase):
             constraints=[dict(field="T", unit="K", spatial="max", upper=299)],
         )
         run = self.base / "run"
-        fit(self.write("train.json", task), run)
-        result = search(run, self.write("plan.json", plan), self.base / "search")
+        pl_field.fit(self.write("train.json", task), run)
+        result = pl_field.search(run, self.write("plan.json", plan), self.base / "search")
         moved = result["candidates"][0]
         self.assertIn("gap", moved["individual_unavailable"][left])
         self.assertIn("overlap", moved["individual_unavailable"][right])
@@ -481,54 +483,36 @@ class PhysicalCases(unittest.TestCase):
         # A partial control may not remove a required face contact.
         plan["cases"][0]["geometry"]["links"][0]["contact"] = True
         plan["variables"] = {"geometry.links.0.contact": [False]}
-        bad = search(run, self.write("contact.json", plan), self.base / "contact")
+        bad = pl_field.search(run, self.write("contact.json", plan), self.base / "contact")
         self.assertEqual(bad["counts"], {"invalid_input": 1})
 
         link = plan["cases"][0]["geometry"]["links"][0]
         plan["constraints"] = []
         plan["variables"] = {"geometry.links.0": [link, dict(link, a="b", b="a")]}
-        same = search(run, self.write("reverse.json", plan), self.base / "reverse")
+        same = pl_field.search(run, self.write("reverse.json", plan), self.base / "reverse")
         self.assertEqual(same["counts"], {"feasible": 2})
         for item in same["candidates"]:
             self.assertFalse(item["physical_input_changed"])
             self.assertFalse(item["model_input_changed"])
 
     def test_portable_assemblies_and_incomplete_evidence(self):
-        import torch
-
-        torch.set_num_threads(1)
-
         def shape(x):
             return dict(parts=dict(wall=dict(shape="box", center=[x, 1], size=[0.5, 0.5])))
 
         rows = []
         for i, part in enumerate(["train", "train", "val"]):
             np.savez(self.base / f"{i}.npz", k=np.full((3, 3), i), inside=np.ones((3, 3)))
-            rows.append(
-                dict(
-                    id=str(i),
-                    split=part,
-                    maps=f"{i}.npz",
-                    conditions={"power": 1},
-                    geometry=shape(i),
-                    truth={"T": np.full((3, 3), 300 + i).tolist()},
-                )
-            )
+            rows.append(dict(
+                id=str(i), split=part, maps=f"{i}.npz", conditions={"power": 1},
+                geometry=shape(i), truth={"T": np.full((3, 3), 300 + i).tolist()},
+            ))
         run = self.base / "run"
-        fit(
-            self.write(
-                "fit.json",
-                dict(
-                    grid={"x": [0, 1, 2], "y": [0, 1, 2]},
-                    targets={"T": "K"},
-                    units={"k": "1", "inside": "1", "power": "W"},
-                    masks={"T": "inside"},
-                    models={"m": dict(kind="mlp", epochs=2)},
-                    cases=rows,
-                ),
-            ),
-            run,
+        job = dict(
+            grid={"x": [0, 1, 2], "y": [0, 1, 2]}, targets={"T": "K"},
+            units={"k": "1", "inside": "1", "power": "W"}, masks={"T": "inside"},
+            models={"m": dict(kind="mlp", epochs=2)}, cases=rows,
         )
+        pl_field.fit(self.write("fit.json", job), run)
         plan = dict(
             cases=[dict(id=k, geometry=shape(0), conditions={"power": 1}, maps="0.npz")
                    for k in ["light", "heavy"]],
@@ -537,12 +521,12 @@ class PhysicalCases(unittest.TestCase):
             constraints=[dict(field="T", unit="K", spatial="max", upper=306)],
         )
         with self.assertRaisesRegex(ValueError, "fixed_maps"):
-            search(run, self.write("search.json", plan), self.base / "bad")
+            pl_field.search(run, self.write("search.json", plan), self.base / "bad")
         plan["assemblies"]["changed"]["maps"] = dict(light="1.npz", heavy="0.npz")
         stale = dict(plan, variables={"conditions.power": [2, 3]})
         with self.assertRaisesRegex(ValueError, "fixed_maps"):
-            search(run, self.write("stale.json", stale), self.base / "stale")
-        search(run, self.write("search.json", plan), self.base / "search")
+            pl_field.search(run, self.write("stale.json", stale), self.base / "stale")
+        pl_field.search(run, self.write("search.json", plan), self.base / "search")
         folder = (self.base / "search").rename(self.base / "moved")
         for f in self.base.glob("*.npz"):
             f.unlink()
@@ -560,19 +544,17 @@ class PhysicalCases(unittest.TestCase):
             row["truth"] = {"T": np.full((3, 3), 301.).tolist()}
         refs["criteria"] = stricter
         refs["targets"] = {"T": "K"}
-        strict = folder / "strict.json"
-        strict.write_text(json.dumps(refs))
+        strict = self.write(folder / "strict.json", refs)
         checked = confirm(folder, strict, self.base / "strict")
         self.assertEqual(checked["counts"], {"infeasible": 1})
         self.assertEqual(checked["predicted_best"], revised["design"]["best"])
         self.assertEqual(checked["false_accepts"], [])
-        request = json.loads((folder / "requests.json").read_text())["cases"][0]
+        request = refs["cases"][0]
         request["geometry"] = shape(1.0)
         # Only one of two required loads has been measured and its center is missing.
         request["truth"] = {"T": [[307, 300, 300], [300, None, 300], [300, 300, 300]]}
         for i, expected in enumerate(["infeasible", "unconfirmed"]):
-            labels = folder / "labels.json"
-            labels.write_text(json.dumps(dict(targets={"T": "K"}, cases=[request])))
+            labels = self.write(folder / "labels.json", dict(targets={"T": "K"}, cases=[request]))
             result = confirm(folder, labels, self.base / f"verify{i}")
             self.assertEqual(result["counts"], {expected: 1})
             self.assertEqual(result["incomplete"], 1)
@@ -606,7 +588,7 @@ class PhysicalCases(unittest.TestCase):
             ],
         )
         run, folder = self.base / "run", self.base / "search"
-        fit(self.write("train.json", task), run)
+        pl_field.fit(self.write("train.json", task), run)
         plan = dict(
             cases=[row], variables={"geometry.parts.a.gain": [1, 1, -1]},
             objectives=[dict(field="T", unit="K", spatial="max", goal="min")],
@@ -615,7 +597,7 @@ class PhysicalCases(unittest.TestCase):
                 dict(field="T", unit="K", spatial="max", time="mean", upper=2),
             ],
         )
-        result = search(run, self.write("search.json", plan), folder)
+        result = pl_field.search(run, self.write("search.json", plan), folder)
         self.assertIsNone(result["best"])
         self.assertTrue(all(not c["identifiable"] for c in result["candidates"]))
         ref = json.loads((folder / "requests.json").read_text())["cases"][0]
@@ -649,8 +631,8 @@ class PhysicalCases(unittest.TestCase):
                              goal="min", scale=1) for i in range(3)],
         )
         run, folder = self.base / "run", self.base / "search"
-        fit(self.write("train.json", task), run)
-        search(run, self.write("plan.json", plan), folder)
+        pl_field.fit(self.write("train.json", task), run)
+        pl_field.search(run, self.write("plan.json", plan), folder)
         requests = json.loads((folder / "requests.json").read_text())["cases"]
         for row, offsets in zip(requests, [(2, 1, 2), (0, 1, 2), (2, 0, 1), (1, 2, 0)]):
             row["truth"] = {"V": [[1 + 0.75e-12 * k for k in offsets]] * 2}

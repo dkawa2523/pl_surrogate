@@ -6,6 +6,7 @@ import numpy as np
 import torch
 
 from .data import (
+    FilePath,
     arrays,
     check_keys,
     field_sample,
@@ -25,21 +26,17 @@ from .table import read_task
 from .physics import evaluate_sample
 
 
-def _external(folder):
-    obj = load(folder / "fields.json")
-    check_keys(obj, {"grid", "surface", "targets", "measure", "masks", "inputs", "units", "cases"}, "external field")
-    spec = spec_from(obj)
-    for row in obj["cases"]:
-        check_keys(row, {"id", "times", "origin_time", "grid", "fields", "maps"}, "external sample")
-        maps = arrays(row.get("maps", {}), folder)
-        if set(maps) != set(spec.get("units", {})):
-            raise ValueError("declare every external map in inputs or units")
-        fields = arrays(row["fields"], folder)
-        s = field_sample(spec, row, maps, timed="times" in row, external_fields=fields)
-        yield spec, s, truth_fields(s, spec, fields)
+def _external_case(folder, row, spec):
+    check_keys(row, {"id", "times", "origin_time", "grid", "fields", "maps"}, "external sample")
+    maps = arrays(row.get("maps", {}), folder)
+    if set(maps) != set(spec.get("units", {})):
+        raise ValueError("declare every external map in inputs or units")
+    fields = arrays(row["fields"], folder)
+    sample = field_sample(spec, row, maps, timed="times" in row, external_fields=fields)
+    return sample, truth_fields(sample, spec, fields)
 
 
-def measure(results, source, out):
+def measure(results: FilePath, source: FilePath, out: FilePath):
     """Use either index.json plus fields or an external fields.json, without model weights."""
     folder = Path(results)
     request = load(source)
@@ -52,49 +49,53 @@ def measure(results, source, out):
     external = (folder / "fields.json").is_file()
     if external and (folder / "index.json").exists():
         raise ValueError("choose external or saved fields only")
-    idx = {} if external else load(folder / "index.json")
-    cropped = {e["id"] for e in idx.get("cases", ())
-               if "physics_times" in e and e["physics_times"] != e["times"]}
-    result = dict(
-        stage="measurement",
-        origin=idx.get("stage", "external"),
-        request=request,
-        cases={},
-    )
-
-    def record(spec, s, fields):
-        if not isinstance(s.id, str) or not s.id or s.id in result["cases"]:
-            raise ValueError("missing or duplicate case id")
-        if s.query_grid is not None:
-            result.setdefault("case_grids", {})[s.id] = s.query_grid
-        if s.signature["timed"]:
-            result.setdefault("times", {})[s.id] = s.t.tolist()
-        result["cases"][s.id] = observe_fields(spec, s, fields, rules)
-        if request.get("physics"):
-            terms = physics_terms(spec, request["physics"])
-            _, report = evaluate_sample(terms, fields, s, spec, external=external, cropped=s.id in cropped)
-            result.setdefault("physics", {})[s.id] = report
-
     if external:
         if "criteria" in request:
             raise ValueError("new criteria require saved search results")
-        for spec, s, fields in _external(folder):
-            record(spec, s, fields)
+        idx = load(folder / "fields.json")
+        check_keys(idx, {"grid", "surface", "targets", "measure", "masks", "inputs", "units", "cases"}, "external field")
+        spec = spec_from(idx)
+        cropped = set()
     else:
+        idx = load(folder / "index.json")
         spec = idx["spec"]
+        cropped = {e["id"] for e in idx["cases"] if "physics_times" in e and e["physics_times"] != e["times"]}
+    terms = physics_terms(spec, request["physics"]) if request.get("physics") else []
+    cases, grids, times, physics = {}, {}, {}, {}
+    result = {"stage": "measurement", "origin": idx.get("stage", "external"), "request": request, "cases": cases}
+    if not external:
         result.update(model_source(idx))
 
-        if "criteria" in request:
-            def measure_loads(_criteria, _item, loads):
-                for s, fields in loads:
-                    record(spec, s, fields)
+    def record(s, fields):
+        if not isinstance(s.id, str) or not s.id or s.id in cases:
+            raise ValueError("missing or duplicate case id")
+        if s.query_grid is not None:
+            grids[s.id] = s.query_grid
+        if s.signature["timed"]:
+            times[s.id] = s.t.tolist()
+        cases[s.id] = observe_fields(spec, s, fields, rules)
+        if terms:
+            _, report = evaluate_sample(terms, fields, s, spec, external=external, cropped=s.id in cropped)
+            physics[s.id] = report
 
-            request["criteria"], result["design"] = saved_design(folder, idx, request, measure_loads)
-        else:
-            for item in idx["cases"]:
-                record(spec, *stored_case(folder, item, spec))
-    if not result["cases"]:
+    if "criteria" in request:
+        def measure_loads(_criteria, _item, loads):
+            for s, fields in loads:
+                record(s, fields)
+
+        request["criteria"], result["design"] = saved_design(folder, idx, request, measure_loads)
+    else:
+        read_case = _external_case if external else stored_case
+        for item in idx["cases"]:
+            record(*read_case(folder, item, spec))
+    if not cases:
         raise ValueError("no field cases")
+    if grids:
+        result["case_grids"] = grids
+    if times:
+        result["times"] = times
+    if physics:
+        result["physics"] = physics
     result.update(
         targets=spec["targets"],
         measure=spec.get("measure", "cartesian"),
@@ -106,7 +107,7 @@ def measure(results, source, out):
     return result
 
 
-def score(folder, source, out):
+def score(folder: FilePath, source: FilePath, out: FilePath):
     """Match later labels against predicted trajectories, not against row order."""
     root = Path(source).parent
     index = load(Path(folder) / "index.json")
@@ -184,7 +185,7 @@ def plot(folder, field, case_id, frame, out, *, axis=None, at=None):
     if "volume_grid" in index:
         title += f", sampled from 3D grid '{index['volume_grid']}'"
     if len(axes) == 3:
-        if axis not in axes or type(at) not in (int, float) or not np.isfinite(at):
+        if axis not in axes or (type(at) is not int and type(at) is not float) or not np.isfinite(at):
             raise ValueError("3D plot requires --axis x/y/z and --at in metres")
         dim = -1 - axes.index(axis)
         axes.remove(axis)
@@ -194,7 +195,7 @@ def plot(folder, field, case_id, frame, out, *, axis=None, at=None):
         if faces is None:
             q = coord.new_tensor(at)
             i, j, frac = bracket(coord, snap_node(coord, q, q.abs()))
-            values = torch.lerp(values.select(dim, i), values.select(dim, j), frac.to(values))
+            values = torch.lerp(values.select(dim, int(i)), values.select(dim, int(j)), frac.to(values))
         else:
             if not faces[0] <= at <= faces[-1]:
                 raise ValueError("section outside cell faces")

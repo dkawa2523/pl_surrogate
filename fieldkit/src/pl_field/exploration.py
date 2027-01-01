@@ -11,6 +11,7 @@ import numpy as np
 
 from .criteria import assess, validate_criteria
 from .data import (
+    FilePath,
     arrays, check_keys, file_digest, geometry_controls, map_values, output_dir, resolve_maps,
     rows, save, saved_inputs, write_npz,
 )
@@ -218,7 +219,7 @@ def _bundle_maps(base, assemblies, root, folder, spec, layouts, signature):
                 raise ValueError("assemblies without geometry require point arrays for every load")
             check_keys(case.get("map_times", {}), values, "map_times")
             for name, value in values.items():
-                map_values(spec, case, name, value, axes, times, local)
+                map_values(spec, case, name, value, axes, times, local, check_only=True)
         if isinstance(ref, str):
             if ref in copies:
                 return copies[ref]
@@ -304,7 +305,7 @@ def _pack_frames(groups, store):
             frame[1:] = ranks[i].tolist() if columns else [[0], [0]]
 
 
-def search(run, source, out, *, model=None):
+def search(run: FilePath, source: FilePath, out: FilePath, *, model: str | None = None):
     # Large map comparisons need only one frame group in memory at a time.
     with SpooledTemporaryFile(max_size=8 * 1024**2) as store:
         return _search(run, source, out, model, store)

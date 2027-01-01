@@ -15,3 +15,47 @@ pl-field = "pl_field.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9", "hypothesis>=6.168.5", "jaxtyping>=0.3.7",
+    "ruff>=0.15.8", "pyrefly>=1.3.1", "deptry>=0.25.1",
+]
+review = ["complexipy>=9", "unref>=0.9.4", "tach>=0.35.3"]
+clearml = ["pl-field-clearml"]
+
+[tool.uv.dependency-groups]
+review = { requires-python = ">=3.11,<3.16" }
+
+[tool.uv.sources]
+pl-field-clearml = { path = "../integrations/clearml", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["B007", "RUF100"]
+
+[tool.pyrefly]
+preset = "default"
+project-includes = [
+    "src/pl_field/__init__.py",
+    "src/pl_field/__main__.py",
+    "src/pl_field/cli.py",
+    "src/pl_field/data.py",
+    "src/pl_field/equations.py",
+    "src/pl_field/grid.py",
+    "src/pl_field/inference.py",
+    "src/pl_field/measurement.py",
+    "src/pl_field/metrics.py",
+    "src/pl_field/observables.py",
+    "src/pl_field/physics.py",
+    "src/pl_field/results.py",
+    "src/pl_field/signals.py",
+    "src/pl_field/table.py",
+    "src/pl_field/training.py",
+    "src/pl_field/validation.py",
+]

@@ -215,6 +215,6 @@ pl-field-clearml submit fit work/fit.json --template 'fit の template_id' --que
 
 ## 保守と確認
 
-`worker.py` は Task と作業場所、`assets.py` は Dataset・Model・Artifact の受渡し、`operations.py` は公開計算の呼出し、`reporting.py` は計算済みの値の表示、`pipelines.py` は複製と実行順を担当します。新しい手法の数値処理は本体に置きます。新しい用途に別の入出力が必要になったときだけ操作を追加します。必須転送に失敗した Task や不整合な親を再利用しません。UI の補助表示の失敗は警告です。公開・採用の判断は担当者が行います。
+`worker.py` は Task と作業場所、`assets.py` は Dataset・Model・Artifact の受渡し、`operations.py` はテンプレートと実行時に共通の入力設定、公開計算の呼出し、`reporting.py` は計算済みの値の表示、`pipelines.py` は複製と実行順を担当します。新しい手法の数値処理は本体に置きます。新しい用途に別の入出力が必要になったときだけ操作を追加します。必須転送に失敗した Task や不整合な親を再利用しません。UI の補助表示の失敗は警告です。公開・採用の判断は担当者が行います。
 
 `python -m unittest discover -s integrations/clearml/tests -v` は通信境界を代替し、保留分離、誤った親・破損、モデルの移送と復元を確認します。Server と Agent の動作確認には、上記の検証用プロジェクトで学習キューからの保留教師の取得拒否、複製投入、異なるワーカーからの再取得、手元と再取得後のケース・単位・予測差、転送失敗時の後段停止を別途確認してください。

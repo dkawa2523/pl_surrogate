@@ -3,12 +3,12 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .data import CaseBuffer, check_keys, load, partitions, save, spec_from
+from . import training
+from .data import CaseBuffer, FilePath, check_keys, load, partitions, save, spec_from
 from .inference import Predictor, assessment_masks, assessment_reference, evaluation_inputs, validate_case
 from .metrics import averaging_groups, comparison_metrics
 from .observables import check_teachers
 from .table import read_task
-from .training import _fit_experiment, _prediction_gaps, _prepare_experiment, _selection, _validation_support
 
 
 def _task(config, assignment):
@@ -67,7 +67,7 @@ def _outer_cases(predictor, features, root, rows, quantities, buffer):
             raise ValueError(f"{s.id}: outer input is {s.input_history}, expected a new trajectory")
         output = s.at_outputs()
         truth, active, refs, digest = assessment_reference(predictor.spec, output, row, root, regions, rules)
-        observed, later, missing = _validation_support(
+        observed, later, missing = training.validation_support(
             output, truth, active, selection.get("max_rmse", {}), predictor.spec.get("teachers", {}))
         if observed != quantities.keys():
             raise ValueError(f"{s.id}: outer comparison needs observations for {sorted(quantities.keys()-observed)}")
@@ -81,26 +81,29 @@ def _outer_cases(predictor, features, root, rows, quantities, buffer):
 
 def _assess(run, labels, features, root, rows, quantities):
     """Reuse one outer fold for comparison. Stream rows when only one predictor is needed."""
-    for i, (name, label) in enumerate(labels.items()):
+    data = None
+    incomplete, forecasts = [], set()
+    for index, (name, label) in enumerate(labels.items()):
         predictor = Predictor(run, label)
-        if i == 0:
+        if data is None:
             buffer = CaseBuffer() if len(labels) > 1 else None
             data = _outer_cases(predictor, features, root, rows, quantities, buffer)
             if buffer is not None:
                 data = list(data)
         rules = predictor.info["selection"].get("observations", {})
-        cases, incomplete, forecasts = {}, [], set()
+        cases = {}
         for s, truth, active, refs, digest, later, missing in data:
-            forecasts.update(later)
-            view = predictor._view(s) if i else s
-            entry = validate_case(predictor.model, view, predictor.spec, predictor.stats, truth, rules,
+            if index == 0:
+                forecasts.update(later)
+                incomplete.extend(missing)
+            else:
+                s = predictor._view(s)
+            entry = validate_case(predictor.model, s, predictor.spec, predictor.stats, truth, rules,
                                   regions=active, references=refs)
-            entry["reference_digest"] = digest
-            cases[s.id] = entry
-            incomplete.extend(missing)
-        incomplete.extend(_prediction_gaps(predictor.model.options, quantities, forecasts))
+            cases[s.id] = dict(entry, reference_digest=digest)
+        gaps = training.prediction_gaps(predictor.model.options, quantities, forecasts)
         del predictor
-        yield name, cases, incomplete
+        yield name, cases, incomplete + gaps
 
 
 def _run(source, plan, folder):
@@ -120,13 +123,13 @@ def _run(source, plan, folder):
     summaries = []
     for number, (assignment, inner_groups) in enumerate(folds, 1):
         # Fitted options, statistics, RNG initialization and selection belong to this fold only.
-        experiment = _prepare_experiment(_task(config, assignment), root, groups=inner_groups)
+        experiment = training.prepare_experiment(_task(config, assignment), root, groups=inner_groups)
         if experiment.repeated:
             raise ValueError(f"fold {number}: repeated validation inputs {experiment.repeated}")
         split = experiment.split
         with TemporaryDirectory(dir=folder) as tmp:
             run = Path(tmp)
-            fit = _fit_experiment(source, experiment, run)
+            fit = training.fit_experiment(source, experiment, run)
             del experiment
             record = dict(train=[r["id"] for r in split["train"]], val=[r["id"] for r in split["val"]],
                           outer=[r["id"] for r in split["test"]], exclude=plan["folds"][number-1].get("exclude", []),
@@ -150,7 +153,9 @@ def _run(source, plan, folder):
     results = {}
     expected = sum(len(f["outer"]) for f in summaries)
     for name, cases in pooled.items():
-        result = _selection(cases, scales, selection, unmet[name], groups=groups, expected_cases=expected)
+        result = training.selection_result(
+            cases, scales, selection, unmet[name], groups=groups, expected_cases=expected
+        )
         results[name] = dict(result, assessed_cases=len(cases))
     summary = dict(stage="cross_validation", mode=plan["mode"], average="group" if groups else "case",
                    selection=selection, selection_scales=scales, seed=config.get("seed", 0),
@@ -159,12 +164,12 @@ def _run(source, plan, folder):
     if groups:
         summary["groups"] = groups
     if compare:
-        eligible = [name for name, entry in results.items() if not entry["unmet"]]
-        summary["recommended"] = min(eligible, key=lambda name: results[name]["score"], default=None)
+        eligible = (name for name, entry in results.items() if not entry["unmet"])
+        summary["recommended"] = min(eligible, key=lambda name: training.selection_rank(results[name]), default=None)
     return summary
 
 
-def cross_validate(source, plan, out):
+def cross_validate(source: FilePath, plan: FilePath, out: FilePath):
     """Assess explicit folds without opening the original test labels or publishing a fitted model."""
     destination = Path(out)
     if destination.exists():

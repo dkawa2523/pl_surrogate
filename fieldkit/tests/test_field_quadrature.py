@@ -12,7 +12,8 @@ from pl_field import Predictor, fit, observe_tensor
 
 
 class FieldQuadrature(unittest.TestCase):
-    def train(self, **job):
+    def fit_temperature(self, model, **job):
+        job.update(targets={"T": "K"}, models={"net": model})
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         source = Path(tmp.name) / "train.json"
@@ -34,15 +35,16 @@ class FieldQuadrature(unittest.TestCase):
 
         rows = [dict(id=str(i), grid=g, conditions={"p": i}, split="train" if i < 2 else "val",
                      truth={"T": [0, 0, 1]}) for i, g in enumerate([*grids, grids[1]])]
-        predictions = []
-        for order, micro in ((rows, 1), (rows[::-1], 2)):
+        probe = dict(id="new", conditions={"p": .4}, grid={"x": [0, .25, .75, 2]})
+
+        def predict(order, micro):
             model = dict(kind="coordinate", epochs=2, microbatch=micro, width=4)
-            run, report = self.train(grid=grids[0], cases=order, models={"net": model},
-                                     units={"p": "W"}, targets={"T": "K"})
+            run, report = self.fit_temperature(model, grid=grids[0], cases=order, units={"p": "W"})
             self.assertAlmostEqual(report["selection_scales"]["T"], np.sqrt(.3125 * .6875))
-            probe = dict(id="new", conditions={"p": .4}, grid={"x": [0, .25, .75, 2]})
-            predictions.append(Predictor(run).predict(probe)["fields"]["T"])
-        np.testing.assert_allclose(*predictions, rtol=1e-12, atol=1e-12)
+            return Predictor(run).predict(probe)["fields"]["T"]
+
+        # Distinct case grids must keep their own widths even when two cases fit in memory.
+        np.testing.assert_allclose(predict(rows, 1), predict(rows[::-1], 2), rtol=1e-12, atol=1e-12, equal_nan=False)
 
     def test_sparse_volume_uses_physical_seconds_and_only_observed_edges(self):
         grid = dict(x=[0, .5, 2], y=[0, 2], z=[0, 1, 3])
@@ -57,27 +59,28 @@ class FieldQuadrature(unittest.TestCase):
                 for row, part in ((case, "train"), (other, "val"))]
         model = dict(kind="mlp", epochs=1, width=4, lr=1e-30, loss_scales={"T": 1},
                      gradient_length={"T": .2})
-        run, report = self.train(grid=grid, cases=rows, models={"net": model},
-                                 targets={"T": "K"}, units={"Q": "W/m3"})
+        run, report = self.fit_temperature(model, grid=grid, cases=rows, units={"Q": "W/m3"})
         predictor = Predictor(run)
         ref = np.array(truth, float)
         r = predictor.predict(dict(case, id="fresh"))["fields"]["T"] - ref
         validation = predictor.predict(dict(other, id="independent"))["fields"]["T"] - ref
         widths = [[.1, .45, .35], [.5, 1.5, 1.], [1., 1.], [.25, 1., .75]]
 
-        def average(error, factors):
-            w = np.einsum("t,z,y,x->tzyx", *map(np.array, factors))
-            valid = np.isfinite(error)
-            return np.average(error[valid]**2, weights=w[valid])
+        def average(error, observed, factors):
+            w = np.einsum("t,z,y,x->tzyx", *factors)
+            return np.average(error[observed]**2, weights=w[observed])
 
-        loss = average(r, widths)
+        # Only missing labels can exclude a node or either endpoint of an edge.
+        observed = np.isfinite(ref)
+        loss = average(r, observed, widths)
         metric = report["metrics"]["T"]
-        self.assertAlmostEqual(metric["rmse"]**2, average(validation, widths))
+        self.assertAlmostEqual(metric["rmse"]**2, average(validation, observed, widths))
         self.assertAlmostEqual(metric["coverage"], 1 - .45 * 1.5 / (.9 * 3 * 2 * 2))
-        for dim, axis in enumerate(reversed(grid.values()), 1):
+        for dim, axis in enumerate((grid["z"], grid["y"], grid["x"]), 1):
             steps = np.diff(axis)
             slope = np.diff(r, axis=dim) / steps.reshape(-1, *(1,) * (3 - dim))
-            loss += average(.2 * slope, [*widths[:dim], steps, *widths[dim + 1:]])
+            edges = np.isfinite(np.diff(ref, axis=dim))
+            loss += average(.2 * slope, edges, [*widths[:dim], steps, *widths[dim + 1:]])
         record = json.loads((run / "net/validation.json").read_bytes())
         self.assertAlmostEqual(record["history"][0]["loss"], loss)
 
@@ -120,9 +123,8 @@ class FieldQuadrature(unittest.TestCase):
                 for p, part in ((2, "train"), (3, "val"))]
         initial = dict(name="start", expr="T-p", unit="K", region="initial", weight=.5)
         model = dict(kind="coordinate", epochs=1, width=4, log_targets=["T"])
-        job = dict(grid=grid, targets={"T": "K"}, units={"p": "K"}, teachers={"scan": rule},
-                   models={"net": model}, cases=rows, physics=[initial])
-        run, report = self.train(**job)
+        job = dict(grid=grid, units={"p": "K"}, teachers={"scan": rule}, cases=rows, physics=[initial])
+        run, report = self.fit_temperature(model, **job)
         result = Predictor(run).predict(request, observations={"scan": rule})
         field = result["fields"]["T"]
         self.assertEqual(field.shape, (2, 2, 2, 2))
@@ -138,4 +140,4 @@ class FieldQuadrature(unittest.TestCase):
         self.assertEqual(record["cases"]["val"]["errors"]["scan"]["worst_tzyx"], [.5, *worst[::-1]])
         rule["times"] = [.05]
         with self.assertRaisesRegex(ValueError, "outside requested"):
-            self.train(**job)
+            self.fit_temperature(model, **job)

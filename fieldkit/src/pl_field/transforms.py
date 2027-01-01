@@ -1,10 +1,21 @@
 """Fit on training trajectories. All field consumers see restored physical units."""
 
+from typing import TYPE_CHECKING
+
 import torch
 
-from .data import CaseBuffer, map_channels, point_weights
+from .data import CaseBuffer, compact_view, map_channels, point_weights
 from .grid import masked_values, space_weights, space_widths, tensor_weights, time_widths, widths
 from .observables import teacher_measure
+
+if TYPE_CHECKING:
+    from jaxtyping import Float
+
+    # A row is one time frame or an independent sample. The field axis is always second.
+    FieldBatch = Float[torch.Tensor, "frames fields *space"]
+    Field = Float[torch.Tensor, "frames *space"]
+else:
+    FieldBatch = Field = torch.Tensor
 
 
 def input_names(sample):
@@ -25,11 +36,6 @@ def input_channel(sample, key, options=None):
     return values
 
 
-def _compact(v):
-    """Keep only one copy along broadcast dimensions until a model needs a full array."""
-    return v[tuple(slice(None) if stride else slice(1) for stride in v.stride())]
-
-
 def feature_values(value, key, options, case=None):
     """Apply the selected feature transform before affine normalization."""
     if key in options.get("log_features", ()):
@@ -46,7 +52,7 @@ def validate_transforms(options, targets, validation):
         raise ValueError("log_features must list selected features")
     for s, _ in validation:
         for k in logs:
-            feature_values(_compact(input_channel(s, k, options)), k, options, s.id)
+            feature_values(compact_view(input_channel(s, k, options)), k, options, s.id)
     transformed = set()
     for key in ("log_targets", "asinh_targets"):
         names = options.get(key, [])
@@ -198,7 +204,7 @@ def _input_rows(training, spec, key, options):
         values = input_channel(sample, key, options)
         if not len(values):
             continue
-        v = _compact(values)
+        v = compact_view(values)
         space = fixed or input_measure(sample, spec, key)
         # Omitted axes represent an invariant quantity and contribute unit mass.
         dt = sample.t.diff() if len(values) == len(sample.t) - 1 else widths(sample.t)
@@ -223,7 +229,7 @@ def statistics(training, physical, *, options, spec, raw, zero_origin, scalar_si
     columns = []
     for k in input_names(first):
         # Input clocks have already been interpolated to the computation times.
-        values = (_compact(input_channel(s, k, options)) for s, _ in training)
+        values = (compact_view(input_channel(s, k, options)) for s, _ in training)
         bounds = [(v.amin(), v.amax()) for v in values if v.numel()]
         lo = torch.stack([a for a, _ in bounds]).amin()
         hi = torch.stack([b for _, b in bounds]).amax()
@@ -238,7 +244,7 @@ def statistics(training, physical, *, options, spec, raw, zero_origin, scalar_si
                 mass = tensor_weights(*input_measure(first, spec, k)).flatten()
                 mass = mass / mass.sum()
             shape = input_channel(first, k).shape
-            vals = torch.stack([feature_values(_compact(input_channel(s, k)), k, options).expand(shape).flatten()
+            vals = torch.stack([feature_values(compact_view(input_channel(s, k)), k, options).expand(shape).flatten()
                                 for s, _ in training])
             if options.get("center_maps"):
                 center, variance = _site_moments(vals)
@@ -314,7 +320,7 @@ def range_flags(sample, stats, *, history=False, options=None, spec=None):
         values = input_channel(sample, k, options)
         if not len(values):
             continue
-        z = _compact(values if history else values[sample.requested])
+        z = compact_view(values if history else values[sample.requested])
         if outside(z.reshape(-1), (stats["low"][i], stats["high"][i])):
             bad.append(k)
     for key in (options or {}).get("point_frames", {}):
@@ -335,7 +341,7 @@ def standardized_channel(sample, stats, options, index, key, *, vector=False):
 
 
 def standardize(v, stats, options, index, key, case, *, center=None):
-    a = feature_values(_compact(v), key, options, case)
+    a = feature_values(compact_view(v), key, options, case)
     if center is None:
         center = stats["in_mean"][index]
     return ((a - center) / stats["in_std"][index]).expand(v.shape)
@@ -376,19 +382,19 @@ def fit_reference(options, spec, shape, training, stats):
     center = options["center_field"]
     reference = torch.zeros(shape, dtype=torch.float64)
     buffers = {"reference": reference}
+    controls = None
     if isinstance(center, list):
-        response = torch.ones_like(reference)
-        trend = reference.new_zeros(len(targets), len(center))
-        buffers.update(response=response, trend=trend)
+        buffers["response"] = torch.ones_like(reference)
+        buffers["trend"] = reference.new_zeros(len(targets), len(center))
+        if training is not None:
+            indices = [options["features"].index(key) for key in center]
+            controls = [torch.cat([
+                standardized_channel(s, stats, options, j, key, vector=True)
+                for j, key in zip(indices, center)
+            ], 1).flatten(1) for s, _ in training]
     if training is None:
         return buffers
     scale = stats.setdefault("fit_scale", stats["scale"].clone())
-    if isinstance(center, list):
-        indices = [options["features"].index(key) for key in center]
-        controls = [torch.cat([
-            standardized_channel(s, stats, options, j, key, vector=True)
-            for j, key in zip(indices, center)
-        ], 1).flatten(1) for s, _ in training]
     for i, name in enumerate(targets):
         rows = [(s, y[name]) for s, y in training if name in y]
         values = torch.cat([v for _, v in rows])
@@ -405,24 +411,25 @@ def fit_reference(options, spec, shape, training, stats):
         if deviation > 1e-12 * scale[i]:
             scale[i] = deviation
         reference[i] = torch.where(mean.isnan(), 0, (mean - stats["offset"][i]) / scale[i])
-        if isinstance(center, list):
+        if controls is not None:
             # Fit a scalar response to each frame's projection onto
             # the spatial variation pattern. Keep the loss in the
             # original channel scale; no division by small local SDs.
             delta = (values - mean) / scale[i]
             sd = ((delta.square() * weight).nansum(0) / count).sqrt()
-            response[i] = torch.where(sd > 1e-12, sd, 1.)
+            buffers["response"][i] = torch.where(sd > 1e-12, sd, 1.)
+            response = buffers["response"][i]
             spatial = tuple(range(1, delta.ndim))
-            mass = (weight * response[i].square()).sum(spatial)
+            mass = (weight * response.square()).sum(spatial)
             valid = mass > 0
-            amp = (delta * response[i] * weight).nansum(spatial)[valid] / mass[valid]
+            amp = (delta * response * weight).nansum(spatial)[valid] / mass[valid]
             inputs = torch.cat([x for x, (_, y) in zip(controls, training) if name in y])[valid]
             # Weighted least squares over observed positions and requested times.
             root = mass[valid].sqrt()
             inputs, amp = inputs * root[:, None], amp * root
             # Ignore directions the network input precision cannot resolve.
             dtype = torch.float32 if options.get("precision") == "float32" else values.dtype
-            trend[i] = torch.linalg.pinv(inputs, rtol=torch.finfo(dtype).eps**.5) @ amp
+            buffers["trend"][i] = torch.linalg.pinv(inputs, rtol=torch.finfo(dtype).eps**.5) @ amp
     return buffers
 
 
@@ -431,17 +438,17 @@ def _affine(fields, stats):
     return stats["offset"].reshape(shape), stats.get("fit_scale", stats["scale"]).reshape(shape)
 
 
-def normalize_fields(fields, stats):
+def normalize_fields(fields: FieldBatch, stats) -> FieldBatch:
     offset, scale = _affine(fields, stats)
     return (fields - offset) / scale
 
 
-def fit_fields(pred, stats):
+def fit_fields(pred: FieldBatch, stats) -> FieldBatch:
     offset, scale = _affine(pred, stats)
     return pred * scale + offset
 
 
-def physical_fields(restored, targets, stats, options, *, raw=None):
+def physical_fields(restored: FieldBatch, targets, stats, options, *, raw=None) -> dict[str, Field]:
     if not torch.isfinite(restored).all():
         raise FloatingPointError("nonfinite physical prediction")
     result = dict(zip(targets, restored.unbind(1), strict=True))
@@ -461,7 +468,7 @@ def physical_fields(restored, targets, stats, options, *, raw=None):
     return result
 
 
-def grid_predictions(native, targets, stats, options, fields=None, *, label_scale=None):
+def grid_predictions(native: torch.Tensor, targets, stats, options, fields=None, *, label_scale=None) -> FieldBatch:
     """Match the loss labels to native outputs, or to a physically sampled trace."""
     space = options.get("loss_space")
     if "volume_grid" in options:

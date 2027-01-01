@@ -10,6 +10,12 @@ import numpy as np
 from pl_field import Predictor, audit, fit, measure, run_prediction, score
 
 
+def scan_values(field):
+    """Interpolate the two rows at y=.5, then sample x=0, .25 and 1."""
+    left, middle, right = field[0].mean(axis=0)
+    return np.array([left, (left + middle) / 2, right])
+
+
 class LineTeacher(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
@@ -33,43 +39,50 @@ class LineTeacher(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 
+    def coupled_model(self, expr):
+        return dict(self.job["models"]["plain"], internal_targets={"q": dict(unit="K/m", scale=1)},
+                    internal_physics=[dict(name="flux", expr=expr, weight=.5, unit="K/m")])
+
     def test_term_mean_and_log_loss_after_interpolation(self):
         # The second probe repeats only the first training profile.
         self.job["teachers"]["repeat"] = self.scan
         for row in self.job["cases"]:
             if row["id"] != "1":
                 row["truth"]["repeat"] = row["truth"]["scan"]
-        self.job["models"] = {k: dict(kind="mlp", width=4, log_targets=["T"], loss_space=k,
-                                     loss_average="term", epochs=1, lr=1e-30)
-                              for k in ("physical", "transformed")}
+        models = {k: dict(kind="mlp", width=4, log_targets=["T"], loss_space=k,
+                          loss_average="term", epochs=1, lr=1e-30)
+                  for k in ("physical", "transformed")}
         run = self.root / "run"
-        fit(self.write("terms", self.job), run)
+        fit(self.write("terms", dict(self.job, models=models)), run)
         labels = np.array([r["truth"]["scan"] for r in self.job["cases"][:2]])
         w = np.array([.125, .5, .375])
         logs = np.log(labels)
         std = np.sqrt(((logs - (logs @ w).mean()) ** 2 @ w).mean())
-        for space in self.job["models"]:
+        for space in models:
             model = Predictor(run, space)
             errors = []
-            for case, truth in zip(self.job["cases"][:2], labels):
+            for case, truth in zip(self.job["cases"][:2], labels, strict=True):
                 field = model.predict(dict(id="new", conditions=case["conditions"]))["fields"]["T"]
-                a, b, c = field[0].mean(axis=0)
-                scan = np.array([a, (a + b) / 2, c])
+                scan = scan_values(field)
                 diff = (scan - truth) / 5 if space == "physical" else np.log(scan / truth) / std
                 errors.append(diff ** 2 @ w)
             history = json.loads((run / space / "validation.json").read_text())["history"]
             self.assertAlmostEqual(history[0]["loss"], .75 * errors[0] + .25 * errors[1])
 
     def test_original_units_and_positions_survive_selection_and_replay(self):
-        train = self.write("train", self.job)
+        # The coupled model learns an internal flux. Only T and its scan enter the comparison.
+        models = dict(self.job["models"], coupled=self.coupled_model("q+dx(T)"))
+        job = dict(self.job, models=models)
+        train = self.write("train", job)
         run = self.root / "run"
         result = fit(train, run)
         probe = dict(id="fresh", conditions={"p": 3})
+        self.assertEqual(set(result["models"]), set(models))
         for name, report in result["models"].items():
-            fields = Predictor(run, model=name).predict(probe)["fields"]
-            # Hand interpolate y=.5 between the two rows and x=.25 between columns.
-            row = fields["T"][0].mean(axis=0)
-            values = np.array([row[0], .5 * (row[0] + row[1]), row[2]])
+            point = Predictor(run, name).predict(probe)
+            self.assertEqual(set(point["fields"]), {"T"})
+            self.assertEqual(point["units"], {"T": "K"})
+            values = scan_values(point["fields"]["T"])
             square = (values - [3, 3.25, 4]) ** 2
             rmse = np.sqrt(square @ [.125, .5, .375])
             self.assertEqual(set(report["metrics"]), {"scan"})
@@ -80,6 +93,12 @@ class LineTeacher(unittest.TestCase):
         self.assertEqual(held["metrics"]["scan"]["count"], 3)
         self.assertEqual(held["metrics"]["scan"]["expected"], 3)
         self.assertAlmostEqual(held["metrics"]["scan"]["coverage"], 1.)
+        # A held-out field can supply the scan only with both rows bordering y=.5.
+        cases = self.job["cases"]
+        partial = dict(cases[-1], truth={"T": [[3, 4, 5], [None, None, None]]})
+        missing = dict(job, cases=[*cases[:-1], partial])
+        with self.assertRaisesRegex(ValueError, "missing reference for scan"):
+            run_prediction(run, self.write("missing", missing), self.root / "missing", test=True)
         saved = self.root / "pred"
         run_prediction(run, self.write("request", {"cases": [probe]}), saved)
         run.rename(self.root / "unavailable")
@@ -177,35 +196,20 @@ class LineTeacher(unittest.TestCase):
             audit(self.write("leak", self.job))
 
     def test_wrong_or_absent_scan_cannot_establish_accuracy(self):
-        for wrong in ([], [1, 2], [None, None, None]):
-            with self.subTest(values=wrong), self.assertRaises(ValueError):
-                self.job["cases"][2]["truth"]["scan"] = wrong
+        for wrong, reason in (([], "scan: require"), ([1, 2], "scan: require"),
+                              ([None] * 3, "missing reference for scan")):
+            self.job["cases"][2]["truth"]["scan"] = wrong
+            with self.subTest(values=wrong), self.assertRaisesRegex(ValueError, reason):
                 audit(self.write("invalid", self.job))
         self.job["cases"][2]["truth"]["scan"] = [3, 3.25, 4]
-        run = self.root / "run"
-        fit(self.write("valid", self.job), run)
-        # A full field can supply the scan only with both rows bordering y=0.5.
-        self.job["cases"][-1]["truth"] = {"T": [[3, 4, 5], [None, None, None]]}
-        with self.assertRaisesRegex(ValueError, "missing reference"):
-            run_prediction(run, self.write("missing", self.job), self.root / "held", test=True)
-        self.job["models"] = {"operator": dict(kind="fno", center_field=True, modes=1)}
+        operator = dict(kind="fno", center_field=True, modes=1)
         with self.assertRaisesRegex(ValueError, "grid observations"):
-            audit(self.write("grid", self.job))
+            audit(self.write("grid", dict(self.job, models={"operator": operator})))
         self.scan["unit"] = "V"
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "expected K, got V"):
             audit(self.write("bad_unit", self.job))
 
-    def test_internal_field_is_constrained_but_not_ranked_or_published(self):
-        flux = dict(name="flux", expr="q+dx(T)", weight=.5, unit="K/m")
-        net = dict(self.job["models"]["plain"], internal_targets={"q": dict(unit="K/m", scale=1)},
-                   internal_physics=[flux])
-        self.job["models"]["coupled"] = net
-        run = self.root / "run"
-        result = fit(self.write("coupled", self.job), run)
-        self.assertEqual(set(result["models"]["coupled"]["metrics"]), {"scan"})
-        point = Predictor(run, "coupled").predict(dict(id="new", conditions={"p": 3}))
-        self.assertEqual(set(point["fields"]), {"T"})
-        self.assertEqual(point["units"], {"T": "K"})
-        flux["expr"] = "T"
-        with self.assertRaisesRegex(ValueError, "gradient"):
-            fit(self.write("unconstrained", self.job), self.root / "unconstrained")
+    def test_internal_field_requires_a_physics_gradient(self):
+        job = dict(self.job, models={"coupled": self.coupled_model("T")})
+        with self.assertRaisesRegex(ValueError, r"gradient.*\bq\b"):
+            fit(self.write("unconstrained", job), self.root / "unconstrained")

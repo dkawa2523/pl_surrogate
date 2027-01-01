@@ -721,6 +721,6 @@ pl-field predict work/fine work/next/request.json -o work/predicted
 
 `model.json` の `inputs` に候補別の入力、順序、訓練統計、形状を保存し、重みと基底は各候補の `weights.npz` に保存する。旧形式の本体で保存した5方式も同じ `Predictor` から読み戻せる。変更した特徴の意味まで自動変換する機能はない。
 
-[models.py](src/pl_field/models.py) で同型の方式を追加するときは、`_ARCHITECTURES` で入力準備・格子条件が共通の区分を選び、`build` で新しい `kind` の演算を組み立てる。例えば U-Net と同じ格子条件で解像度を変えられる畳み込みなら `local` を使う。入力射影時は格子を固定する。`fourier` は等間隔・固定格子で縮約や偶延長などを共有する。両者とも `audit` の `input_form` は `grid`。[`transolver3`](src/pl_field/transolver.py) は同じ `grid` 入力で全点を扱い、分割時は各時刻の全点から状態を求める。[`gnot`](src/pl_field/gnot.py) は `dense` 入力の列順と配置を使い、同一配置の座標と測度だけを共有する。同じ軌道内で状態を更新する場合は `history`、各点の座標に関して独立に微分できる座標型には `points` を使う。
+[models.py](src/pl_field/models.py) で同型の方式を追加するときは、`_ARCHITECTURES` で入力準備・格子条件が共通の区分を選び、格子・履歴型は `_build_grid`、密な入力や点ごとの復号は `_build_encoder` で固有の演算を組み立てる。`build` は学習と復元で同じ配置宣言を使う。案ごとに変わる座標や測度は各ケースから読む。例えば U-Net と同じ格子条件で解像度を変えられる畳み込みなら `local` を使う。入力射影時は格子を固定する。`fourier` は等間隔・固定格子で縮約や偶延長などを共有する。両者とも `audit` の `input_form` は `grid`。[`transolver3`](src/pl_field/transolver.py) は同じ `grid` 入力で全点を扱い、分割時は各時刻の全点から状態を求める。[`gnot`](src/pl_field/gnot.py) は `dense` 入力の列順と配置を使い、同一配置の座標と測度だけを共有する。同じ軌道内で状態を更新する場合は `history`、各点の座標に関して独立に微分できる座標型には `points` を使う。
 
 入力マップの射影は [projection.py](src/pl_field/projection.py)、訓練統計と基準場は [transforms.py](src/pl_field/transforms.py) で扱う。入力射影と出力のPOD基底は別々に変更できる。変更時は訓練外の教師を変えても基底が変わらないこと、保存・復元前後で同じ入力が同じ予測になることを確認する。場の教師損失は [losses.py](src/pl_field/losses.py)、固定支持域の係数損失と読出し層の再適合は [pod.py](src/pl_field/pod.py)、更新・検証選定は [training.py](src/pl_field/training.py) が担当する。

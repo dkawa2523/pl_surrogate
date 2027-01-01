@@ -10,23 +10,6 @@ from clearml import Task
 
 from . import assets, operations, reporting
 
-VERSIONED_PACKAGES = ("pl-field", "pl-field-clearml", "clearml", "torch")
-
-
-def _inputs(operation, settings):
-    if set(settings) - {"Inputs", "Runtime"} or set(settings.get("Runtime", {})) - {
-        "threads"
-    }:
-        raise ValueError("settings: use Inputs and Runtime/threads")
-    refs = {**operations.defaults(operation), **settings.get("Inputs", {})}
-    threads = settings.get("Runtime", {}).get("threads", 1)
-    if type(threads) is not int or threads < 1:
-        raise ValueError("Runtime/threads must be a positive integer")
-    return {
-        "Inputs": refs,
-        "Runtime": {"threads": threads},
-    }
-
 
 def run(
     action,
@@ -54,7 +37,7 @@ def run(
     try:
         if not task.output_uri:
             task.output_uri = output_uri or True
-        for pkg in VERSIONED_PACKAGES:
+        for pkg in operations.VERSIONED_PACKAGES:
             task.set_parameter(f"Versions/{pkg}", version(pkg))
         if work is not None:
             work.mkdir(parents=True, exist_ok=False)
@@ -64,7 +47,7 @@ def run(
                 info = {"operation": "import", **assets.upload_model(task, local_model)}
                 assets.save_outputs(task, folder, info)
             else:
-                settings = _inputs(action, settings)
+                settings = operations.task_settings(action, settings)
                 refs = dict(task.connect(settings["Inputs"], name="Inputs"))
                 runtime = task.connect(settings["Runtime"], name="Runtime")
                 n = runtime["threads"]
@@ -72,19 +55,14 @@ def run(
                 if (
                     type(n) is not int
                     or n < 1
-                    or (
-                        not Task.running_locally()
-                        and str(n) != str(task.get_parameter("Runtime/threads"))
-                    )
+                    or (not Task.running_locally() and str(n) != str(task.get_parameter("Runtime/threads")))
                 ):
                     raise ValueError("Runtime/threads must be a positive integer")
                 torch.set_num_threads(n)
-                result, info = operations.execute(
-                    task, action, refs, folder, override=override
-                )
+                result, info = operations.execute(task, action, refs, folder, override=override)
                 try:
                     reporting.report(task.get_logger(), action, result, folder)
-                except Exception as exc:  # noqa: BLE001 - optional UI, assets already verified
+                except Exception as exc:  # Optional UI, assets already verified.
                     warnings.warn(f"Optional UI report failed: {exc}", stacklevel=2)
         receipt = {"task_id": task.id, **info}
     except BaseException:

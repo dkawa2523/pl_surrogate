@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Context, Decimal
 from hashlib import sha256
 from pathlib import Path
+from typing import TYPE_CHECKING
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import numpy as np
@@ -23,6 +24,17 @@ from .grid import bracket
 from .signals import (declared_signals, history_waveforms, known_waveforms, observation_events,
                       signal_data, signal_unit, waveform_inputs)
 from .units import valid_unit
+
+FilePath = str | os.PathLike[str]
+
+if TYPE_CHECKING:
+    from jaxtyping import Bool, Float64
+
+    Axis = Float64[torch.Tensor, "_nodes"]  # Different axes need not have equal lengths.
+    Clock = Float64[torch.Tensor, "frames"]
+    Domain = Bool[torch.Tensor, "frames *space"]
+else:
+    Axis = Clock = Domain = torch.Tensor
 
 SPEC = {
     "grid",
@@ -66,7 +78,7 @@ def check_scales(mapping, allowed, label, *, allow_zero=False):
             raise ValueError(f"{label}.{key}: expected a {kind} number")
 
 
-def load(path):
+def load(path: FilePath):
     return loads(Path(path).read_bytes())
 
 
@@ -84,14 +96,14 @@ def loads(content):
     return obj
 
 
-def save(path, obj):
+def save(path: FilePath, obj) -> None:
     Path(path).write_text(
         json.dumps(obj, allow_nan=False, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
 
 
-def output_dir(path):
+def output_dir(path: FilePath) -> Path:
     dest = Path(path)
     dest.mkdir(parents=True, exist_ok=False)
     return dest
@@ -206,7 +218,7 @@ def saved_inputs(config, available=None):
     return names
 
 
-def _grid_axes(spec):
+def grid_axes(spec):
     """Validate the fixed nodal or cell-centred layout independently of the case clock."""
     grid = spec["grid"]
     check_keys(grid, {"x", "y", "z", "x_edges", "y_edges", "z_edges", "unit", "placement", "order"}, "grid")
@@ -355,8 +367,8 @@ def map_layouts(spec):
             grid = group.get("grid")
             if not isinstance(grid, dict) or "weights" in group or "x_edges" in grid:
                 raise ValueError(f"{name}: supply a nodal grid")
-            axes = _grid_axes(group)
-            if _permutation(axes, grid):
+            axes = grid_axes(group)
+            if axis_permutation(axes, grid):
                 raise ValueError(f"{name}: supply maps in canonical order {''.join(reversed(axes))}")
         layouts.update(dict.fromkeys(keys, axes))
     _point_names(spec, units.keys() | layouts.keys())
@@ -462,7 +474,7 @@ def point_arrays(spec, sample):
 def _surface(spec):
     surface = spec["surface"]
     surface_frame(surface)
-    axes = _grid_axes(spec)
+    axes = grid_axes(spec)
     if len(axes) != 2 or "x_edges" in spec["grid"] or spec.get("measure") == "axisymmetric":
         raise ValueError("surface needs a nodal 2D grid, world origin [m] and two orthonormal directions")
 
@@ -578,7 +590,7 @@ def _check_sources(row, maps, units, *, complete):
 def file_identities(path):
     """Compare path aliases and hard links without opening a withheld label."""
     path = Path(path).resolve()
-    identities = [path]
+    identities: list[Path | tuple[int, int]] = [path]
     try:
         stat = path.stat()
     except (FileNotFoundError, PermissionError):
@@ -756,9 +768,11 @@ def label_paths(config):
     }
 
 
-def _array(a, shape, label, *, target=False, spatial=False, permutation=None):
+def _array(a, shape, label, *, target=False, spatial=False, permutation=None, owned=False):
     # Tensor inputs can be live model outputs. Preserve their graph and device.
-    v = a if isinstance(a, torch.Tensor) else torch.from_numpy(np.array(a, dtype=np.float64))
+    # An array read from our own NPZ needs no second snapshot.
+    convert = np.asarray if owned else np.array
+    v = a if isinstance(a, torch.Tensor) else torch.from_numpy(convert(a, dtype=np.float64))
     if v.is_complex():
         raise ValueError(f"{label}: real values required")
     if permutation and v.ndim in (len(shape), len(shape) - 1):
@@ -776,7 +790,7 @@ def _array(a, shape, label, *, target=False, spatial=False, permutation=None):
     return v
 
 
-def _permutation(axes, grid):
+def axis_permutation(axes, grid):
     expected = "".join(reversed(axes))
     order = grid.get("order", expected)
     if not isinstance(order, str) or sorted(order) != list(axes):
@@ -818,6 +832,14 @@ def field_view(fields, frames=None, *, preserve=(), keys=None):
     return {k: fields[k] if frames is None or k in preserve else fields[k][frames] for k in names}
 
 
+def compact_view(value: torch.Tensor) -> torch.Tensor:
+    """Keep one element per broadcast axis, preserving rank and storage order."""
+    strides = value.stride()
+    if 0 not in strides:
+        return value
+    return value[tuple(slice(1) if stride == 0 else slice(None) for stride in strides)]
+
+
 class CaseBuffer:
     """Keep a small working set in RAM, then map private snapshots on demand.
 
@@ -826,14 +848,14 @@ class CaseBuffer:
     """
 
     def __init__(self):
-        self.remaining = 128 << 20
+        self.remaining: int | None = 128 << 20
         self.file = None
 
     def pack(self, value):
         if value is None or self.remaining is None:
             return value
         shape = value.shape
-        compact = value[tuple(slice(None) if s else slice(1) for s in value.stride())]
+        compact = compact_view(value)
         size = compact.numel() * value.element_size()
         if size <= self.remaining:
             self.remaining -= size
@@ -851,7 +873,7 @@ class CaseBuffer:
                 finalize(self, self.file.close)
             # Mapping a previous entry can reposition the shared file descriptor.
             offset = self.file.seek(0, os.SEEK_END)
-            view = memoryview(array).cast("B")
+            view = array.data.cast("B")
             while view:
                 written = self.file.write(view)
                 if not written:
@@ -869,8 +891,10 @@ class CaseBuffer:
         return read
 
     def keep(self, fields):
-        entries = {k: self.pack(v) for k, v in fields.items()}
-        return _FieldViews(entries, self) if self.file is not None else entries
+        views = _FieldViews({}, self)
+        for name, value in fields.items():
+            views[name] = value
+        return views if self.file is not None else views.entries
 
     def overlay(self, fields):
         """Only transformed labels need new storage for a candidate."""
@@ -882,13 +906,13 @@ class CaseBuffer:
 @dataclass
 class Sample:
     id: str
-    axes: dict[str, torch.Tensor]
-    t: torch.Tensor
+    axes: dict[str, Axis]
+    t: Clock
     raw: Mapping[str, torch.Tensor]
     names: list[str]
     signature: dict
     fingerprint: str
-    domains: Mapping[str, torch.Tensor]
+    domains: Mapping[str, Domain]
     realized: dict | None = None
     origin_time: float | None = None
     query_grid: dict | None = None
@@ -962,23 +986,23 @@ class _FieldMaps(Mapping):
 
 
 def field_sample(spec, row, maps, *, timed, fingerprint="", device=None, external_fields=None):
-    """Restore physical support without generating geometry or signal features."""
-    axes, t, query = _field_axes(spec, row, _grid_axes(spec))
+    """Restore physical support. Only maps from a saved archive may share their storage."""
+    axes, t, query = _field_axes(spec, row, grid_axes(spec))
     axes = {k: v.to(device=device) for k, v in axes.items()}
     shape = _shape(axes, t)
-    # Archives written here are canonical. External arrays follow their declared order.
-    order = _permutation(axes, spec["grid"]) if external_fields is not None else None
     layouts, maps, _ = resolve_maps(spec, map_layouts(spec), maps, stored=True)
-    raw = _FieldMaps({k: v for k, v in maps.items() if k not in layouts}, shape, order, device)
     masks = spec.get("masks", {})
     if external_fields is not None:
+        order = axis_permutation(axes, spec["grid"])
+        raw = _FieldMaps({k: v for k, v in maps.items() if k not in layouts}, shape, order, device)
         check_keys(masks, spec["targets"], "target masks")
         masks = {k: name for k, name in masks.items() if k in external_fields}
     else:
-        # Saved support belongs to a specific prediction. Validate the whole asset.
-        raw = dict(raw)
-        for k in maps.keys() & layouts.keys():
-            raw[k] = _array(maps[k], _shape(layouts[k], t), k, spatial=True)
+        # Saved support is canonical. Validate the whole archive, including source grids.
+        raw = {}
+        for k, v in maps.items():
+            expected = _shape(layouts[k], t) if k in layouts else shape
+            raw[k] = _array(v, expected, k, spatial=True, owned=True).to(device=device)
         for k, v in row.get("conditions", {}).items():
             if type(v) not in (float, int):
                 raise ValueError(f"condition {k} must be a scalar")
@@ -1000,18 +1024,20 @@ def feature_names(names, available):
 
 def map_values(spec, row, name, value, axes, t, layouts, *, check_only=False):
     """Validate source data and time coverage before sampling the requested maps."""
-    order = None if name in layouts else _permutation(axes, spec["grid"])
+    order = None if name in layouts else axis_permutation(axes, spec["grid"])
     axes = layouts.get(name, axes)
     clocks = row.get("map_times", {})
+    clock = t
+    if name in clocks:
+        if "times" not in row:
+            raise ValueError(f"{name}: time-varying input requires explicit query times")
+        clock = vector(clocks[name], name + " times", 2)
+        if name in spec.get("masks", {}).values():
+            raise ValueError(f"{name}: do not interpolate categorical masks")
+    a = _array(value, _shape(axes, clock), name, spatial=True, permutation=order,
+               owned=isinstance(row.get("maps"), str))
     if name not in clocks:
-        a = _array(value, _shape(axes, t), name, spatial=True, permutation=order)
         return None if check_only else a
-    if "times" not in row:
-        raise ValueError(f"{name}: time-varying input requires explicit query times")
-    clock = vector(clocks[name], name + " times", 2)
-    if name in spec.get("masks", {}).values():
-        raise ValueError(f"{name}: do not interpolate categorical masks")
-    a = _array(value, _shape(axes, clock), name, spatial=True, permutation=order)
     if a.stride(0) == 0:
         raise ValueError(f"{name}: omit map_times for static inputs")
     try:
@@ -1025,8 +1051,8 @@ def map_values(spec, row, name, value, axes, t, layouts, *, check_only=False):
 
 
 def case_layout(spec):
-    axes = _grid_axes(spec)
-    _permutation(axes, spec["grid"])
+    axes = grid_axes(spec)
+    axis_permutation(axes, spec["grid"])
     return axes, map_layouts(spec), {}
 
 
@@ -1207,10 +1233,6 @@ def case_data(spec, row, root=".", signature=None, *, legacy_units=False, layout
         reserve(k)
         # Predictions preserve every supplied map for archives and design comparisons.
         unused = signature is None and selected is not None and k not in selected and k != sdf_map
-        if isinstance(row.get("maps"), str):
-            # This case owns the NPZ arrays. Keep the original maps for input
-            # identity, but share their storage when already native float64.
-            v = torch.from_numpy(np.asarray(v, dtype=np.float64))
         value = map_values(spec, row, k, v, axes, t, layouts, check_only=unused)
         if value is not None:
             raw[k] = value
@@ -1510,9 +1532,9 @@ def array_digest(maps, prefix=b"", *, normalize_zero=False):
     for name in sorted(maps):
         arr = np.asarray(maps[name], dtype="<f8")
         if normalize_zero:
-            arr = arr + 0.
+            arr = np.add(arr, 0., order="C")
         digest.update(json.dumps([name, arr.shape]).encode())
-        digest.update(np.ascontiguousarray(arr))
+        digest.update(np.ascontiguousarray(arr).data)
     return digest.hexdigest()
 
 
@@ -1564,14 +1586,14 @@ def domain_fields(fields, domains):
 
 def selection_mask(sample, spec, values, key):
     mask = _array(values[key], sample.shape, key, spatial=True,
-                  permutation=_permutation(sample.axes, spec["grid"]))
+                  permutation=axis_permutation(sample.axes, spec["grid"]))
     return _binary(mask, f"selection mask {key} in {sample.id}")
 
 
 def truth_fields(sample, spec, values, *, canonical=False):
     teachers = spec.get("teachers", {})
     check_keys(values, spec["targets"].keys() | teachers.keys(), "truth")
-    permutation = None if canonical else _permutation(sample.axes, spec["grid"])
+    permutation = None if canonical else axis_permutation(sample.axes, spec["grid"])
     fields = {}
     for k, a in values.items():
         if k in teachers:

@@ -13,9 +13,7 @@ from .results import model_source
 
 
 def _parser():
-    p = argparse.ArgumentParser(
-        description="Learn, inspect and design physical fields on 1D, 2D and 3D grids."
-    )
+    p = argparse.ArgumentParser(description="Learn, inspect and design physical fields on 1D, 2D and 3D grids.")
     p.add_argument("--threads", type=int, default=1, help="Torch CPU threads (default 1)")
     sub = p.add_subparsers(dest="action", required=True)
     sub.add_parser("models", help="list available predictors")
@@ -29,7 +27,7 @@ def _parser():
         "measure": "measure profiles, integrals and residuals on saved or external fields",
         "score": "compare saved predictions against paired reference cases",
         "search": "compare designs across loads, rank only with the validation winner. "
-                  "Set physics to [] to skip residual checks",
+        "Set physics to [] to skip residual checks",
         "confirm": "reassess designs and distinguish independent evidence from other matches",
         "plot": "render a physical frame to PNG",
         "brief": "prepare a local question and selected evidence for optional advice",
@@ -37,8 +35,12 @@ def _parser():
         q = sub.add_parser(action, help=help_text, description=help_text)
         if action in {"predict", "evaluate", "search"}:
             q.add_argument("run", type=Path)
-            q.add_argument("--model", help="validation winner only" if action == "evaluate"
-                           else "candidate label, required for train_only or when validation chose no winner")
+            q.add_argument(
+                "--model",
+                help="validation winner only"
+                if action == "evaluate"
+                else "candidate label, required for train_only or when validation chose no winner",
+            )
         if action in {"score", "confirm", "plot", "measure"}:
             q.add_argument("results", type=Path)
         if action == "plot":
@@ -73,6 +75,7 @@ def main():
     try:
         if a.action == "models":
             from .models import MODELS
+
             result = MODELS
         elif a.action == "audit":
             result = pl_field.audit(a.source)
@@ -87,9 +90,7 @@ def main():
             result["selection_average"] = summary["selection"].get("average", "case")
             result["summary"] = str(a.out / "summary.json")
         elif a.action in {"predict", "evaluate"}:
-            report = pl_field.run_prediction(
-                a.run, a.source, a.out, model=a.model, test=a.action == "evaluate"
-            )
+            report = pl_field.run_prediction(a.run, a.source, a.out, model=a.model, test=a.action == "evaluate")
             result = {
                 "stage": report["stage"],
                 **model_source(report),
@@ -97,8 +98,15 @@ def main():
                 "metrics": report.get("metrics"),
                 "index": str(a.out / "index.json"),
             }
-            for key in ("average", "observation_errors", "selection_masks", "selection_metrics", "input_history",
-                        "new_input_metrics", "new_input_selection_metrics"):
+            for key in (
+                "average",
+                "observation_errors",
+                "selection_masks",
+                "selection_metrics",
+                "input_history",
+                "new_input_metrics",
+                "new_input_selection_metrics",
+            ):
                 if key in report:
                     result[key] = report[key]
         elif a.action == "measure":

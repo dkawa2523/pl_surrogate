@@ -8,6 +8,8 @@ import pl_field
 
 from . import assets
 
+VERSIONED_PACKAGES = ("pl-field", "pl-field-clearml", "clearml", "torch")
+
 # Inputs maps to the editable section on a template. Omit labels to use the winner.
 KINDS = {
     "features": "data_processing",
@@ -47,15 +49,22 @@ def defaults(action):
     return refs
 
 
+def task_settings(action, settings):
+    if set(settings) - {"Inputs", "Runtime"} or set(settings.get("Runtime", {})) - {"threads"}:
+        raise ValueError("settings: use Inputs and Runtime/threads")
+    refs = {**defaults(action), **settings.get("Inputs", {})}
+    threads = settings.get("Runtime", {}).get("threads", 1)
+    if type(threads) is not int or threads < 1:
+        raise ValueError("Runtime/threads must be a positive integer")
+    return {"Inputs": refs, "Runtime": {"threads": threads}}
+
+
 def validate(action, refs):
-    unexpected = set(refs) - set(defaults(action))
-    if unexpected or any(
-        not isinstance(v, str) or v.strip() != v for v in refs.values()
-    ):
-        raise ValueError(
-            f"{action}: check Inputs, unknown keys {sorted(unexpected)} or non-string values"
-        )
-    required = set(defaults(action)) - {"label"}
+    keys = set(defaults(action))
+    unexpected = set(refs) - keys
+    if unexpected or any(not isinstance(v, str) or v.strip() != v for v in refs.values()):
+        raise ValueError(f"{action}: check Inputs, unknown keys {sorted(unexpected)} or non-string values")
+    required = keys - {"label"}
     if action in ("predict", "search"):
         if bool(refs["fit_task_id"]) == bool(refs["model_id"]):
             raise ValueError("specify exactly one of model_id and fit_task_id")
@@ -67,9 +76,7 @@ def validate(action, refs):
             "designs",
             "external",
         ):
-            raise ValueError(
-                "measure result_key: predictions, test_results, designs or external"
-            )
+            raise ValueError("measure result_key: predictions, test_results, designs or external")
         if refs["result_key"] == "external":
             if refs["result_task_id"]:
                 raise ValueError("external fields must belong to the input dataset")
@@ -87,23 +94,15 @@ def _fit(task, refs, work, root, source, override):
         if override is not None:
             pl_field.check_training_override(source, override)
         elif not task.get_configuration_object(name="TrainingJSON"):
-            raise ValueError(
-                "TrainingJSON was requested but no configuration was attached"
-            )
+            raise ValueError("TrainingJSON was requested but no configuration was attached")
         # File mode preserves ordered keys. Never point the SDK at the dataset cache.
-        replacement = Path(
-            task.connect_configuration(
-                str(override or "TrainingJSON.json"), name="TrainingJSON"
-            )
-        )
+        replacement = Path(task.connect_configuration(str(override or "TrainingJSON.json"), name="TrainingJSON"))
         pl_field.check_training_override(source, replacement)
         copied = shutil.copytree(root, work / "dev")
         (copied / refs["source_rel"]).write_bytes(replacement.read_bytes())
         source = assets.input_file(copied, refs["source_rel"], training=True)
     elif override is not None:
-        raise ValueError(
-            "choose training_config=TrainingJSON to replace the training file"
-        )
+        raise ValueError("choose training_config=TrainingJSON to replace the training file")
     run = work / "run"
     summary = pl_field.fit(source, run)
     records = work / summary["stage"]
@@ -135,11 +134,7 @@ def _evaluate(task, refs, work, out):
         raise ValueError("fit receipt missing model or training file digest")
     run = assets.fetch_model(task, info["model_id"], digest=info["package_digest"])
     model = json.loads((run / "model.json").read_bytes())
-    if (
-        model.get("train_only")
-        or info["selected"] != model["selected"]
-        or info["selected"] not in model["models"]
-    ):
+    if model.get("train_only") or info["selected"] != model["selected"] or info["selected"] not in model["models"]:
         raise ValueError("model selection differs from the fit receipt")
     effective = None
     if info["config_origin"] == "TrainingJSON":
@@ -167,7 +162,9 @@ def execute(task, action, refs, work, *, override=None):
     else:
         root = assets.fetch_dataset(refs["dataset_id"])
         source = assets.input_file(
-            root, refs["source_rel"], training=action in ("fit", "audit"),
+            root,
+            refs["source_rel"],
+            training=action in ("fit", "audit"),
             inputs_only=action == "features",
         )
         if action == "fit":
@@ -178,21 +175,15 @@ def execute(task, action, refs, work, *, override=None):
         elif action == "audit":
             report = pl_field.audit(source)
             out.mkdir()
-            (out / "summary.json").write_text(
-                json.dumps(report, allow_nan=False), encoding="utf-8"
-            )
+            (out / "summary.json").write_text(json.dumps(report, allow_nan=False), encoding="utf-8")
         elif action in ("predict", "search"):
-            info = (
-                assets.fit_outputs(refs["fit_task_id"]) if refs["fit_task_id"] else {}
-            )
+            info = assets.fit_outputs(refs["fit_task_id"]) if refs["fit_task_id"] else {}
             run = assets.fetch_model(
                 task,
                 refs["model_id"] or info["model_id"],
                 digest=info.get("package_digest"),
             )
-            operation = (
-                pl_field.search if action == "search" else pl_field.run_prediction
-            )
+            operation = pl_field.search if action == "search" else pl_field.run_prediction
             report = operation(run, source, out, model=refs["label"] or None)
         elif action == "score":
             predictions = assets.fetch_result(refs["result_task_id"], "predictions")

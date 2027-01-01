@@ -190,7 +190,7 @@ def _blend(values, fractions, slopes=None, i=0):
     d = None
     if slopes is not None:
         d = (b - a) * slopes[i]
-        if da is not None:
+        if da is not None and db is not None:
             d = d + torch.lerp(da, db, f.to(da))
     return torch.lerp(a, b, f), m & n if m is not None else None, d
 
@@ -209,7 +209,7 @@ def _interpolate(value, pairs, selected, slopes=None):
     keys = ((slice(None), *reversed(corner)) for corner in _corners(pairs))
     values = ((value[key], selected[key] if selected is not None else None) for key in keys)
     z, mask, derivative = _blend(values, [f for _, _, f in pairs], slopes)
-    return (z if slopes is None else derivative), mask
+    return (z if derivative is None else derivative), mask
 
 
 def line_samples(value, axes, ends, selected, *, tangent=False):
@@ -387,14 +387,11 @@ def electric_faces(charge_over_eps, spacing, electrode, voltage, cells=()):
     of the actual finite volumes. Scale the source by relative volume so
     each correction acts on fluxes shared by neighbours.
     """
-    rhs = charge_over_eps
-    if cells:
-        volume = tensor_weights(*(c[0] / h for c, h in zip(cells, spacing)))
-        rhs = rhs * volume
-    v = _plate_potential(rhs, spacing, electrode)
+    volume = tensor_weights(*(width / h for (width, _, _), h in zip(cells, spacing))) if cells else None
+    v = _plate_potential(charge_over_eps if volume is None else charge_over_eps * volume, spacing, electrode)
     # Accepted cell widths differ by <= 1e-4 and centre gaps by <= 3e-4.
     # Each area / distance factor thus differs by < 6e-4 in 1..3D.
-    if cells:
+    if volume is not None:
         for _ in range(4 if v.dtype == torch.float64 else 2):
             residual = charge_over_eps
             for i, (width, left, right) in enumerate(cells):
@@ -408,7 +405,8 @@ def electric_faces(charge_over_eps, spacing, electrode, voltage, cells=()):
         dim = -1 - i
         p = v.movedim(dim, -1)
         if cells:
-            field = _cell_field(p, *cells[i][1:], i == electrode)
+            _, left, right = cells[i]
+            field = _cell_field(p, left, right, i == electrode)
         elif i == electrode:
             field = torch.cat((-2 * p[..., :1], -p.diff(), 2 * p[..., -1:]), -1) / h
         else:
